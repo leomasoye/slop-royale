@@ -1,0 +1,13 @@
+{
+  "name": "slop-royale",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:client": "npm run dev --workspace=@slop-royale/client",
+    "dev:server": "npm run dev --workspace=@slop-royale/server",
+    "build": "npm run build --workspace=@slop-royale/shared && npm run build --workspace=@slop-royale/server && npm run build --workspace=@slop-royale/client",
+    "typecheck": "npm run typecheck --workspace=@slop-royale/shared && npm run typecheck --workspace=@slop-royale/server && npm run typecheck --workspace=@slop-royale/client"
+  }
+}

@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  background-color: #1a120b;
+  font-family: 'Crimson Pro', Georgia, serif;
+}
+
+.font-royal {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.royal-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E");
+}
+
+.royal-wood-panel {
+  background:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #5c3a21 0%, #3b2414 55%, #26160b 100%);
+  border: 2.5px solid #1a0f07;
+  box-shadow:
+    inset 0 1.5px 0 rgba(245, 208, 138, 0.28),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.55),
+    0 6px 14px rgba(0, 0, 0, 0.55);
+}
+
+.royal-stone-bar {
+  background:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.1'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #877d6e 0%, #595247 55%, #3b362f 100%);
+  border: 2px solid #1c1917;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 248, 235, 0.35),
+    inset 0 -3px 0 rgba(20, 17, 15, 0.65),
+    0 3px 0 #14110f;
+}
+
+.royal-stone-bar:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.6),
+    0 1px 0 #14110f;
+}
+
+.royal-parchment {
+  background:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at center, #f5ecd4 0%, #e3cfa6 68%, #c6a874 100%);
+  border: 2.5px solid #3b2414;
+  box-shadow:
+    inset 0 0 22px rgba(92, 58, 33, 0.38),
+    0 8px 20px rgba(0, 0, 0, 0.65);
+  color: #2c160b;
+}
+
+.royal-gold-btn {
+  background: linear-gradient(180deg, #fef08a 0%, #eab308 42%, #b45309 100%);
+  border: 2.5px solid #451a03;
+  color: #2c160b;
+  text-shadow: 0 1px 0 rgba(255, 248, 220, 0.55);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -3px 0 rgba(120, 53, 15, 0.78),
+    0 4px 0 #271306,
+    0 8px 16px rgba(0, 0, 0, 0.5);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s ease;
+}
+
+.royal-gold-btn:hover {
+  filter: brightness(1.06);
+}
+
+.royal-gold-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 3px rgba(120, 53, 15, 0.6),
+    0 2px 0 #271306;
+}
+
+.royal-blue-btn {
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 48%, #1e3a8a 100%);
+  border: 2px solid #0f172a;
+  color: #fef3c7;
+  text-shadow: 0 1.5px 0 #0f172a;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -3px 0 rgba(15, 23, 42, 0.65),
+    0 3px 0 #0b1120;
+}
+
+.royal-crimson-banner {
+  background: linear-gradient(180deg, #ef4444 0%, #b91c1c 55%, #7f1d1d 100%);
+  border: 2.5px solid #450a0a;
+  box-shadow:
+    inset 0 1.5px 0 rgba(254, 202, 202, 0.45),
+    inset 0 -3px 0 rgba(69, 10, 10, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.5);
+}
+
+.royal-bronze-seal {
+  background: radial-gradient(circle at 32% 30%, #f8d2a6 0%, #cd7f32 55%, #7c3f12 100%);
+  border: 2px solid #3e1f09;
+  color: #2c1406;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 220, 0.72),
+    0 2px 0 #271306;
+}
+
+.royal-card-frame {
+  background: linear-gradient(180deg, #8b5e34 0%, #5c3a21 55%, #3b2414 100%);
+  border: 2.5px solid #1a0f07;
+  box-shadow:
+    inset 0 1.5px 0 rgba(254, 240, 138, 0.38),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.6),
+    0 4px 0 #140b05,
+    0 6px 10px rgba(0, 0, 0, 0.5);
+}
+
+.royal-card-frame-selected {
+  background: linear-gradient(180deg, #fef08a 0%, #eab308 55%, #a16207 100%);
+  border: 2.5px solid #451a03;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -3px 0 rgba(120, 53, 15, 0.7),
+    0 6px 0 #271306,
+    0 10px 18px rgba(234, 179, 8, 0.35);
+}

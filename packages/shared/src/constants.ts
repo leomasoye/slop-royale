@@ -1,0 +1,52 @@
+export const ARENA_WIDTH = 540;
+export const ARENA_HEIGHT = 840;
+
+export const RIVER_Y_MIN = 390;
+export const RIVER_Y_MAX = 450;
+
+export interface BridgeRect {
+  id: 'left' | 'right';
+  x: number;
+  width: number;
+  yMin: number;
+  yMax: number;
+}
+
+export const BRIDGES: readonly BridgeRect[] = [
+  { id: 'left', x: 110, width: 76, yMin: 382, yMax: 458 },
+  { id: 'right', x: 430, width: 76, yMin: 382, yMax: 458 },
+] as const;
+
+export const TOWERS = {
+  0: { x: 270, y: 745, radius: 42, maxHp: 2500 },
+  1: { x: 270, y: 95, radius: 42, maxHp: 2500 },
+} as const;
+
+export const TOWER_RANGE = 195;
+export const TOWER_DAMAGE = 90;
+export const TOWER_ATTACK_INTERVAL = 0.85;
+export const TOWER_PROJECTILE_SPEED = 430;
+
+export const DEPLOY_ZONE_PLAYER_0 = {
+  xMin: 24,
+  xMax: 516,
+  yMin: 460,
+  yMax: 810,
+} as const;
+
+export const DEPLOY_ZONE_PLAYER_1 = {
+  xMin: 24,
+  xMax: 516,
+  yMin: 30,
+  yMax: 380,
+} as const;
+
+export const MAX_CASH = 10;
+export const STARTING_CASH = 5;
+export const CASH_REGEN_PER_SEC = 0.45;
+export const DOUBLE_CASH_TIME_REMAINING = 60;
+export const MATCH_DURATION_SEC = 180;
+export const OVERTIME_DURATION_SEC = 60;
+export const DEPLOY_DELAY_SEC = 0.8;
+export const DECK_SIZE = 4;
+export const FX_EVENT_TTL = 0.5;

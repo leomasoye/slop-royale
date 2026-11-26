@@ -1,0 +1,64 @@
+export type CharacterKind = 'troop' | 'spell' | 'building';
+export type TargetLayer = 'ground' | 'air';
+export type TargetFilter = 'ground' | 'air' | 'all' | 'buildings';
+export type PlaceholderShape = 'circle' | 'square' | 'diamond' | 'hex';
+
+export interface CharacterStats {
+  hp: number;
+  damage: number;
+  attackInterval: number;
+  attackWindup: number;
+  range: number;
+  moveSpeed: number;
+  hitRadius: number;
+  aggroRadius: number;
+}
+
+export interface CharacterTargeting {
+  layer: TargetLayer;
+  targets: TargetFilter;
+}
+
+export interface CharacterBehaviors {
+  splashRadius?: number;
+  projectileId?: string;
+  chargeMultiplier?: number;
+  spawnOnDeath?: { id: string; count: number };
+  slowEffect?: { factor: number; duration: number };
+}
+
+export interface CharacterPlaceholderVisual {
+  color: string;
+  accent: string;
+  badge: string;
+  shape: PlaceholderShape;
+}
+
+export interface CharacterVisuals {
+  cardArt?: string;
+  spriteUrl?: string;
+  spritesheet?: string;
+  scale: number;
+  animations?: {
+    walkUp: string;
+    walkDown: string;
+    attackUp: string;
+    attackDown: string;
+    idle?: string;
+    death?: string;
+  };
+  placeholder: CharacterPlaceholderVisual;
+}
+
+export interface CharacterDef {
+  id: string;
+  name: string;
+  roleTag: string;
+  cost: number;
+  kind: CharacterKind;
+  count: number;
+  stats: CharacterStats;
+  targeting: CharacterTargeting;
+  behaviors?: CharacterBehaviors;
+  visuals: CharacterVisuals;
+}

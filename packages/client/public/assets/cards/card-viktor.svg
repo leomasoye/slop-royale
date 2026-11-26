@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="bgViktor" cx="50%" cy="42%" r="70%">
+      <stop offset="0%" stop-color="#A855F7"/>
+      <stop offset="50%" stop-color="#3B0764"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </radialGradient>
+    <linearGradient id="daggerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="60%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="256" height="256" fill="url(#bgViktor)"/>
+  <!-- Éclats de vitesse violets -->
+  <g stroke="#E9D5FF" stroke-width="3.5" opacity="0.35">
+    <line x1="18" y1="54" x2="238" y2="210"/>
+    <line x1="238" y1="54" x2="18" y2="210"/>
+  </g>
+
+  <!-- Épaules & cape sombre -->
+  <path d="M38,256 L66,162 Q128,144 190,162 L218,256 Z" fill="#1E1B4B" stroke="#14110F" stroke-width="5"/>
+  <path d="M78,164 L128,224 L178,164 Z" fill="#312E81" stroke="#14110F" stroke-width="4"/>
+
+  <!-- Capuche pointue d'assassin -->
+  <path d="M62,158 L72,82 L128,30 L184,82 L194,158 Z" fill="#312E81" stroke="#14110F" stroke-width="5" stroke-linejoin="round"/>
+  <ellipse cx="128" cy="112" rx="40" ry="38" fill="#090D16" stroke="#14110F" stroke-width="4"/>
+
+  <!-- Masque bas & yeux violets perçants -->
+  <path d="M88,118 Q128,108 168,118 L160,152 Q128,162 96,152 Z" fill="#1E1B4B" stroke="#14110F" stroke-width="4"/>
+  <polygon points="98,98 118,104 102,110" fill="#E879F9"/>
+  <polygon points="158,98 138,104 154,110" fill="#E879F9"/>
+  <circle cx="107" cy="104" r="2.2" fill="#FFFFFF"/>
+  <circle cx="149" cy="104" r="2.2" fill="#FFFFFF"/>
+
+  <!-- Doubles dagues croisées -->
+  <g transform="translate(88, 194) rotate(-32)">
+    <polygon points="0,-78 11,0 -11,0" fill="url(#daggerGrad)" stroke="#14110F" stroke-width="4"/>
+    <rect x="-15" y="0" width="30" height="8" rx="3" fill="#A855F7" stroke="#14110F" stroke-width="3"/>
+    <rect x="-5" y="8" width="10" height="22" rx="2" fill="#14110F"/>
+  </g>
+  <g transform="translate(168, 194) rotate(32)">
+    <polygon points="0,-78 11,0 -11,0" fill="url(#daggerGrad)" stroke="#14110F" stroke-width="4"/>
+    <rect x="-15" y="0" width="30" height="8" rx="3" fill="#A855F7" stroke="#14110F" stroke-width="3"/>
+    <rect x="-5" y="8" width="10" height="22" rx="2" fill="#14110F"/>
+  </g>
+</svg>
