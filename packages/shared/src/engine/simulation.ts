@@ -57,10 +57,14 @@ function createTower(team: TeamId): TowerState {
 }
 
 export function createInitialGameState(
-  decks?: [string[], string[]]
+  decks?: [string[] | undefined, string[] | undefined],
+  options?: { shuffle?: boolean }
 ): GameState {
-  const deck0 = (decks?.[0] ?? [...DEFAULT_DECK_IDS]).slice(0, DECK_SIZE);
-  const deck1 = (decks?.[1] ?? [...DEFAULT_DECK_IDS]).slice(0, DECK_SIZE);
+  const deck0 = sanitizeDeck(decks?.[0]);
+  const deck1 = sanitizeDeck(decks?.[1]);
+  const shuffle = options?.shuffle ?? true;
+  const start0 = createStartingHandAndQueue(deck0, shuffle);
+  const start1 = createStartingHandAndQueue(deck1, shuffle);
 
   return {
     tick: 0,
@@ -72,8 +76,20 @@ export function createInitialGameState(
     status: 'playing',
     winner: null,
     players: [
-      { team: 0, cash: STARTING_CASH, deck: deck0 },
-      { team: 1, cash: STARTING_CASH, deck: deck1 },
+      {
+        team: 0,
+        cash: STARTING_CASH,
+        deck: deck0,
+        hand: start0.hand,
+        queue: start0.queue,
+      },
+      {
+        team: 1,
+        cash: STARTING_CASH,
+        deck: deck1,
+        hand: start1.hand,
+        queue: start1.queue,
+      },
     ],
     towers: [createTower(0), createTower(1)],
     units: [],

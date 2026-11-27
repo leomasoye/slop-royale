@@ -1,11 +1,9 @@
 import crypto from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
-  CHARACTER_REGISTRY,
-  DECK_SIZE,
-  DEFAULT_DECK_IDS,
   createInitialGameState,
   playCard,
+  sanitizeDeck,
   stepSimulation,
   type GameState,
   type MatchStatus,
@@ -23,17 +21,6 @@ export interface PlayerSeat {
   deck: string[];
   connected: boolean;
   disconnectTimer: NodeJS.Timeout | null;
-}
-
-function sanitizeDeck(deck?: string[]): string[] {
-  if (!deck || deck.length === 0) {
-    return [...DEFAULT_DECK_IDS];
-  }
-  const valid = deck.filter((id) => Boolean(CHARACTER_REGISTRY[id]));
-  if (valid.length === DECK_SIZE) {
-    return valid;
-  }
-  return [...DEFAULT_DECK_IDS];
 }
 
 function generateToken(): string {

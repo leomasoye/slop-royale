@@ -49,4 +49,5 @@ export const MATCH_DURATION_SEC = 180;
 export const OVERTIME_DURATION_SEC = 60;
 export const DEPLOY_DELAY_SEC = 0.8;
 export const DECK_SIZE = 4;
+export const HAND_SIZE = 3;
 export const FX_EVENT_TTL = 0.5;

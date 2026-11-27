@@ -28,14 +28,21 @@ const DIFFICULTY_PUSH_THRESHOLD: Record<BotDifficulty, number> = {
 };
 
 function pickAffordable(
-  deck: string[],
+  hand: string[],
   cash: number,
-  priorityOrder: string[]
+  priorityOrder: string[],
+  fallbackAny = false
 ): string | null {
   for (const id of priorityOrder) {
-    if (!deck.includes(id)) continue;
+    if (!hand.includes(id)) continue;
     const def = getCharacterDef(id);
     if (cash >= def.cost) return id;
+  }
+  if (fallbackAny) {
+    for (const id of hand) {
+      const def = getCharacterDef(id);
+      if (cash >= def.cost) return id;
+    }
   }
   return null;
 }
@@ -55,7 +62,7 @@ export function stepTrainingBot(
 
   const botPlayer = state.players[1];
   const cash = botPlayer.cash;
-  const deck = botPlayer.deck;
+  const hand = botPlayer.hand;
 
   // 1. Défense contre les unités adverses qui s'approchent
   const threats = state.units
@@ -76,7 +83,7 @@ export function stepTrainingBot(
       counterOrder = ['leoy', 'tagi', 'viktor'];
     }
 
-    const cardId = pickAffordable(deck, cash, counterOrder);
+    const cardId = pickAffordable(hand, cash, counterOrder, true);
     if (cardId) {
       const bridgeX = topThreat.x < 270 ? BRIDGES[0]!.x : BRIDGES[1]!.x;
       const isRanged = cardId === 'tagi';
@@ -99,7 +106,7 @@ export function stepTrainingBot(
       (u) => u.team === 1 && u.defId === 'aleix' && u.y > 220 && u.y < 460
     );
     if (advancingAleix) {
-      const supportId = pickAffordable(deck, cash, ['tagi', 'viktor']);
+      const supportId = pickAffordable(hand, cash, ['tagi', 'viktor']);
       if (supportId) {
         const pos = clampToDeployZone(1, advancingAleix.x, 300);
         if (playCard(state, 1, supportId, pos.x, pos.y)) {
@@ -115,7 +122,7 @@ export function stepTrainingBot(
     : DIFFICULTY_PUSH_THRESHOLD[difficulty];
 
   if (cash >= threshold) {
-    const pushCard = pickAffordable(deck, cash, ['aleix', 'leoy', 'viktor', 'tagi']);
+    const pushCard = pickAffordable(hand, cash, ['aleix', 'leoy', 'viktor', 'tagi'], true);
     if (pushCard) {
       const bridge = bot.preferredLane === 'left' ? BRIDGES[0]! : BRIDGES[1]!;
       const pos = clampToDeployZone(1, bridge.x, pushCard === 'tagi' ? 280 : 335);
