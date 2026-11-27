@@ -5,7 +5,11 @@ export type PlaceholderShape = 'circle' | 'square' | 'diamond' | 'hex';
 export type UltimateKind =
   | 'tagi_piercing_orb'
   | 'viktor_stealth'
-  | 'aleix_projectile_shield';
+  | 'aleix_projectile_shield'
+  | 'drogon_inferno'
+  | 'leoy_time_stop'
+  | 'saasha_poison_arrow'
+  | 'antonn_lightning_strike';
 
 export interface CharacterUltimateDef {
   kind: UltimateKind;
@@ -18,6 +22,13 @@ export interface CharacterUltimateDef {
   durationSec?: number;
   damageMultiplier?: number;
   projectileDamageReduction?: number;
+  auraRadius?: number;
+  auraDps?: number;
+  attackSpeedMultiplier?: number;
+  moveSpeedMultiplier?: number;
+  timeStopSec?: number;
+  poisonDps?: number;
+  poisonDurationSec?: number;
 }
 
 export interface CharacterStats {
@@ -39,6 +50,7 @@ export interface CharacterTargeting {
 export interface CharacterBehaviors {
   splashRadius?: number;
   projectileId?: string;
+  multiTargetCount?: number;
   chargeMultiplier?: number;
   spawnOnDeath?: { id: string; count: number };
   slowEffect?: { factor: number; duration: number };

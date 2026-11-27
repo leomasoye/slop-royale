@@ -160,7 +160,7 @@ export class GameRoom {
     });
 
     if (this.state) {
-      this.sendTo(seat, { type: 'SNAPSHOT', state: this.state });
+      this.sendTo(seat, { type: 'MATCH_START', state: this.state });
     }
 
     const other = this.seats[seat.team === 0 ? 1 : 0];

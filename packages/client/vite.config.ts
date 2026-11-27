@@ -21,6 +21,19 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    proxy: {
+      '/ws': {
+        target: 'http://127.0.0.1:3001',
+        ws: true,
+        changeOrigin: true,
+      },
+      '/health': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
+    },
+  },
   resolve: {
     alias: {
       '@slop-royale/shared': path.resolve(__dirname, '../shared/src/index.ts'),

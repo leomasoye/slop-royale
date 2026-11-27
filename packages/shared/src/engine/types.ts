@@ -20,6 +20,10 @@ export interface TowerState {
   aimAngle: number;
   recoil: number;
   hitFlash: number;
+  poisonTimer: number;
+  poisonDps: number;
+  poisonTickTimer: number;
+  poisonTeam: TeamId | null;
 }
 
 export interface UnitState {
@@ -45,6 +49,13 @@ export interface UnitState {
   ultTimer: number;
   ultRevealTimer: number;
   ultTagiReady: boolean;
+  ultSaashaReady: boolean;
+  ultAntonnReady: boolean;
+  ultTickTimer: number;
+  poisonTimer: number;
+  poisonDps: number;
+  poisonTickTimer: number;
+  poisonTeam: TeamId | null;
 }
 
 export interface ProjectileState {
@@ -52,7 +63,15 @@ export interface ProjectileState {
   team: TeamId;
   sourceKind: 'unit' | 'tower';
   sourceDefId?: string;
-  style: 'tower_shell' | 'tagi_orb' | 'tagi_ult_orb' | 'drogon_fireball';
+  style:
+    | 'tower_shell'
+    | 'tagi_orb'
+    | 'tagi_ult_orb'
+    | 'drogon_fireball'
+    | 'drogon_flame_jet'
+    | 'saasha_arrow'
+    | 'saasha_poison_arrow'
+    | 'antonn_spear';
   x: number;
   y: number;
   targetX: number;
@@ -70,6 +89,8 @@ export interface ProjectileState {
   maxDistance?: number;
   hitTargetIds?: string[];
   fromUltimate?: boolean;
+  poisonDps?: number;
+  poisonDuration?: number;
 }
 
 export interface FxEvent {
@@ -81,7 +102,9 @@ export interface FxEvent {
     | 'tower_hit'
     | 'tower_destroy'
     | 'deploy'
-    | 'ultimate_activate';
+    | 'ultimate_activate'
+    | 'flame_geyser'
+    | 'lightning_strike';
   x: number;
   y: number;
   team: TeamId;
@@ -91,6 +114,7 @@ export interface FxEvent {
   color?: string;
   shielded?: boolean;
   isUltimate?: boolean;
+  isPoison?: boolean;
   age: number;
 }
 
@@ -132,6 +156,12 @@ export interface PlayerState {
   stats: PlayerMatchStats;
 }
 
+export interface TimeStopState {
+  team: TeamId;
+  remaining: number;
+  duration: number;
+}
+
 export interface GameState {
   tick: number;
   elapsed: number;
@@ -139,6 +169,7 @@ export interface GameState {
   isOvertime: boolean;
   overtimeRemaining: number;
   isDoubleCash: boolean;
+  timeStop: TimeStopState | null;
   status: MatchStatus;
   winner: TeamId | 'draw' | null;
   players: [PlayerState, PlayerState];

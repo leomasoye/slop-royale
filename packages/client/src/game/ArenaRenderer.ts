@@ -10,6 +10,8 @@ import {
   getAllCharacters,
   getCharacterDef,
   isInsideDeployZone,
+  isTowerPoisoned,
+  isUnitFrozenByTimeStop,
   type GameState,
 } from '@slop-royale/shared';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
@@ -92,6 +94,7 @@ interface TowerVisual {
   rubbleEmber: PIXI.Graphics;
   cracksGfx: PIXI.Graphics;
   pennant: PIXI.Graphics;
+  poisonGfx: PIXI.Graphics;
   flashSprite: PIXI.Sprite | null;
   hpFrame: PIXI.Graphics;
   hpTrailFill: PIXI.Graphics;
@@ -124,7 +127,9 @@ export class ArenaRenderer {
   });
   private pendingLayer = new PIXI.Graphics();
   private unitsLayer = new PIXI.Container();
+  private timeStopOverlay = new PIXI.Graphics();
   private vfxLayer = new VfxLayer();
+  private frozenEnvTime = 0;
 
   private towerVisuals: [TowerVisual | null, TowerVisual | null] = [null, null];
   private unitHandles = new Map<string, UnitVisualHandle>();
@@ -294,6 +299,8 @@ export class ArenaRenderer {
     this.world.addChild(this.unitsLayer);
     this.towerVisuals[1] = this.createTowerVisual(1);
     this.towerVisuals[0] = this.createTowerVisual(0);
+    this.timeStopOverlay.visible = false;
+    this.world.addChild(this.timeStopOverlay);
     this.world.addChild(this.vfxLayer.container);
 
     this.ghostLabel.anchor.set(0.5);
@@ -367,6 +374,9 @@ export class ArenaRenderer {
     const pennant = new PIXI.Graphics();
     pennant.position.set(0, -r * 1.05);
     intactGroup.addChild(pennant);
+
+    const poisonGfx = new PIXI.Graphics();
+    intactGroup.addChild(poisonGfx);
 
     container.addChild(intactGroup);
 
@@ -502,6 +512,7 @@ export class ArenaRenderer {
       rubbleEmber,
       cracksGfx,
       pennant,
+      poisonGfx,
       flashSprite,
       hpFrame,
       hpTrailFill,
@@ -570,6 +581,9 @@ export class ArenaRenderer {
   }
 
   resetVisuals(): void {
+    this.frozenEnvTime = 0;
+    this.timeStopOverlay.clear();
+    this.timeStopOverlay.visible = false;
     this.vfxLayer.reset();
     for (const handle of this.unitHandles.values()) {
       this.unitsLayer.removeChild(handle.container);
@@ -587,6 +601,7 @@ export class ArenaRenderer {
       visual.rubbleGroup.visible = false;
       visual.rubbleGroup.scale.set(1, 1);
       visual.cracksGfx.clear();
+      visual.poisonGfx.clear();
       visual.hpFrame.alpha = 1;
       visual.hpTrailFill.alpha = 1;
       visual.hpFill.alpha = 1;
@@ -601,13 +616,19 @@ export class ArenaRenderer {
   }
 
   sync(state: GameState, dt: number): void {
-    // Courant doux des douves
-    if (this.waterTiling) {
+    const isTimeStopped = state.timeStop !== null && state.timeStop.remaining > 0;
+    if (!isTimeStopped) {
+      this.frozenEnvTime = state.elapsed;
+    }
+    const envTime = isTimeStopped ? this.frozenEnvTime : state.elapsed;
+
+    // Courant doux des douves (figé pendant l'arrêt du temps)
+    if (this.waterTiling && !isTimeStopped) {
       this.waterTiling.tilePosition.x += dt * 16;
     }
 
     this.riverFoam.clear();
-    const offset = (state.elapsed * 22) % 72;
+    const offset = (envTime * 22) % 72;
     for (let x = -72 + offset; x < ARENA_WIDTH + 72; x += 72) {
       this.riverFoam
         .roundRect(x, RIVER_Y_MIN + 14, 24, 3, 1.5)
@@ -742,8 +763,8 @@ export class ArenaRenderer {
         }
       }
 
-      // Animation du fanion royal au vent
-      const wave = Math.sin(state.elapsed * 4.5 + i * 2) * 3.5;
+      // Animation du fanion royal au vent (figée pendant l'arrêt du temps)
+      const wave = Math.sin(envTime * 4.5 + i * 2) * 3.5;
       visual.pennant.clear();
       visual.pennant
         .moveTo(0, 0)
@@ -753,6 +774,23 @@ export class ArenaRenderer {
         .poly([1, -14, 18, -10 + wave, 1, -5])
         .fill({ color: i === 0 ? 0x0ac8b9 : 0xe11d48 })
         .stroke({ color: 0x091428, width: 1.5 });
+
+      visual.poisonGfx.clear();
+      if (!shouldExplode && isTowerPoisoned(tower)) {
+        const pPulse = 0.92 + 0.08 * Math.sin(state.elapsed * 8);
+        visual.poisonGfx
+          .ellipse(0, 8, tower.radius * 1.18 * pPulse, tower.radius * 0.72 * pPulse)
+          .fill({ color: 0x16a34a, alpha: 0.18 })
+          .stroke({ color: 0x4ade80, width: 2.4, alpha: 0.88 });
+        for (let b = 0; b < 4; b++) {
+          const bx = Math.sin(state.elapsed * 3.8 + b * 1.7) * tower.radius * 0.75;
+          const by = 4 - ((state.elapsed * 20 + b * 9) % (tower.radius * 1.5));
+          visual.poisonGfx
+            .circle(bx, by, 3)
+            .fill({ color: 0x86efac, alpha: 0.9 })
+            .stroke({ color: 0x14532d, width: 1 });
+        }
+      }
 
       const displayHp = shouldExplode ? 0 : tower.hp;
       const ratio = Math.max(0, Math.min(1, displayHp / tower.maxHp));
@@ -817,7 +855,30 @@ export class ArenaRenderer {
         this.unitHandles.set(unit.id, handle);
         this.unitsLayer.addChild(handle.container);
       }
-      this.spriteFactory.updateUnitVisual(handle, unit, state.elapsed, dt);
+      this.spriteFactory.updateUnitVisual(
+        handle,
+        unit,
+        state.elapsed,
+        dt,
+        isUnitFrozenByTimeStop(state, unit)
+      );
+    }
+
+    // Voile Vide Statique (arrêt du temps de Léoy)
+    this.timeStopOverlay.clear();
+    if (isTimeStopped && state.timeStop) {
+      const pulse = 0.85 + 0.15 * Math.sin(state.elapsed * 7);
+      const isAlly = state.timeStop.team === 0;
+      const borderColor = isAlly ? 0xa855f7 : 0xf43f5e;
+      this.timeStopOverlay.visible = true;
+      this.timeStopOverlay
+        .roundRect(4, 4, ARENA_WIDTH - 8, ARENA_HEIGHT - 8, 12)
+        .fill({ color: 0x1e1b4b, alpha: 0.26 })
+        .stroke({ color: borderColor, width: 4, alpha: 0.72 * pulse })
+        .roundRect(10, 10, ARENA_WIDTH - 20, ARENA_HEIGHT - 20, 10)
+        .stroke({ color: 0xfacc15, width: 1.5, alpha: 0.45 * pulse });
+    } else {
+      this.timeStopOverlay.visible = false;
     }
 
     for (const [id, handle] of this.unitHandles) {

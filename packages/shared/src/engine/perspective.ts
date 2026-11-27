@@ -35,6 +35,12 @@ export function toDisplayState(
 
   return {
     ...canonical,
+    timeStop: canonical.timeStop
+      ? {
+          ...canonical.timeStop,
+          team: flipTeam(canonical.timeStop.team),
+        }
+      : null,
     winner:
       canonical.winner === 0
         ? 1
@@ -60,6 +66,7 @@ export function toDisplayState(
         y: ARENA_HEIGHT - t0.y,
         aimAngle: -t0.aimAngle,
         targetId: flipTargetId(t0.targetId),
+        poisonTeam: t0.poisonTeam !== null ? flipTeam(t0.poisonTeam) : null,
       },
       {
         ...t1,
@@ -67,6 +74,7 @@ export function toDisplayState(
         y: ARENA_HEIGHT - t1.y,
         aimAngle: -t1.aimAngle,
         targetId: flipTargetId(t1.targetId),
+        poisonTeam: t1.poisonTeam !== null ? flipTeam(t1.poisonTeam) : null,
       },
     ],
     units: canonical.units.map((u) => ({
@@ -77,6 +85,7 @@ export function toDisplayState(
       facingUp: !u.facingUp,
       attackAngle: -u.attackAngle,
       targetId: flipTargetId(u.targetId),
+      poisonTeam: u.poisonTeam !== null ? flipTeam(u.poisonTeam) : null,
     })),
     projectiles: canonical.projectiles.map((p) => ({
       ...p,

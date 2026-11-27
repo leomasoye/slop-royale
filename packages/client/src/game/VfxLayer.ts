@@ -69,6 +69,12 @@ interface SmokePuff {
   ttl: number;
 }
 
+interface LightningBolt {
+  gfx: PIXI.Graphics;
+  age: number;
+  ttl: number;
+}
+
 export class VfxLayer {
   readonly container = new PIXI.Container();
   private projectilesGfx = new PIXI.Graphics();
@@ -81,6 +87,7 @@ export class VfxLayer {
   private debris: DebrisPiece[] = [];
   private bursts: FireBurst[] = [];
   private smokes: SmokePuff[] = [];
+  private lightningBolts: LightningBolt[] = [];
   private lastFxId = 0;
   private shakeIntensity = 0;
 
@@ -100,6 +107,7 @@ export class VfxLayer {
     for (const d of this.debris) d.gfx.destroy();
     for (const b of this.bursts) b.gfx.destroy();
     for (const sm of this.smokes) sm.gfx.destroy();
+    for (const lb of this.lightningBolts) lb.gfx.destroy();
 
     this.particles = [];
     this.shockwaves = [];
@@ -108,6 +116,7 @@ export class VfxLayer {
     this.debris = [];
     this.bursts = [];
     this.smokes = [];
+    this.lightningBolts = [];
   }
 
   private spawnParticles(
@@ -152,10 +161,20 @@ export class VfxLayer {
     this.shockwaves.push({ gfx, x, y, maxRadius, color, age: 0, ttl });
   }
 
-  private spawnSlash(x: number, y: number, kind: 'leoy' | 'viktor'): void {
+  private spawnSlash(x: number, y: number, kind: 'leoy' | 'leoy_ult' | 'viktor'): void {
     const gfx = new PIXI.Graphics();
     gfx.position.set(x, y);
-    if (kind === 'leoy') {
+    if (kind === 'leoy_ult') {
+      // Double croissant éthéré violet & or (Léoy Vide Statique)
+      gfx
+        .arc(0, 0, 29, -Math.PI * 0.85, Math.PI * 0.35)
+        .stroke({ color: 0xa855f7, width: 7.5 })
+        .arc(0, 0, 29, -Math.PI * 0.72, Math.PI * 0.25)
+        .stroke({ color: 0xfacc15, width: 3.5 })
+        .arc(0, 0, 22, Math.PI * 0.15, Math.PI * 1.15)
+        .stroke({ color: 0xe0e7ff, width: 3 });
+      gfx.rotation = (Math.random() - 0.5) * 1.6;
+    } else if (kind === 'leoy') {
       // Arc de lame bleue lumineuse
       gfx
         .arc(0, 0, 22, -Math.PI * 0.75, Math.PI * 0.25)
@@ -178,7 +197,79 @@ export class VfxLayer {
         .stroke({ color: 0xf8fafc, width: 2 });
     }
     this.effectsContainer.addChild(gfx);
-    this.slashes.push({ gfx, age: 0, ttl: 0.2 });
+    this.slashes.push({ gfx, age: 0, ttl: kind === 'leoy_ult' ? 0.26 : 0.2 });
+  }
+
+  private spawnLightningBolt(x: number, y: number, radius: number): void {
+    const gfx = new PIXI.Graphics();
+    const topY = y - 380;
+    const segments = 9;
+    const pts: number[] = [x + (Math.random() - 0.5) * 18, topY];
+
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const jitter = (1 - t * 0.4) * 26;
+      pts.push(x + (Math.random() - 0.5) * 2 * jitter, topY + (y - topY) * t);
+    }
+    pts.push(x, y);
+
+    const drawPolyline = (coords: number[], color: number, width: number, alpha: number) => {
+      gfx.moveTo(coords[0]!, coords[1]!);
+      for (let i = 2; i < coords.length; i += 2) {
+        gfx.lineTo(coords[i]!, coords[i + 1]!);
+      }
+      gfx.stroke({ color, width, alpha, cap: 'round', join: 'round' });
+    };
+
+    drawPolyline(pts, 0x38bdf8, 18, 0.45);
+    drawPolyline(pts, 0xfef08a, 9, 0.85);
+    drawPolyline(pts, 0xffffff, 4, 1);
+
+    // Deux ramifications secondaires
+    const fork1Idx = 4;
+    const fork1 = [
+      pts[fork1Idx]!,
+      pts[fork1Idx + 1]!,
+      pts[fork1Idx]! - 26,
+      pts[fork1Idx + 1]! + 42,
+      pts[fork1Idx]! - 44,
+      pts[fork1Idx + 1]! + 92,
+    ];
+    const fork2Idx = 8;
+    const fork2 = [
+      pts[fork2Idx]!,
+      pts[fork2Idx + 1]!,
+      pts[fork2Idx]! + 28,
+      pts[fork2Idx + 1]! + 38,
+      pts[fork2Idx]! + 46,
+      pts[fork2Idx + 1]! + 84,
+    ];
+    drawPolyline(fork1, 0x38bdf8, 6, 0.6);
+    drawPolyline(fork1, 0xffffff, 2.2, 0.9);
+    drawPolyline(fork2, 0x38bdf8, 5.5, 0.6);
+    drawPolyline(fork2, 0xffffff, 2, 0.9);
+
+    // Étoile d'impact électrique au sol
+    const starPts: number[] = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      const r = i % 2 === 0 ? 34 : 13;
+      starPts.push(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    gfx
+      .poly(starPts)
+      .fill({ color: 0xffffff, alpha: 0.92 })
+      .stroke({ color: 0x38bdf8, width: 3 });
+
+    this.effectsContainer.addChild(gfx);
+    this.lightningBolts.push({ gfx, age: 0, ttl: 0.42 });
+
+    this.spawnShockwave(x, y, radius, 0x38bdf8, 0.42);
+    this.spawnShockwave(x, y, radius * 0.72, 0xfef08a, 0.34);
+    this.spawnShockwave(x, y, radius * 1.18, 0xffffff, 0.28);
+    this.spawnParticles(x, y, 10, 0x38bdf8, [90, 220], 5.6, 0.4);
+    this.spawnParticles(x, y, 8, 0xfef08a, [75, 190], 4.8, 0.36);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 10);
   }
 
   private spawnDamageNumber(
@@ -187,25 +278,32 @@ export class VfxLayer {
     value: number,
     isTower: boolean,
     shielded = false,
-    isUltimate = false
+    isUltimate = false,
+    isPoison = false
   ): void {
-    const heavy = isUltimate || isTower || value >= 150;
+    const heavy = !isPoison && (isUltimate || isTower || value >= 150);
     const text = new PIXI.Text({
-      text: shielded ? `-${Math.round(value)} 🛡` : `-${Math.round(value)}`,
+      text: isPoison
+        ? `-${Math.round(value)} ☠`
+        : shielded
+          ? `-${Math.round(value)} 🛡`
+          : `-${Math.round(value)}`,
       style: {
         fontFamily: '"Cinzel", Georgia, serif',
-        fontSize: isUltimate ? 16 : isTower ? 15 : heavy ? 13.5 : 11.5,
+        fontSize: isPoison ? 12 : isUltimate ? 16 : isTower ? 15 : heavy ? 13.5 : 11.5,
         fontWeight: '900',
-        fill: shielded
-          ? 0x5eead4
-          : isUltimate
-            ? 0xfef08a
-            : isTower
-              ? 0xfaf0d7
-              : heavy
-                ? 0xfef08a
-                : 0xf0e6d2,
-        stroke: { color: 0x091428, width: 3.5 },
+        fill: isPoison
+          ? 0x86efac
+          : shielded
+            ? 0x5eead4
+            : isUltimate
+              ? 0xfef08a
+              : isTower
+                ? 0xfaf0d7
+                : heavy
+                  ? 0xfef08a
+                  : 0xf0e6d2,
+        stroke: { color: isPoison ? 0x052e16 : 0x091428, width: 3.5 },
       },
     });
     text.anchor.set(0.5);
@@ -431,7 +529,71 @@ export class VfxLayer {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 36) * 1.05, 0xc8aa6e, 0.28);
         this.spawnParticles(ev.x, ev.y, 12, 0x5eead4, [55, 130], 5.2, 0.34);
         this.shakeIntensity = Math.max(this.shakeIntensity, 3.5);
+      } else if (ev.sourceDefId === 'drogon') {
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 38) * 1.9, 0xf97316, 0.42);
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 38) * 1.35, 0xfacc15, 0.32);
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6;
+          this.spawnFireBurst(
+            ev.x + Math.cos(a) * 14,
+            ev.y + Math.sin(a) * 14,
+            12,
+            i % 2 === 0 ? 0xf97316 : 0xfacc15,
+            Math.cos(a) * 58,
+            Math.sin(a) * 58,
+            0.45,
+            1.35,
+            0.34
+          );
+        }
+        this.spawnParticles(ev.x, ev.y, 14, 0xfef08a, [70, 165], 5.5, 0.38);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+      } else if (ev.sourceDefId === 'leoy') {
+        this.spawnShockwave(ev.x, ev.y, 420, 0xa855f7, 0.58);
+        this.spawnShockwave(ev.x, ev.y, 320, 0xe0e7ff, 0.46);
+        this.spawnShockwave(ev.x, ev.y, 210, 0xfacc15, 0.36);
+        this.spawnParticles(ev.x, ev.y, 18, 0xc084fc, [90, 210], 5.8, 0.46);
+        this.spawnParticles(ev.x, ev.y, 10, 0xfef08a, [65, 160], 4.8, 0.38);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8);
+      } else if (ev.sourceDefId === 'saasha') {
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 24) * 1.6, 0x22c55e, 0.36);
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 24) * 1.15, 0x84cc16, 0.28);
+        this.spawnParticles(ev.x, ev.y, 10, 0x86efac, [55, 130], 4.8, 0.34);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3);
+      } else if (ev.sourceDefId === 'antonn') {
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.7, 0x38bdf8, 0.38);
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.2, 0xfacc15, 0.3);
+        this.spawnParticles(ev.x, ev.y, 10, 0x38bdf8, [60, 145], 5.0, 0.35);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4);
       }
+      return;
+    }
+
+    if (ev.type === 'lightning_strike') {
+      this.spawnLightningBolt(ev.x, ev.y, ev.radius ?? 72);
+      return;
+    }
+
+    if (ev.type === 'flame_geyser') {
+      const r = ev.radius ?? 68;
+      this.spawnShockwave(ev.x, ev.y, r, 0xf97316, 0.38);
+      this.spawnShockwave(ev.x, ev.y, r * 0.72, 0xfef08a, 0.28);
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+        const dist = r * (0.42 + Math.random() * 0.32);
+        this.spawnFireBurst(
+          ev.x + Math.cos(a) * dist * 0.55,
+          ev.y + Math.sin(a) * dist * 0.55,
+          11 + Math.random() * 4,
+          i % 2 === 0 ? 0xf97316 : 0xef4444,
+          Math.cos(a) * 32,
+          Math.sin(a) * 32 - 22,
+          0.4,
+          1.3,
+          0.32
+        );
+      }
+      this.spawnParticles(ev.x, ev.y, 8, 0xfef08a, [45, 120], 4.6, 0.34);
       return;
     }
 
@@ -443,9 +605,25 @@ export class VfxLayer {
     }
 
     if (ev.type === 'hit') {
+      if (ev.isPoison) {
+        this.spawnParticles(ev.x, ev.y, 5, 0x22c55e, [35, 85], 4.4, 0.34);
+        this.spawnParticles(ev.x, ev.y, 3, 0x86efac, [25, 65], 3.2, 0.28);
+        if (ev.value) {
+          this.spawnDamageNumber(ev.x, ev.y, ev.value, false, false, false, true);
+        }
+        return;
+      }
       if (ev.sourceDefId === 'leoy') {
-        this.spawnSlash(ev.x, ev.y, 'leoy');
-        this.spawnParticles(ev.x, ev.y, 6, 0x0ac8b9, [60, 125], 4.5, 0.24);
+        this.spawnSlash(ev.x, ev.y, ev.isUltimate ? 'leoy_ult' : 'leoy');
+        this.spawnParticles(
+          ev.x,
+          ev.y,
+          ev.isUltimate ? 9 : 6,
+          ev.isUltimate ? 0xc084fc : 0x0ac8b9,
+          [60, 145],
+          ev.isUltimate ? 5.2 : 4.5,
+          0.26
+        );
       } else if (ev.sourceDefId === 'viktor') {
         this.spawnSlash(ev.x, ev.y, 'viktor');
         this.spawnParticles(ev.x, ev.y, 5, 0xc084fc, [65, 130], 3.8, 0.2);
@@ -459,12 +637,30 @@ export class VfxLayer {
       } else if (ev.sourceDefId === 'tagi') {
         this.spawnShockwave(ev.x, ev.y, 22, 0x0ac8b9, 0.24);
         this.spawnParticles(ev.x, ev.y, 6, 0xfef08a, [55, 120], 4.6, 0.25);
+      } else if (ev.sourceDefId === 'saasha') {
+        this.spawnParticles(ev.x, ev.y, 5, ev.isUltimate ? 0x22c55e : 0x4ade80, [55, 115], 4.0, 0.24);
+        this.spawnParticles(ev.x, ev.y, 3, 0xe2e8f0, [40, 95], 3.0, 0.2);
+      } else if (ev.sourceDefId === 'antonn') {
+        this.spawnParticles(ev.x, ev.y, 7, 0x38bdf8, [65, 145], 4.8, 0.28);
+        this.spawnParticles(ev.x, ev.y, 4, 0xfacc15, [50, 115], 4.0, 0.24);
       } else {
         this.spawnParticles(ev.x, ev.y, 6, 0xfde047, [55, 115], 4.8, 0.24);
       }
       if (ev.isUltimate) {
-        this.spawnShockwave(ev.x, ev.y, 44, 0xfacc15, 0.3);
-        this.spawnParticles(ev.x, ev.y, 10, 0xfef08a, [80, 175], 6.0, 0.32);
+        const ultRing =
+          ev.sourceDefId === 'saasha'
+            ? 0x22c55e
+            : ev.sourceDefId === 'antonn'
+              ? 0x38bdf8
+              : 0xfacc15;
+        const ultSpark =
+          ev.sourceDefId === 'saasha'
+            ? 0x86efac
+            : ev.sourceDefId === 'antonn'
+              ? 0x38bdf8
+              : 0xfef08a;
+        this.spawnShockwave(ev.x, ev.y, 44, ultRing, 0.3);
+        this.spawnParticles(ev.x, ev.y, 10, ultSpark, [80, 175], 6.0, 0.32);
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
       }
       if (ev.shielded) {
@@ -478,6 +674,14 @@ export class VfxLayer {
     }
 
     if (ev.type === 'tower_hit') {
+      if (ev.isPoison) {
+        this.spawnParticles(ev.x, ev.y, 5, 0x22c55e, [35, 90], 4.8, 0.34);
+        this.spawnParticles(ev.x, ev.y, 3, 0x86efac, [25, 65], 3.5, 0.28);
+        if (ev.value) {
+          this.spawnDamageNumber(ev.x, ev.y, ev.value, true, false, false, true);
+        }
+        return;
+      }
       const sparkColor =
         ev.sourceDefId === 'aleix'
           ? 0x4ade80
@@ -485,10 +689,20 @@ export class VfxLayer {
             ? 0x0ac8b9
             : ev.sourceDefId === 'drogon'
               ? 0xf97316
-              : 0xc8aa6e;
+              : ev.sourceDefId === 'saasha'
+                ? 0x22c55e
+                : ev.sourceDefId === 'antonn'
+                  ? 0x38bdf8
+                  : 0xc8aa6e;
       this.spawnParticles(ev.x, ev.y, 8, sparkColor, [65, 135], 5.5, 0.3);
       if (ev.isUltimate) {
-        this.spawnShockwave(ev.x, ev.y, 52, 0xfacc15, 0.34);
+        this.spawnShockwave(
+          ev.x,
+          ev.y,
+          52,
+          ev.sourceDefId === 'antonn' ? 0x38bdf8 : 0xfacc15,
+          0.34
+        );
       }
       if (ev.value) {
         this.spawnDamageNumber(ev.x, ev.y, ev.value, true, false, ev.isUltimate);
@@ -501,7 +715,9 @@ export class VfxLayer {
             ? 4.2
             : ev.sourceDefId === 'drogon'
               ? 3.2
-              : 2.6
+              : ev.sourceDefId === 'antonn'
+                ? 2.8
+                : 2.6
       );
       return;
     }
@@ -509,19 +725,20 @@ export class VfxLayer {
     if (ev.type === 'splash') {
       const isAleix = ev.sourceDefId === 'aleix';
       const isDrogon = ev.sourceDefId === 'drogon';
+      const isAntonn = ev.sourceDefId === 'antonn';
       this.spawnShockwave(
         ev.x,
         ev.y,
         ev.radius ?? 36,
-        isAleix ? 0x4ade80 : isDrogon ? 0xf97316 : 0x0ac8b9,
+        isAleix ? 0x4ade80 : isDrogon ? 0xf97316 : isAntonn ? 0x38bdf8 : 0x0ac8b9,
         0.34
       );
-      if (isDrogon || isAleix) {
+      if (isDrogon || isAleix || isAntonn) {
         this.spawnShockwave(
           ev.x,
           ev.y,
           (ev.radius ?? 36) * 0.65,
-          isAleix ? 0xfef08a : 0xfacc15,
+          isAleix ? 0xfef08a : isAntonn ? 0xfef08a : 0xfacc15,
           0.26
         );
       }
@@ -529,7 +746,7 @@ export class VfxLayer {
         ev.x,
         ev.y,
         8,
-        isAleix ? 0x86efac : isDrogon ? 0xfef08a : 0x5eead4,
+        isAleix ? 0x86efac : isDrogon ? 0xfef08a : isAntonn ? 0x38bdf8 : 0x5eead4,
         [55, 130],
         4.5,
         0.28
@@ -568,6 +785,57 @@ export class VfxLayer {
           .stroke({ color: INK, width: 2 });
         this.projectilesGfx
           .circle(proj.x - 1, proj.y - 1, 2.6)
+          .fill({ color: 0xfef9c3 });
+      } else if (proj.style === 'drogon_flame_jet') {
+        // Jet de flammes rugissant et allongé de Drogon (Ultime)
+        const nx = -dy;
+        const ny = dx;
+        const flicker = 1 + 0.16 * Math.sin(state.elapsed * 32 + proj.x * 0.2);
+
+        const outerTail = 64;
+        const outerW = 14 * flicker;
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 12,
+            proj.y + dy * 12,
+            proj.x - dx * outerTail * 0.35 + nx * outerW,
+            proj.y - dy * outerTail * 0.35 + ny * outerW,
+            proj.x - dx * outerTail,
+            proj.y - dy * outerTail,
+            proj.x - dx * outerTail * 0.35 - nx * outerW,
+            proj.y - dy * outerTail * 0.35 - ny * outerW,
+          ])
+          .fill({ color: 0xdc2626, alpha: 0.78 })
+          .stroke({ color: 0xf97316, width: 2.2, alpha: 0.9 });
+
+        const midTail = 46;
+        const midW = 9.5 * flicker;
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 9,
+            proj.y + dy * 9,
+            proj.x - dx * midTail * 0.32 + nx * midW,
+            proj.y - dy * midTail * 0.32 + ny * midW,
+            proj.x - dx * midTail,
+            proj.y - dy * midTail,
+            proj.x - dx * midTail * 0.32 - nx * midW,
+            proj.y - dy * midTail * 0.32 - ny * midW,
+          ])
+          .fill({ color: 0xf97316, alpha: 0.92 });
+
+        const coreTail = 28;
+        const coreW = 5 * flicker;
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 6,
+            proj.y + dy * 6,
+            proj.x - dx * coreTail * 0.3 + nx * coreW,
+            proj.y - dy * coreTail * 0.3 + ny * coreW,
+            proj.x - dx * coreTail,
+            proj.y - dy * coreTail,
+            proj.x - dx * coreTail * 0.3 - nx * coreW,
+            proj.y - dy * coreTail * 0.3 - ny * coreW,
+          ])
           .fill({ color: 0xfef9c3 });
       } else if (proj.style === 'drogon_fireball') {
         // Boule de feu draconique de Drogon
@@ -609,6 +877,87 @@ export class VfxLayer {
         this.projectilesGfx
           .circle(proj.x, proj.y, 9.5 * pulse)
           .fill({ color: 0xfef9c3 });
+      } else if (proj.style === 'saasha_arrow' || proj.style === 'saasha_poison_arrow') {
+        const isPoisonArrow = proj.style === 'saasha_poison_arrow';
+        const nx = -dy;
+        const ny = dx;
+
+        if (isPoisonArrow) {
+          this.projectilesGfx
+            .moveTo(proj.x - dx * 28, proj.y - dy * 28)
+            .lineTo(proj.x, proj.y)
+            .stroke({ color: 0x22c55e, width: 7.5, alpha: 0.45 });
+          this.projectilesGfx
+            .moveTo(proj.x - dx * 18, proj.y - dy * 18)
+            .lineTo(proj.x, proj.y)
+            .stroke({ color: 0x86efac, width: 3.5, alpha: 0.85 });
+        } else {
+          this.projectilesGfx
+            .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+            .lineTo(proj.x, proj.y)
+            .stroke({ color: 0xa7f3d0, width: 2.5, alpha: 0.45 });
+        }
+
+        // Empennage + fût
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 14, proj.y - dy * 14)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: isPoisonArrow ? 0x166534 : 0x785a28, width: 2.8 });
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 14 + nx * 3.5, proj.y - dy * 14 + ny * 3.5)
+          .lineTo(proj.x - dx * 10, proj.y - dy * 10)
+          .lineTo(proj.x - dx * 14 - nx * 3.5, proj.y - dy * 14 - ny * 3.5)
+          .stroke({ color: isPoisonArrow ? 0x4ade80 : 0x34d399, width: 2 });
+
+        // Pointe de flèche
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 6,
+            proj.y + dy * 6,
+            proj.x - dx * 2 + nx * 4,
+            proj.y - dy * 2 + ny * 4,
+            proj.x - dx * 2 - nx * 4,
+            proj.y - dy * 2 - ny * 4,
+          ])
+          .fill({ color: isPoisonArrow ? 0xd9f99d : 0xe2e8f0 })
+          .stroke({ color: isPoisonArrow ? 0x15803d : INK, width: 1.5 });
+      } else if (proj.style === 'antonn_spear') {
+        // Lance dorée héroïque d'Antonn + traînée électrique
+        const nx = -dy;
+        const ny = dx;
+
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 34, proj.y - dy * 34)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x38bdf8, width: 5, alpha: 0.48 });
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 24, proj.y - dy * 24)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xe0f2fe, width: 2.2, alpha: 0.8 });
+
+        // Hampe en bronze/or
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 32, proj.y - dy * 32)
+          .lineTo(proj.x - dx * 2, proj.y - dy * 2)
+          .stroke({ color: INK, width: 5.5 })
+          .moveTo(proj.x - dx * 32, proj.y - dy * 32)
+          .lineTo(proj.x - dx * 2, proj.y - dy * 2)
+          .stroke({ color: 0xd4af37, width: 3.4 });
+
+        // Fer de lance doré/acier tranchant
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 10,
+            proj.y + dy * 10,
+            proj.x - dx * 4 + nx * 5.2,
+            proj.y - dy * 4 + ny * 5.2,
+            proj.x - dx * 1.5,
+            proj.y - dy * 1.5,
+            proj.x - dx * 4 - nx * 5.2,
+            proj.y - dy * 4 - ny * 5.2,
+          ])
+          .fill({ color: 0xfef08a })
+          .stroke({ color: INK, width: 1.8 });
       } else {
         // Orbe dorée arcanique de Tagi
         this.projectilesGfx
@@ -758,6 +1107,19 @@ export class VfxLayer {
       nextSmokes.push(sm);
     }
     this.smokes = nextSmokes;
+
+    const nextBolts: LightningBolt[] = [];
+    for (const lb of this.lightningBolts) {
+      lb.age += dt;
+      if (lb.age >= lb.ttl) {
+        lb.gfx.destroy();
+        continue;
+      }
+      const life = 1 - lb.age / lb.ttl;
+      lb.gfx.alpha = life * (lb.age < 0.08 ? 1 : 0.8 + 0.2 * Math.sin(lb.age * 90));
+      nextBolts.push(lb);
+    }
+    this.lightningBolts = nextBolts;
 
     let shakeX = 0;
     let shakeY = 0;

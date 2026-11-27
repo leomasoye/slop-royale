@@ -638,6 +638,82 @@ function tryUltimatePhase(
       if (hasAleix && activateUltimate(state, 1, defId)) {
         return true;
       }
+    } else if (defId === 'drogon') {
+      const hasDrogon = state.units.some(
+        (u) =>
+          u.team === 1 &&
+          u.defId === 'drogon' &&
+          u.hp > 0 &&
+          u.ultTimer <= 0 &&
+          (u.y > 260 ||
+            state.units.some(
+              (e) =>
+                e.team === 0 &&
+                e.hp > 0 &&
+                !isUnitStealthed(e) &&
+                Math.hypot(e.x - u.x, e.y - u.y) <= 195
+            ))
+      );
+      if (hasDrogon && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'leoy') {
+      const hasLeoy = state.units.some(
+        (u) =>
+          u.team === 1 &&
+          u.defId === 'leoy' &&
+          u.hp > u.maxHp * 0.45 &&
+          u.ultTimer <= 0 &&
+          (u.y > 280 ||
+            state.units.some(
+              (e) =>
+                e.team === 0 &&
+                e.hp > 0 &&
+                !isUnitStealthed(e) &&
+                Math.hypot(e.x - u.x, e.y - u.y) <= 165
+            ))
+      );
+      if (hasLeoy && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'saasha') {
+      const hasSaasha = state.units.some(
+        (u) =>
+          u.team === 1 &&
+          u.defId === 'saasha' &&
+          u.hp > 0 &&
+          !u.ultSaashaReady &&
+          (u.y > 220 ||
+            state.units.some(
+              (e) =>
+                e.team === 0 &&
+                e.hp > 0 &&
+                !isUnitStealthed(e) &&
+                Math.hypot(e.x - u.x, e.y - u.y) <= 195
+            ))
+      );
+      if (hasSaasha && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'antonn') {
+      const hasAntonn = state.units.some(
+        (u) =>
+          u.team === 1 &&
+          u.defId === 'antonn' &&
+          u.hp > 0 &&
+          !u.ultAntonnReady &&
+          (u.y > 430 ||
+            state.units.some(
+              (e) =>
+                e.team === 0 &&
+                e.hp > 0 &&
+                !isUnitStealthed(e) &&
+                Math.hypot(e.x - u.x, e.y - u.y) <= 195
+            ))
+      );
+      if (hasAntonn && activateUltimate(state, 1, defId)) {
+        return true;
+      }
     }
   }
   return false;

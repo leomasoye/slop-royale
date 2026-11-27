@@ -5,8 +5,15 @@ import {
   getCharacterDef,
   type BotDifficulty,
 } from '@slop-royale/shared';
+import type { StoredSession } from '../net/MultiplayerClient';
 import { InstallBanner } from '../pwa/InstallBanner';
+import { extractRoomCode } from '../utils/clipboard';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
+
+export type OnlineAction =
+  | { kind: 'creating' }
+  | { kind: 'joining'; code: string }
+  | { kind: 'reconnecting'; code: string };
 
 interface LobbyOverlayProps {
   difficulty: BotDifficulty;
@@ -17,8 +24,16 @@ interface LobbyOverlayProps {
   onStartSolo: () => void;
   onCreateOnlineRoom: () => void;
   onJoinOnlineRoom: (code: string) => void;
-  onlineBusy: boolean;
+  serverStatus: 'checking' | 'online' | 'offline';
+  onRetryServerCheck: () => void;
+  onlineAction: OnlineAction | null;
+  onCancelOnlineAction: () => void;
   onlineError: string | null;
+  onClearOnlineError: () => void;
+  initialJoinCode?: string;
+  storedSession: StoredSession | null;
+  onReconnectStoredSession: (session: StoredSession) => void;
+  onDismissStoredSession: () => void;
 }
 
 const DIFFICULTIES: { id: BotDifficulty; label: string; hint: string }[] = [
@@ -36,11 +51,28 @@ export function LobbyOverlay({
   onStartSolo,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
-  onlineBusy,
+  serverStatus,
+  onRetryServerCheck,
+  onlineAction,
+  onCancelOnlineAction,
   onlineError,
+  onClearOnlineError,
+  initialJoinCode = '',
+  storedSession,
+  onReconnectStoredSession,
+  onDismissStoredSession,
 }: LobbyOverlayProps) {
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(initialJoinCode);
   const avgCost = getAverageDeckCost(activeDeck);
+  const isBusy = onlineAction !== null;
+
+  const actionLabel = onlineAction
+    ? onlineAction.kind === 'creating'
+      ? 'Création du salon…'
+      : onlineAction.kind === 'reconnecting'
+        ? `Reconnexion au salon ${onlineAction.code}…`
+        : `Connexion au salon ${onlineAction.code}…`
+    : null;
 
   return (
     <div className="relative h-full w-full flex flex-col items-center justify-center px-5 py-6 overflow-y-auto bg-[#060D1A]">
@@ -171,29 +203,115 @@ export function LobbyOverlay({
 
         {/* Panneau Duel entre Amis (En ligne) */}
         <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
               Duel en Ligne (1v1)
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#0A323C] border border-[#0AC8B9]/65 text-[#CDFAFA] font-royal font-black text-[10px] uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0AC8B9] animate-pulse" />
-              Live
-            </span>
+
+            {serverStatus === 'online' ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0A323C] border border-[#0AC8B9]/65 text-[#CDFAFA] font-royal font-black text-[10px] uppercase">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0AC8B9] animate-pulse" />
+                Serveur prêt
+              </span>
+            ) : serverStatus === 'checking' ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full royal-stone-bar text-[#FEF08A] font-royal font-black text-[10px] uppercase">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FACC15] animate-pulse" />
+                Vérification…
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onRetryServerCheck}
+                title="Cliquer pour revérifier le serveur"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#4C0519]/90 border border-[#FB7185]/60 text-[#FFE4E6] font-royal font-black text-[10px] uppercase cursor-pointer hover:brightness-110"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FB7185]" />
+                Hors ligne
+              </button>
+            )}
           </div>
 
-          <button
-            type="button"
-            disabled={onlineBusy}
-            onClick={onCreateOnlineRoom}
-            className="w-full py-3 px-4 rounded-xl royal-blue-btn font-royal font-black text-sm uppercase tracking-wider cursor-pointer disabled:opacity-60"
-          >
-            {onlineBusy ? 'Connexion...' : 'Créer un Salon'}
-          </button>
+          {/* Alerte claire si le serveur backend ne répond pas */}
+          {serverStatus === 'offline' && (
+            <div className="royal-crimson-banner rounded-xl p-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-royal font-bold text-[11px] text-[#FFE4E6]">
+                  Serveur multijoueur inaccessible
+                </div>
+                <div className="text-[11px] text-[#FECDD3]/90 leading-snug">
+                  Lance <code className="px-1 py-0.5 rounded bg-[#091428]/70 text-[#FAF0D7]">npm run dev</code> pour démarrer le serveur, puis réessaie.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onRetryServerCheck}
+                className="px-2.5 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase shrink-0 cursor-pointer"
+              >
+                Réessayer
+              </button>
+            </div>
+          )}
 
+          {/* Bannière de reprise si une session récente existe */}
+          {storedSession && !isBusy && (
+            <div className="royal-parchment rounded-xl p-2.5 flex items-center justify-between gap-2 border-[#0AC8B9]/45">
+              <div className="min-w-0">
+                <div className="font-royal font-bold text-[11px] text-[#0AC8B9] uppercase">
+                  Salon {storedSession.code} en cours
+                </div>
+                <div className="text-[11px] text-[#A09B8C]">
+                  Tu peux reprendre ton duel interrompu.
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onReconnectStoredSession(storedSession)}
+                  className="px-2.5 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-[10px] uppercase cursor-pointer"
+                >
+                  Reprendre
+                </button>
+                <button
+                  type="button"
+                  onClick={onDismissStoredSession}
+                  aria-label="Ignorer la session"
+                  className="w-7 h-7 rounded-lg royal-stone-bar font-bold text-xs text-[#A09B8C] hover:text-[#F0E6D2] cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Créer un salon + explication */}
+          <div className="space-y-1">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onCreateOnlineRoom}
+              className="w-full py-3 px-4 rounded-xl royal-blue-btn font-royal font-black text-sm uppercase tracking-wider cursor-pointer disabled:opacity-60"
+            >
+              Créer un Salon
+            </button>
+            <p className="text-center text-[11px] text-[#A09B8C]">
+              Génère un lien direct à envoyer à ton ami
+            </p>
+          </div>
+
+          {/* Séparateur clair */}
+          <div className="flex items-center gap-2">
+            <span className="h-[1px] flex-1 bg-[#785A28]/50" />
+            <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]/80">
+              ou rejoindre un ami
+            </span>
+            <span className="h-[1px] flex-1 bg-[#785A28]/50" />
+          </div>
+
+          {/* Rejoindre via code ou lien collé */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (joinCode.trim().length >= 4 && !onlineBusy) {
+              if (joinCode.trim().length >= 4 && !isBusy) {
                 onJoinOnlineRoom(joinCode.trim());
               }
             }}
@@ -202,23 +320,49 @@ export function LobbyOverlay({
             <input
               type="text"
               value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 6))}
-              placeholder="CODE (EX: K7M2)"
-              aria-label="Code du salon"
-              className="flex-1 min-w-0 rounded-xl bg-[#050B16] border border-[#785A28] px-3 py-2 font-royal font-black text-sm uppercase tracking-widest text-[#F0E6D2] placeholder:text-[#64748B] placeholder:tracking-normal focus:outline-none focus:border-[#0AC8B9] focus:shadow-[0_0_12px_rgba(10,200,185,0.28)]"
+              onChange={(e) => setJoinCode(extractRoomCode(e.target.value))}
+              placeholder="Code (K7M2) ou lien collé"
+              aria-label="Code du salon ou lien d'invitation"
+              className="flex-1 min-w-0 rounded-xl bg-[#050B16] border border-[#785A28] px-3 py-2 font-royal font-black text-sm uppercase tracking-widest text-[#F0E6D2] placeholder:text-[#64748B] placeholder:tracking-normal placeholder:font-sans placeholder:font-medium placeholder:text-xs placeholder:normal-case focus:outline-none focus:border-[#0AC8B9] focus:shadow-[0_0_12px_rgba(10,200,185,0.28)]"
             />
             <button
               type="submit"
-              disabled={onlineBusy || joinCode.trim().length < 4}
+              disabled={isBusy || joinCode.trim().length < 4}
               className="px-4 py-2 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50"
             >
               Rejoindre
             </button>
           </form>
 
+          {/* État de connexion en cours avec bouton Annuler */}
+          {actionLabel && (
+            <div className="royal-parchment rounded-xl px-3 py-2 flex items-center justify-between gap-2 border-[#0AC8B9]/55">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-[#0AC8B9] animate-pulse shrink-0" />
+                <span className="text-xs font-bold text-[#CDFAFA] truncate">{actionLabel}</span>
+              </div>
+              <button
+                type="button"
+                onClick={onCancelOnlineAction}
+                className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#F0E6D2] shrink-0 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          )}
+
+          {/* Erreur lisible avec fermeture */}
           {onlineError && (
-            <div className="rounded-lg bg-[#4C0519]/90 border border-[#FB7185]/50 px-3 py-1.5 text-xs font-semibold text-[#FFE4E6]">
-              {onlineError}
+            <div className="rounded-xl bg-[#4C0519]/90 border border-[#FB7185]/60 px-3 py-2 flex items-start justify-between gap-2 text-xs font-semibold text-[#FFE4E6]">
+              <span>{onlineError}</span>
+              <button
+                type="button"
+                onClick={onClearOnlineError}
+                aria-label="Fermer l'erreur"
+                className="text-[#FECDD3] hover:text-white font-bold leading-none px-1 cursor-pointer shrink-0"
+              >
+                ×
+              </button>
             </div>
           )}
         </div>

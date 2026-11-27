@@ -19,18 +19,45 @@ import {
   type MatchStatus,
   type PlayerMatchStats,
   type TeamId,
+  type TimeStopState,
 } from '@slop-royale/shared';
 import { ArenaRenderer } from './game/ArenaRenderer';
-import { MultiplayerClient, getStoredSession } from './net/MultiplayerClient';
+import {
+  MultiplayerClient,
+  checkServerHealth,
+  clearStoredSession,
+  getStoredSession,
+  type ConnectionStatus,
+  type StoredSession,
+} from './net/MultiplayerClient';
 import { StateInterpolator } from './net/StateInterpolator';
 import { loadDeckStore, saveDeckStore, type DeckStore } from './storage/deckStorage';
 import { CashBar } from './ui/CashBar';
 import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
-import { LobbyOverlay } from './ui/LobbyOverlay';
+import { LobbyOverlay, type OnlineAction } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
 import { OnlineRoomModal } from './ui/OnlineRoomModal';
 import { UltimateBar, type UltimateHudItem } from './ui/UltimateBar';
+import { extractRoomCode } from './utils/clipboard';
+
+function readInitialRoomCode(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('room');
+    if (!raw) return null;
+    const clean = extractRoomCode(raw);
+    return clean.length >= 4 ? clean : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearRoomQueryParam(): void {
+  if (window.location.search) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+}
 
 function formatClock(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
@@ -48,6 +75,7 @@ interface HudSnapshot {
   isOvertime: boolean;
   overtimeRemaining: number;
   isDoubleCash: boolean;
+  timeStop: TimeStopState | null;
   status: MatchStatus;
   winner: TeamId | 'draw' | null;
   myHp: number;
@@ -70,7 +98,13 @@ function extractHud(state: GameState): HudSnapshot {
       (u) => u.team === 0 && u.defId === defId && u.hp > 0
     );
     const isOnField = myUnits.length > 0;
-    const isActive = myUnits.some((u) => u.ultTimer > 0 || u.ultTagiReady);
+    const isActive = myUnits.some(
+      (u) =>
+        u.ultTimer > 0 ||
+        u.ultTagiReady ||
+        u.ultSaashaReady ||
+        u.ultAntonnReady
+    );
     ultimates.push({
       defId,
       charge,
@@ -90,6 +124,7 @@ function extractHud(state: GameState): HudSnapshot {
     isOvertime: state.isOvertime,
     overtimeRemaining: state.overtimeRemaining,
     isDoubleCash: state.isDoubleCash,
+    timeStop: state.timeStop ? { ...state.timeStop } : null,
     status: state.status,
     winner: state.winner,
     myHp: state.towers[0].hp,
@@ -110,13 +145,21 @@ export default function App() {
   const [deckStore, setDeckStore] = useState<DeckStore>(() => loadDeckStore());
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
 
-  const [onlineBusy, setOnlineBusy] = useState(false);
+  const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [lanIps, setLanIps] = useState<string[]>([]);
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('idle');
+  const [onlineAction, setOnlineAction] = useState<OnlineAction | null>(null);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
   const [opponentDisconnectSec, setOpponentDisconnectSec] = useState<number | null>(null);
   const [rematchVotes, setRematchVotes] = useState<TeamId[]>([]);
   const [opponentConnected, setOpponentConnected] = useState(true);
+  const [storedSession, setStoredSession] = useState<StoredSession | null>(() =>
+    getStoredSession()
+  );
+  const pendingInviteCodeRef = useRef<string | null>(readInitialRoomCode());
+  const [initialJoinCode] = useState<string>(() => pendingInviteCodeRef.current ?? '');
 
   const activeDeck = deckStore.decks[deckStore.activeIndex]!;
   const activeDeckRef = useRef<string[]>(activeDeck);
@@ -174,26 +217,60 @@ export default function App() {
     setHudState(extractHud(gameStateRef.current));
   }, []);
 
+  const refreshServerHealth = useCallback(async () => {
+    setServerStatus((prev) => (prev === 'online' ? prev : 'checking'));
+    const res = await checkServerHealth();
+    setServerStatus(res.online ? 'online' : 'offline');
+    if (res.lanIps) {
+      setLanIps(res.lanIps);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (screen !== 'lobby') return;
+    let active = true;
+    setServerStatus('checking');
+    void checkServerHealth().then((res) => {
+      if (!active) return;
+      setServerStatus(res.online ? 'online' : 'offline');
+      if (res.lanIps) {
+        setLanIps(res.lanIps);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [screen]);
+
   const ensureMpClient = useCallback((): MultiplayerClient => {
     if (mpClientRef.current) return mpClientRef.current;
 
     const client = new MultiplayerClient({
+      onStatusChange: (status) => {
+        setConnectionStatus(status);
+      },
       onRoomCreated: (code, team) => {
         localTeamRef.current = team;
-        setOnlineBusy(false);
+        setOnlineAction(null);
         setOnlineError(null);
         setActiveRoomCode(code);
         setWaitingRoomCode(code);
         setOpponentDisconnectSec(null);
         setRematchVotes([]);
         setOpponentConnected(true);
+        setStoredSession(getStoredSession());
       },
-      onRoomJoined: (code, team) => {
+      onRoomJoined: (code, team, _token, playerCount) => {
         localTeamRef.current = team;
-        setOnlineBusy(false);
+        setOnlineAction(null);
         setOnlineError(null);
         setActiveRoomCode(code);
         setOpponentDisconnectSec(null);
+        setStoredSession(getStoredSession());
+        clearRoomQueryParam();
+        if (playerCount < 2) {
+          setWaitingRoomCode(code);
+        }
       },
       onRoomStatus: (status) => {
         setRematchVotes(status.rematchVotes);
@@ -206,10 +283,13 @@ export default function App() {
         interpolatorRef.current.pushSnapshot(display, performance.now());
         gameStateRef.current = display;
         rendererRef.current?.resetVisuals();
+        clearRoomQueryParam();
         setShowEndModal(false);
         setSelectedCardId(null);
         draggingCardRef.current = null;
         pointerPosRef.current = null;
+        setOnlineAction(null);
+        setOnlineError(null);
         setWaitingRoomCode(null);
         setOpponentDisconnectSec(null);
         setRematchVotes([]);
@@ -233,56 +313,91 @@ export default function App() {
         setOpponentConnected(true);
       },
       onError: (msg) => {
-        setOnlineBusy(false);
+        setOnlineAction(null);
         setOnlineError(msg);
+        setStoredSession(getStoredSession());
+        void refreshServerHealth();
       },
     });
 
     mpClientRef.current = client;
     return client;
-  }, []);
+  }, [refreshServerHealth]);
 
   const handleCreateOnlineRoom = useCallback(() => {
     setOnlineError(null);
-    setOnlineBusy(true);
+    setOnlineAction({ kind: 'creating' });
     ensureMpClient().createRoom(activeDeckRef.current);
   }, [ensureMpClient]);
 
   const handleJoinOnlineRoom = useCallback(
     (code: string) => {
-      const clean = code.trim().toUpperCase();
-      if (!clean) return;
+      const clean = extractRoomCode(code);
+      if (clean.length < 4) return;
       setOnlineError(null);
-      setOnlineBusy(true);
+      setOnlineAction({ kind: 'joining', code: clean });
       const stored = getStoredSession(clean);
       ensureMpClient().joinRoom(clean, activeDeckRef.current, stored?.sessionToken);
     },
     [ensureMpClient]
   );
 
+  const handleCancelOnlineAction = useCallback(() => {
+    mpClientRef.current?.leaveRoom();
+    setOnlineAction(null);
+    setOnlineError(null);
+    setWaitingRoomCode(null);
+    setActiveRoomCode(null);
+    setStoredSession(null);
+  }, []);
+
+  const handleReconnectStoredSession = useCallback(
+    (session: StoredSession) => {
+      setOnlineError(null);
+      setActiveRoomCode(session.code);
+      setOnlineAction({ kind: 'reconnecting', code: session.code });
+      ensureMpClient().reconnect(session.code, session.sessionToken);
+    },
+    [ensureMpClient]
+  );
+
+  const handleDismissStoredSession = useCallback(() => {
+    clearStoredSession();
+    setStoredSession(null);
+  }, []);
+
   const exitToMenu = useCallback(() => {
-    if (modeRef.current === 'online' || waitingRoomCode) {
+    if (modeRef.current === 'online' || waitingRoomCode || onlineAction) {
       mpClientRef.current?.leaveRoom();
     }
     setShowEndModal(false);
     setWaitingRoomCode(null);
     setActiveRoomCode(null);
+    setOnlineAction(null);
+    setOnlineError(null);
+    setStoredSession(null);
+    setConnectionStatus('idle');
     setOpponentDisconnectSec(null);
     setRematchVotes([]);
-    setOnlineBusy(false);
     setScreen('lobby');
-  }, [waitingRoomCode]);
+  }, [waitingRoomCode, onlineAction]);
 
-  // Détection automatique d'un lien d'invitation ?room=XXXX
+  // Détection différée d'un lien d'invitation ?room=XXXX (résistant au StrictMode)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room');
-    if (roomParam && roomParam.trim().length >= 4) {
-      handleJoinOnlineRoom(roomParam);
-      window.history.replaceState({}, '', window.location.pathname);
+    let timer: number | null = null;
+    if (pendingInviteCodeRef.current) {
+      timer = window.setTimeout(() => {
+        const code = pendingInviteCodeRef.current;
+        if (!code) return;
+        pendingInviteCodeRef.current = null;
+        handleJoinOnlineRoom(code);
+      }, 0);
     }
 
     return () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
       mpClientRef.current?.close();
       mpClientRef.current = null;
     };
@@ -457,8 +572,16 @@ export default function App() {
           }}
           onCreateOnlineRoom={handleCreateOnlineRoom}
           onJoinOnlineRoom={handleJoinOnlineRoom}
-          onlineBusy={onlineBusy}
+          serverStatus={serverStatus}
+          onRetryServerCheck={() => void refreshServerHealth()}
+          onlineAction={onlineAction}
+          onCancelOnlineAction={handleCancelOnlineAction}
           onlineError={onlineError}
+          onClearOnlineError={() => setOnlineError(null)}
+          initialJoinCode={initialJoinCode}
+          storedSession={storedSession}
+          onReconnectStoredSession={handleReconnectStoredSession}
+          onDismissStoredSession={handleDismissStoredSession}
         />
         {deckBuilderOpen && (
           <DeckBuilderModal
@@ -477,7 +600,14 @@ export default function App() {
           />
         )}
         {waitingRoomCode && (
-          <OnlineRoomModal roomCode={waitingRoomCode} onCancel={exitToMenu} />
+          <OnlineRoomModal
+            roomCode={waitingRoomCode}
+            connectionStatus={connectionStatus}
+            error={onlineError}
+            lanIps={lanIps}
+            onCancel={exitToMenu}
+            onRetryCreate={handleCreateOnlineRoom}
+          />
         )}
       </>
     );
@@ -529,8 +659,18 @@ export default function App() {
         </div>
 
         {mode === 'online' ? (
-          <div className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#0AC8B9]">
-            {activeRoomCode ?? 'LIVE'}
+          <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center gap-1.5 font-royal font-bold text-[10px] uppercase text-[#F0E6D2]">
+            <span
+              className={[
+                'w-2 h-2 rounded-full',
+                connectionStatus === 'error'
+                  ? 'bg-[#FB7185] shadow-[0_0_6px_#FB7185]'
+                  : connectionStatus === 'reconnecting'
+                    ? 'bg-[#FACC15] animate-pulse shadow-[0_0_6px_#FACC15]'
+                    : 'bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]',
+              ].join(' ')}
+            />
+            <span className="text-[#0AC8B9]">{activeRoomCode ?? 'LIVE'}</span>
           </div>
         ) : (
           <button
@@ -543,6 +683,30 @@ export default function App() {
         )}
       </header>
 
+      {/* Bandeau reconnexion / erreur réseau du joueur local */}
+      {mode === 'online' && connectionStatus === 'reconnecting' && (
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div className="royal-stone-bar border-[#FACC15]/70 rounded-lg px-3 py-1 text-center text-xs font-bold text-[#FEF08A]">
+            Connexion instable — reconnexion au serveur…
+          </div>
+        </div>
+      )}
+
+      {mode === 'online' && connectionStatus === 'error' && (
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div className="royal-crimson-banner rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#FFE4E6]">
+            <span className="truncate">{onlineError ?? 'Connexion au serveur perdue.'}</span>
+            <button
+              type="button"
+              onClick={exitToMenu}
+              className="px-2 py-0.5 rounded bg-[#091428]/80 border border-[#C8AA6E]/60 font-royal text-[10px] uppercase text-[#F0E6D2] shrink-0 cursor-pointer"
+            >
+              Menu
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Bandeau déconnexion temporaire de l'adversaire */}
       {mode === 'online' && opponentDisconnectSec !== null && hudState.status === 'playing' && (
         <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
@@ -550,6 +714,29 @@ export default function App() {
             {opponentDisconnectSec > 0
               ? `Ton ami a perdu la connexion (attente ${opponentDisconnectSec}s)…`
               : 'Ton ami a quitté la partie.'}
+          </div>
+        </div>
+      )}
+
+      {/* Bandeau Vide Statique (Arrêt du temps de Léoy) */}
+      {hudState.timeStop && hudState.status === 'playing' && (
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div
+            className={[
+              'rounded-lg px-3 py-1 flex items-center justify-between gap-2 text-xs font-royal font-black uppercase tracking-wider border',
+              hudState.timeStop.team === 0
+                ? 'bg-[#2E1065]/95 border-[#C084FC] text-[#F3E8FF] shadow-[0_0_14px_rgba(168,85,247,0.45)]'
+                : 'royal-crimson-banner border-[#C084FC] text-[#FFE4E6]',
+            ].join(' ')}
+          >
+            <span className="truncate">
+              {hudState.timeStop.team === 0
+                ? 'Vide Statique · Temps figé'
+                : 'Vide Statique adverse · Temps figé'}
+            </span>
+            <span className="tabular-nums text-[#FEF08A] shrink-0">
+              {hudState.timeStop.remaining.toFixed(1)}s
+            </span>
           </div>
         </div>
       )}
@@ -569,9 +756,14 @@ export default function App() {
       <footer className="shrink-0 pt-1">
         <UltimateBar
           ultimates={hudState.ultimates}
+          timeStopActive={hudState.timeStop !== null}
           onActivate={handleActivateUltimate}
         />
-        <CashBar cash={hudState.cash} isDoubleCash={hudState.isDoubleCash} />
+        <CashBar
+          cash={hudState.cash}
+          isDoubleCash={hudState.isDoubleCash}
+          isFrozen={hudState.timeStop !== null}
+        />
         <DeckBar
           hand={hudState.hand}
           nextCard={hudState.nextCard}

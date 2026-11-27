@@ -1,6 +1,9 @@
 import * as PIXI from 'pixi.js';
 import {
   getCharacterDef,
+  isUnitDrogonInferno,
+  isUnitLeoyTimeStop,
+  isUnitPoisoned,
   isUnitShielded,
   isUnitStealthed,
   type CharacterDef,
@@ -331,6 +334,102 @@ function buildDrogonRig(
   return flameOrb;
 }
 
+function buildSaashaRig(
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  r: number,
+  teamColor: number
+): void {
+  const archer = new PIXI.Graphics();
+  // Tunique sombre & émeraude
+  archer
+    .poly([-r * 0.78, r * 0.18, -r * 0.45, -r * 0.88, r * 0.45, -r * 0.88, r * 0.78, r * 0.18])
+    .fill({ color: 0x1f2937 })
+    .stroke({ color: INK, width: 2.2 });
+  archer
+    .poly([-r * 0.46, -r * 0.86, r * 0.46, -r * 0.86, 0, -r * 0.2])
+    .fill({ color: 0x10b981 })
+    .stroke({ color: INK, width: 1.5 });
+  archer.roundRect(-r * 0.48, -r * 0.28, r * 0.96, 3.5, 1.5).fill({ color: teamColor });
+  // Visage très pâle + cheveux noirs courts
+  archer
+    .circle(0, -r * 1.12, r * 0.48)
+    .fill({ color: 0xfef2f2 })
+    .stroke({ color: INK, width: 2 });
+  archer
+    .arc(0, -r * 1.18, r * 0.54, Math.PI * 0.95, Math.PI * 2.05)
+    .fill({ color: 0x111827 })
+    .stroke({ color: INK, width: 2 });
+  archer.circle(-2.8, -r * 1.1, 1.6).fill({ color: 0x111827 });
+  archer.circle(2.8, -r * 1.1, 1.6).fill({ color: 0x111827 });
+  body.addChild(archer);
+
+  // Arc recourbé + flèche émeraude
+  const bow = new PIXI.Graphics();
+  bow
+    .arc(r * 0.55, 0, r * 0.85, -Math.PI * 0.44, Math.PI * 0.44)
+    .stroke({ color: 0x785a28, width: 3 });
+  bow
+    .moveTo(r * 0.92, -r * 0.76)
+    .lineTo(r * 0.92, r * 0.76)
+    .stroke({ color: 0xe2e8f0, width: 1.2 });
+  bow
+    .moveTo(r * 0.7, 0)
+    .lineTo(r * 1.65, 0)
+    .stroke({ color: 0x34d399, width: 2 });
+  weaponPivot.addChild(bow);
+}
+
+function buildAntonnRig(
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  r: number,
+  teamColor: number
+): void {
+  const warrior = new PIXI.Graphics();
+  // Toge grecque blanche drapée + bordure or & écharpe de camp
+  warrior
+    .roundRect(-r * 0.82, -r * 0.96, r * 1.64, r * 1.18, 6)
+    .fill({ color: 0xfafaf9 })
+    .stroke({ color: INK, width: 2.4 });
+  warrior
+    .poly([-r * 0.8, -r * 0.94, r * 0.45, -r * 0.94, -r * 0.2, r * 0.16, -r * 0.8, r * 0.16])
+    .fill({ color: 0xf1f5f9 })
+    .stroke({ color: 0xeab308, width: 1.8 });
+  warrior.roundRect(-r * 0.78, -r * 0.34, r * 1.56, r * 0.22, 2).fill({ color: teamColor });
+  // Tête + cheveux blonds mi-longs
+  warrior
+    .circle(0, -r * 1.24, r * 0.5)
+    .fill({ color: 0xf3c6a5 })
+    .stroke({ color: INK, width: 2.2 });
+  warrior
+    .poly([
+      -r * 0.62, -r * 1.02,
+      -r * 0.6, -r * 1.68,
+      0, -r * 1.82,
+      r * 0.6, -r * 1.68,
+      r * 0.62, -r * 1.02,
+      r * 0.36, -r * 1.32,
+      0, -r * 1.44,
+      -r * 0.36, -r * 1.32,
+    ])
+    .fill({ color: 0xfacc15 })
+    .stroke({ color: INK, width: 2 });
+  body.addChild(warrior);
+
+  // Lance grecque dorée
+  const spear = new PIXI.Graphics();
+  spear
+    .moveTo(-r * 0.3, 0)
+    .lineTo(r * 1.9, 0)
+    .stroke({ color: 0xd4af37, width: 3.5 });
+  spear
+    .poly([r * 1.7, -4.5, r * 2.4, 0, r * 1.7, 4.5])
+    .fill({ color: 0x38bdf8 })
+    .stroke({ color: INK, width: 1.8 });
+  weaponPivot.addChild(spear);
+}
+
 export class UnitSpriteFactory {
   createUnitVisual(unit: UnitState): UnitVisualHandle {
     const def = getCharacterDef(unit.defId);
@@ -416,6 +515,10 @@ export class UnitSpriteFactory {
         veinsOverlay = buildAleixRig(body, weaponPivot, radius, teamRingColor);
       } else if (def.id === 'drogon') {
         magicOrb = buildDrogonRig(body, weaponPivot, radius, teamRingColor);
+      } else if (def.id === 'saasha') {
+        buildSaashaRig(body, weaponPivot, radius, teamRingColor);
+      } else if (def.id === 'antonn') {
+        buildAntonnRig(body, weaponPivot, radius, teamRingColor);
       } else {
         buildViktorRig(body, weaponPivot, radius, teamRingColor);
       }
@@ -488,7 +591,8 @@ export class UnitSpriteFactory {
     handle: UnitVisualHandle,
     unit: UnitState,
     elapsed: number,
-    dt = 0.016
+    dt = 0.016,
+    isFrozen = false
   ): void {
     handle.container.position.set(unit.x, unit.y);
 
@@ -496,17 +600,21 @@ export class UnitSpriteFactory {
     const popScale = 0.45 + 0.55 * spawnPop;
     const isFlying = handle.def.targeting.layer === 'air';
     handle.container.zIndex = (isFlying ? 10000 : 0) + unit.y;
-    const wingBeat = isFlying ? Math.sin(elapsed * 8.5 + unit.x * 0.04) : 0;
-    const baseY = isFlying ? -16 + Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8 : 2;
+    const wingBeat = !isFrozen && isFlying ? Math.sin(elapsed * 8.5 + unit.x * 0.04) : 0;
+    const baseY = isFlying
+      ? -16 + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
+      : 2;
     const flipX = unit.facingLeft ? -1 : 1;
 
     // Détection exacte du déclenchement d'attaque (fin du windup)
-    if (handle.wasWindingUp && !unit.isWindingUp && unit.attackCooldown > 0.04) {
-      handle.attackPulse = 1;
-    }
-    handle.wasWindingUp = unit.isWindingUp;
-    if (handle.attackPulse > 0) {
-      handle.attackPulse = Math.max(0, handle.attackPulse - dt * 4.2);
+    if (!isFrozen) {
+      if (handle.wasWindingUp && !unit.isWindingUp && unit.attackCooldown > 0.04) {
+        handle.attackPulse = 1;
+      }
+      handle.wasWindingUp = unit.isWindingUp;
+      if (handle.attackPulse > 0) {
+        handle.attackPulse = Math.max(0, handle.attackPulse - dt * 4.2);
+      }
     }
 
     // Sélection dynamique Face (!facingUp) vs Dos (facingUp)
@@ -523,17 +631,26 @@ export class UnitSpriteFactory {
         handle.flashSprite.texture = targetTex;
         handle.flashSprite.scale.set(texScale);
       }
+      handle.mainSprite.tint = isFrozen
+        ? 0x94a3b8
+        : isUnitPoisoned(unit)
+          ? 0x86efac
+          : 0xffffff;
     }
 
-    for (const ring of handle.arcaneRings) {
-      ring.rotation = elapsed * 2.2;
-    }
-    if (handle.veinsOverlay) {
-      handle.veinsOverlay.alpha = 0.6 + 0.4 * Math.sin(elapsed * 5.5);
-    }
-    if (handle.magicOrb) {
-      const orbPulse = unit.isWindingUp ? 1.38 : 0.85 + 0.15 * Math.sin(elapsed * 6);
-      handle.magicOrb.scale.set(orbPulse);
+    if (!isFrozen) {
+      for (const ring of handle.arcaneRings) {
+        ring.rotation = elapsed * 2.2;
+      }
+      if (handle.veinsOverlay) {
+        handle.veinsOverlay.alpha = 0.6 + 0.4 * Math.sin(elapsed * 5.5);
+      }
+      if (handle.magicOrb) {
+        const orbPulse = unit.isWindingUp ? 1.38 : 0.85 + 0.15 * Math.sin(elapsed * 6);
+        handle.magicOrb.scale.set(orbPulse);
+      }
+    } else if (handle.magicOrb) {
+      handle.magicOrb.scale.set(1);
     }
 
     handle.weaponPivot.rotation = unit.attackAngle;
@@ -553,7 +670,9 @@ export class UnitSpriteFactory {
     const sinA = Math.sin(unit.attackAngle);
     const pulse = handle.attackPulse;
 
-    if (unit.animState === 'walk') {
+    if (isFrozen) {
+      handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
+    } else if (unit.animState === 'walk') {
       const stride = Math.sin(elapsed * 10 + unit.x * 0.05);
       const hop = Math.abs(stride) * (isFlying ? 1.6 : 4.2);
       offsetY = baseY - hop;
@@ -577,7 +696,11 @@ export class UnitSpriteFactory {
                 ? 0x4ade80
                 : handle.def.id === 'viktor'
                   ? 0xc084fc
-                  : 0xfacc15;
+                  : handle.def.id === 'saasha'
+                    ? 0x22c55e
+                    : handle.def.id === 'antonn'
+                      ? 0x38bdf8
+                      : 0xfacc15;
         handle.castAura.visible = true;
         handle.castAura
           .circle(0, -r * 0.55, r * (0.9 + windupRatio * 0.45))
@@ -593,9 +716,16 @@ export class UnitSpriteFactory {
           offsetY = baseY - windupRatio * 7;
           rot = -cosA * 0.12 * windupRatio;
           scaleY *= 1 + windupRatio * 0.1;
-        } else if (handle.def.id === 'tagi') {
-          offsetY = baseY - 2 - windupRatio * 5;
+        } else if (handle.def.id === 'tagi' || handle.def.id === 'saasha') {
+          offsetY = baseY - 2 - windupRatio * 4;
           scaleX *= 1 - windupRatio * 0.04;
+          scaleY *= 1 + windupRatio * 0.05;
+        } else if (handle.def.id === 'antonn') {
+          // Armement en arrière de la lance
+          offsetX = -cosA * 6 * windupRatio;
+          offsetY = baseY - windupRatio * 6;
+          rot = -cosA * 0.18 * windupRatio;
+          scaleX *= 1 + windupRatio * 0.05;
           scaleY *= 1 + windupRatio * 0.06;
         } else {
           // Léoy / Viktor : flexion avant l'estoc
@@ -619,13 +749,24 @@ export class UnitSpriteFactory {
           rot = cosA * 0.2 * snap;
           scaleX *= 1 + 0.16 * snap;
           scaleY *= 1 - 0.16 * snap;
-        } else if (handle.def.id === 'tagi' || handle.def.id === 'drogon') {
-          // Recul du souffle / sort
+        } else if (
+          handle.def.id === 'tagi' ||
+          handle.def.id === 'drogon' ||
+          handle.def.id === 'saasha'
+        ) {
+          // Recul du souffle / sort / tir à l'arc
           offsetX = -cosA * 7 * snap;
           offsetY = baseY - sinA * 4 * snap;
           rot = -cosA * 0.14 * snap;
           scaleX *= 1 + 0.08 * snap;
           scaleY *= 0.94;
+        } else if (handle.def.id === 'antonn') {
+          // Projection vigoureuse de la lance
+          offsetX = cosA * 10 * snap;
+          offsetY = baseY + sinA * 5 * snap;
+          rot = cosA * 0.2 * snap;
+          scaleX *= 1 + 0.1 * snap;
+          scaleY *= 0.93;
         } else {
           // Coup d'épée / dagues rapide vers l'avant
           const lungeDist = handle.def.id === 'viktor' ? 14 : 11.5;
@@ -654,6 +795,12 @@ export class UnitSpriteFactory {
       offsetY += Math.cos(elapsed * 85 + unit.x) * 1.4 * hitNorm;
       scaleX *= 1 + 0.07 * hitNorm;
       scaleY *= 1 - 0.07 * hitNorm;
+    }
+
+    const leoyPowered = !isFrozen && isUnitLeoyTimeStop(unit);
+    if (leoyPowered) {
+      scaleX *= 1.12;
+      scaleY *= 1.12;
     }
 
     handle.body.x = offsetX;
@@ -688,21 +835,12 @@ export class UnitSpriteFactory {
       handle.hpFill.roundRect(0, 0, handle.hpWidth * ratio, 4, 1.5).fill({ color });
     }
 
-    // Rendu des états Ultimes (Tagi, Viktor, Aleix)
+    // Rendu des états Ultimes (Tagi, Viktor, Aleix, Drogon, Léoy) et stase temporelle
     handle.ultOverlay.clear();
     handle.ultOverlay.visible = false;
     handle.container.alpha = 1;
 
-    if (unit.defId === 'tagi' && unit.ultTagiReady) {
-      const pulseR = r * (1.28 + 0.14 * Math.sin(elapsed * 8));
-      handle.ultOverlay.visible = true;
-      handle.ultOverlay
-        .circle(0, -r * 0.9, pulseR)
-        .fill({ color: 0xfacc15, alpha: 0.14 })
-        .stroke({ color: 0xfef08a, width: 2.5, alpha: 0.9 })
-        .circle(0, -r * 0.9, pulseR * 0.72)
-        .stroke({ color: 0x0ac8b9, width: 1.8, alpha: 0.8 });
-    } else if (unit.defId === 'viktor' && unit.ultTimer > 0) {
+    if (unit.defId === 'viktor' && unit.ultTimer > 0) {
       const stealthed = isUnitStealthed(unit);
       if (stealthed) {
         if (unit.team === 1) {
@@ -720,6 +858,30 @@ export class UnitSpriteFactory {
           .circle(0, -r * 0.85, r * 1.15)
           .stroke({ color: 0xc084fc, width: 2, alpha: 0.65 });
       }
+    }
+
+    if (isFrozen) {
+      if (handle.container.alpha > 0) {
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .ellipse(0, isFlying ? 18 : 4, r * 1.18, r * 0.62)
+          .fill({ color: 0x312e81, alpha: 0.16 })
+          .stroke({ color: 0x818cf8, width: 1.8, alpha: 0.85 })
+          .ellipse(0, isFlying ? 18 : 4, r * 0.92, r * 0.46)
+          .stroke({ color: 0xe0e7ff, width: 1, alpha: 0.55 });
+      }
+      return;
+    }
+
+    if (unit.defId === 'tagi' && unit.ultTagiReady) {
+      const pulseR = r * (1.28 + 0.14 * Math.sin(elapsed * 8));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, -r * 0.9, pulseR)
+        .fill({ color: 0xfacc15, alpha: 0.14 })
+        .stroke({ color: 0xfef08a, width: 2.5, alpha: 0.9 })
+        .circle(0, -r * 0.9, pulseR * 0.72)
+        .stroke({ color: 0x0ac8b9, width: 1.8, alpha: 0.8 });
     } else if (isUnitShielded(unit)) {
       const flicker =
         unit.ultTimer < 1.5 ? 0.55 + 0.45 * Math.sin(elapsed * 18) : 1;
@@ -737,6 +899,93 @@ export class UnitSpriteFactory {
         .stroke({ color: 0x4ade80, width: 2.6, alpha: 0.88 * flicker })
         .circle(0, domeY, domeR * 0.86)
         .stroke({ color: 0xc8aa6e, width: 1.4, alpha: 0.72 * flicker });
+    } else if (isUnitDrogonInferno(unit)) {
+      const flicker =
+        unit.ultTimer < 1.5 ? 0.6 + 0.4 * Math.sin(elapsed * 18) : 1;
+      const centerY = -r * 0.85;
+      const ringR = r * (1.55 + 0.14 * Math.sin(elapsed * 11));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, ringR)
+        .fill({ color: 0xef4444, alpha: 0.14 * flicker })
+        .stroke({ color: 0xf97316, width: 2.6, alpha: 0.88 * flicker })
+        .circle(0, centerY, ringR * 0.74)
+        .stroke({ color: 0xfef08a, width: 1.6, alpha: 0.8 * flicker });
+
+      // 6 langues de flammes dansantes autour de Drogon
+      for (let i = 0; i < 6; i++) {
+        const a = elapsed * 4.2 + (Math.PI * 2 * i) / 6;
+        const fx = Math.cos(a) * (ringR * 0.92);
+        const fy = centerY + Math.sin(a) * (ringR * 0.65);
+        handle.ultOverlay
+          .poly([
+            fx,
+            fy - 8,
+            fx + 4.5,
+            fy + 2,
+            fx - 4.5,
+            fy + 2,
+          ])
+          .fill({ color: i % 2 === 0 ? 0xf97316 : 0xfacc15, alpha: 0.9 * flicker });
+      }
+    } else if (isUnitLeoyTimeStop(unit)) {
+      const centerY = -r * 0.8;
+      const auraR = r * (1.52 + 0.1 * Math.sin(elapsed * 10));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, auraR)
+        .fill({ color: 0xa855f7, alpha: 0.16 })
+        .stroke({ color: 0xe0e7ff, width: 2.4, alpha: 0.92 })
+        .circle(0, centerY, auraR * 0.78)
+        .stroke({ color: 0xfacc15, width: 1.8, alpha: 0.85 });
+
+      for (let i = 0; i < 4; i++) {
+        const a = elapsed * 3.8 + (Math.PI / 2) * i;
+        const rx = Math.cos(a) * auraR;
+        const ry = centerY + Math.sin(a) * auraR * 0.82;
+        handle.ultOverlay
+          .poly([rx, ry - 4.5, rx + 4, ry, rx, ry + 4.5, rx - 4, ry])
+          .fill({ color: i % 2 === 0 ? 0xfacc15 : 0xc084fc })
+          .stroke({ color: 0xffffff, width: 1 });
+      }
+    } else if (unit.defId === 'saasha' && unit.ultSaashaReady) {
+      const centerY = -r * 0.85;
+      const pulseR = r * (1.35 + 0.14 * Math.sin(elapsed * 9));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, pulseR)
+        .fill({ color: 0x22c55e, alpha: 0.15 })
+        .stroke({ color: 0x4ade80, width: 2.3, alpha: 0.92 })
+        .circle(0, centerY, pulseR * 0.72)
+        .stroke({ color: 0xd9f99d, width: 1.4, alpha: 0.82 });
+    } else if (unit.defId === 'antonn' && unit.ultAntonnReady) {
+      const centerY = -r * 0.85;
+      const pulseR = r * (1.42 + 0.16 * Math.sin(elapsed * 12));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, pulseR)
+        .fill({ color: 0x38bdf8, alpha: 0.16 })
+        .stroke({ color: 0x38bdf8, width: 2.4, alpha: 0.92 })
+        .circle(0, centerY, pulseR * 0.75)
+        .stroke({ color: 0xfacc15, width: 1.6, alpha: 0.85 });
+    }
+
+    // Aura de poison continu sur toute unité empoisonnée (visible tant qu'elle n'est pas invisible)
+    if (isUnitPoisoned(unit) && handle.container.alpha > 0) {
+      const pPulse = 0.88 + 0.12 * Math.sin(elapsed * 8);
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, isFlying ? 18 : 3, r * 1.25 * pPulse, r * 0.65 * pPulse)
+        .fill({ color: 0x16a34a, alpha: 0.16 })
+        .stroke({ color: 0x4ade80, width: 2, alpha: 0.85 });
+      for (let i = 0; i < 3; i++) {
+        const bx = Math.sin(elapsed * 4.5 + i * 2.1) * r * 0.7;
+        const by = -r * 0.4 - ((elapsed * 18 + i * 7) % (r * 1.4));
+        handle.ultOverlay
+          .circle(bx, by, 2.4)
+          .fill({ color: 0x86efac, alpha: 0.9 })
+          .stroke({ color: 0x14532d, width: 0.9 });
+      }
     }
   }
 }

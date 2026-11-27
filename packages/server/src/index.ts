@@ -1,7 +1,33 @@
+import os from 'node:os';
 import Fastify from 'fastify';
 import { WebSocketServer } from 'ws';
 import { DECK_SIZE, MATCH_DURATION_SEC } from '@slop-royale/shared';
 import { RoomManager } from './RoomManager.js';
+
+const VIRTUAL_IFACE_RE = /virtual|vbox|vmware|hyper-v|vethernet|wsl|docker|tailscale|loopback/i;
+
+function getLanAddresses(): string[] {
+  const interfaces = os.networkInterfaces();
+  const preferred: string[] = [];
+  const fallback: string[] = [];
+
+  for (const [name, addrs] of Object.entries(interfaces)) {
+    if (!addrs) continue;
+    for (const addr of addrs) {
+      if (addr.family !== 'IPv4' || addr.internal) continue;
+      if (addr.address.startsWith('169.254.')) continue;
+
+      const isVirtual = addr.address.startsWith('192.168.56.') || VIRTUAL_IFACE_RE.test(name);
+      if (isVirtual) {
+        fallback.push(addr.address);
+      } else {
+        preferred.push(addr.address);
+      }
+    }
+  }
+
+  return preferred.length > 0 ? preferred : fallback;
+}
 
 export interface RunningServer {
   port: number;
@@ -23,6 +49,7 @@ export async function startServer(
       deckSize: DECK_SIZE,
       matchDurationSec: MATCH_DURATION_SEC,
       activeRooms: roomManager.getRoomCount(),
+      lanIps: getLanAddresses(),
     };
   });
 

@@ -383,6 +383,12 @@ export function DeckBuilderModal({
                     <span className="px-1.5 py-0.5 rounded border bg-[#112038] border-[#785A28]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#F0E6D2]">
                       Cibles : {formatTargetsLabel(inspectedDef)}
                     </span>
+                    {inspectedDef.behaviors?.multiTargetCount &&
+                      inspectedDef.behaviors.multiTargetCount > 1 && (
+                        <span className="px-1.5 py-0.5 rounded border bg-[#064E3B]/85 border-[#34D399]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#A7F3D0]">
+                          ×{inspectedDef.behaviors.multiTargetCount} Cibles
+                        </span>
+                      )}
                     {inspectedDef.behaviors?.splashRadius && (
                       <span className="px-1.5 py-0.5 rounded border bg-[#4C0519]/80 border-[#C8AA6E]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#FDE68A]">
                         Zone {inspectedDef.behaviors.splashRadius}px
@@ -415,7 +421,10 @@ export function DeckBuilderModal({
                   <div className="text-[10px] font-medium text-[#A09B8C] leading-tight">
                     {inspectedDef.behaviors?.splashRadius
                       ? `Zone ${inspectedDef.behaviors.splashRadius}`
-                      : 'Monocible'}
+                      : inspectedDef.behaviors?.multiTargetCount &&
+                          inspectedDef.behaviors.multiTargetCount > 1
+                        ? `${inspectedDef.behaviors.multiTargetCount} flèches`
+                        : 'Monocible'}
                   </div>
                 </div>
 
