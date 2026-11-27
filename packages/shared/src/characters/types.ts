@@ -37,6 +37,8 @@ export interface CharacterPlaceholderVisual {
 export interface CharacterVisuals {
   cardArt?: string;
   spriteUrl?: string;
+  spriteFrontUrl?: string;
+  spriteBackUrl?: string;
   spritesheet?: string;
   scale: number;
   animations?: {

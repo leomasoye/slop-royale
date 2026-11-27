@@ -27,7 +27,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       splashRadius: 26,
     },
     visuals: {
-      cardArt: '/assets/cards/card-tagi.svg',
+      cardArt: '/assets/cards/card-tagi.png',
+      spriteFrontUrl: '/assets/units/unit-tagi-front.png',
+      spriteBackUrl: '/assets/units/unit-tagi-back.png',
       scale: 1,
       placeholder: {
         color: '#eab308',
@@ -59,7 +61,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       targets: 'ground',
     },
     visuals: {
-      cardArt: '/assets/cards/card-leoy.svg',
+      cardArt: '/assets/cards/card-leoy.png',
+      spriteFrontUrl: '/assets/units/unit-leoy-front.png',
+      spriteBackUrl: '/assets/units/unit-leoy-back.png',
       scale: 1.04,
       placeholder: {
         color: '#2563eb',
@@ -94,7 +98,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       splashRadius: 36,
     },
     visuals: {
-      cardArt: '/assets/cards/card-aleix.svg',
+      cardArt: '/assets/cards/card-aleix.png',
+      spriteFrontUrl: '/assets/units/unit-aleix-front.png',
+      spriteBackUrl: '/assets/units/unit-aleix-back.png',
       scale: 1.24,
       placeholder: {
         color: '#22c55e',
@@ -126,7 +132,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       targets: 'ground',
     },
     visuals: {
-      cardArt: '/assets/cards/card-viktor.svg',
+      cardArt: '/assets/cards/card-viktor.png',
+      spriteFrontUrl: '/assets/units/unit-viktor-front.png',
+      spriteBackUrl: '/assets/units/unit-viktor-back.png',
       scale: 0.96,
       placeholder: {
         color: '#9333ea',

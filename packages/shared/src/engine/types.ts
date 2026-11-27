@@ -34,6 +34,7 @@ export interface UnitState {
   maxHp: number;
   animState: UnitAnimState;
   facingUp: boolean;
+  facingLeft: boolean;
   targetId: string | null;
   attackCooldown: number;
   windupTimer: number;
@@ -87,6 +88,8 @@ export interface PlayerState {
   team: TeamId;
   cash: number;
   deck: string[];
+  hand: string[];
+  queue: string[];
 }
 
 export interface GameState {

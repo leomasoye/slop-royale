@@ -6,6 +6,10 @@ interface MatchEndModalProps {
   myMaxHp: number;
   enemyHp: number;
   enemyMaxHp: number;
+  isOnline?: boolean;
+  myRematchVoted?: boolean;
+  opponentRematchVoted?: boolean;
+  opponentConnected?: boolean;
   onRematch: () => void;
   onMenu: () => void;
 }
@@ -16,6 +20,10 @@ export function MatchEndModal({
   myMaxHp,
   enemyHp,
   enemyMaxHp,
+  isOnline = false,
+  myRematchVoted = false,
+  opponentRematchVoted = false,
+  opponentConnected = true,
   onRematch,
   onMenu,
 }: MatchEndModalProps) {
@@ -28,6 +36,14 @@ export function MatchEndModal({
     : isDraw
       ? 'Les deux royaumes tiennent toujours.'
       : 'Ton donjon est tombé. Relevez la bannière !';
+
+  const rematchLabel = !isOnline
+    ? 'Revanche'
+    : myRematchVoted
+      ? 'En attente (1/2)…'
+      : opponentRematchVoted
+        ? 'Accepter (1/2)'
+        : 'Revanche';
 
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#140B05]/75 px-5">
@@ -64,7 +80,7 @@ export function MatchEndModal({
 
           <div className="space-y-1">
             <div className="flex justify-between text-xs font-royal font-bold uppercase text-[#991B1B]">
-              <span>Donjon Ennemi</span>
+              <span>{isOnline ? 'Donjon Ami' : 'Donjon Ennemi'}</span>
               <span>
                 {Math.ceil(enemyHp)} / {enemyMaxHp}
               </span>
@@ -76,6 +92,18 @@ export function MatchEndModal({
               />
             </div>
           </div>
+
+          {isOnline && (
+            <div className="pt-1 text-center text-xs font-bold text-[#78350F]">
+              {!opponentConnected
+                ? 'Ton ami a quitté le salon.'
+                : opponentRematchVoted && !myRematchVoted
+                  ? 'Ton ami demande une revanche !'
+                  : myRematchVoted
+                    ? 'En attente de la confirmation de ton ami…'
+                    : null}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -88,10 +116,11 @@ export function MatchEndModal({
           </button>
           <button
             type="button"
+            disabled={isOnline && (myRematchVoted || !opponentConnected)}
             onClick={onRematch}
-            className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
+            className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Revanche
+            {rematchLabel}
           </button>
         </div>
       </div>

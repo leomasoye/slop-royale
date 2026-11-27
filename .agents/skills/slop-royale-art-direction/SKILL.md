@@ -6,7 +6,7 @@ description: >-
 
 # Slop Royale — Direction Artistique « Cour Royale Jeu Vidéo Stylisé » (Médiéval / Royal)
 
-L'identité visuelle de **Slop Royale** repose sur un **style jeu vidéo stylisé / cel-shadé vibrant** (proportions expressives et dynamiques façon *Brawl Stars / Clash Royale / LoL stylisé* — jamais trop réaliste) ancré dans un **skeuomorphisme tactile bois, pierre, bronze et parchemin**.
+L'identité visuelle de **Slop Royale** repose sur un **style jeu vidéo 2D cartoon cel-shadé** (*Brawl Stars / Kingdom Rush / Clash Royale* stylisé : contours noirs nets, aplats de couleurs vives et cel-shading propre, proportions exagérées et lisibles — zéro rendu photo-réaliste ou granuleux) combiné à un **skeuomorphisme tactile bois, pierre, bronze et parchemin** pour le HUD.
 
 ## 1. Interdictions Strictes Anti-Slop
 

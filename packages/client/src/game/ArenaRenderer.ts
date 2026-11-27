@@ -70,9 +70,11 @@ export class ArenaRenderer {
   private worldOffsetY = 0;
 
   private async preloadAssets(): Promise<void> {
-    const unitUrls = getAllCharacters()
-      .map((c) => c.visuals.spriteUrl)
-      .filter((u): u is string => Boolean(u));
+    const unitUrls = getAllCharacters().flatMap((c) =>
+      [c.visuals.spriteUrl, c.visuals.spriteFrontUrl, c.visuals.spriteBackUrl].filter(
+        (u): u is string => Boolean(u)
+      )
+    );
 
     const allUrls = Array.from(new Set([...ARENA_ASSET_URLS, ...unitUrls]));
     await Promise.all(

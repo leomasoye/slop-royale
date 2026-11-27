@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  canPlayCard,
   createBotState,
   createInitialGameState,
   playCard,
   stepSimulation,
   stepTrainingBot,
+  toCanonicalPoint,
+  toDisplayState,
   type BotDifficulty,
   type BotState,
   type GameState,
@@ -12,10 +15,13 @@ import {
   type TeamId,
 } from '@slop-royale/shared';
 import { ArenaRenderer } from './game/ArenaRenderer';
+import { MultiplayerClient, getStoredSession } from './net/MultiplayerClient';
+import { StateInterpolator } from './net/StateInterpolator';
 import { CashBar } from './ui/CashBar';
 import { DeckBar } from './ui/DeckBar';
 import { LobbyOverlay } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
+import { OnlineRoomModal } from './ui/OnlineRoomModal';
 
 function formatClock(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
@@ -58,13 +64,26 @@ function extractHud(state: GameState): HudSnapshot {
 
 export default function App() {
   const [screen, setScreen] = useState<'lobby' | 'arena'>('lobby');
+  const [mode, setMode] = useState<'solo' | 'online'>('solo');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('normal');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+
+  const [onlineBusy, setOnlineBusy] = useState(false);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [opponentDisconnectSec, setOpponentDisconnectSec] = useState<number | null>(null);
+  const [rematchVotes, setRematchVotes] = useState<TeamId[]>([]);
+  const [opponentConnected, setOpponentConnected] = useState(true);
 
   const arenaContainerRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<ArenaRenderer | null>(null);
   const gameStateRef = useRef<GameState>(createInitialGameState());
   const botStateRef = useRef<BotState>(createBotState());
+  const interpolatorRef = useRef<StateInterpolator>(new StateInterpolator());
+  const mpClientRef = useRef<MultiplayerClient | null>(null);
+  const modeRef = useRef<'solo' | 'online'>(mode);
+  const localTeamRef = useRef<TeamId>(0);
   const difficultyRef = useRef<BotDifficulty>(difficulty);
   const selectedCardRef = useRef<string | null>(null);
   const draggingCardRef = useRef<string | null>(null);
@@ -83,7 +102,11 @@ export default function App() {
     difficultyRef.current = difficulty;
   }, [difficulty]);
 
-  const resetMatch = useCallback(() => {
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  const resetSoloMatch = useCallback(() => {
     gameStateRef.current = createInitialGameState();
     botStateRef.current = createBotState();
     rendererRef.current?.resetVisuals();
@@ -93,11 +116,134 @@ export default function App() {
     setHudState(extractHud(gameStateRef.current));
   }, []);
 
+  const ensureMpClient = useCallback((): MultiplayerClient => {
+    if (mpClientRef.current) return mpClientRef.current;
+
+    const client = new MultiplayerClient({
+      onRoomCreated: (code, team) => {
+        localTeamRef.current = team;
+        setOnlineBusy(false);
+        setOnlineError(null);
+        setActiveRoomCode(code);
+        setWaitingRoomCode(code);
+        setOpponentDisconnectSec(null);
+        setRematchVotes([]);
+        setOpponentConnected(true);
+      },
+      onRoomJoined: (code, team) => {
+        localTeamRef.current = team;
+        setOnlineBusy(false);
+        setOnlineError(null);
+        setActiveRoomCode(code);
+        setOpponentDisconnectSec(null);
+      },
+      onRoomStatus: (status) => {
+        setRematchVotes(status.rematchVotes);
+        const enemyTeam: TeamId = localTeamRef.current === 0 ? 1 : 0;
+        setOpponentConnected(status.connectedTeams.includes(enemyTeam));
+      },
+      onMatchStart: (canonicalState) => {
+        const display = toDisplayState(canonicalState, localTeamRef.current);
+        interpolatorRef.current.reset();
+        interpolatorRef.current.pushSnapshot(display, performance.now());
+        gameStateRef.current = display;
+        rendererRef.current?.resetVisuals();
+        setSelectedCardId(null);
+        draggingCardRef.current = null;
+        pointerPosRef.current = null;
+        setWaitingRoomCode(null);
+        setOpponentDisconnectSec(null);
+        setRematchVotes([]);
+        setOpponentConnected(true);
+        setMode('online');
+        modeRef.current = 'online';
+        setScreen('arena');
+        setHudState(extractHud(display));
+      },
+      onSnapshot: (canonicalState) => {
+        const display = toDisplayState(canonicalState, localTeamRef.current);
+        interpolatorRef.current.pushSnapshot(display, performance.now());
+        gameStateRef.current = display;
+      },
+      onOpponentDisconnected: (graceSeconds) => {
+        setOpponentDisconnectSec(graceSeconds);
+        setOpponentConnected(false);
+      },
+      onOpponentReconnected: () => {
+        setOpponentDisconnectSec(null);
+        setOpponentConnected(true);
+      },
+      onError: (msg) => {
+        setOnlineBusy(false);
+        setOnlineError(msg);
+      },
+    });
+
+    mpClientRef.current = client;
+    return client;
+  }, []);
+
+  const handleCreateOnlineRoom = useCallback(() => {
+    setOnlineError(null);
+    setOnlineBusy(true);
+    ensureMpClient().createRoom();
+  }, [ensureMpClient]);
+
+  const handleJoinOnlineRoom = useCallback(
+    (code: string) => {
+      const clean = code.trim().toUpperCase();
+      if (!clean) return;
+      setOnlineError(null);
+      setOnlineBusy(true);
+      const stored = getStoredSession(clean);
+      ensureMpClient().joinRoom(clean, undefined, stored?.sessionToken);
+    },
+    [ensureMpClient]
+  );
+
+  const exitToMenu = useCallback(() => {
+    if (modeRef.current === 'online' || waitingRoomCode) {
+      mpClientRef.current?.leaveRoom();
+    }
+    setWaitingRoomCode(null);
+    setActiveRoomCode(null);
+    setOpponentDisconnectSec(null);
+    setRematchVotes([]);
+    setOnlineBusy(false);
+    setScreen('lobby');
+  }, [waitingRoomCode]);
+
+  // Détection automatique d'un lien d'invitation ?room=XXXX
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam && roomParam.trim().length >= 4) {
+      handleJoinOnlineRoom(roomParam);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    return () => {
+      mpClientRef.current?.close();
+      mpClientRef.current = null;
+    };
+  }, [handleJoinOnlineRoom]);
+
   const tryPlaceCardAtClientPoint = useCallback((cardId: string, clientX: number, clientY: number) => {
     const renderer = rendererRef.current;
     if (!renderer) return false;
     const arenaPos = renderer.screenToArena(clientX, clientY);
     if (!arenaPos) return false;
+
+    if (modeRef.current === 'online') {
+      const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
+      if (!canPlayCard(current, 0, cardId, arenaPos.x, arenaPos.y)) {
+        return false;
+      }
+      const canonical = toCanonicalPoint(localTeamRef.current, arenaPos.x, arenaPos.y);
+      mpClientRef.current?.playCard(cardId, canonical.x, canonical.y);
+      setSelectedCardId(null);
+      return true;
+    }
 
     const placed = playCard(gameStateRef.current, 0, cardId, arenaPos.x, arenaPos.y);
     if (placed) {
@@ -124,9 +270,14 @@ export default function App() {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      const state = gameStateRef.current;
-      stepTrainingBot(state, botStateRef.current, dt, difficultyRef.current);
-      stepSimulation(state, dt);
+      let state: GameState;
+      if (modeRef.current === 'online') {
+        state = interpolatorRef.current.getRenderState(now) ?? gameStateRef.current;
+      } else {
+        state = gameStateRef.current;
+        stepTrainingBot(state, botStateRef.current, dt, difficultyRef.current);
+        stepSimulation(state, dt);
+      }
 
       const activeCard = draggingCardRef.current ?? selectedCardRef.current;
       renderer.setPlacementPreview(
@@ -190,14 +341,25 @@ export default function App() {
 
   if (screen === 'lobby') {
     return (
-      <LobbyOverlay
-        difficulty={difficulty}
-        onChangeDifficulty={setDifficulty}
-        onStartSolo={() => {
-          resetMatch();
-          setScreen('arena');
-        }}
-      />
+      <>
+        <LobbyOverlay
+          difficulty={difficulty}
+          onChangeDifficulty={setDifficulty}
+          onStartSolo={() => {
+            setMode('solo');
+            modeRef.current = 'solo';
+            resetSoloMatch();
+            setScreen('arena');
+          }}
+          onCreateOnlineRoom={handleCreateOnlineRoom}
+          onJoinOnlineRoom={handleJoinOnlineRoom}
+          onlineBusy={onlineBusy}
+          onlineError={onlineError}
+        />
+        {waitingRoomCode && (
+          <OnlineRoomModal roomCode={waitingRoomCode} onCancel={exitToMenu} />
+        )}
+      </>
     );
   }
 
@@ -205,13 +367,18 @@ export default function App() {
     ? formatClock(hudState.overtimeRemaining)
     : formatClock(hudState.timeRemaining);
 
+  const localTeam = localTeamRef.current;
+  const enemyTeam: TeamId = localTeam === 0 ? 1 : 0;
+  const myRematchVoted = rematchVotes.includes(localTeam);
+  const opponentRematchVoted = rematchVotes.includes(enemyTeam);
+
   return (
     <div className="relative h-full w-full flex flex-col bg-[#1A120B] royal-grain overflow-hidden">
       {/* HUD Supérieur Pierre & Or */}
       <header className="w-full max-w-[440px] mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
-          onClick={() => setScreen('lobby')}
+          onClick={exitToMenu}
           className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#FEF3C7] cursor-pointer"
         >
           ← Menu
@@ -241,14 +408,31 @@ export default function App() {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={resetMatch}
-          className="px-2.5 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
-        >
-          Reset
-        </button>
+        {mode === 'online' ? (
+          <div className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#FEF08A]">
+            {activeRoomCode ?? 'LIVE'}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={resetSoloMatch}
+            className="px-2.5 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
+          >
+            Reset
+          </button>
+        )}
       </header>
+
+      {/* Bandeau déconnexion temporaire de l'adversaire */}
+      {mode === 'online' && opponentDisconnectSec !== null && hudState.status === 'playing' && (
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div className="royal-crimson-banner rounded-lg px-3 py-1 text-center text-xs font-bold text-[#FEF3C7]">
+            {opponentDisconnectSec > 0
+              ? `Ton ami a perdu la connexion (attente ${opponentDisconnectSec}s)…`
+              : 'Ton ami a quitté la partie.'}
+          </div>
+        </div>
+      )}
 
       {/* Canvas PixiJS de l'arène */}
       <main
@@ -261,7 +445,7 @@ export default function App() {
         className="flex-1 min-h-0 w-full relative cursor-crosshair"
       />
 
-      {/* HUD Inférieur : Trésor (€) + Deck 4 cartes */}
+      {/* HUD Inférieur : Trésor Bronze + Deck 4 cartes */}
       <footer className="shrink-0 pt-1">
         <CashBar cash={hudState.cash} isDoubleCash={hudState.isDoubleCash} />
         <DeckBar
@@ -288,8 +472,18 @@ export default function App() {
           myMaxHp={hudState.myMaxHp}
           enemyHp={hudState.enemyHp}
           enemyMaxHp={hudState.enemyMaxHp}
-          onRematch={resetMatch}
-          onMenu={() => setScreen('lobby')}
+          isOnline={mode === 'online'}
+          myRematchVoted={myRematchVoted}
+          opponentRematchVoted={opponentRematchVoted}
+          opponentConnected={opponentConnected}
+          onRematch={() => {
+            if (mode === 'online') {
+              mpClientRef.current?.voteRematch();
+            } else {
+              resetSoloMatch();
+            }
+          }}
+          onMenu={exitToMenu}
         />
       )}
     </div>

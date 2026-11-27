@@ -3,7 +3,6 @@ import {
   ARENA_WIDTH,
   BRIDGES,
   CASH_REGEN_PER_SEC,
-  DECK_SIZE,
   DEPLOY_DELAY_SEC,
   DEPLOY_ZONE_PLAYER_0,
   DEPLOY_ZONE_PLAYER_1,
@@ -21,7 +20,12 @@ import {
   TOWER_PROJECTILE_SPEED,
   TOWER_RANGE,
 } from '../constants.js';
-import { DEFAULT_DECK_IDS, getCharacterDef } from '../characters/registry.js';
+import { getCharacterDef } from '../characters/registry.js';
+import {
+  createStartingHandAndQueue,
+  rotateHandOnPlay,
+  sanitizeDeck,
+} from '../deck.js';
 import type { TargetFilter, TargetLayer } from '../characters/types.js';
 import type {
   FxEvent,
@@ -527,6 +531,7 @@ export function stepSimulation(state: GameState, dt: number): void {
           maxHp: def.stats.hp,
           animState: 'walk',
           facingUp: deploy.team === 0,
+          facingLeft: false,
           targetId: null,
           attackCooldown: 0,
           windupTimer: 0,
@@ -564,7 +569,12 @@ export function stepSimulation(state: GameState, dt: number): void {
       unit.vy = 0;
       unit.attackAngle =
         centerDist > 0.001 ? Math.atan2(dyTarget, dxTarget) : unit.attackAngle;
-      unit.facingUp = dyTarget < 0;
+      if (Math.abs(dyTarget) > 6) {
+        unit.facingUp = dyTarget < 0;
+      }
+      if (Math.abs(dxTarget) > 6) {
+        unit.facingLeft = dxTarget < 0;
+      }
       unit.animState = 'attack';
 
       if (unit.isWindingUp) {
@@ -642,7 +652,12 @@ export function stepSimulation(state: GameState, dt: number): void {
       unit.x += unit.vx * clampedDt;
       unit.y += unit.vy * clampedDt;
       unit.animState = 'walk';
-      unit.facingUp = unit.vy < 0;
+      if (Math.abs(unit.vy) > 6) {
+        unit.facingUp = unit.vy < 0;
+      }
+      if (Math.abs(unit.vx) > 6) {
+        unit.facingLeft = unit.vx < 0;
+      }
       unit.attackAngle = Math.atan2(dy, dx);
     } else {
       unit.vx = 0;

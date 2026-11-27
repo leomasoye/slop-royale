@@ -12,8 +12,9 @@ Ce workflow intègre les personnages dictés par l'utilisateur en conservant le 
 
 1. **Portraits de Cartes (`card-<id>.png` ou `.svg`)** :
    - Style **jeu vidéo stylisé / cel-shadé vibrant** (type *Brawl Stars / Clash Royale / LoL stylisé*, pas réaliste), proportions expressives, cadrage buste dynamique, **sans cadre, sans badge de prix, sans texte**.
-2. **Sprites de Terrain (`unit-<id>.png` ou rig animé)** :
-   - Vue 3/4 plongeante (~45°), silhouettes exagérées et lisibles sur écran mobile, contours nets, lumière chaude haut-gauche.
+2. **Sprites de Terrain (`unit-<id>-front.png` + `unit-<id>-back.png`)** :
+   - Vue 3/4 plongeante (~45°), style 2D cartoon cel-shadé à contours noirs nets, proportions lisibles sur écran mobile, lumière chaude haut-gauche.
+   - Fournir les deux orientations : **Face** (`spriteFrontUrl`, unité orientée vers le bas) et **Dos** (`spriteBackUrl`, unité montant vers le haut), plus miroir gauche/droite automatique selon `facingLeft`.
    - Si généré en raster : isolé sur fond uni plat `#FF00FF` (magenta pur), **sans ombre portée au sol, sans herbe, sans texte**, puis détouré avec `node scripts/chroma-cutout.mjs`.
 
 ## 2. Arborescence des Assets
