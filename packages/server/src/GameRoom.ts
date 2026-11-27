@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
+  activateUltimate,
   createInitialGameState,
   playCard,
   sanitizeDeck,
@@ -210,6 +211,13 @@ export class GameRoom {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     this.lastActivityAt = Date.now();
     playCard(this.state, team, cardId, x, y);
+  }
+
+  handleActivateUltimate(team: TeamId, defId: string): void {
+    if (!this.state || this.state.status !== 'playing') return;
+    if (typeof defId !== 'string' || !defId) return;
+    this.lastActivityAt = Date.now();
+    activateUltimate(this.state, team, defId);
   }
 
   handleRematchVote(team: TeamId): void {

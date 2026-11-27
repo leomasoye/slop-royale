@@ -5,6 +5,7 @@ export type ClientMessage =
   | { type: 'JOIN_ROOM'; code: string; deck?: string[]; sessionToken?: string }
   | { type: 'RECONNECT'; code: string; sessionToken: string }
   | { type: 'PLAY_CARD'; cardId: string; x: number; y: number }
+  | { type: 'ACTIVATE_ULTIMATE'; defId: string }
   | { type: 'REMATCH_VOTE' }
   | { type: 'LEAVE_ROOM' };
 

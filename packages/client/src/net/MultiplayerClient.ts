@@ -209,6 +209,15 @@ export class MultiplayerClient {
     this.ws.send(JSON.stringify(msg));
   }
 
+  activateUltimate(defId: string): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const msg: ClientMessage = {
+      type: 'ACTIVATE_ULTIMATE',
+      defId,
+    };
+    this.ws.send(JSON.stringify(msg));
+  }
+
   voteRematch(): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: ClientMessage = { type: 'REMATCH_VOTE' };

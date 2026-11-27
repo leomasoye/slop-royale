@@ -42,6 +42,9 @@ export interface UnitState {
   attackAngle: number;
   hitFlash: number;
   spawnAge: number;
+  ultTimer: number;
+  ultRevealTimer: number;
+  ultTagiReady: boolean;
 }
 
 export interface ProjectileState {
@@ -49,7 +52,7 @@ export interface ProjectileState {
   team: TeamId;
   sourceKind: 'unit' | 'tower';
   sourceDefId?: string;
-  style: 'tower_shell' | 'tagi_orb';
+  style: 'tower_shell' | 'tagi_orb' | 'tagi_ult_orb' | 'drogon_fireball';
   x: number;
   y: number;
   targetX: number;
@@ -59,11 +62,26 @@ export interface ProjectileState {
   damage: number;
   splashRadius: number;
   targetFilter: TargetFilter;
+  piercing?: boolean;
+  dirX?: number;
+  dirY?: number;
+  pierceRadius?: number;
+  traveled?: number;
+  maxDistance?: number;
+  hitTargetIds?: string[];
+  fromUltimate?: boolean;
 }
 
 export interface FxEvent {
   id: number;
-  type: 'hit' | 'splash' | 'death' | 'tower_hit' | 'tower_destroy' | 'deploy';
+  type:
+    | 'hit'
+    | 'splash'
+    | 'death'
+    | 'tower_hit'
+    | 'tower_destroy'
+    | 'deploy'
+    | 'ultimate_activate';
   x: number;
   y: number;
   team: TeamId;
@@ -71,6 +89,8 @@ export interface FxEvent {
   value?: number;
   radius?: number;
   color?: string;
+  shielded?: boolean;
+  isUltimate?: boolean;
   age: number;
 }
 
@@ -84,12 +104,32 @@ export interface PendingDeploy {
   totalDuration: number;
 }
 
+export interface UnitMatchStats {
+  cardsPlayed: number;
+  damageDealt: number;
+  towerDamage: number;
+  kills: number;
+  ultimatesUsed: number;
+}
+
+export interface PlayerMatchStats {
+  cardsPlayed: number;
+  bronzeSpent: number;
+  totalDamageDealt: number;
+  towerDamageDealt: number;
+  unitsKilled: number;
+  ultimatesUsed: number;
+  byUnit: Record<string, UnitMatchStats>;
+}
+
 export interface PlayerState {
   team: TeamId;
   cash: number;
   deck: string[];
   hand: string[];
   queue: string[];
+  ultimateCharges: Record<string, number>;
+  stats: PlayerMatchStats;
 }
 
 export interface GameState {

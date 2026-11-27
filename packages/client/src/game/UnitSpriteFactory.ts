@@ -1,5 +1,11 @@
 import * as PIXI from 'pixi.js';
-import { getCharacterDef, type CharacterDef, type UnitState } from '@slop-royale/shared';
+import {
+  getCharacterDef,
+  isUnitShielded,
+  isUnitStealthed,
+  type CharacterDef,
+  type UnitState,
+} from '@slop-royale/shared';
 
 const INK = 0x1a0f07;
 
@@ -7,6 +13,8 @@ export interface UnitVisualHandle {
   container: PIXI.Container;
   body: PIXI.Container;
   weaponPivot: PIXI.Container;
+  castAura: PIXI.Graphics;
+  ultOverlay: PIXI.Graphics;
   arcaneRings: PIXI.Graphics[];
   veinsOverlay: PIXI.Graphics | null;
   magicOrb: PIXI.Graphics | null;
@@ -17,8 +25,12 @@ export interface UnitVisualHandle {
   frontScale: number;
   backScale: number;
   fallbackFlash: PIXI.Graphics | null;
+  hpTrailFill: PIXI.Graphics;
   hpFill: PIXI.Graphics;
   hpWidth: number;
+  trailRatio: number;
+  wasWindingUp: boolean;
+  attackPulse: number;
   def: CharacterDef;
 }
 
@@ -257,6 +269,68 @@ function buildViktorRig(
   weaponPivot.addChild(daggers);
 }
 
+function buildDrogonRig(
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  r: number,
+  teamColor: number
+): PIXI.Graphics {
+  const dragon = new PIXI.Graphics();
+  // Ailes déployées
+  dragon
+    .poly([
+      -r * 0.4, -r * 0.65,
+      -r * 1.65, -r * 1.2,
+      -r * 1.35, -r * 0.15,
+      -r * 0.45, -r * 0.2,
+    ])
+    .fill({ color: 0x991b1b })
+    .stroke({ color: INK, width: 2.3 });
+  dragon
+    .poly([
+      r * 0.4, -r * 0.65,
+      r * 1.65, -r * 1.2,
+      r * 1.35, -r * 0.15,
+      r * 0.45, -r * 0.2,
+    ])
+    .fill({ color: 0x991b1b })
+    .stroke({ color: INK, width: 2.3 });
+  // Corps écailleux sombre + plastron d'équipe
+  dragon
+    .ellipse(0, -r * 0.55, r * 0.68, r * 0.85)
+    .fill({ color: 0x292524 })
+    .stroke({ color: INK, width: 2.4 });
+  dragon
+    .ellipse(0, -r * 0.48, r * 0.4, r * 0.52)
+    .fill({ color: teamColor })
+    .stroke({ color: INK, width: 1.6 });
+  // Tête et cornes dorées
+  dragon
+    .circle(0, -r * 1.32, r * 0.48)
+    .fill({ color: 0x451a03 })
+    .stroke({ color: INK, width: 2.2 });
+  dragon
+    .poly([-r * 0.28, -r * 1.6, -r * 0.58, -r * 2.05, -r * 0.1, -r * 1.72])
+    .fill({ color: 0xfacc15 })
+    .stroke({ color: INK, width: 1.6 });
+  dragon
+    .poly([r * 0.28, -r * 1.6, r * 0.58, -r * 2.05, r * 0.1, -r * 1.72])
+    .fill({ color: 0xfacc15 })
+    .stroke({ color: INK, width: 1.6 });
+  dragon.circle(-3.5, -r * 1.32, 2.1).fill({ color: 0xf97316 });
+  dragon.circle(3.5, -r * 1.32, 2.1).fill({ color: 0xf97316 });
+  body.addChild(dragon);
+
+  const flameOrb = new PIXI.Graphics();
+  flameOrb.position.set(r * 0.72, -r * 0.8);
+  flameOrb
+    .circle(0, 0, r * 0.36)
+    .fill({ color: 0xf97316 })
+    .stroke({ color: 0xfef08a, width: 2 });
+  weaponPivot.addChild(flameOrb);
+  return flameOrb;
+}
+
 export class UnitSpriteFactory {
   createUnitVisual(unit: UnitState): UnitVisualHandle {
     const def = getCharacterDef(unit.defId);
@@ -288,6 +362,10 @@ export class UnitSpriteFactory {
 
     const body = new PIXI.Container();
     body.y = isFlying ? -16 : 2;
+    const castAura = new PIXI.Graphics();
+    castAura.visible = false;
+    body.addChild(castAura);
+
     const weaponPivot = new PIXI.Container();
     weaponPivot.y = -radius * 0.45;
     const arcaneRings: PIXI.Graphics[] = [];
@@ -336,6 +414,8 @@ export class UnitSpriteFactory {
         buildLeoyRig(body, weaponPivot, radius, teamRingColor);
       } else if (def.id === 'aleix') {
         veinsOverlay = buildAleixRig(body, weaponPivot, radius, teamRingColor);
+      } else if (def.id === 'drogon') {
+        magicOrb = buildDrogonRig(body, weaponPivot, radius, teamRingColor);
       } else {
         buildViktorRig(body, weaponPivot, radius, teamRingColor);
       }
@@ -351,21 +431,28 @@ export class UnitSpriteFactory {
 
     container.addChild(body);
 
-    // Barre de PV avec écusson de camp Bleu / Rouge
-    const hpWidth = Math.max(32, radius * 2.1);
+    const ultOverlay = new PIXI.Graphics();
+    ultOverlay.visible = false;
+    container.addChild(ultOverlay);
+
+    // Barre de PV Hextech avec écusson de camp & traînée de dégâts différée
+    const hpWidth = Math.max(34, radius * 2.15);
     const hpY = -radius * 2.4 - (isFlying ? 18 : 8);
 
     const hpFrame = new PIXI.Graphics();
     hpFrame
       .roundRect(-hpWidth / 2 - 2, hpY - 2, hpWidth + 4, 8, 3)
-      .fill({ color: INK })
-      .stroke({ color: 0x94a3b8, width: 1 });
-    // Écusson de camp à gauche de la barre
+      .fill({ color: 0x091428 })
+      .stroke({ color: 0xc8aa6e, width: 1.1 });
     hpFrame
       .circle(-hpWidth / 2 - 4, hpY + 2, 4.8)
-      .fill({ color: teamRingColor })
-      .stroke({ color: INK, width: 1.5 });
+      .fill({ color: unit.team === 0 ? 0x0ac8b9 : 0xe11d48 })
+      .stroke({ color: 0x091428, width: 1.5 });
     container.addChild(hpFrame);
+
+    const hpTrailFill = new PIXI.Graphics();
+    hpTrailFill.position.set(-hpWidth / 2, hpY);
+    container.addChild(hpTrailFill);
 
     const hpFill = new PIXI.Graphics();
     hpFill.position.set(-hpWidth / 2, hpY);
@@ -375,6 +462,8 @@ export class UnitSpriteFactory {
       container,
       body,
       weaponPivot,
+      castAura,
+      ultOverlay,
       arcaneRings,
       veinsOverlay,
       magicOrb,
@@ -385,20 +474,40 @@ export class UnitSpriteFactory {
       frontScale,
       backScale,
       fallbackFlash,
+      hpTrailFill,
       hpFill,
       hpWidth,
+      trailRatio: 1,
+      wasWindingUp: false,
+      attackPulse: 0,
       def,
     };
   }
 
-  updateUnitVisual(handle: UnitVisualHandle, unit: UnitState, elapsed: number): void {
+  updateUnitVisual(
+    handle: UnitVisualHandle,
+    unit: UnitState,
+    elapsed: number,
+    dt = 0.016
+  ): void {
     handle.container.position.set(unit.x, unit.y);
 
-    const spawnPop = Math.min(1, unit.spawnAge / 0.18);
-    const popScale = 0.55 + 0.45 * spawnPop;
+    const spawnPop = Math.min(1, unit.spawnAge / 0.22);
+    const popScale = 0.45 + 0.55 * spawnPop;
     const isFlying = handle.def.targeting.layer === 'air';
-    const baseY = isFlying ? -16 + Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.5 : 2;
+    handle.container.zIndex = (isFlying ? 10000 : 0) + unit.y;
+    const wingBeat = isFlying ? Math.sin(elapsed * 8.5 + unit.x * 0.04) : 0;
+    const baseY = isFlying ? -16 + Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8 : 2;
     const flipX = unit.facingLeft ? -1 : 1;
+
+    // Détection exacte du déclenchement d'attaque (fin du windup)
+    if (handle.wasWindingUp && !unit.isWindingUp && unit.attackCooldown > 0.04) {
+      handle.attackPulse = 1;
+    }
+    handle.wasWindingUp = unit.isWindingUp;
+    if (handle.attackPulse > 0) {
+      handle.attackPulse = Math.max(0, handle.attackPulse - dt * 4.2);
+    }
 
     // Sélection dynamique Face (!facingUp) vs Dos (facingUp)
     if (handle.mainSprite && handle.frontTex) {
@@ -423,52 +532,134 @@ export class UnitSpriteFactory {
       handle.veinsOverlay.alpha = 0.6 + 0.4 * Math.sin(elapsed * 5.5);
     }
     if (handle.magicOrb) {
-      const orbPulse = unit.isWindingUp ? 1.35 : 0.85 + 0.15 * Math.sin(elapsed * 6);
+      const orbPulse = unit.isWindingUp ? 1.38 : 0.85 + 0.15 * Math.sin(elapsed * 6);
       handle.magicOrb.scale.set(orbPulse);
     }
 
     handle.weaponPivot.rotation = unit.attackAngle;
 
+    let offsetX = 0;
+    let offsetY = baseY;
+    let rot = 0;
+    let scaleX = flipX * popScale * (isFlying ? 1 + wingBeat * 0.04 : 1);
+    let scaleY = popScale * (isFlying ? 1 - wingBeat * 0.03 : 1);
+
+    // Aura arcanique de préparation d'attaque
+    handle.castAura.clear();
+    handle.castAura.visible = false;
+
+    const r = handle.def.stats.hitRadius * handle.def.visuals.scale;
+    const cosA = Math.cos(unit.attackAngle);
+    const sinA = Math.sin(unit.attackAngle);
+    const pulse = handle.attackPulse;
+
     if (unit.animState === 'walk') {
       const stride = Math.sin(elapsed * 10 + unit.x * 0.05);
-      const hop = Math.abs(stride) * (isFlying ? 1.5 : 4.2);
-      handle.body.x = 0;
-      handle.body.y = baseY - hop;
-      handle.body.rotation = stride * (isFlying ? 0.04 : 0.08);
-      handle.body.scale.set(
-        flipX * popScale * (1 + Math.abs(stride) * 0.045),
-        popScale * (1 - Math.abs(stride) * 0.045)
-      );
+      const hop = Math.abs(stride) * (isFlying ? 1.6 : 4.2);
+      offsetY = baseY - hop;
+      rot = stride * (isFlying ? 0.045 : 0.08);
+      scaleX *= 1 + Math.abs(stride) * 0.045;
+      scaleY *= 1 - Math.abs(stride) * 0.045;
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
     } else if (unit.animState === 'attack') {
+      const windupRatio =
+        unit.isWindingUp && handle.def.stats.attackWindup > 0
+          ? 1 - Math.max(0, Math.min(1, unit.windupTimer / handle.def.stats.attackWindup))
+          : 0;
+
       if (unit.isWindingUp) {
-        handle.body.x = -Math.cos(unit.attackAngle) * 3;
-        handle.body.y = baseY - 2 - Math.sin(unit.attackAngle) * 2;
-        handle.body.rotation = -Math.cos(unit.attackAngle) * 0.14;
-        handle.body.scale.set(flipX * popScale * 0.94, popScale * 1.07);
+        const auraColor =
+          handle.def.id === 'tagi'
+            ? 0x0ac8b9
+            : handle.def.id === 'drogon'
+              ? 0xf97316
+              : handle.def.id === 'aleix'
+                ? 0x4ade80
+                : handle.def.id === 'viktor'
+                  ? 0xc084fc
+                  : 0xfacc15;
+        handle.castAura.visible = true;
+        handle.castAura
+          .circle(0, -r * 0.55, r * (0.9 + windupRatio * 0.45))
+          .stroke({ color: auraColor, width: 2.2, alpha: 0.35 + windupRatio * 0.5 });
+
+        if (handle.def.id === 'aleix') {
+          offsetY = baseY - windupRatio * 10;
+          rot = -cosA * 0.16 * windupRatio;
+          scaleX *= 1 + windupRatio * 0.08;
+          scaleY *= 1 + windupRatio * 0.12;
+        } else if (handle.def.id === 'drogon') {
+          offsetX = -cosA * 4 * windupRatio;
+          offsetY = baseY - windupRatio * 7;
+          rot = -cosA * 0.12 * windupRatio;
+          scaleY *= 1 + windupRatio * 0.1;
+        } else if (handle.def.id === 'tagi') {
+          offsetY = baseY - 2 - windupRatio * 5;
+          scaleX *= 1 - windupRatio * 0.04;
+          scaleY *= 1 + windupRatio * 0.06;
+        } else {
+          // Léoy / Viktor : flexion avant l'estoc
+          offsetX = -cosA * 4.5 * windupRatio;
+          offsetY = baseY - sinA * 2.5 * windupRatio;
+          rot = -cosA * 0.16 * windupRatio;
+          scaleX *= 1 + windupRatio * 0.05;
+          scaleY *= 1 - windupRatio * 0.08;
+        }
+
         handle.weaponPivot.position.set(
-          -Math.cos(unit.attackAngle) * 4,
-          -handle.def.stats.hitRadius * 0.45 - Math.sin(unit.attackAngle) * 4
+          -cosA * 4.5 * windupRatio,
+          -handle.def.stats.hitRadius * 0.45 - sinA * 4.5 * windupRatio
+        );
+      } else if (pulse > 0) {
+        const snap = Math.sin(pulse * Math.PI);
+        if (handle.def.id === 'aleix') {
+          // Écrasement lourd au sol
+          offsetX = cosA * 7 * snap;
+          offsetY = baseY + 4 * snap;
+          rot = cosA * 0.2 * snap;
+          scaleX *= 1 + 0.16 * snap;
+          scaleY *= 1 - 0.16 * snap;
+        } else if (handle.def.id === 'tagi' || handle.def.id === 'drogon') {
+          // Recul du souffle / sort
+          offsetX = -cosA * 7 * snap;
+          offsetY = baseY - sinA * 4 * snap;
+          rot = -cosA * 0.14 * snap;
+          scaleX *= 1 + 0.08 * snap;
+          scaleY *= 0.94;
+        } else {
+          // Coup d'épée / dagues rapide vers l'avant
+          const lungeDist = handle.def.id === 'viktor' ? 14 : 11.5;
+          offsetX = cosA * lungeDist * snap;
+          offsetY = baseY + sinA * lungeDist * snap;
+          rot = cosA * 0.22 * snap;
+          scaleX *= 1 + 0.1 * snap;
+          scaleY *= 0.92;
+        }
+
+        handle.weaponPivot.position.set(
+          cosA * 9 * snap,
+          -handle.def.stats.hitRadius * 0.45 + sinA * 9 * snap
         );
       } else {
-        const lunging = unit.attackCooldown > handle.def.stats.attackInterval * 0.48;
-        const thrust = lunging ? 6.5 : 0;
-        handle.body.x = Math.cos(unit.attackAngle) * thrust * 0.4;
-        handle.body.y = baseY + Math.sin(unit.attackAngle) * thrust * 0.4;
-        handle.body.rotation = lunging ? Math.cos(unit.attackAngle) * 0.12 : 0;
-        handle.body.scale.set(flipX * popScale, popScale);
-        handle.weaponPivot.position.set(
-          Math.cos(unit.attackAngle) * thrust,
-          -handle.def.stats.hitRadius * 0.45 + Math.sin(unit.attackAngle) * thrust
-        );
+        handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
       }
     } else {
-      handle.body.x = 0;
-      handle.body.y = baseY;
-      handle.body.rotation = 0;
-      handle.body.scale.set(flipX * popScale, popScale);
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
     }
+
+    // Secousse et compression à l'impact subi
+    if (unit.hitFlash > 0) {
+      const hitNorm = Math.min(1, unit.hitFlash / 0.14);
+      offsetX += Math.sin(elapsed * 95 + unit.y) * 2.4 * hitNorm;
+      offsetY += Math.cos(elapsed * 85 + unit.x) * 1.4 * hitNorm;
+      scaleX *= 1 + 0.07 * hitNorm;
+      scaleY *= 1 - 0.07 * hitNorm;
+    }
+
+    handle.body.x = offsetX;
+    handle.body.y = offsetY;
+    handle.body.rotation = rot;
+    handle.body.scale.set(scaleX, scaleY);
 
     if (handle.flashSprite) {
       handle.flashSprite.visible = unit.hitFlash > 0;
@@ -478,10 +669,74 @@ export class UnitSpriteFactory {
     }
 
     const ratio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
-    const color = unit.team === 0 ? 0x3b82f6 : 0xef4444;
+    if (handle.trailRatio > ratio) {
+      handle.trailRatio = Math.max(ratio, handle.trailRatio - dt * 1.45);
+    } else {
+      handle.trailRatio = ratio;
+    }
+
+    handle.hpTrailFill.clear();
+    if (handle.trailRatio > ratio) {
+      handle.hpTrailFill
+        .roundRect(0, 0, handle.hpWidth * handle.trailRatio, 4, 1.5)
+        .fill({ color: 0xfef08a, alpha: 0.9 });
+    }
+
+    const color = unit.team === 0 ? 0x0ac8b9 : 0xf43f5e;
     handle.hpFill.clear();
     if (ratio > 0) {
       handle.hpFill.roundRect(0, 0, handle.hpWidth * ratio, 4, 1.5).fill({ color });
+    }
+
+    // Rendu des états Ultimes (Tagi, Viktor, Aleix)
+    handle.ultOverlay.clear();
+    handle.ultOverlay.visible = false;
+    handle.container.alpha = 1;
+
+    if (unit.defId === 'tagi' && unit.ultTagiReady) {
+      const pulseR = r * (1.28 + 0.14 * Math.sin(elapsed * 8));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, -r * 0.9, pulseR)
+        .fill({ color: 0xfacc15, alpha: 0.14 })
+        .stroke({ color: 0xfef08a, width: 2.5, alpha: 0.9 })
+        .circle(0, -r * 0.9, pulseR * 0.72)
+        .stroke({ color: 0x0ac8b9, width: 1.8, alpha: 0.8 });
+    } else if (unit.defId === 'viktor' && unit.ultTimer > 0) {
+      const stealthed = isUnitStealthed(unit);
+      if (stealthed) {
+        if (unit.team === 1) {
+          handle.container.alpha = 0;
+        } else {
+          handle.container.alpha = 0.42;
+          handle.ultOverlay.visible = true;
+          handle.ultOverlay
+            .ellipse(0, 4, r * 1.15, r * 0.58)
+            .stroke({ color: 0xc084fc, width: 2, alpha: 0.85 });
+        }
+      } else {
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .circle(0, -r * 0.85, r * 1.15)
+          .stroke({ color: 0xc084fc, width: 2, alpha: 0.65 });
+      }
+    } else if (isUnitShielded(unit)) {
+      const flicker =
+        unit.ultTimer < 1.5 ? 0.55 + 0.45 * Math.sin(elapsed * 18) : 1;
+      const domeR = r * 1.48;
+      const domeY = -r * 0.95;
+      const hexPts: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        hexPts.push(Math.cos(a) * domeR, domeY + Math.sin(a) * domeR);
+      }
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .poly(hexPts)
+        .fill({ color: 0x0ac8b9, alpha: 0.16 * flicker })
+        .stroke({ color: 0x4ade80, width: 2.6, alpha: 0.88 * flicker })
+        .circle(0, domeY, domeR * 0.86)
+        .stroke({ color: 0xc8aa6e, width: 1.4, alpha: 0.72 * flicker });
     }
   }
 }

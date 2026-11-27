@@ -125,6 +125,8 @@ export class RoomManager {
 
     if (msg.type === 'PLAY_CARD') {
       room.handlePlayCard(binding.team, msg.cardId, msg.x, msg.y);
+    } else if (msg.type === 'ACTIVATE_ULTIMATE') {
+      room.handleActivateUltimate(binding.team, msg.defId);
     } else if (msg.type === 'REMATCH_VOTE') {
       room.handleRematchVote(binding.team);
     } else if (msg.type === 'LEAVE_ROOM') {

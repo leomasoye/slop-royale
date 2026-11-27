@@ -40,17 +40,17 @@ export function InstallBanner() {
   return (
     <div className="royal-parchment rounded-xl p-3 flex items-center justify-between gap-3">
       <div className="space-y-0.5">
-        <div className="font-royal font-black text-xs uppercase text-[#3B2414]">
+        <div className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
           Installer sur mobile
         </div>
         {deferredPrompt ? (
-          <p className="text-xs font-semibold text-[#5C3A21]">
+          <p className="text-xs font-medium text-[#A09B8C]">
             Ajoute Slop Royale sur ton écran d&apos;accueil pour jouer en plein écran.
           </p>
         ) : (
-          <p className="text-xs font-semibold text-[#5C3A21]">
-            Sur iPhone/iPad : appuie sur <span className="font-bold">Partager</span> puis{' '}
-            <span className="font-bold">Sur l&apos;écran d&apos;accueil</span>.
+          <p className="text-xs font-medium text-[#A09B8C]">
+            Sur iPhone/iPad : appuie sur <span className="font-bold text-[#F0E6D2]">Partager</span> puis{' '}
+            <span className="font-bold text-[#F0E6D2]">Sur l&apos;écran d&apos;accueil</span>.
           </p>
         )}
       </div>
@@ -72,7 +72,7 @@ export function InstallBanner() {
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          className="px-1.5 py-1 text-xs font-bold text-[#5C3A21] hover:text-[#2C160B] cursor-pointer"
+          className="px-1.5 py-1 text-xs font-bold text-[#A09B8C] hover:text-[#F0E6D2] cursor-pointer"
           aria-label="Fermer"
         >
           ✕

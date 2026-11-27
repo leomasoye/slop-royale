@@ -19,33 +19,38 @@ export function CashBar({ cash, isDoubleCash }: CashBarProps) {
           <span className="font-royal font-black text-sm tabular-nums">{wholeCash}</span>
         </div>
 
-        {/* Jauge Pièces de Bronze 0 à 10 */}
-        <div className="relative flex-1 h-4 bg-[#140B05] rounded-md overflow-hidden border-2 border-[#1A0F07] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]">
+        {/* Jauge Énergie Hextech / Bronze 0 à 10 */}
+        <div className="relative flex-1 h-4 bg-[#050B16] rounded-md overflow-hidden border border-[#785A28] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]">
           <div
-            className="h-full bg-gradient-to-b from-[#F8CFA0] via-[#CD7F32] to-[#8A4414] transition-[width] duration-75"
+            className={[
+              'relative h-full transition-[width] duration-75 hex-shimmer',
+              isDoubleCash
+                ? 'bg-gradient-to-r from-[#0AC8B9] via-[#5EEAD4] to-[#C8AA6E] shadow-[0_0_12px_rgba(10,200,185,0.65)]'
+                : 'bg-gradient-to-r from-[#8E6225] via-[#C89B3C] to-[#F5E6C4]',
+            ].join(' ')}
             style={{ width: `${progressPct}%` }}
           />
           <div className="absolute inset-0 grid grid-cols-10 pointer-events-none">
             {Array.from({ length: MAX_CASH }).map((_, idx) => (
               <div
                 key={idx}
-                className={idx < MAX_CASH - 1 ? 'border-r border-[#140B05]/85' : ''}
+                className={idx < MAX_CASH - 1 ? 'border-r border-[#060D1A]/80' : ''}
               />
             ))}
           </div>
         </div>
 
-        {/* Bannière x2 Pièces de Bronze en dernière minute / Mort Subite */}
+        {/* Surcharge x2 en fin de match / Mort Subite */}
         {isDoubleCash ? (
-          <div className="royal-crimson-banner px-2 py-1 rounded-md flex items-center gap-1 animate-pulse">
-            <span className="font-royal font-black text-[11px] text-[#F8D2A6] leading-none">
+          <div className="royal-blue-btn px-2 py-1 rounded-md flex items-center gap-1 animate-pulse">
+            <span className="font-royal font-black text-[11px] text-[#CDFAFA] leading-none">
               x2
             </span>
             <BronzeCoinIcon className="w-3.5 h-3.5" />
           </div>
         ) : (
           <div className="flex items-center gap-1">
-            <span className="font-royal font-bold text-[10px] text-[#E3CFA6] tracking-tight">
+            <span className="font-royal font-bold text-[10px] text-[#C8AA6E] tracking-tight">
               /{MAX_CASH}
             </span>
             <BronzeCoinIcon className="w-3.5 h-3.5 opacity-85" />

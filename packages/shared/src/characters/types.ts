@@ -2,6 +2,23 @@ export type CharacterKind = 'troop' | 'spell' | 'building';
 export type TargetLayer = 'ground' | 'air';
 export type TargetFilter = 'ground' | 'air' | 'all' | 'buildings';
 export type PlaceholderShape = 'circle' | 'square' | 'diamond' | 'hex';
+export type UltimateKind =
+  | 'tagi_piercing_orb'
+  | 'viktor_stealth'
+  | 'aleix_projectile_shield';
+
+export interface CharacterUltimateDef {
+  kind: UltimateKind;
+  name: string;
+  shortLabel: string;
+  description: string;
+  maxCharge: number;
+  chargePerDamage: number;
+  chargePerKill: number;
+  durationSec?: number;
+  damageMultiplier?: number;
+  projectileDamageReduction?: number;
+}
 
 export interface CharacterStats {
   hp: number;
@@ -62,5 +79,6 @@ export interface CharacterDef {
   stats: CharacterStats;
   targeting: CharacterTargeting;
   behaviors?: CharacterBehaviors;
+  ultimate?: CharacterUltimateDef;
   visuals: CharacterVisuals;
 }

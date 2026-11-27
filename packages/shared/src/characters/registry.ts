@@ -26,6 +26,17 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       projectileId: 'tagi_orb',
       splashRadius: 26,
     },
+    ultimate: {
+      kind: 'tagi_piercing_orb',
+      name: 'Orbe Solaire',
+      shortLabel: 'Méga-Orbe ×3',
+      description:
+        'La prochaine attaque lance une orbe géante perforante qui traverse tous les ennemis (dégâts ×3).',
+      maxCharge: 100,
+      chargePerDamage: 0.14,
+      chargePerKill: 25,
+      damageMultiplier: 3,
+    },
     visuals: {
       cardArt: '/assets/cards/card-tagi.png',
       spriteFrontUrl: '/assets/units/unit-tagi-front.png',
@@ -48,7 +59,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 760,
-      damage: 105,
+      damage: 120,
       attackInterval: 1.0,
       attackWindup: 0.28,
       range: 28,
@@ -97,6 +108,18 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     behaviors: {
       splashRadius: 36,
     },
+    ultimate: {
+      kind: 'aleix_projectile_shield',
+      name: 'Égide du Colosse',
+      shortLabel: 'Bouclier -65%',
+      description:
+        'Active un bouclier runique pendant 9s réduisant de 65% les dégâts des projectiles.',
+      maxCharge: 100,
+      chargePerDamage: 0.11,
+      chargePerKill: 25,
+      durationSec: 9,
+      projectileDamageReduction: 0.65,
+    },
     visuals: {
       cardArt: '/assets/cards/card-aleix.png',
       spriteFrontUrl: '/assets/units/unit-aleix-front.png',
@@ -119,7 +142,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 310,
-      damage: 62,
+      damage: 70,
       attackInterval: 0.48,
       attackWindup: 0.14,
       range: 24,
@@ -131,6 +154,17 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       layer: 'ground',
       targets: 'ground',
     },
+    ultimate: {
+      kind: 'viktor_stealth',
+      name: "Voile d'Ombre",
+      shortLabel: 'Invisibilité',
+      description:
+        "Devient invisible et inciblable pendant 10s lorsqu'il n'attaque pas.",
+      maxCharge: 100,
+      chargePerDamage: 0.14,
+      chargePerKill: 25,
+      durationSec: 10,
+    },
     visuals: {
       cardArt: '/assets/cards/card-viktor.png',
       spriteFrontUrl: '/assets/units/unit-viktor-front.png',
@@ -140,6 +174,44 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
         color: '#9333ea',
         accent: '#4c1d95',
         badge: 'VK',
+        shape: 'diamond',
+      },
+    },
+  },
+  drogon: {
+    id: 'drogon',
+    name: 'Drogon',
+    roleTag: 'Dragon · Aérien',
+    cost: 5,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 920,
+      damage: 135,
+      attackInterval: 1.45,
+      attackWindup: 0.38,
+      range: 105,
+      moveSpeed: 68,
+      hitRadius: 17,
+      aggroRadius: 185,
+    },
+    targeting: {
+      layer: 'air',
+      targets: 'all',
+    },
+    behaviors: {
+      projectileId: 'drogon_fireball',
+      splashRadius: 30,
+    },
+    visuals: {
+      cardArt: '/assets/cards/card-drogon.png',
+      spriteFrontUrl: '/assets/units/unit-drogon-front.png',
+      spriteBackUrl: '/assets/units/unit-drogon-back.png',
+      scale: 1.18,
+      placeholder: {
+        color: '#dc2626',
+        accent: '#7f1d1d',
+        badge: 'DR',
         shape: 'diamond',
       },
     },

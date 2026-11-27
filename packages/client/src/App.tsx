@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  activateUltimate,
+  canActivateUltimate,
   canPlayCard,
   createBotState,
   createInitialGameState,
+  generateRandomDeck,
+  getCharacterDef,
+  getNextCardId,
   playCard,
   stepSimulation,
   stepTrainingBot,
@@ -12,16 +17,20 @@ import {
   type BotState,
   type GameState,
   type MatchStatus,
+  type PlayerMatchStats,
   type TeamId,
 } from '@slop-royale/shared';
 import { ArenaRenderer } from './game/ArenaRenderer';
 import { MultiplayerClient, getStoredSession } from './net/MultiplayerClient';
 import { StateInterpolator } from './net/StateInterpolator';
+import { loadDeckStore, saveDeckStore, type DeckStore } from './storage/deckStorage';
 import { CashBar } from './ui/CashBar';
 import { DeckBar } from './ui/DeckBar';
+import { DeckBuilderModal } from './ui/DeckBuilderModal';
 import { LobbyOverlay } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
 import { OnlineRoomModal } from './ui/OnlineRoomModal';
+import { UltimateBar, type UltimateHudItem } from './ui/UltimateBar';
 
 function formatClock(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
@@ -32,7 +41,9 @@ function formatClock(seconds: number): string {
 
 interface HudSnapshot {
   cash: number;
-  deck: string[];
+  hand: string[];
+  nextCard: string | null;
+  elapsed: number;
   timeRemaining: number;
   isOvertime: boolean;
   overtimeRemaining: number;
@@ -43,12 +54,38 @@ interface HudSnapshot {
   myMaxHp: number;
   enemyHp: number;
   enemyMaxHp: number;
+  ultimates: UltimateHudItem[];
+  myStats: PlayerMatchStats;
+  enemyStats: PlayerMatchStats;
 }
 
 function extractHud(state: GameState): HudSnapshot {
+  const player = state.players[0];
+  const ultimates: UltimateHudItem[] = [];
+  for (const defId of player.deck) {
+    const def = getCharacterDef(defId);
+    if (!def.ultimate) continue;
+    const charge = player.ultimateCharges[defId] ?? 0;
+    const myUnits = state.units.filter(
+      (u) => u.team === 0 && u.defId === defId && u.hp > 0
+    );
+    const isOnField = myUnits.length > 0;
+    const isActive = myUnits.some((u) => u.ultTimer > 0 || u.ultTagiReady);
+    ultimates.push({
+      defId,
+      charge,
+      maxCharge: def.ultimate.maxCharge,
+      isOnField,
+      isActive,
+      canActivate: canActivateUltimate(state, 0, defId),
+    });
+  }
+
   return {
-    cash: state.players[0].cash,
-    deck: state.players[0].deck,
+    cash: player.cash,
+    hand: [...player.hand],
+    nextCard: getNextCardId(player),
+    elapsed: state.elapsed,
     timeRemaining: state.timeRemaining,
     isOvertime: state.isOvertime,
     overtimeRemaining: state.overtimeRemaining,
@@ -59,6 +96,9 @@ function extractHud(state: GameState): HudSnapshot {
     myMaxHp: state.towers[0].maxHp,
     enemyHp: state.towers[1].hp,
     enemyMaxHp: state.towers[1].maxHp,
+    ultimates,
+    myStats: player.stats,
+    enemyStats: state.players[1].stats,
   };
 }
 
@@ -67,6 +107,8 @@ export default function App() {
   const [mode, setMode] = useState<'solo' | 'online'>('solo');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('normal');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [deckStore, setDeckStore] = useState<DeckStore>(() => loadDeckStore());
+  const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
 
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [onlineError, setOnlineError] = useState<string | null>(null);
@@ -76,9 +118,17 @@ export default function App() {
   const [rematchVotes, setRematchVotes] = useState<TeamId[]>([]);
   const [opponentConnected, setOpponentConnected] = useState(true);
 
+  const activeDeck = deckStore.decks[deckStore.activeIndex]!;
+  const activeDeckRef = useRef<string[]>(activeDeck);
+  useEffect(() => {
+    activeDeckRef.current = activeDeck;
+  }, [activeDeck]);
+
   const arenaContainerRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<ArenaRenderer | null>(null);
-  const gameStateRef = useRef<GameState>(createInitialGameState());
+  const gameStateRef = useRef<GameState>(
+    createInitialGameState([activeDeck, generateRandomDeck()])
+  );
   const botStateRef = useRef<BotState>(createBotState());
   const interpolatorRef = useRef<StateInterpolator>(new StateInterpolator());
   const mpClientRef = useRef<MultiplayerClient | null>(null);
@@ -93,6 +143,7 @@ export default function App() {
   const [hudState, setHudState] = useState<HudSnapshot>(() =>
     extractHud(gameStateRef.current)
   );
+  const [showEndModal, setShowEndModal] = useState(false);
 
   useEffect(() => {
     selectedCardRef.current = selectedCardId;
@@ -106,10 +157,17 @@ export default function App() {
     modeRef.current = mode;
   }, [mode]);
 
+  useEffect(() => {
+    if (selectedCardId && !hudState.hand.includes(selectedCardId)) {
+      setSelectedCardId(null);
+    }
+  }, [hudState.hand, selectedCardId]);
+
   const resetSoloMatch = useCallback(() => {
-    gameStateRef.current = createInitialGameState();
+    gameStateRef.current = createInitialGameState([activeDeckRef.current, generateRandomDeck()]);
     botStateRef.current = createBotState();
     rendererRef.current?.resetVisuals();
+    setShowEndModal(false);
     setSelectedCardId(null);
     draggingCardRef.current = null;
     pointerPosRef.current = null;
@@ -148,6 +206,7 @@ export default function App() {
         interpolatorRef.current.pushSnapshot(display, performance.now());
         gameStateRef.current = display;
         rendererRef.current?.resetVisuals();
+        setShowEndModal(false);
         setSelectedCardId(null);
         draggingCardRef.current = null;
         pointerPosRef.current = null;
@@ -186,7 +245,7 @@ export default function App() {
   const handleCreateOnlineRoom = useCallback(() => {
     setOnlineError(null);
     setOnlineBusy(true);
-    ensureMpClient().createRoom();
+    ensureMpClient().createRoom(activeDeckRef.current);
   }, [ensureMpClient]);
 
   const handleJoinOnlineRoom = useCallback(
@@ -196,7 +255,7 @@ export default function App() {
       setOnlineError(null);
       setOnlineBusy(true);
       const stored = getStoredSession(clean);
-      ensureMpClient().joinRoom(clean, undefined, stored?.sessionToken);
+      ensureMpClient().joinRoom(clean, activeDeckRef.current, stored?.sessionToken);
     },
     [ensureMpClient]
   );
@@ -205,6 +264,7 @@ export default function App() {
     if (modeRef.current === 'online' || waitingRoomCode) {
       mpClientRef.current?.leaveRoom();
     }
+    setShowEndModal(false);
     setWaitingRoomCode(null);
     setActiveRoomCode(null);
     setOpponentDisconnectSec(null);
@@ -252,6 +312,19 @@ export default function App() {
     return placed;
   }, []);
 
+  const handleActivateUltimate = useCallback((defId: string) => {
+    if (modeRef.current === 'online') {
+      const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
+      if (!canActivateUltimate(current, 0, defId)) return;
+      mpClientRef.current?.activateUltimate(defId);
+      return;
+    }
+
+    if (activateUltimate(gameStateRef.current, 0, defId)) {
+      setHudState(extractHud(gameStateRef.current));
+    }
+  }, []);
+
   useEffect(() => {
     if (screen !== 'arena' || !arenaContainerRef.current) return;
 
@@ -264,6 +337,7 @@ export default function App() {
     let rafId = 0;
     let lastTime = performance.now();
     let lastHudSync = 0;
+    let lastStatus: MatchStatus = gameStateRef.current.status;
 
     const loop = (now: number) => {
       if (!mounted) return;
@@ -287,8 +361,15 @@ export default function App() {
       );
       renderer.sync(state, dt);
 
-      if (now - lastHudSync > 70 || state.status === 'finished') {
+      if (state.status === 'finished' && lastStatus !== 'finished') {
+        selectedCardRef.current = null;
+        draggingCardRef.current = null;
+        setSelectedCardId(null);
+      }
+
+      if (now - lastHudSync > 70 || state.status !== lastStatus) {
         lastHudSync = now;
+        lastStatus = state.status;
         setHudState(extractHud(state));
       }
 
@@ -339,12 +420,35 @@ export default function App() {
     };
   }, [screen, tryPlaceCardAtClientPoint]);
 
+  const hasTowerExplosion =
+    hudState.myHp <= 0 ||
+    hudState.enemyHp <= 0 ||
+    hudState.winner === 0 ||
+    hudState.winner === 1;
+
+  useEffect(() => {
+    if (hudState.status !== 'finished' || hudState.winner === null) {
+      setShowEndModal(false);
+      return;
+    }
+
+    const delayMs = hasTowerExplosion ? 1750 : 450;
+    const timer = window.setTimeout(() => {
+      setShowEndModal(true);
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [hudState.status, hudState.winner, hasTowerExplosion]);
+
   if (screen === 'lobby') {
     return (
       <>
         <LobbyOverlay
           difficulty={difficulty}
           onChangeDifficulty={setDifficulty}
+          activeDeck={activeDeck}
+          activeDeckSlot={deckStore.activeIndex}
+          onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
           onStartSolo={() => {
             setMode('solo');
             modeRef.current = 'solo';
@@ -356,6 +460,22 @@ export default function App() {
           onlineBusy={onlineBusy}
           onlineError={onlineError}
         />
+        {deckBuilderOpen && (
+          <DeckBuilderModal
+            decks={deckStore.decks}
+            activeIndex={deckStore.activeIndex}
+            onSave={(nextDecks, nextActiveIndex) => {
+              const nextStore: DeckStore = {
+                activeIndex: nextActiveIndex,
+                decks: nextDecks,
+              };
+              setDeckStore(nextStore);
+              saveDeckStore(nextStore);
+              setDeckBuilderOpen(false);
+            }}
+            onClose={() => setDeckBuilderOpen(false)}
+          />
+        )}
         {waitingRoomCode && (
           <OnlineRoomModal roomCode={waitingRoomCode} onCancel={exitToMenu} />
         )}
@@ -373,24 +493,24 @@ export default function App() {
   const opponentRematchVoted = rematchVotes.includes(enemyTeam);
 
   return (
-    <div className="relative h-full w-full flex flex-col bg-[#1A120B] royal-grain overflow-hidden">
-      {/* HUD Supérieur Pierre & Or */}
+    <div className="relative h-full w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
+      {/* HUD Supérieur Hextech */}
       <header className="w-full max-w-[440px] mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={exitToMenu}
-          className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#FEF3C7] cursor-pointer"
+          className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
         >
           ← Menu
         </button>
 
         <div className="flex items-center gap-2 royal-wood-panel rounded-xl px-3 py-1">
           {hudState.isOvertime ? (
-            <span className="px-1.5 py-0.5 rounded royal-crimson-banner font-royal font-black text-[10px] text-[#FEF08A] uppercase animate-pulse">
+            <span className="px-1.5 py-0.5 rounded royal-crimson-banner font-royal font-black text-[10px] text-[#FFE4E6] uppercase animate-pulse">
               Mort Subite
             </span>
           ) : (
-            <span className="font-royal font-bold text-[10px] text-[#E3CFA6] uppercase">
+            <span className="font-royal font-bold text-[10px] text-[#C8AA6E] uppercase">
               Temps
             </span>
           )}
@@ -398,10 +518,10 @@ export default function App() {
             className={[
               'font-royal font-black text-sm tabular-nums',
               hudState.isOvertime
-                ? 'text-[#FCA5A5]'
+                ? 'text-[#FB7185]'
                 : hudState.isDoubleCash
-                  ? 'text-[#FEF08A]'
-                  : 'text-[#F5ECD4]',
+                  ? 'text-[#0AC8B9]'
+                  : 'text-[#F0E6D2]',
             ].join(' ')}
           >
             {displayedClock}
@@ -409,7 +529,7 @@ export default function App() {
         </div>
 
         {mode === 'online' ? (
-          <div className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#FEF08A]">
+          <div className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#0AC8B9]">
             {activeRoomCode ?? 'LIVE'}
           </div>
         ) : (
@@ -426,7 +546,7 @@ export default function App() {
       {/* Bandeau déconnexion temporaire de l'adversaire */}
       {mode === 'online' && opponentDisconnectSec !== null && hudState.status === 'playing' && (
         <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
-          <div className="royal-crimson-banner rounded-lg px-3 py-1 text-center text-xs font-bold text-[#FEF3C7]">
+          <div className="royal-crimson-banner rounded-lg px-3 py-1 text-center text-xs font-bold text-[#FFE4E6]">
             {opponentDisconnectSec > 0
               ? `Ton ami a perdu la connexion (attente ${opponentDisconnectSec}s)…`
               : 'Ton ami a quitté la partie.'}
@@ -445,11 +565,16 @@ export default function App() {
         className="flex-1 min-h-0 w-full relative cursor-crosshair"
       />
 
-      {/* HUD Inférieur : Trésor Bronze + Deck 4 cartes */}
+      {/* HUD Inférieur : Ultimes + Trésor Bronze + Main 3 cartes & Suivante */}
       <footer className="shrink-0 pt-1">
+        <UltimateBar
+          ultimates={hudState.ultimates}
+          onActivate={handleActivateUltimate}
+        />
         <CashBar cash={hudState.cash} isDoubleCash={hudState.isDoubleCash} />
         <DeckBar
-          deck={hudState.deck}
+          hand={hudState.hand}
+          nextCard={hudState.nextCard}
           cash={hudState.cash}
           selectedCardId={selectedCardId}
           onSelectCard={setSelectedCardId}
@@ -465,13 +590,17 @@ export default function App() {
         />
       </footer>
 
-      {hudState.status === 'finished' && hudState.winner !== null && (
+      {hudState.status === 'finished' && hudState.winner !== null && showEndModal && (
         <MatchEndModal
           winner={hudState.winner}
           myHp={hudState.myHp}
           myMaxHp={hudState.myMaxHp}
           enemyHp={hudState.enemyHp}
           enemyMaxHp={hudState.enemyMaxHp}
+          elapsedSec={hudState.elapsed}
+          isOvertime={hudState.isOvertime}
+          myStats={hudState.myStats}
+          enemyStats={hudState.enemyStats}
           isOnline={mode === 'online'}
           myRematchVoted={myRematchVoted}
           opponentRematchVoted={opponentRematchVoted}

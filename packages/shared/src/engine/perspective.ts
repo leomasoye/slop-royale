@@ -42,8 +42,16 @@ export function toDisplayState(
           ? 0
           : canonical.winner,
     players: [
-      { ...canonical.players[1], team: 0 },
-      { ...canonical.players[0], team: 1 },
+      {
+        ...canonical.players[1],
+        team: 0,
+        ultimateCharges: { ...canonical.players[1].ultimateCharges },
+      },
+      {
+        ...canonical.players[0],
+        team: 1,
+        ultimateCharges: { ...canonical.players[0].ultimateCharges },
+      },
     ],
     towers: [
       {
@@ -76,6 +84,7 @@ export function toDisplayState(
       y: ARENA_HEIGHT - p.y,
       targetY: ARENA_HEIGHT - p.targetY,
       targetId: flipTargetId(p.targetId),
+      dirY: p.dirY !== undefined ? -p.dirY : undefined,
     })),
     pendingDeploys: canonical.pendingDeploys.map((d) => ({
       ...d,

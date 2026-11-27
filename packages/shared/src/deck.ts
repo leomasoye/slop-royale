@@ -61,20 +61,59 @@ export function getAverageDeckCost(deck: readonly string[]): number {
   return count > 0 ? total / count : 0;
 }
 
+function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = copy[i]!;
+    copy[i] = copy[j]!;
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+/** Generates a random balanced DECK_SIZE deck from all registered characters. */
+export function generateRandomDeck(rng: () => number = Math.random): string[] {
+  const allIds = Object.keys(CHARACTER_REGISTRY);
+  if (allIds.length <= DECK_SIZE) {
+    return sanitizeDeck(shuffleWithRng(allIds, rng));
+  }
+
+  const hasAnyAntiAir = allIds.some((id) => {
+    const t = CHARACTER_REGISTRY[id]?.targeting.targets;
+    return t === 'all' || t === 'air';
+  });
+  const hasAnyEarly = allIds.some((id) => (CHARACTER_REGISTRY[id]?.cost ?? 99) <= 4);
+
+  let firstDraw: string[] | null = null;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const draw = shuffleWithRng(allIds, rng).slice(0, DECK_SIZE);
+    if (!firstDraw) firstDraw = draw;
+
+    const hasAntiAir =
+      !hasAnyAntiAir ||
+      draw.some((id) => {
+        const t = CHARACTER_REGISTRY[id]?.targeting.targets;
+        return t === 'all' || t === 'air';
+      });
+    const hasEarly =
+      !hasAnyEarly || draw.some((id) => (CHARACTER_REGISTRY[id]?.cost ?? 99) <= 4);
+    const avgCost = getAverageDeckCost(draw);
+
+    if (hasAntiAir && hasEarly && avgCost >= 3.0 && avgCost <= 5.5) {
+      return sanitizeDeck(draw);
+    }
+  }
+
+  return sanitizeDeck(firstDraw ?? undefined);
+}
+
 /** Splits a sanitized deck into HAND_SIZE active hand cards and the waiting queue. */
 export function createStartingHandAndQueue(
   deck: readonly string[],
   shuffle = true
 ): { hand: string[]; queue: string[] } {
-  const cards = sanitizeDeck(deck);
-  if (shuffle) {
-    for (let i = cards.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = cards[i]!;
-      cards[i] = cards[j]!;
-      cards[j] = tmp;
-    }
-  }
+  const cards = shuffle ? shuffleWithRng(sanitizeDeck(deck), Math.random) : sanitizeDeck(deck);
   return {
     hand: cards.slice(0, HAND_SIZE),
     queue: cards.slice(HAND_SIZE),

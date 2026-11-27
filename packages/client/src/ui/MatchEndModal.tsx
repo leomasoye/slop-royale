@@ -1,4 +1,9 @@
-import type { TeamId } from '@slop-royale/shared';
+import { useEffect, useState } from 'react';
+import {
+  getCharacterDef,
+  type PlayerMatchStats,
+  type TeamId,
+} from '@slop-royale/shared';
 
 interface MatchEndModalProps {
   winner: TeamId | 'draw';
@@ -6,6 +11,10 @@ interface MatchEndModalProps {
   myMaxHp: number;
   enemyHp: number;
   enemyMaxHp: number;
+  elapsedSec: number;
+  isOvertime: boolean;
+  myStats: PlayerMatchStats;
+  enemyStats: PlayerMatchStats;
   isOnline?: boolean;
   myRematchVoted?: boolean;
   opponentRematchVoted?: boolean;
@@ -14,12 +23,34 @@ interface MatchEndModalProps {
   onMenu: () => void;
 }
 
+const VICTORY_SPARKS = [
+  { left: '12%', delay: '0s', dur: '2.2s' },
+  { left: '22%', delay: '0.4s', dur: '2.6s' },
+  { left: '34%', delay: '0.15s', dur: '2.0s' },
+  { left: '46%', delay: '0.7s', dur: '2.5s' },
+  { left: '58%', delay: '0.25s', dur: '2.1s' },
+  { left: '68%', delay: '0.85s', dur: '2.7s' },
+  { left: '78%', delay: '0.35s', dur: '2.3s' },
+  { left: '88%', delay: '0.6s', dur: '2.4s' },
+];
+
+function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${rem.toString().padStart(2, '0')}`;
+}
+
 export function MatchEndModal({
   winner,
   myHp,
   myMaxHp,
   enemyHp,
   enemyMaxHp,
+  elapsedSec,
+  isOvertime,
+  myStats,
+  enemyStats,
   isOnline = false,
   myRematchVoted = false,
   opponentRematchVoted = false,
@@ -29,13 +60,19 @@ export function MatchEndModal({
 }: MatchEndModalProps) {
   const isVictory = winner === 0;
   const isDraw = winner === 'draw';
+  const [barsReady, setBarsReady] = useState(false);
 
-  const title = isVictory ? 'VICTOIRE ROYALE' : isDraw ? 'ÉGALITÉ' : 'DÉFAITE';
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setBarsReady(true));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
+
+  const title = isVictory ? 'VICTOIRE' : isDraw ? 'ÉGALITÉ' : 'DÉFAITE';
   const subtitle = isVictory
-    ? 'Le donjon ennemi est réduit en cendres.'
+    ? 'Le donjon adverse s’effondre dans la lueur arcanique.'
     : isDraw
-      ? 'Les deux royaumes tiennent toujours.'
-      : 'Ton donjon est tombé. Relevez la bannière !';
+      ? 'Les deux bastions tiennent toujours.'
+      : 'Ton donjon est tombé. Rassemble tes forces !';
 
   const rematchLabel = !isOnline
     ? 'Revanche'
@@ -45,62 +82,366 @@ export function MatchEndModal({
         ? 'Accepter (1/2)'
         : 'Revanche';
 
+  const myPct = Math.max(0, Math.min(100, (myHp / myMaxHp) * 100));
+  const enemyPct = Math.max(0, Math.min(100, (enemyHp / enemyMaxHp) * 100));
+
+  const unitEntries = Object.entries(myStats.byUnit)
+    .map(([defId, stats]) => ({
+      defId,
+      def: getCharacterDef(defId),
+      ...stats,
+    }))
+    .sort((a, b) => b.damageDealt - a.damageDealt || b.cardsPlayed - a.cardsPlayed);
+
+  const mvpEntry =
+    unitEntries.find((u) => u.damageDealt > 0) ?? unitEntries[0] ?? null;
+  const maxUnitDamage = Math.max(1, unitEntries[0]?.damageDealt ?? 1);
+
+  const comparisonRows = [
+    {
+      label: 'Cartes jouées',
+      mine: myStats.cardsPlayed,
+      theirs: enemyStats.cardsPlayed,
+    },
+    {
+      label: 'Dégâts infligés',
+      mine: Math.round(myStats.totalDamageDealt),
+      theirs: Math.round(enemyStats.totalDamageDealt),
+    },
+    {
+      label: 'Éliminations',
+      mine: myStats.unitsKilled,
+      theirs: enemyStats.unitsKilled,
+    },
+    {
+      label: 'Ultimes lancés',
+      mine: myStats.ultimatesUsed,
+      theirs: enemyStats.ultimatesUsed,
+    },
+    {
+      label: 'Bronze dépensé',
+      mine: myStats.bronzeSpent,
+      theirs: enemyStats.bronzeSpent,
+    },
+  ];
+
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#140B05]/75 px-5">
-      <div className="w-full max-w-xs royal-wood-panel rounded-2xl p-4 space-y-4">
-        <div
-          className={[
-            'rounded-xl py-3 px-4 text-center -mt-7',
-            isVictory
-              ? 'royal-gold-btn'
-              : isDraw
-                ? 'royal-stone-bar text-[#FEF3C7]'
-                : 'royal-crimson-banner text-[#FEF3C7]',
-          ].join(' ')}
-        >
-          <h2 className="font-royal font-black text-xl uppercase tracking-wide">{title}</h2>
-          <p className="text-xs font-bold opacity-90 mt-0.5">{subtitle}</p>
+    <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#040914]/82 backdrop-blur-sm px-4 py-6 overflow-y-auto hex-backdrop-in">
+      {/* Halo ambiant de fin de match */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 pointer-events-none"
+        style={{
+          background: isVictory
+            ? 'radial-gradient(circle at 50% 42%, rgba(10, 200, 185, 0.24) 0%, rgba(200, 170, 110, 0.14) 35%, transparent 72%)'
+            : isDraw
+              ? 'radial-gradient(circle at 50% 42%, rgba(148, 163, 184, 0.2) 0%, transparent 65%)'
+              : 'radial-gradient(circle at 50% 42%, rgba(225, 29, 72, 0.26) 0%, transparent 68%)',
+        }}
+      />
+
+      {/* Étincelles ascendantes en cas de victoire */}
+      {isVictory && (
+        <div aria-hidden="true" className="fixed inset-0 pointer-events-none overflow-hidden">
+          {VICTORY_SPARKS.map((sp, i) => (
+            <span
+              key={i}
+              className={[
+                'absolute bottom-24 w-1.5 h-1.5 rounded-full hex-spark-rise',
+                i % 2 === 0
+                  ? 'bg-[#0AC8B9] shadow-[0_0_8px_#0AC8B9]'
+                  : 'bg-[#F5E6C4] shadow-[0_0_8px_#C8AA6E]',
+              ].join(' ')}
+              style={{
+                left: sp.left,
+                ['--spark-delay' as string]: sp.delay,
+                ['--spark-dur' as string]: sp.dur,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      <div
+        className={[
+          'relative w-full max-w-sm royal-wood-panel rounded-2xl p-4 pt-12 space-y-3 mt-6 hex-modal-in',
+          !isVictory && !isDraw ? 'hex-defeat-shake' : '',
+        ].join(' ')}
+      >
+        {/* Emblème animé Hextech (Victoire / Égalité / Défaite) */}
+        <div className="absolute -top-11 left-1/2 -translate-x-1/2 w-24 h-24 flex items-center justify-center pointer-events-none">
+          {isVictory && (
+            <>
+              <span className="absolute w-20 h-20 rounded-full border-2 border-[#0AC8B9]/75 hex-victory-ring" />
+              <span
+                className="absolute w-20 h-20 rounded-full border border-[#C8AA6E]/80 hex-victory-ring"
+                style={{ animationDelay: '0.65s' }}
+              />
+            </>
+          )}
+
+          {/* Anneaux runiques rotatifs */}
+          <svg
+            viewBox="0 0 100 100"
+            className="absolute inset-0 w-full h-full hex-spin-slow"
+            aria-hidden="true"
+          >
+            <circle
+              cx="50"
+              cy="50"
+              r="43"
+              fill="none"
+              stroke={isVictory ? '#0AC8B9' : isDraw ? '#94A3B8' : '#FB7185'}
+              strokeWidth="1.5"
+              strokeDasharray="10 7"
+              opacity="0.7"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 100 100"
+            className="absolute inset-0 w-full h-full hex-spin-reverse"
+            aria-hidden="true"
+          >
+            <circle
+              cx="50"
+              cy="50"
+              r="34"
+              fill="none"
+              stroke="#C8AA6E"
+              strokeWidth="1.2"
+              strokeDasharray="4 6"
+              opacity="0.85"
+            />
+          </svg>
+
+          {/* Écusson central */}
+          <svg
+            viewBox="0 0 80 80"
+            className="relative w-16 h-16 hex-crest-pop drop-shadow-[0_6px_14px_rgba(0,0,0,0.75)]"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="crestGold" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor={isVictory ? '#FAF0D7' : isDraw ? '#E2E8F0' : '#FECDD3'} />
+                <stop offset="50%" stopColor={isVictory ? '#C8AA6E' : isDraw ? '#94A3B8' : '#E11D48'} />
+                <stop offset="100%" stopColor={isVictory ? '#785A28' : isDraw ? '#475569' : '#881337'} />
+              </linearGradient>
+            </defs>
+            <polygon
+              points="10,40 24,28 24,52"
+              fill="url(#crestGold)"
+              stroke="#091428"
+              strokeWidth="2"
+            />
+            <polygon
+              points="70,40 56,28 56,52"
+              fill="url(#crestGold)"
+              stroke="#091428"
+              strokeWidth="2"
+            />
+            <polygon
+              points="40,10 62,40 40,70 18,40"
+              fill="#091428"
+              stroke="url(#crestGold)"
+              strokeWidth="3"
+            />
+            {isVictory ? (
+              <>
+                <polygon
+                  points="40,21 51,40 40,59 29,40"
+                  fill="#0AC8B9"
+                  stroke="#FAF0D7"
+                  strokeWidth="1.2"
+                />
+                <polygon points="40,29 45,40 40,51 35,40" fill="#CDFAFA" />
+              </>
+            ) : isDraw ? (
+              <rect x="30" y="37" width="20" height="6" rx="2" fill="#CBD5E1" />
+            ) : (
+              <path
+                d="M35 23 L43 37 L36 44 L44 58"
+                fill="none"
+                stroke="#FB7185"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+          </svg>
         </div>
 
-        <div className="royal-parchment rounded-xl p-3 space-y-2.5">
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs font-royal font-bold uppercase text-[#1E3A8A]">
-              <span>Ton Donjon</span>
-              <span>
-                {Math.ceil(myHp)} / {myMaxHp}
-              </span>
+        {/* Bannière titre avec reflet */}
+        <div
+          className={[
+            'relative overflow-hidden rounded-xl py-2 px-4 text-center',
+            isVictory
+              ? 'royal-gold-btn hex-shimmer'
+              : isDraw
+                ? 'royal-stone-bar'
+                : 'royal-crimson-banner',
+          ].join(' ')}
+        >
+          <h2 className="font-royal font-black text-xl uppercase tracking-[0.14em] leading-none">
+            {title}
+          </h2>
+          <p className="text-[11px] font-semibold opacity-90 mt-1">{subtitle}</p>
+        </div>
+
+        {/* Zone scrollable des statistiques pour mobile */}
+        <div className="max-h-[48vh] overflow-y-auto pr-0.5 space-y-2.5">
+          {/* Récapitulatif PV Donjons + Durée */}
+          <div className="royal-parchment rounded-xl p-2.5 space-y-2">
+            <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
+              <span>Durée du combat</span>
+              <div className="flex items-center gap-1.5">
+                {isOvertime && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#4C0519] border border-[#FB7185]/60 text-[8.5px] text-[#FFE4E6]">
+                    Mort Subite
+                  </span>
+                )}
+                <span className="tabular-nums text-[#F0E6D2]">
+                  {formatDuration(elapsedSec)}
+                </span>
+              </div>
             </div>
-            <div className="h-3 bg-[#1A0F07] rounded overflow-hidden p-[2px]">
-              <div
-                className="h-full bg-gradient-to-r from-[#1D4ED8] to-[#60A5FA] rounded-sm"
-                style={{ width: `${Math.max(0, (myHp / myMaxHp) * 100)}%` }}
-              />
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#0AC8B9]">
+                <span>Ton Donjon</span>
+                <span className="tabular-nums text-[#F0E6D2]">
+                  {Math.ceil(myHp)} / {myMaxHp}
+                </span>
+              </div>
+              <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
+                <div
+                  className="h-full bg-gradient-to-r from-[#0891B2] via-[#0AC8B9] to-[#A5F3FC] rounded-sm transition-[width] duration-700 ease-out"
+                  style={{ width: `${barsReady ? myPct : 0}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#FB7185]">
+                <span>{isOnline ? 'Donjon Adversaire' : 'Donjon Ennemi'}</span>
+                <span className="tabular-nums text-[#F0E6D2]">
+                  {Math.ceil(enemyHp)} / {enemyMaxHp}
+                </span>
+              </div>
+              <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
+                <div
+                  className="h-full bg-gradient-to-r from-[#9F1239] via-[#E11D48] to-[#FDA4AF] rounded-sm transition-[width] duration-700 ease-out"
+                  style={{ width: `${barsReady ? enemyPct : 0}%` }}
+                />
+              </div>
             </div>
           </div>
 
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs font-royal font-bold uppercase text-[#991B1B]">
-              <span>{isOnline ? 'Donjon Ami' : 'Donjon Ennemi'}</span>
-              <span>
-                {Math.ceil(enemyHp)} / {enemyMaxHp}
-              </span>
+          {/* Troupe MVP (plus gros dégâts infligés) */}
+          {mvpEntry && (
+            <div className="royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 border-[#C8AA6E]/60">
+              <div className="w-11 h-12 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E] bg-[#060D1A]">
+                {mvpEntry.def.visuals.cardArt ? (
+                  <img
+                    src={mvpEntry.def.visuals.cardArt}
+                    alt={mvpEntry.def.name}
+                    className="w-full h-full object-cover object-top"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center font-royal text-xs text-[#F0E6D2]">
+                    {mvpEntry.def.visuals.placeholder.badge}
+                  </div>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-royal font-black text-[10px] uppercase tracking-wider text-[#FACC15]">
+                    Troupe MVP
+                  </span>
+                  <span className="font-royal font-bold text-[10px] text-[#0AC8B9] tabular-nums">
+                    {mvpEntry.cardsPlayed}× jouée
+                  </span>
+                </div>
+                <div className="font-royal font-black text-sm text-[#F0E6D2] truncate">
+                  {mvpEntry.def.name}
+                </div>
+                <div className="flex items-center gap-3 text-[11px] font-semibold text-[#C8AA6E] tabular-nums">
+                  <span>{Math.round(mvpEntry.damageDealt)} dégâts</span>
+                  <span>·</span>
+                  <span>{mvpEntry.kills} élim.</span>
+                </div>
+              </div>
             </div>
-            <div className="h-3 bg-[#1A0F07] rounded overflow-hidden p-[2px]">
+          )}
+
+          {/* Comparatif Toi vs Adversaire */}
+          <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
+              <span>Statistiques</span>
+              <span className="text-[#0AC8B9] text-right min-w-[44px]">Toi</span>
+              <span className="text-[#FB7185] text-right min-w-[44px]">Adv.</span>
+            </div>
+            {comparisonRows.map((row) => (
               <div
-                className="h-full bg-gradient-to-r from-[#B91C1C] to-[#F87171] rounded-sm"
-                style={{ width: `${Math.max(0, (enemyHp / enemyMaxHp) * 100)}%` }}
-              />
-            </div>
+                key={row.label}
+                className="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center text-[11px]"
+              >
+                <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
+                <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[44px]">
+                  {row.mine}
+                </span>
+                <span className="font-royal font-bold text-[#A09B8C] text-right tabular-nums min-w-[44px]">
+                  {row.theirs}
+                </span>
+              </div>
+            ))}
           </div>
+
+          {/* Détail des dégâts par troupe */}
+          {unitEntries.length > 0 && (
+            <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
+              <div className="font-royal font-black text-[9.5px] uppercase tracking-wider text-[#C8AA6E]">
+                Répartition par troupe
+              </div>
+              <div className="space-y-1.5">
+                {unitEntries.map((entry) => {
+                  const widthPct = Math.max(
+                    4,
+                    Math.min(100, (entry.damageDealt / maxUnitDamage) * 100)
+                  );
+                  return (
+                    <div key={entry.defId} className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="font-royal font-bold text-[#F0E6D2]">
+                          {entry.def.name}{' '}
+                          <span className="text-[#A09B8C] font-sans font-normal">
+                            ({entry.cardsPlayed}× · {entry.kills} elim.)
+                          </span>
+                        </span>
+                        <span className="font-royal font-black text-[#C8AA6E] tabular-nums">
+                          {Math.round(entry.damageDealt)}
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-sm bg-[#050B16] overflow-hidden border border-[#785A28]/50">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#0AC8B9] to-[#C8AA6E] transition-[width] duration-700 ease-out"
+                          style={{ width: `${barsReady ? widthPct : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {isOnline && (
-            <div className="pt-1 text-center text-xs font-bold text-[#78350F]">
+            <div className="pt-0.5 text-center text-xs font-semibold text-[#C8AA6E]">
               {!opponentConnected
-                ? 'Ton ami a quitté le salon.'
+                ? 'Ton adversaire a quitté le salon.'
                 : opponentRematchVoted && !myRematchVoted
-                  ? 'Ton ami demande une revanche !'
+                  ? 'Ton adversaire demande une revanche !'
                   : myRematchVoted
-                    ? 'En attente de la confirmation de ton ami…'
+                    ? 'En attente de la confirmation adverse…'
                     : null}
             </div>
           )}
@@ -110,7 +451,7 @@ export function MatchEndModal({
           <button
             type="button"
             onClick={onMenu}
-            className="py-2.5 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase text-[#FEF3C7] cursor-pointer"
+            className="py-2.5 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase cursor-pointer"
           >
             Menu
           </button>
@@ -118,7 +459,7 @@ export function MatchEndModal({
             type="button"
             disabled={isOnline && (myRematchVoted || !opponentConnected)}
             onClick={onRematch}
-            className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="py-2.5 px-3 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {rematchLabel}
           </button>
