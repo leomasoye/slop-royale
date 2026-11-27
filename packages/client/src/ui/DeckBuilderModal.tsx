@@ -38,9 +38,9 @@ function formatRangeLabel(range: number): string {
 }
 
 function formatSpeedLabel(speed: number): string {
-  if (speed < 50) return 'Lente';
-  if (speed < 72) return 'Moyenne';
-  if (speed < 100) return 'Rapide';
+  if (speed < 38) return 'Lente';
+  if (speed < 56) return 'Moyenne';
+  if (speed < 80) return 'Rapide';
   return 'Très rapide';
 }
 

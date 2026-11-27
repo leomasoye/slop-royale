@@ -101,7 +101,7 @@ function classifyCard(cardId: string): CardRole {
   const isSplash = (def.behaviors?.splashRadius ?? 0) > 0;
   const isHeavyTank = hp >= 1400;
   const isTanky = hp >= 700;
-  const isFastAssassin = moveSpeed >= 100 && range < 60;
+  const isFastAssassin = moveSpeed >= 80 && range < 60;
   const isFragileRanged = isRanged && hp < 500;
   const dps = damage / Math.max(0.1, attackInterval);
   return {
