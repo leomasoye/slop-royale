@@ -47,6 +47,8 @@ function createInitialPlayerStats(): PlayerMatchStats {
     cardsPlayed: 0,
     bronzeSpent: 0,
     totalDamageDealt: 0,
+    totalDamageTanked: 0,
+    totalHealingDone: 0,
     towerDamageDealt: 0,
     unitsKilled: 0,
     ultimatesUsed: 0,
@@ -60,6 +62,8 @@ function ensureUnitStats(stats: PlayerMatchStats, defId: string): UnitMatchStats
     entry = {
       cardsPlayed: 0,
       damageDealt: 0,
+      damageTanked: 0,
+      healingDone: 0,
       towerDamage: 0,
       kills: 0,
       ultimatesUsed: 0,
@@ -921,6 +925,12 @@ function dealDamageToUnit(
   targetUnit.hitFlash = 0.14;
   const actualDamage = shieldAbsorbed + (prevHp - targetUnit.hp);
   const killed = prevHp > 0 && targetUnit.hp <= 0;
+
+  if (actualDamage > 0) {
+    const defenderStats = state.players[targetUnit.team].stats;
+    defenderStats.totalDamageTanked += actualDamage;
+    ensureUnitStats(defenderStats, targetUnit.defId).damageTanked += actualDamage;
+  }
 
   const stats = state.players[attackerTeam].stats;
   stats.totalDamageDealt += actualDamage;
@@ -1922,6 +1932,11 @@ export function stepSimulation(state: GameState, dt: number): void {
               );
               if (actualHeal > 0) {
                 ally.hp += actualHeal;
+                const healerStats = state.players[proj.team].stats;
+                healerStats.totalHealingDone += actualHeal;
+                if (proj.sourceDefId) {
+                  ensureUnitStats(healerStats, proj.sourceDefId).healingDone += actualHeal;
+                }
                 addUltimateCharge(
                   state,
                   proj.team,

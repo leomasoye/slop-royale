@@ -149,6 +149,8 @@ export interface PendingDeploy {
 export interface UnitMatchStats {
   cardsPlayed: number;
   damageDealt: number;
+  damageTanked: number;
+  healingDone: number;
   towerDamage: number;
   kills: number;
   ultimatesUsed: number;
@@ -158,6 +160,8 @@ export interface PlayerMatchStats {
   cardsPlayed: number;
   bronzeSpent: number;
   totalDamageDealt: number;
+  totalDamageTanked: number;
+  totalHealingDone: number;
   towerDamageDealt: number;
   unitsKilled: number;
   ultimatesUsed: number;

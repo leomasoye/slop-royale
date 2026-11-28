@@ -64,6 +64,7 @@ export function MatchEndModal({
   const isVictory = winner === 0;
   const isDraw = winner === 'draw';
   const [barsReady, setBarsReady] = useState(false);
+  const [unitMetric, setUnitMetric] = useState<'damage' | 'tanked' | 'heal'>('damage');
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => setBarsReady(true));
@@ -108,12 +109,34 @@ export function MatchEndModal({
       defId,
       def: getCharacterDef(defId),
       ...stats,
+      damageTanked: stats.damageTanked ?? 0,
+      healingDone: stats.healingDone ?? 0,
     }))
     .sort((a, b) => b.damageDealt - a.damageDealt || b.cardsPlayed - a.cardsPlayed);
 
   const mvpEntry =
-    unitEntries.find((u) => u.damageDealt > 0) ?? unitEntries[0] ?? null;
-  const maxUnitDamage = Math.max(1, unitEntries[0]?.damageDealt ?? 1);
+    unitEntries.find((u) => u.damageDealt > 0) ??
+    [...unitEntries].sort((a, b) => b.damageTanked - a.damageTanked).find((u) => u.damageTanked > 0) ??
+    [...unitEntries].sort((a, b) => b.healingDone - a.healingDone).find((u) => u.healingDone > 0) ??
+    unitEntries[0] ??
+    null;
+
+  const getMetricValue = (entry: (typeof unitEntries)[number]) => {
+    if (unitMetric === 'tanked') return entry.damageTanked;
+    if (unitMetric === 'heal') return entry.healingDone;
+    return entry.damageDealt;
+  };
+
+  const sortedUnitEntries = [...unitEntries].sort(
+    (a, b) =>
+      getMetricValue(b) - getMetricValue(a) ||
+      b.damageDealt - a.damageDealt ||
+      b.cardsPlayed - a.cardsPlayed
+  );
+  const maxMetricValue = Math.max(
+    1,
+    sortedUnitEntries[0] ? getMetricValue(sortedUnitEntries[0]) : 1
+  );
 
   const avgDps = Math.round(myStats.totalDamageDealt / Math.max(1, elapsedSec));
 
@@ -127,6 +150,16 @@ export function MatchEndModal({
       label: 'Dégâts infligés',
       mine: Math.round(myStats.totalDamageDealt),
       theirs: Math.round(enemyStats.totalDamageDealt),
+    },
+    {
+      label: 'Dégâts tankés',
+      mine: Math.round(myStats.totalDamageTanked ?? 0),
+      theirs: Math.round(enemyStats.totalDamageTanked ?? 0),
+    },
+    {
+      label: 'Soins prodigués',
+      mine: Math.round(myStats.totalHealingDone ?? 0),
+      theirs: Math.round(enemyStats.totalHealingDone ?? 0),
     },
     {
       label: 'Éliminations',
@@ -387,8 +420,24 @@ export function MatchEndModal({
                 <div className="font-royal font-black text-sm text-[#F0E6D2] truncate">
                   {mvpEntry.def.name}
                 </div>
-                <div className="flex items-center gap-3 text-[11px] font-semibold text-[#C8AA6E] tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-[#C8AA6E] tabular-nums">
                   <span>{Math.round(mvpEntry.damageDealt)} dégâts</span>
+                  {mvpEntry.damageTanked > 0 && (
+                    <>
+                      <span>·</span>
+                      <span className="text-[#7DD3FC]">
+                        {Math.round(mvpEntry.damageTanked)} tankés
+                      </span>
+                    </>
+                  )}
+                  {mvpEntry.healingDone > 0 && (
+                    <>
+                      <span>·</span>
+                      <span className="text-[#6EE7B7]">
+                        {Math.round(mvpEntry.healingDone)} soins
+                      </span>
+                    </>
+                  )}
                   <span>·</span>
                   <span>{mvpEntry.kills} élim.</span>
                 </div>
@@ -447,34 +496,92 @@ export function MatchEndModal({
             )}
           </div>
 
-          {/* Détail des dégâts par troupe */}
-          {unitEntries.length > 0 && (
-            <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
-              <div className="font-royal font-black text-[9.5px] uppercase tracking-wider text-[#C8AA6E]">
-                Répartition par troupe
+          {/* Détail des dégâts / tank / soins par troupe */}
+          {sortedUnitEntries.length > 0 && (
+            <div className="royal-parchment rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-royal font-black text-[9.5px] uppercase tracking-wider text-[#C8AA6E]">
+                  Répartition par troupe
+                </span>
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { key: 'damage', label: 'Dégâts', activeCls: 'border-[#C8AA6E] bg-[#163448] text-[#F5E6C4]' },
+                      { key: 'tanked', label: 'Tankés', activeCls: 'border-[#38BDF8] bg-[#0C2B45] text-[#BAE6FD]' },
+                      { key: 'heal', label: 'Soins', activeCls: 'border-[#34D399] bg-[#0B332A] text-[#A7F3D0]' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = unitMetric === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setUnitMetric(tab.key)}
+                        className={[
+                          'px-1.5 py-0.5 rounded font-royal font-bold text-[8.5px] uppercase border transition-colors cursor-pointer',
+                          active
+                            ? tab.activeCls
+                            : 'border-[#785A28]/45 bg-[#071122]/85 text-[#A09B8C] hover:text-[#F0E6D2]',
+                        ].join(' ')}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div className="space-y-1.5">
-                {unitEntries.map((entry) => {
-                  const widthPct = Math.max(
-                    4,
-                    Math.min(100, (entry.damageDealt / maxUnitDamage) * 100)
-                  );
+                {sortedUnitEntries.map((entry) => {
+                  const metricValue = getMetricValue(entry);
+                  const widthPct =
+                    metricValue > 0
+                      ? Math.max(4, Math.min(100, (metricValue / maxMetricValue) * 100))
+                      : 0;
+                  const barGradient =
+                    unitMetric === 'tanked'
+                      ? 'from-[#2563EB] to-[#38BDF8]'
+                      : unitMetric === 'heal'
+                        ? 'from-[#059669] to-[#34D399]'
+                        : 'from-[#0AC8B9] to-[#C8AA6E]';
+                  const valueColor =
+                    unitMetric === 'tanked'
+                      ? 'text-[#38BDF8]'
+                      : unitMetric === 'heal'
+                        ? 'text-[#34D399]'
+                        : 'text-[#C8AA6E]';
+
                   return (
                     <div key={entry.defId} className="space-y-0.5">
-                      <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="font-royal font-bold text-[#F0E6D2]">
+                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className="font-royal font-bold text-[#F0E6D2] truncate">
                           {entry.def.name}{' '}
                           <span className="text-[#A09B8C] font-sans font-normal">
-                            ({entry.cardsPlayed}× · {entry.kills} elim.)
+                            ({entry.cardsPlayed}× · {entry.kills} elim.
+                            {unitMetric !== 'damage' && entry.damageDealt > 0 && (
+                              <span className="text-[#C8AA6E]">
+                                {' '}· Dég {Math.round(entry.damageDealt)}
+                              </span>
+                            )}
+                            {unitMetric !== 'tanked' && entry.damageTanked > 0 && (
+                              <span className="text-[#7DD3FC]">
+                                {' '}· Tank {Math.round(entry.damageTanked)}
+                              </span>
+                            )}
+                            {unitMetric !== 'heal' && entry.healingDone > 0 && (
+                              <span className="text-[#6EE7B7]">
+                                {' '}· Soin {Math.round(entry.healingDone)}
+                              </span>
+                            )}
+                            )
                           </span>
                         </span>
-                        <span className="font-royal font-black text-[#C8AA6E] tabular-nums">
-                          {Math.round(entry.damageDealt)}
+                        <span className={['font-royal font-black tabular-nums shrink-0', valueColor].join(' ')}>
+                          {Math.round(metricValue)}
                         </span>
                       </div>
                       <div className="h-1.5 rounded-sm bg-[#050B16] overflow-hidden border border-[#785A28]/50">
                         <div
-                          className="h-full bg-gradient-to-r from-[#0AC8B9] to-[#C8AA6E] transition-[width] duration-700 ease-out"
+                          className={['h-full bg-gradient-to-r transition-[width] duration-700 ease-out', barGradient].join(' ')}
                           style={{ width: `${barsReady ? widthPct : 0}%` }}
                         />
                       </div>

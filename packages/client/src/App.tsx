@@ -41,6 +41,7 @@ import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
 import { LobbyOverlay, type OnlineAction } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
+import { MatchPhaseOverlay, useMatchPhaseAlerts } from './ui/MatchPhaseOverlay';
 import { OnlineRoomModal } from './ui/OnlineRoomModal';
 import { UltimateBar, type UltimateHudItem } from './ui/UltimateBar';
 import { extractRoomCode } from './utils/clipboard';
@@ -207,6 +208,7 @@ export default function App() {
     extractHud(gameStateRef.current)
   );
   const [showEndModal, setShowEndModal] = useState(false);
+  const [matchKey, setMatchKey] = useState(0);
 
   useEffect(() => {
     selectedCardRef.current = selectedCardId;
@@ -238,6 +240,7 @@ export default function App() {
     setSelectedCardId(null);
     draggingCardRef.current = null;
     pointerPosRef.current = null;
+    setMatchKey((k) => k + 1);
     setHudState(extractHud(gameStateRef.current));
   }, []);
 
@@ -251,6 +254,7 @@ export default function App() {
     setSelectedCardId(null);
     draggingCardRef.current = null;
     pointerPosRef.current = null;
+    setMatchKey((k) => k + 1);
     setHudState(extractHud(gameStateRef.current));
   }, []);
 
@@ -334,6 +338,7 @@ export default function App() {
         setMode('online');
         modeRef.current = 'online';
         setScreen('arena');
+        setMatchKey((k) => k + 1);
         setHudState(extractHud(display));
       },
       onSnapshot: (canonicalState) => {
@@ -594,6 +599,14 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [hudState.status, hudState.winner, hasTowerExplosion]);
 
+  const { announcement, finalCountdown } = useMatchPhaseAlerts({
+    active: screen === 'arena' && mode !== 'training' && hudState.status === 'playing',
+    matchKey,
+    timeRemaining: hudState.timeRemaining,
+    isOvertime: hudState.isOvertime,
+    overtimeRemaining: hudState.overtimeRemaining,
+  });
+
   if (screen === 'lobby') {
     return (
       <>
@@ -682,13 +695,18 @@ export default function App() {
           ← Menu
         </button>
 
-        <div className="flex items-center gap-2 royal-wood-panel rounded-xl px-3 py-1">
+        <div
+          className={[
+            'flex items-center gap-1.5 royal-wood-panel rounded-xl px-2.5 py-1 whitespace-nowrap',
+            finalCountdown !== null ? 'royal-clock-urgent' : '',
+          ].join(' ')}
+        >
           {mode === 'training' ? (
             <span className="font-royal font-bold text-[10px] text-[#FACC15] uppercase">
               Entraînement
             </span>
           ) : hudState.isOvertime ? (
-            <span className="px-1.5 py-0.5 rounded royal-crimson-banner font-royal font-black text-[10px] text-[#FFE4E6] uppercase animate-pulse">
+            <span className="px-1.5 py-0.5 rounded royal-crimson-banner font-royal font-black text-[9.5px] text-[#FFE4E6] uppercase animate-pulse">
               Mort Subite
             </span>
           ) : (
@@ -701,17 +719,31 @@ export default function App() {
               'font-royal font-black text-sm tabular-nums',
               mode === 'training'
                 ? 'text-[#F0E6D2]'
-                : hudState.isOvertime
-                  ? 'text-[#FB7185]'
-                  : hudState.cashMultiplier === 3
-                    ? 'text-[#FACC15]'
-                    : hudState.cashMultiplier === 2
-                      ? 'text-[#0AC8B9]'
-                      : 'text-[#F0E6D2]',
+                : finalCountdown !== null
+                  ? 'text-[#FFE4E6]'
+                  : hudState.isOvertime
+                    ? 'text-[#FB7185]'
+                    : hudState.cashMultiplier === 3
+                      ? 'text-[#FACC15]'
+                      : hudState.cashMultiplier === 2
+                        ? 'text-[#0AC8B9]'
+                        : 'text-[#F0E6D2]',
             ].join(' ')}
           >
             {displayedClock}
           </span>
+          {mode !== 'training' && hudState.cashMultiplier > 1 && (
+            <span
+              className={[
+                'px-1.5 py-0.5 rounded font-royal font-black text-[9.5px] leading-none border',
+                hudState.cashMultiplier === 3
+                  ? 'bg-[#4C1D95] border-[#FACC15]/85 text-[#FEF9C3]'
+                  : 'bg-[#0A323C] border-[#0AC8B9]/80 text-[#CDFAFA]',
+              ].join(' ')}
+            >
+              ×{hudState.cashMultiplier}
+            </span>
+          )}
         </div>
 
         {mode === 'online' ? (
@@ -803,16 +835,24 @@ export default function App() {
         </div>
       )}
 
-      {/* Canvas PixiJS de l'arène */}
-      <main
-        ref={arenaContainerRef}
-        onPointerDown={(e) => {
-          const cardId = selectedCardRef.current;
-          if (!cardId) return;
-          tryPlaceCardAtClientPoint(cardId, e.clientX, e.clientY);
-        }}
-        className="flex-1 min-h-0 w-full relative cursor-crosshair"
-      />
+      {/* Canvas PixiJS de l'arène + Indicateurs de phase */}
+      <div className="flex-1 min-h-0 w-full relative">
+        <main
+          ref={arenaContainerRef}
+          onPointerDown={(e) => {
+            const cardId = selectedCardRef.current;
+            if (!cardId) return;
+            tryPlaceCardAtClientPoint(cardId, e.clientX, e.clientY);
+          }}
+          className="h-full w-full relative cursor-crosshair"
+        />
+        <MatchPhaseOverlay
+          announcement={announcement}
+          finalCountdown={finalCountdown}
+          isOvertime={hudState.isOvertime}
+          isFrozen={hudState.timeStop !== null}
+        />
+      </div>
 
       {/* HUD Inférieur : Ultimes + Trésor Bronze + Main 3 cartes & Suivante */}
       <footer className="shrink-0 pt-1">
