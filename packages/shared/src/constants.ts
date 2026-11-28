@@ -4,8 +4,10 @@ export const ARENA_HEIGHT = 840;
 export const RIVER_Y_MIN = 390;
 export const RIVER_Y_MAX = 450;
 
+export type ArenaMode = 'standard' | 'training';
+
 export interface BridgeRect {
-  id: 'left' | 'right';
+  id: 'left' | 'right' | 'center';
   x: number;
   width: number;
   yMin: number;
@@ -17,12 +19,24 @@ export const BRIDGES: readonly BridgeRect[] = [
   { id: 'right', x: 430, width: 76, yMin: 382, yMax: 458 },
 ] as const;
 
+export const TRAINING_BRIDGES: readonly BridgeRect[] = [
+  { id: 'center', x: 270, width: 96, yMin: 382, yMax: 458 },
+] as const;
+
+export const TRAINING_TOWER_MAX_HP = 10_000;
+
+export function getArenaBridges(
+  arenaMode: ArenaMode = 'standard'
+): readonly BridgeRect[] {
+  return arenaMode === 'training' ? TRAINING_BRIDGES : BRIDGES;
+}
+
 export const TOWERS = {
   0: { x: 270, y: 745, radius: 42, maxHp: 2500 },
   1: { x: 270, y: 95, radius: 42, maxHp: 2500 },
 } as const;
 
-export const TOWER_RANGE = 215;
+export const TOWER_RANGE = 245;
 export const TOWER_DAMAGE = 90;
 export const TOWER_ATTACK_INTERVAL = 0.85;
 export const TOWER_PROJECTILE_SPEED = 430;

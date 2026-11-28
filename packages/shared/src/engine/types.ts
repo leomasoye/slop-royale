@@ -1,3 +1,4 @@
+import type { ArenaMode } from '../constants.js';
 import type { TargetFilter } from '../characters/types.js';
 
 export type TeamId = 0 | 1;
@@ -58,6 +59,8 @@ export interface UnitState {
   poisonDps: number;
   poisonTickTimer: number;
   poisonTeam: TeamId | null;
+  tauntTargetId: string | null;
+  tauntTimer: number;
 }
 
 export interface ProjectileState {
@@ -73,7 +76,17 @@ export interface ProjectileState {
     | 'drogon_flame_jet'
     | 'saasha_arrow'
     | 'saasha_poison_arrow'
-    | 'antonn_spear';
+    | 'antonn_spear'
+    | 'lantoin_bolt'
+    | 'lantoin_heal'
+    | 'lantoin_vortex_orb';
+  isHeal?: boolean;
+  spawnVortex?: {
+    radius: number;
+    duration: number;
+    pullSpeed: number;
+    dps: number;
+  };
   x: number;
   y: number;
   targetX: number;
@@ -106,13 +119,16 @@ export interface FxEvent {
     | 'deploy'
     | 'ultimate_activate'
     | 'flame_geyser'
-    | 'lightning_strike';
+    | 'lightning_strike'
+    | 'heal'
+    | 'ground_slam';
   x: number;
   y: number;
   team: TeamId;
   sourceDefId?: string;
   value?: number;
   radius?: number;
+  tauntRadius?: number;
   color?: string;
   shielded?: boolean;
   isUltimate?: boolean;
@@ -164,7 +180,23 @@ export interface TimeStopState {
   duration: number;
 }
 
+export interface ZoneEffect {
+  id: string;
+  kind: 'lantoin_vortex';
+  team: TeamId;
+  sourceDefId: string;
+  x: number;
+  y: number;
+  radius: number;
+  remaining: number;
+  duration: number;
+  pullSpeed: number;
+  dps: number;
+  tickTimer: number;
+}
+
 export interface GameState {
+  arenaMode: ArenaMode;
   tick: number;
   elapsed: number;
   timeRemaining: number;
@@ -180,6 +212,7 @@ export interface GameState {
   units: UnitState[];
   projectiles: ProjectileState[];
   pendingDeploys: PendingDeploy[];
+  zones: ZoneEffect[];
   fxEvents: FxEvent[];
   nextEntityId: number;
   nextFxId: number;

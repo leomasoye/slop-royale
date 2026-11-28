@@ -9,7 +9,9 @@ export type UltimateKind =
   | 'drogon_inferno'
   | 'leoy_time_stop'
   | 'saasha_poison_arrow'
-  | 'antonn_lightning_strike';
+  | 'antonn_lightning_strike'
+  | 'al_ground_slam'
+  | 'lantoin_vortex';
 
 export interface CharacterUltimateDef {
   kind: UltimateKind;
@@ -18,6 +20,7 @@ export interface CharacterUltimateDef {
   description: string;
   maxCharge: number;
   chargePerDamage: number;
+  chargePerDamageTaken?: number;
   chargePerKill: number;
   durationSec?: number;
   damageMultiplier?: number;
@@ -30,6 +33,9 @@ export interface CharacterUltimateDef {
   timeStopSec?: number;
   poisonDps?: number;
   poisonDurationSec?: number;
+  tauntRadius?: number;
+  tauntDurationSec?: number;
+  pullSpeed?: number;
 }
 
 export interface CharacterStats {
@@ -55,6 +61,9 @@ export interface CharacterBehaviors {
   chargeMultiplier?: number;
   spawnOnDeath?: { id: string; count: number };
   slowEffect?: { factor: number; duration: number };
+  healAmount?: number;
+  healRange?: number;
+  healSearchRadius?: number;
 }
 
 export interface CharacterPlaceholderVisual {

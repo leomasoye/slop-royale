@@ -16,6 +16,7 @@ interface MatchEndModalProps {
   isOvertime: boolean;
   myStats: PlayerMatchStats;
   enemyStats: PlayerMatchStats;
+  isTraining?: boolean;
   isOnline?: boolean;
   myRematchVoted?: boolean;
   opponentRematchVoted?: boolean;
@@ -52,6 +53,7 @@ export function MatchEndModal({
   isOvertime,
   myStats,
   enemyStats,
+  isTraining = false,
   isOnline = false,
   myRematchVoted = false,
   opponentRematchVoted = false,
@@ -68,25 +70,35 @@ export function MatchEndModal({
     return () => window.cancelAnimationFrame(id);
   }, []);
 
-  const endedByTimeout = myHp > 0 && enemyHp > 0;
-  const title = isVictory ? 'VICTOIRE' : isDraw ? 'ÉGALITÉ' : 'DÉFAITE';
-  const subtitle = isVictory
-    ? endedByTimeout
-      ? 'Temps écoulé — ton donjon conserve plus de PV.'
-      : 'Le donjon adverse s’effondre dans la lueur arcanique.'
-    : isDraw
-      ? 'Temps écoulé — égalité parfaite entre les deux bastions.'
-      : endedByTimeout
-        ? 'Temps écoulé — le donjon adverse conserve plus de PV.'
-        : 'Ton donjon est tombé. Rassemble tes forces !';
+  const endedByTimeout = !isTraining && myHp > 0 && enemyHp > 0;
+  const title = isTraining
+    ? 'CIBLE DÉTRUITE'
+    : isVictory
+      ? 'VICTOIRE'
+      : isDraw
+        ? 'ÉGALITÉ'
+        : 'DÉFAITE';
+  const subtitle = isTraining
+    ? `La tour d'entraînement (${enemyMaxHp.toLocaleString('fr-FR')} PV) s'est effondrée !`
+    : isVictory
+      ? endedByTimeout
+        ? 'Temps écoulé — ton donjon conserve plus de PV.'
+        : 'Le donjon adverse s’effondre dans la lueur arcanique.'
+      : isDraw
+        ? 'Temps écoulé — égalité parfaite entre les deux bastions.'
+        : endedByTimeout
+          ? 'Temps écoulé — le donjon adverse conserve plus de PV.'
+          : 'Ton donjon est tombé. Rassemble tes forces !';
 
-  const rematchLabel = !isOnline
-    ? 'Revanche'
-    : myRematchVoted
-      ? 'En attente (1/2)…'
-      : opponentRematchVoted
-        ? 'Accepter (1/2)'
-        : 'Revanche';
+  const rematchLabel = isTraining
+    ? 'Recommencer'
+    : !isOnline
+      ? 'Revanche'
+      : myRematchVoted
+        ? 'En attente (1/2)…'
+        : opponentRematchVoted
+          ? 'Accepter (1/2)'
+          : 'Revanche';
 
   const myPct = Math.max(0, Math.min(100, (myHp / myMaxHp) * 100));
   const enemyPct = Math.max(0, Math.min(100, (enemyHp / enemyMaxHp) * 100));
@@ -102,6 +114,8 @@ export function MatchEndModal({
   const mvpEntry =
     unitEntries.find((u) => u.damageDealt > 0) ?? unitEntries[0] ?? null;
   const maxUnitDamage = Math.max(1, unitEntries[0]?.damageDealt ?? 1);
+
+  const avgDps = Math.round(myStats.totalDamageDealt / Math.max(1, elapsedSec));
 
   const comparisonRows = [
     {
@@ -311,26 +325,34 @@ export function MatchEndModal({
               </div>
             </div>
 
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#0AC8B9]">
-                <span>Ton Donjon</span>
-                <span className="tabular-nums text-[#F0E6D2]">
-                  {Math.ceil(myHp)} / {myMaxHp}
-                </span>
+            {!isTraining && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#0AC8B9]">
+                  <span>Ton Donjon</span>
+                  <span className="tabular-nums text-[#F0E6D2]">
+                    {Math.ceil(myHp)} / {myMaxHp}
+                  </span>
+                </div>
+                <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#0891B2] via-[#0AC8B9] to-[#A5F3FC] rounded-sm transition-[width] duration-700 ease-out"
+                    style={{ width: `${barsReady ? myPct : 0}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
-                <div
-                  className="h-full bg-gradient-to-r from-[#0891B2] via-[#0AC8B9] to-[#A5F3FC] rounded-sm transition-[width] duration-700 ease-out"
-                  style={{ width: `${barsReady ? myPct : 0}%` }}
-                />
-              </div>
-            </div>
+            )}
 
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#FB7185]">
-                <span>{isOnline ? 'Donjon Adversaire' : 'Donjon Ennemi'}</span>
+                <span>
+                  {isTraining
+                    ? "Tour d'Entraînement"
+                    : isOnline
+                      ? 'Donjon Adversaire'
+                      : 'Donjon Ennemi'}
+                </span>
                 <span className="tabular-nums text-[#F0E6D2]">
-                  {Math.ceil(enemyHp)} / {enemyMaxHp}
+                  {Math.ceil(enemyHp).toLocaleString('fr-FR')} / {enemyMaxHp.toLocaleString('fr-FR')}
                 </span>
               </div>
               <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
@@ -374,27 +396,55 @@ export function MatchEndModal({
             </div>
           )}
 
-          {/* Comparatif Toi vs Adversaire */}
+          {/* Comparatif Toi vs Adversaire (ou résumé Toi en entraînement) */}
           <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
-            <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
-              <span>Statistiques</span>
-              <span className="text-[#0AC8B9] text-right min-w-[44px]">Toi</span>
-              <span className="text-[#FB7185] text-right min-w-[44px]">Adv.</span>
-            </div>
-            {comparisonRows.map((row) => (
-              <div
-                key={row.label}
-                className="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center text-[11px]"
-              >
-                <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
-                <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[44px]">
-                  {row.mine}
-                </span>
-                <span className="font-royal font-bold text-[#A09B8C] text-right tabular-nums min-w-[44px]">
-                  {row.theirs}
-                </span>
-              </div>
-            ))}
+            {isTraining ? (
+              <>
+                <div className="grid grid-cols-[1fr_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
+                  <span>Statistiques</span>
+                  <span className="text-[#0AC8B9] text-right min-w-[54px]">Toi</span>
+                </div>
+                <div className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]">
+                  <span className="text-[#E2D9C5] font-medium truncate">DPS moyen</span>
+                  <span className="font-royal font-black text-[#FACC15] text-right tabular-nums min-w-[54px]">
+                    {avgDps} /s
+                  </span>
+                </div>
+                {comparisonRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]"
+                  >
+                    <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
+                    <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[54px]">
+                      {row.mine}
+                    </span>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
+                  <span>Statistiques</span>
+                  <span className="text-[#0AC8B9] text-right min-w-[44px]">Toi</span>
+                  <span className="text-[#FB7185] text-right min-w-[44px]">Adv.</span>
+                </div>
+                {comparisonRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center text-[11px]"
+                  >
+                    <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
+                    <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[44px]">
+                      {row.mine}
+                    </span>
+                    <span className="font-royal font-bold text-[#A09B8C] text-right tabular-nums min-w-[44px]">
+                      {row.theirs}
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
           </div>
 
           {/* Détail des dégâts par troupe */}

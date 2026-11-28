@@ -4,9 +4,11 @@ from PIL import Image, ImageFilter
 CARDS_DIR = Path(__file__).resolve().parent.parent / "packages" / "client" / "public" / "assets" / "cards"
 TARGET_SIZES = (96, 160, 240)
 BASE_CARDS = (
+    "card-al.png",
     "card-aleix.png",
     "card-antonn.png",
     "card-drogon.png",
+    "card-lantoin.png",
     "card-leoy.png",
     "card-saasha.png",
     "card-tagi.png",

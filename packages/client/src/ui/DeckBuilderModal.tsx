@@ -385,6 +385,11 @@ export function DeckBuilderModal({
                         Zone {inspectedDef.behaviors.splashRadius}px
                       </span>
                     )}
+                    {inspectedDef.behaviors?.healAmount && (
+                      <span className="px-1.5 py-0.5 rounded border bg-[#064E3B]/85 border-[#34D399]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#A7F3D0]">
+                        Soin {inspectedDef.behaviors.healAmount}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -410,12 +415,14 @@ export function DeckBuilderModal({
                     {inspectedDef.stats.damage}
                   </div>
                   <div className="text-[10px] font-medium text-[#A09B8C] leading-tight">
-                    {inspectedDef.behaviors?.splashRadius
-                      ? `Zone ${inspectedDef.behaviors.splashRadius}`
-                      : inspectedDef.behaviors?.multiTargetCount &&
-                          inspectedDef.behaviors.multiTargetCount > 1
-                        ? `${inspectedDef.behaviors.multiTargetCount} flèches`
-                        : 'Monocible'}
+                    {inspectedDef.behaviors?.healAmount
+                      ? `Soin ${inspectedDef.behaviors.healAmount}`
+                      : inspectedDef.behaviors?.splashRadius
+                        ? `Zone ${inspectedDef.behaviors.splashRadius}`
+                        : inspectedDef.behaviors?.multiTargetCount &&
+                            inspectedDef.behaviors.multiTargetCount > 1
+                          ? `${inspectedDef.behaviors.multiTargetCount} flèches`
+                          : 'Monocible'}
                   </div>
                 </div>
 

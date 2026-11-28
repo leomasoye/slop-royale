@@ -23,6 +23,7 @@ interface LobbyOverlayProps {
   activeDeckSlot: number;
   onOpenDeckBuilder: () => void;
   onStartSolo: () => void;
+  onStartTraining: () => void;
   onCreateOnlineRoom: () => void;
   onJoinOnlineRoom: (code: string) => void;
   serverStatus: 'checking' | 'online' | 'offline';
@@ -51,6 +52,7 @@ export function LobbyOverlay({
   activeDeckSlot,
   onOpenDeckBuilder,
   onStartSolo,
+  onStartTraining,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
   serverStatus,
@@ -369,7 +371,7 @@ export function LobbyOverlay({
           <div className="royal-parchment rounded-xl p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-                Entraînement Solo (IA)
+                Combat Solo (IA)
               </span>
               <span
                 className={[
@@ -409,6 +411,28 @@ export function LobbyOverlay({
             className="w-full py-3 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
           >
             Livrer Bataille (Solo)
+          </button>
+        </div>
+
+        {/* Panneau Camp d'Entraînement (Sans adversaire · 1 Pont · 10 000 PV) */}
+        <div className="royal-wood-panel rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
+              Camp d&apos;Entraînement
+            </span>
+            <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#FACC15]">
+              1 Pont · 10 000 PV
+            </span>
+          </div>
+          <p className="text-xs text-[#A09B8C] leading-snug">
+            Teste ton deck et tes ultimes librement sans adversaire.
+          </p>
+          <button
+            type="button"
+            onClick={onStartTraining}
+            className="w-full py-2.5 px-4 rounded-xl royal-training-btn hex-shimmer font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
+          >
+            Lancer l&apos;Entraînement
           </button>
         </div>
 

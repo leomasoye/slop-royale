@@ -100,6 +100,11 @@ export function toDisplayState(
       team: flipTeam(d.team),
       y: ARENA_HEIGHT - d.y,
     })),
+    zones: canonical.zones.map((z) => ({
+      ...z,
+      team: flipTeam(z.team),
+      y: ARENA_HEIGHT - z.y,
+    })),
     fxEvents: canonical.fxEvents.map((fx) => ({
       ...fx,
       team: flipTeam(fx.team),

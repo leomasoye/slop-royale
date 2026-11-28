@@ -279,31 +279,36 @@ export class VfxLayer {
     isTower: boolean,
     shielded = false,
     isUltimate = false,
-    isPoison = false
+    isPoison = false,
+    isHeal = false
   ): void {
-    const heavy = !isPoison && (isUltimate || isTower || value >= 150);
+    const heavy = !isPoison && !isHeal && (isUltimate || isTower || value >= 150);
     const text = new PIXI.Text({
-      text: isPoison
-        ? `-${Math.round(value)} ☠`
-        : shielded
-          ? `-${Math.round(value)} 🛡`
-          : `-${Math.round(value)}`,
+      text: isHeal
+        ? `+${Math.round(value)}`
+        : isPoison
+          ? `-${Math.round(value)} ☠`
+          : shielded
+            ? `-${Math.round(value)} 🛡`
+            : `-${Math.round(value)}`,
       style: {
         fontFamily: '"Cinzel", Georgia, serif',
-        fontSize: isPoison ? 12 : isUltimate ? 16 : isTower ? 15 : heavy ? 13.5 : 11.5,
+        fontSize: isHeal ? 13 : isPoison ? 12 : isUltimate ? 16 : isTower ? 15 : heavy ? 13.5 : 11.5,
         fontWeight: '900',
-        fill: isPoison
-          ? 0x86efac
-          : shielded
-            ? 0xcbd5e1
-            : isUltimate
-              ? 0xfef08a
-              : isTower
-                ? 0xfaf0d7
-                : heavy
-                  ? 0xfef08a
-                  : 0xf0e6d2,
-        stroke: { color: isPoison ? 0x052e16 : 0x091428, width: 3.5 },
+        fill: isHeal
+          ? 0x4ade80
+          : isPoison
+            ? 0x86efac
+            : shielded
+              ? 0xcbd5e1
+              : isUltimate
+                ? 0xfef08a
+                : isTower
+                  ? 0xfaf0d7
+                  : heavy
+                    ? 0xfef08a
+                    : 0xf0e6d2,
+        stroke: { color: isHeal || isPoison ? 0x052e16 : 0x091428, width: 3.5 },
       },
     });
     text.anchor.set(0.5);
@@ -313,7 +318,7 @@ export class VfxLayer {
     this.floatingNumbers.push({
       text,
       vx: (Math.random() - 0.5) * 22,
-      vy: isTower ? -48 : -36,
+      vy: isHeal ? -42 : isTower ? -48 : -36,
       age: 0,
       ttl: 0.62,
     });
@@ -565,6 +570,34 @@ export class VfxLayer {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.2, 0xfacc15, 0.3);
         this.spawnParticles(ev.x, ev.y, 10, 0x38bdf8, [60, 145], 5.0, 0.35);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+      } else if (ev.sourceDefId === 'lantoin') {
+        this.spawnShockwave(ev.x, ev.y, 44, 0x10b981, 0.34);
+        this.spawnShockwave(ev.x, ev.y, 30, 0xfef08a, 0.26);
+        this.spawnParticles(ev.x, ev.y, 10, 0x34d399, [45, 115], 4.6, 0.3);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
+      }
+      return;
+    }
+
+    if (ev.type === 'ground_slam') {
+      const slamR = ev.radius ?? 82;
+      const tauntR = ev.tauntRadius ?? 195;
+      this.spawnShockwave(ev.x, ev.y, slamR, 0xf59e0b, 0.38);
+      this.spawnShockwave(ev.x, ev.y, slamR * 0.7, 0xfef08a, 0.28);
+      this.spawnShockwave(ev.x, ev.y, tauntR, 0xf97316, 0.52);
+      this.spawnDebris(ev.x, ev.y, 12, ev.team, 0.85, 0.85);
+      this.spawnParticles(ev.x, ev.y, 14, 0xf59e0b, [80, 195], 6.0, 0.38);
+      this.spawnParticles(ev.x, ev.y, 8, 0x94a3b8, [60, 145], 5.2, 0.32);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 9.5);
+      return;
+    }
+
+    if (ev.type === 'heal') {
+      this.spawnShockwave(ev.x, ev.y, 24, 0x10b981, 0.28);
+      this.spawnParticles(ev.x, ev.y, 6, 0x4ade80, [35, 90], 4.2, 0.3);
+      this.spawnParticles(ev.x, ev.y, 3, 0xfef08a, [25, 65], 3.2, 0.26);
+      if (ev.value) {
+        this.spawnDamageNumber(ev.x, ev.y, ev.value, false, false, false, false, true);
       }
       return;
     }
@@ -643,6 +676,14 @@ export class VfxLayer {
       } else if (ev.sourceDefId === 'antonn') {
         this.spawnParticles(ev.x, ev.y, 7, 0x38bdf8, [65, 145], 4.8, 0.28);
         this.spawnParticles(ev.x, ev.y, 4, 0xfacc15, [50, 115], 4.0, 0.24);
+      } else if (ev.sourceDefId === 'al') {
+        this.spawnShockwave(ev.x, ev.y, 24, 0xf59e0b, 0.24);
+        this.spawnParticles(ev.x, ev.y, 7, 0xf59e0b, [65, 135], 5.2, 0.28);
+        this.spawnParticles(ev.x, ev.y, 4, 0x94a3b8, [45, 100], 4.0, 0.24);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.2);
+      } else if (ev.sourceDefId === 'lantoin') {
+        this.spawnParticles(ev.x, ev.y, 6, 0x34d399, [50, 115], 4.4, 0.25);
+        this.spawnParticles(ev.x, ev.y, 3, 0xfef08a, [40, 90], 3.4, 0.22);
       } else {
         this.spawnParticles(ev.x, ev.y, 6, 0xfde047, [55, 115], 4.8, 0.24);
       }
@@ -693,7 +734,11 @@ export class VfxLayer {
                 ? 0x22c55e
                 : ev.sourceDefId === 'antonn'
                   ? 0x38bdf8
-                  : 0xc8aa6e;
+                  : ev.sourceDefId === 'al'
+                    ? 0xf59e0b
+                    : ev.sourceDefId === 'lantoin'
+                      ? 0x34d399
+                      : 0xc8aa6e;
       this.spawnParticles(ev.x, ev.y, 8, sparkColor, [65, 135], 5.5, 0.3);
       if (ev.isUltimate) {
         this.spawnShockwave(
@@ -726,31 +771,51 @@ export class VfxLayer {
       const isAleix = ev.sourceDefId === 'aleix';
       const isDrogon = ev.sourceDefId === 'drogon';
       const isAntonn = ev.sourceDefId === 'antonn';
+      const isLantoin = ev.sourceDefId === 'lantoin';
       this.spawnShockwave(
         ev.x,
         ev.y,
         ev.radius ?? 36,
-        isAleix ? 0x4ade80 : isDrogon ? 0xf97316 : isAntonn ? 0x38bdf8 : 0x0ac8b9,
-        0.34
+        isAleix
+          ? 0x4ade80
+          : isDrogon
+            ? 0xf97316
+            : isAntonn
+              ? 0x38bdf8
+              : isLantoin
+                ? 0x10b981
+                : 0x0ac8b9,
+        isLantoin ? 0.48 : 0.34
       );
-      if (isDrogon || isAleix || isAntonn) {
+      if (isDrogon || isAleix || isAntonn || isLantoin) {
         this.spawnShockwave(
           ev.x,
           ev.y,
           (ev.radius ?? 36) * 0.65,
-          isAleix ? 0xfef08a : isAntonn ? 0xfef08a : 0xfacc15,
-          0.26
+          isAleix ? 0xfef08a : isAntonn ? 0xfef08a : isLantoin ? 0x5eead4 : 0xfacc15,
+          0.28
         );
       }
       this.spawnParticles(
         ev.x,
         ev.y,
-        8,
-        isAleix ? 0x86efac : isDrogon ? 0xfef08a : isAntonn ? 0x38bdf8 : 0x5eead4,
-        [55, 130],
-        4.5,
-        0.28
+        isLantoin ? 14 : 8,
+        isAleix
+          ? 0x86efac
+          : isDrogon
+            ? 0xfef08a
+            : isAntonn
+              ? 0x38bdf8
+              : isLantoin
+                ? 0x34d399
+                : 0x5eead4,
+        isLantoin ? [75, 195] : [55, 130],
+        isLantoin ? 5.8 : 4.5,
+        isLantoin ? 0.38 : 0.28
       );
+      if (isLantoin) {
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+      }
       return;
     }
 
@@ -958,6 +1023,56 @@ export class VfxLayer {
           ])
           .fill({ color: 0xfef08a })
           .stroke({ color: INK, width: 1.8 });
+      } else if (proj.style === 'lantoin_vortex_orb') {
+        // Grande orbe vortex lancée de Lantoin (Ultime)
+        const pulse = 1 + 0.12 * Math.sin(state.elapsed * 24);
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 34, proj.y - dy * 34)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x10b981, width: 18, alpha: 0.48 });
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 24, proj.y - dy * 24)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x5eead4, width: 8, alpha: 0.8 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 19 * pulse)
+          .fill({ color: 0x10b981, alpha: 0.2 })
+          .stroke({ color: 0xfef08a, width: 2.6, alpha: 0.9 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 12 * pulse)
+          .fill({ color: 0x0ac8b9 })
+          .stroke({ color: INK, width: 2.2 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 5.5 * pulse)
+          .fill({ color: 0xfef9c3 });
+      } else if (proj.style === 'lantoin_heal') {
+        // Orbe lumineuse de soin de Lantoin (émeraude & or)
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 18, proj.y - dy * 18)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x34d399, width: 6, alpha: 0.55 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 9)
+          .fill({ color: 0x10b981, alpha: 0.25 })
+          .stroke({ color: 0xfef08a, width: 2 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 5.2)
+          .fill({ color: 0x4ade80 })
+          .stroke({ color: INK, width: 1.5 });
+        this.projectilesGfx.circle(proj.x, proj.y, 2.2).fill({ color: 0xffffff });
+      } else if (proj.style === 'lantoin_bolt') {
+        // Trait sacré émeraude-or de Lantoin
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x10b981, width: 5, alpha: 0.6 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 7.5)
+          .stroke({ color: 0xfef08a, width: 1.8 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 4.6)
+          .fill({ color: 0x0ac8b9 })
+          .stroke({ color: INK, width: 1.4 });
       } else {
         // Orbe dorée arcanique de Tagi
         this.projectilesGfx

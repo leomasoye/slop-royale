@@ -117,6 +117,7 @@ interface CardRole {
   isTanky: boolean;
   isFastAssassin: boolean;
   isFragileRanged: boolean;
+  isHealer: boolean;
   dps: number;
 }
 
@@ -131,6 +132,7 @@ function classifyCard(cardId: string): CardRole {
   const isTanky = hp >= 700;
   const isFastAssassin = moveSpeed >= 80 && range < 60;
   const isFragileRanged = isRanged && hp < 500;
+  const isHealer = (def.behaviors?.healAmount ?? 0) > 0;
   const dps = damage / Math.max(0.1, attackInterval);
   return {
     def,
@@ -142,6 +144,7 @@ function classifyCard(cardId: string): CardRole {
     isTanky,
     isFastAssassin,
     isFragileRanged,
+    isHealer,
     dps,
   };
 }
@@ -785,6 +788,7 @@ function tryGodSupportPhase(state: GameState, profile: BotProfile): boolean {
       if (affordable.length > 0) {
         affordable.sort((a, b) => {
           const score = (r: CardRole) =>
+            (r.isHealer ? 72 : 0) +
             (r.def.id === 'tagi' ? 65 : 0) +
             (r.def.id === 'saasha' ? 48 : 0) +
             (r.def.id === 'antonn' ? 44 : 0) +
@@ -916,7 +920,11 @@ function trySupportPhase(
 
   affordable.sort((a, b) => {
     const score = (r: CardRole) =>
-      (r.isRanged ? 40 : 0) + (r.isAir ? 32 : 0) + (r.isFastAssassin ? 22 : 0) + r.dps * 0.1;
+      (r.isHealer ? 60 : 0) +
+      (r.isRanged ? 40 : 0) +
+      (r.isAir ? 32 : 0) +
+      (r.isFastAssassin ? 22 : 0) +
+      r.dps * 0.1;
     return score(b) - score(a);
   });
 
@@ -1396,6 +1404,26 @@ function tryGodUltimatePhase(state: GameState): boolean {
               Math.hypot(e.x - u.x, e.y - u.y) <= 180
           ));
       if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'al') {
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const enemiesNearby = state.units.filter(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 185
+      ).length;
+      if ((enemiesNearby >= 1 || distTower <= 115) && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'lantoin') {
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const visibleEnemies = state.units.filter(
+        (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
+      ).length;
+      if ((visibleEnemies >= 2 || (visibleEnemies >= 1 && distTower <= 320)) && activateUltimate(state, 1, defId)) {
+        return true;
+      }
     }
   }
   return false;
@@ -1507,6 +1535,24 @@ function tryUltimatePhase(
               Math.hypot(e.x - u.x, e.y - u.y) <= 195
           ));
       if (hasAntonn && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'al') {
+      const enemiesNearby = state.units.some(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 185
+      );
+      if ((u.y > 430 || enemiesNearby) && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'lantoin') {
+      const hasEnemies = state.units.some(
+        (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
+      );
+      if (hasEnemies && activateUltimate(state, 1, defId)) {
         return true;
       }
     }

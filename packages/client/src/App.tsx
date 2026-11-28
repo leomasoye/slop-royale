@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BOT_TOWER_MAX_HP,
+  TRAINING_TOWER_MAX_HP,
   activateUltimate,
   canActivateUltimate,
   canPlayCard,
@@ -15,6 +16,7 @@ import {
   stepTrainingBot,
   toCanonicalPoint,
   toDisplayState,
+  type ArenaMode,
   type BotDifficulty,
   type BotState,
   type GameState,
@@ -43,6 +45,13 @@ import { OnlineRoomModal } from './ui/OnlineRoomModal';
 import { UltimateBar, type UltimateHudItem } from './ui/UltimateBar';
 import { extractRoomCode } from './utils/clipboard';
 
+const DIFFICULTY_BADGES: Record<BotDifficulty, { label: string; colorClass: string }> = {
+  chill: { label: 'Écuyer', colorClass: 'text-[#0AC8B9]' },
+  normal: { label: 'Chevalier', colorClass: 'text-[#0AC8B9]' },
+  hard: { label: 'Roi', colorClass: 'text-[#C8AA6E]' },
+  god: { label: 'Dieu', colorClass: 'text-[#FACC15]' },
+};
+
 function readInitialRoomCode(): string | null {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -63,6 +72,13 @@ function clearRoomQueryParam(): void {
 
 function formatClock(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${rem.toString().padStart(2, '0')}`;
+}
+
+function formatElapsedClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${m}:${rem.toString().padStart(2, '0')}`;
@@ -141,7 +157,7 @@ function extractHud(state: GameState): HudSnapshot {
 
 export default function App() {
   const [screen, setScreen] = useState<'lobby' | 'arena'>('lobby');
-  const [mode, setMode] = useState<'solo' | 'online'>('solo');
+  const [mode, setMode] = useState<'solo' | 'training' | 'online'>('solo');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('normal');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [deckStore, setDeckStore] = useState<DeckStore>(() => loadDeckStore());
@@ -179,7 +195,7 @@ export default function App() {
   const botStateRef = useRef<BotState>(createBotState());
   const interpolatorRef = useRef<StateInterpolator>(new StateInterpolator());
   const mpClientRef = useRef<MultiplayerClient | null>(null);
-  const modeRef = useRef<'solo' | 'online'>(mode);
+  const modeRef = useRef<'solo' | 'training' | 'online'>(mode);
   const localTeamRef = useRef<TeamId>(0);
   const difficultyRef = useRef<BotDifficulty>(difficulty);
   const selectedCardRef = useRef<string | null>(null);
@@ -217,6 +233,19 @@ export default function App() {
       { towerMaxHp: [undefined, BOT_TOWER_MAX_HP[diff]] }
     );
     botStateRef.current = createBotState();
+    rendererRef.current?.resetVisuals();
+    setShowEndModal(false);
+    setSelectedCardId(null);
+    draggingCardRef.current = null;
+    pointerPosRef.current = null;
+    setHudState(extractHud(gameStateRef.current));
+  }, []);
+
+  const resetTrainingMatch = useCallback(() => {
+    gameStateRef.current = createInitialGameState([activeDeckRef.current, undefined], {
+      arenaMode: 'training',
+      towerMaxHp: [undefined, TRAINING_TOWER_MAX_HP],
+    });
     rendererRef.current?.resetVisuals();
     setShowEndModal(false);
     setSelectedCardId(null);
@@ -451,7 +480,8 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'arena' || !arenaContainerRef.current) return;
 
-    const renderer = new ArenaRenderer();
+    const arenaMode: ArenaMode = mode === 'training' ? 'training' : 'standard';
+    const renderer = new ArenaRenderer(arenaMode);
     rendererRef.current = renderer;
     let mounted = true;
 
@@ -472,7 +502,9 @@ export default function App() {
         state = interpolatorRef.current.getRenderState(now) ?? gameStateRef.current;
       } else {
         state = gameStateRef.current;
-        stepTrainingBot(state, botStateRef.current, dt, difficultyRef.current);
+        if (modeRef.current === 'solo') {
+          stepTrainingBot(state, botStateRef.current, dt, difficultyRef.current);
+        }
         stepSimulation(state, dt);
       }
 
@@ -507,7 +539,7 @@ export default function App() {
       renderer.destroy();
       rendererRef.current = null;
     };
-  }, [screen]);
+  }, [screen, mode]);
 
   useEffect(() => {
     if (screen !== 'arena') return;
@@ -543,7 +575,10 @@ export default function App() {
     };
   }, [screen, tryPlaceCardAtClientPoint]);
 
-  const hasTowerExplosion = hudState.myHp <= 0 || hudState.enemyHp <= 0;
+  const hasTowerExplosion =
+    mode === 'training'
+      ? hudState.enemyHp <= 0
+      : hudState.myHp <= 0 || hudState.enemyHp <= 0;
 
   useEffect(() => {
     if (hudState.status !== 'finished' || hudState.winner === null) {
@@ -572,6 +607,12 @@ export default function App() {
             setMode('solo');
             modeRef.current = 'solo';
             resetSoloMatch(difficulty);
+            setScreen('arena');
+          }}
+          onStartTraining={() => {
+            setMode('training');
+            modeRef.current = 'training';
+            resetTrainingMatch();
             setScreen('arena');
           }}
           onCreateOnlineRoom={handleCreateOnlineRoom}
@@ -617,9 +658,12 @@ export default function App() {
     );
   }
 
-  const displayedClock = hudState.isOvertime
-    ? formatClock(hudState.overtimeRemaining)
-    : formatClock(hudState.timeRemaining);
+  const displayedClock =
+    mode === 'training'
+      ? formatElapsedClock(hudState.elapsed)
+      : hudState.isOvertime
+        ? formatClock(hudState.overtimeRemaining)
+        : formatClock(hudState.timeRemaining);
 
   const localTeam = localTeamRef.current;
   const enemyTeam: TeamId = localTeam === 0 ? 1 : 0;
@@ -639,7 +683,11 @@ export default function App() {
         </button>
 
         <div className="flex items-center gap-2 royal-wood-panel rounded-xl px-3 py-1">
-          {hudState.isOvertime ? (
+          {mode === 'training' ? (
+            <span className="font-royal font-bold text-[10px] text-[#FACC15] uppercase">
+              Entraînement
+            </span>
+          ) : hudState.isOvertime ? (
             <span className="px-1.5 py-0.5 rounded royal-crimson-banner font-royal font-black text-[10px] text-[#FFE4E6] uppercase animate-pulse">
               Mort Subite
             </span>
@@ -651,13 +699,15 @@ export default function App() {
           <span
             className={[
               'font-royal font-black text-sm tabular-nums',
-              hudState.isOvertime
-                ? 'text-[#FB7185]'
-                : hudState.cashMultiplier === 3
-                  ? 'text-[#FACC15]'
-                  : hudState.cashMultiplier === 2
-                    ? 'text-[#0AC8B9]'
-                    : 'text-[#F0E6D2]',
+              mode === 'training'
+                ? 'text-[#F0E6D2]'
+                : hudState.isOvertime
+                  ? 'text-[#FB7185]'
+                  : hudState.cashMultiplier === 3
+                    ? 'text-[#FACC15]'
+                    : hudState.cashMultiplier === 2
+                      ? 'text-[#0AC8B9]'
+                      : 'text-[#F0E6D2]',
             ].join(' ')}
           >
             {displayedClock}
@@ -678,14 +728,20 @@ export default function App() {
             />
             <span className="text-[#0AC8B9]">{activeRoomCode ?? 'LIVE'}</span>
           </div>
-        ) : (
+        ) : mode === 'training' ? (
           <button
             type="button"
-            onClick={() => resetSoloMatch()}
+            onClick={resetTrainingMatch}
             className="px-2.5 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
           >
             Reset
           </button>
+        ) : (
+          <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center font-royal font-bold text-[10px] uppercase">
+            <span className={DIFFICULTY_BADGES[difficulty].colorClass}>
+              IA · {DIFFICULTY_BADGES[difficulty].label}
+            </span>
+          </div>
         )}
       </header>
 
@@ -799,6 +855,7 @@ export default function App() {
           isOvertime={hudState.isOvertime}
           myStats={hudState.myStats}
           enemyStats={hudState.enemyStats}
+          isTraining={mode === 'training'}
           isOnline={mode === 'online'}
           myRematchVoted={myRematchVoted}
           opponentRematchVoted={opponentRematchVoted}
@@ -806,6 +863,8 @@ export default function App() {
           onRematch={() => {
             if (mode === 'online') {
               mpClientRef.current?.voteRematch();
+            } else if (mode === 'training') {
+              resetTrainingMatch();
             } else {
               resetSoloMatch();
             }

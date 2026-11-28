@@ -2,16 +2,17 @@ import * as PIXI from 'pixi.js';
 import {
   ARENA_HEIGHT,
   ARENA_WIDTH,
-  BRIDGES,
   DEPLOY_ZONE_PLAYER_0,
   RIVER_Y_MAX,
   RIVER_Y_MIN,
   TOWERS,
   getAllCharacters,
+  getArenaBridges,
   getCharacterDef,
   isInsideDeployZone,
   isTowerPoisoned,
   isUnitFrozenByTimeStop,
+  type ArenaMode,
   type GameState,
 } from '@slop-royale/shared';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
@@ -21,10 +22,13 @@ const INK = 0x1a0f07;
 
 const ARENA_ASSET_URLS = [
   '/assets/arena/arena-ground.png',
+  '/assets/arena/arena-training-ground.png',
   '/assets/arena/water-tile.png',
   '/assets/arena/bridge.png',
+  '/assets/arena/bridge-training.png',
   '/assets/arena/tower-blue.png',
   '/assets/arena/tower-red.png',
+  '/assets/arena/tower-training.png',
 ];
 
 interface TowerExplosionState {
@@ -101,6 +105,7 @@ interface TowerVisual {
   hpFill: PIXI.Graphics;
   hpText: PIXI.Text;
   tag: PIXI.Text;
+  hpBarWidth: number;
   trailRatio: number;
   baseScale: number;
   team: 0 | 1;
@@ -108,6 +113,7 @@ interface TowerVisual {
 }
 
 export class ArenaRenderer {
+  private readonly arenaMode: ArenaMode;
   private app: PIXI.Application | null = null;
   private world = new PIXI.Container();
   private waterTiling: PIXI.TilingSprite | null = null;
@@ -125,6 +131,7 @@ export class ArenaRenderer {
       stroke: { color: INK, width: 3 },
     },
   });
+  private zonesLayer = new PIXI.Graphics();
   private pendingLayer = new PIXI.Graphics();
   private unitsLayer = new PIXI.Container();
   private timeStopOverlay = new PIXI.Graphics();
@@ -141,6 +148,10 @@ export class ArenaRenderer {
   private worldScale = 1;
   private worldOffsetX = 0;
   private worldOffsetY = 0;
+
+  constructor(arenaMode: ArenaMode = 'standard') {
+    this.arenaMode = arenaMode;
+  }
 
   private async preloadAssets(): Promise<void> {
     const unitUrls = getAllCharacters().flatMap((c) =>
@@ -217,8 +228,13 @@ export class ArenaRenderer {
   }
 
   private buildArenaLayers(): void {
-    // 1. Sol peint de la cour royale (pelouse damier + murets + pavés)
-    const groundTex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/arena-ground.png');
+    const isTraining = this.arenaMode === 'training';
+
+    // 1. Sol peint de la cour royale (ou camp d'entraînement)
+    const groundUrl = isTraining
+      ? '/assets/arena/arena-training-ground.png'
+      : '/assets/arena/arena-ground.png';
+    const groundTex = PIXI.Assets.get<PIXI.Texture>(groundUrl);
     if (groundTex && groundTex.width > 0) {
       const groundSprite = new PIXI.Sprite(groundTex);
       groundSprite.width = ARENA_WIDTH;
@@ -226,11 +242,13 @@ export class ArenaRenderer {
       this.world.addChild(groundSprite);
     } else {
       const fallbackBg = new PIXI.Graphics();
-      fallbackBg.rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT).fill({ color: 0x4d7c38 });
+      fallbackBg
+        .rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT)
+        .fill({ color: isTraining ? 0xb68b52 : 0x4d7c38 });
       this.world.addChild(fallbackBg);
     }
 
-    // 2. Douves royales animées + berge 2.5D en pierre taillée
+    // 2. Douves royales animées + berge 2.5D (pierre taillée ou madriers de chêne en entraînement)
     const riverHeight = RIVER_Y_MAX - RIVER_Y_MIN;
     const waterTex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/water-tile.png');
     if (waterTex && waterTex.width > 0) {
@@ -249,27 +267,56 @@ export class ArenaRenderer {
       this.world.addChild(fallbackWater);
     }
 
-    // Berge nord 2.5D (mur de pierre vertical donnant la profondeur) + bordures
+    // Berge nord 2.5D (mur de pierre ou poutres de chêne) + bordures
     const banks = new PIXI.Graphics();
-    banks
-      .rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 13)
-      .fill({ color: 0x6b6255 })
-      .stroke({ color: INK, width: 2 });
-    banks.rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 4).fill({ color: 0xa89f91 });
-    banks
-      .moveTo(12, RIVER_Y_MAX)
-      .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX)
-      .stroke({ color: INK, width: 2.5 });
-    banks
-      .moveTo(12, RIVER_Y_MAX - 2)
-      .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX - 2)
-      .stroke({ color: 0xfef3c7, width: 1.5, alpha: 0.45 });
+    if (isTraining) {
+      banks
+        .rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 13)
+        .fill({ color: 0x784421 })
+        .stroke({ color: INK, width: 2 });
+      banks.rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 4).fill({ color: 0xb4682a });
+      for (let bx = 48; bx < ARENA_WIDTH - 24; bx += 36) {
+        banks
+          .moveTo(bx, RIVER_Y_MIN - 7)
+          .lineTo(bx, RIVER_Y_MIN + 6)
+          .stroke({ color: INK, width: 1.5, alpha: 0.6 });
+      }
+      banks
+        .moveTo(12, RIVER_Y_MAX)
+        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX)
+        .stroke({ color: INK, width: 2.5 });
+      banks
+        .moveTo(12, RIVER_Y_MAX - 2)
+        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX - 2)
+        .stroke({ color: 0xfde68a, width: 1.5, alpha: 0.45 });
+    } else {
+      banks
+        .rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 13)
+        .fill({ color: 0x6b6255 })
+        .stroke({ color: INK, width: 2 });
+      banks.rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 4).fill({ color: 0xa89f91 });
+      banks
+        .moveTo(12, RIVER_Y_MAX)
+        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX)
+        .stroke({ color: INK, width: 2.5 });
+      banks
+        .moveTo(12, RIVER_Y_MAX - 2)
+        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX - 2)
+        .stroke({ color: 0xfef3c7, width: 1.5, alpha: 0.45 });
+    }
     this.world.addChild(banks);
     this.world.addChild(this.riverFoam);
 
-    // 3. Deux ponts latéraux peints (pierre + chêne clouté)
-    const bridgeTex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/bridge.png');
-    for (const bridge of BRIDGES) {
+    // 3. Pont(s) peint(s) (1 pont central en entraînement, 2 ponts latéraux en standard)
+    const bridges = getArenaBridges(this.arenaMode);
+    const trainingBridgeTex = isTraining
+      ? PIXI.Assets.get<PIXI.Texture>('/assets/arena/bridge-training.png')
+      : undefined;
+    const bridgeTex =
+      trainingBridgeTex && trainingBridgeTex.width > 0
+        ? trainingBridgeTex
+        : PIXI.Assets.get<PIXI.Texture>('/assets/arena/bridge.png');
+    for (const bridge of bridges) {
       const bw = bridge.width + 14;
       const bh = bridge.yMax - bridge.yMin + 14;
 
@@ -301,22 +348,23 @@ export class ArenaRenderer {
     this.drawDeployOverlay();
     this.world.addChild(this.deployOverlay);
 
-    // 5. Cadre extérieur obsidienne & filigrane or Hextech
+    // 5. Cadre extérieur (chêne & cuivre en entraînement, obsidienne & or en standard)
     const border = new PIXI.Graphics();
     border
       .roundRect(2, 2, ARENA_WIDTH - 4, ARENA_HEIGHT - 4, 14)
-      .stroke({ color: 0x091428, width: 5 });
+      .stroke({ color: isTraining ? 0x1c1208 : 0x091428, width: 5 });
     border
       .roundRect(5, 5, ARENA_WIDTH - 10, ARENA_HEIGHT - 10, 12)
-      .stroke({ color: 0xc8aa6e, width: 2, alpha: 0.85 });
+      .stroke({ color: isTraining ? 0xd97706 : 0xc8aa6e, width: 2, alpha: 0.85 });
     this.world.addChild(border);
 
-    // 6. Déploiements, Unités, Donjons Royaux, VFX et Fantôme
+    // 6. Zones d'effet, Déploiements, Unités, Donjons Royaux, VFX et Fantôme
+    this.world.addChild(this.zonesLayer);
     this.world.addChild(this.pendingLayer);
     this.unitsLayer.sortableChildren = true;
     this.world.addChild(this.unitsLayer);
     this.towerVisuals[1] = this.createTowerVisual(1);
-    this.towerVisuals[0] = this.createTowerVisual(0);
+    this.towerVisuals[0] = isTraining ? null : this.createTowerVisual(0);
     this.timeStopOverlay.visible = false;
     this.world.addChild(this.timeStopOverlay);
     this.world.addChild(this.vfxLayer.container);
@@ -343,6 +391,7 @@ export class ArenaRenderer {
   private createTowerVisual(team: 0 | 1): TowerVisual {
     const cfg = TOWERS[team];
     const r = cfg.radius;
+    const isTrainingTower = this.arenaMode === 'training' && team === 1;
     const container = new PIXI.Container();
     container.position.set(cfg.x, cfg.y);
 
@@ -353,8 +402,15 @@ export class ArenaRenderer {
     shadow.ellipse(4, 14, r * 1.15, r * 0.72).fill({ color: 0x0f0905, alpha: 0.44 });
     intactGroup.addChild(shadow);
 
-    const texPath = team === 0 ? '/assets/arena/tower-blue.png' : '/assets/arena/tower-red.png';
-    const tex = PIXI.Assets.get<PIXI.Texture>(texPath);
+    const texPath = isTrainingTower
+      ? '/assets/arena/tower-training.png'
+      : team === 0
+        ? '/assets/arena/tower-blue.png'
+        : '/assets/arena/tower-red.png';
+    let tex = PIXI.Assets.get<PIXI.Texture>(texPath);
+    if ((!tex || tex.width <= 0) && isTrainingTower) {
+      tex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/tower-red.png');
+    }
 
     let flashSprite: PIXI.Sprite | null = null;
     let baseScale = 1;
@@ -475,7 +531,11 @@ export class ArenaRenderer {
     container.addChild(rubbleGroup);
 
     const tag = new PIXI.Text({
-      text: team === 0 ? 'DONJON ROYAL' : 'DONJON ENNEMI',
+      text: isTrainingTower
+        ? "TOUR D'ENTRAÎNEMENT"
+        : team === 0
+          ? 'DONJON ROYAL'
+          : 'DONJON ENNEMI',
       style: {
         fontFamily: '"Cinzel", Georgia, serif',
         fontSize: 9.5,
@@ -490,7 +550,7 @@ export class ArenaRenderer {
     container.addChild(tag);
 
     // Barre de PV Hextech sertie d'obsidienne & or
-    const barW = 104;
+    const barW = isTrainingTower ? 118 : 104;
     const barY = team === 0 ? -r - 28 : r + 14;
 
     const hpFrame = new PIXI.Graphics();
@@ -509,7 +569,7 @@ export class ArenaRenderer {
     container.addChild(hpFill);
 
     const hpText = new PIXI.Text({
-      text: `${cfg.maxHp}`,
+      text: isTrainingTower ? '10 000' : `${cfg.maxHp}`,
       style: {
         fontFamily: '"Cinzel", Georgia, serif',
         fontSize: 9.5,
@@ -537,6 +597,7 @@ export class ArenaRenderer {
       hpFill,
       hpText,
       tag,
+      hpBarWidth: barW,
       trailRatio: 1,
       baseScale,
       team,
@@ -601,6 +662,7 @@ export class ArenaRenderer {
   resetVisuals(): void {
     this.frozenEnvTime = 0;
     this.visualTime = 0;
+    this.zonesLayer.clear();
     this.timeStopOverlay.clear();
     this.timeStopOverlay.visible = false;
     this.vfxLayer.reset();
@@ -819,16 +881,72 @@ export class ArenaRenderer {
       visual.hpTrailFill.clear();
       if (visual.trailRatio > ratio) {
         visual.hpTrailFill
-          .roundRect(0, 0, 104 * visual.trailRatio, 12, 2.5)
+          .roundRect(0, 0, visual.hpBarWidth * visual.trailRatio, 12, 2.5)
           .fill({ color: 0xfef08a, alpha: 0.9 });
       }
       visual.hpFill.clear();
       if (ratio > 0) {
         visual.hpFill
-          .roundRect(0, 0, 104 * ratio, 12, 2.5)
-          .fill({ color: i === 0 ? 0x0ac8b9 : 0xe11d48 });
+          .roundRect(0, 0, visual.hpBarWidth * ratio, 12, 2.5)
+          .fill({
+            color:
+              i === 0
+                ? 0x0ac8b9
+                : this.arenaMode === 'training'
+                  ? 0xea580c
+                  : 0xe11d48,
+          });
       }
-      visual.hpText.text = `${Math.ceil(displayHp)}`;
+      const roundedHp = Math.ceil(displayHp);
+      visual.hpText.text =
+        tower.maxHp >= 10000 ? roundedHp.toLocaleString('fr-FR') : `${roundedHp}`;
+    }
+
+    // Zones actives (Vortex de Lantoin)
+    this.zonesLayer.clear();
+    for (const zone of state.zones) {
+      if (zone.kind === 'lantoin_vortex') {
+        const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
+        const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;
+        const primary = zone.team === 0 ? 0x10b981 : 0xf43f5e;
+        const accent = zone.team === 0 ? 0x5eead4 : 0xfda4af;
+        const spin = envTime * 3.4;
+
+        this.zonesLayer
+          .circle(zone.x, zone.y, zone.radius)
+          .fill({ color: primary, alpha: 0.14 * fade })
+          .stroke({ color: primary, width: 2.8, alpha: 0.78 * fade });
+
+        const innerR = zone.radius * (0.62 + 0.05 * Math.sin(envTime * 9));
+        this.zonesLayer
+          .circle(zone.x, zone.y, innerR)
+          .stroke({ color: accent, width: 1.8, alpha: 0.65 * fade });
+
+        // 6 bras spiraux convergents vers le centre
+        for (let k = 0; k < 6; k++) {
+          const baseA = spin + (Math.PI * 2 * k) / 6;
+          const x1 = zone.x + Math.cos(baseA) * zone.radius * 0.92;
+          const y1 = zone.y + Math.sin(baseA) * zone.radius * 0.92;
+          const midA = baseA + 0.55;
+          const xm = zone.x + Math.cos(midA) * zone.radius * 0.5;
+          const ym = zone.y + Math.sin(midA) * zone.radius * 0.5;
+          const endA = baseA + 1.15;
+          const x2 = zone.x + Math.cos(endA) * 14;
+          const y2 = zone.y + Math.sin(endA) * 14;
+
+          this.zonesLayer
+            .moveTo(x1, y1)
+            .quadraticCurveTo(xm, ym, x2, y2)
+            .stroke({ color: k % 2 === 0 ? accent : 0xfef08a, width: 2.4, alpha: 0.72 * fade });
+        }
+
+        // Noyau gravitationnel central
+        const coreR = 12 + 3 * Math.sin(envTime * 11);
+        this.zonesLayer
+          .circle(zone.x, zone.y, coreR)
+          .fill({ color: 0xfef08a, alpha: 0.35 * fade })
+          .stroke({ color: accent, width: 2.2, alpha: 0.9 * fade });
+      }
     }
 
     // Sceau d'invocation arcanique rotatif lors du déploiement (0.8s)

@@ -431,6 +431,92 @@ function buildAntonnRig(
   weaponPivot.addChild(spear);
 }
 
+function buildAlRig(
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  r: number,
+  teamColor: number
+): void {
+  const brawler = new PIXI.Graphics();
+  // Torse massif + armure partielle en acier foncé sur tunique sombre
+  brawler
+    .roundRect(-r * 1.0, -r * 1.02, r * 2.0, r * 1.24, 10)
+    .fill({ color: 0x1e293b })
+    .stroke({ color: INK, width: 2.6 });
+  // Plastron partiel foncé + épaulières cloutées
+  brawler
+    .roundRect(-r * 0.78, -r * 0.94, r * 1.56, r * 0.62, 6)
+    .fill({ color: 0x334155 })
+    .stroke({ color: INK, width: 2.2 });
+  brawler
+    .circle(-r * 0.88, -r * 0.82, r * 0.36)
+    .fill({ color: 0x475569 })
+    .stroke({ color: INK, width: 2.2 })
+    .circle(r * 0.88, -r * 0.82, r * 0.36)
+    .fill({ color: 0x475569 })
+    .stroke({ color: INK, width: 2.2 });
+  brawler.roundRect(-r * 0.72, -r * 0.25, r * 1.44, 5, 2).fill({ color: teamColor });
+  // Tête & cheveux bruns
+  brawler
+    .circle(0, -r * 1.28, r * 0.46)
+    .fill({ color: 0xedb996 })
+    .stroke({ color: INK, width: 2.2 });
+  brawler
+    .arc(0, -r * 1.32, r * 0.47, Math.PI * 0.95, Math.PI * 2.05)
+    .fill({ color: 0x5c3a21 })
+    .stroke({ color: INK, width: 2 });
+  body.addChild(brawler);
+
+  // Gros gantelets de poing renforcés d'acier sombre
+  const gauntlets = new PIXI.Graphics();
+  gauntlets
+    .roundRect(r * 0.6, -r * 0.48, r * 0.52, r * 0.46, 5)
+    .fill({ color: 0x334155 })
+    .stroke({ color: INK, width: 2.2 })
+    .roundRect(r * 0.6, r * 0.04, r * 0.52, r * 0.46, 5)
+    .fill({ color: 0x334155 })
+    .stroke({ color: INK, width: 2.2 });
+  weaponPivot.addChild(gauntlets);
+}
+
+function buildLantoinRig(
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  r: number,
+  teamColor: number
+): PIXI.Graphics {
+  const cleric = new PIXI.Graphics();
+  cleric
+    .poly([-r * 0.84, r * 0.2, -r * 0.48, -r * 0.9, r * 0.48, -r * 0.9, r * 0.84, r * 0.2])
+    .fill({ color: 0xfaf5eb })
+    .stroke({ color: INK, width: 2.4 });
+  cleric
+    .poly([-r * 0.44, -r * 0.88, r * 0.44, -r * 0.88, 0, -r * 0.1])
+    .fill({ color: 0x10b981 })
+    .stroke({ color: 0xeab308, width: 1.8 });
+  cleric.roundRect(-r * 0.55, -r * 0.3, r * 1.1, 4, 2).fill({ color: teamColor });
+  cleric
+    .circle(0, -r * 1.24, r * 0.46)
+    .fill({ color: 0xb87a4b })
+    .stroke({ color: INK, width: 2.2 });
+  cleric
+    .arc(0, -r * 1.28, r * 0.48, Math.PI * 0.95, Math.PI * 2.05)
+    .fill({ color: 0x171412 })
+    .stroke({ color: INK, width: 1.8 });
+  body.addChild(cleric);
+
+  const staff = new PIXI.Graphics();
+  staff.moveTo(r * 0.2, 0).lineTo(r * 1.45, 0).stroke({ color: 0xd97706, width: 3.5 });
+  const orb = new PIXI.Graphics();
+  orb.position.set(r * 1.55, 0);
+  orb
+    .circle(0, 0, r * 0.38)
+    .fill({ color: 0x4ade80 })
+    .stroke({ color: 0xfef08a, width: 2 });
+  weaponPivot.addChild(staff, orb);
+  return orb;
+}
+
 export class UnitSpriteFactory {
   createUnitVisual(unit: UnitState): UnitVisualHandle {
     const def = getCharacterDef(unit.defId);
@@ -520,6 +606,10 @@ export class UnitSpriteFactory {
         buildSaashaRig(body, weaponPivot, radius, teamRingColor);
       } else if (def.id === 'antonn') {
         buildAntonnRig(body, weaponPivot, radius, teamRingColor);
+      } else if (def.id === 'al') {
+        buildAlRig(body, weaponPivot, radius, teamRingColor);
+      } else if (def.id === 'lantoin') {
+        magicOrb = buildLantoinRig(body, weaponPivot, radius, teamRingColor);
       } else {
         buildViktorRig(body, weaponPivot, radius, teamRingColor);
       }
@@ -706,14 +796,18 @@ export class UnitSpriteFactory {
                     ? 0x22c55e
                     : handle.def.id === 'antonn'
                       ? 0x38bdf8
-                      : 0xfacc15;
+                      : handle.def.id === 'al'
+                        ? 0xf59e0b
+                        : handle.def.id === 'lantoin'
+                          ? 0x10b981
+                          : 0xfacc15;
         handle.castAura.visible = true;
         handle.castAura
           .circle(0, -r * 0.55, r * (0.9 + windupRatio * 0.45))
           .stroke({ color: auraColor, width: 2.2, alpha: 0.35 + windupRatio * 0.5 });
 
-        if (handle.def.id === 'aleix') {
-          offsetY = baseY - windupRatio * 10;
+        if (handle.def.id === 'aleix' || handle.def.id === 'al') {
+          offsetY = baseY - windupRatio * (handle.def.id === 'al' ? 8 : 10);
           rot = -cosA * 0.16 * windupRatio;
           scaleX *= 1 + windupRatio * 0.08;
           scaleY *= 1 + windupRatio * 0.12;
@@ -722,7 +816,11 @@ export class UnitSpriteFactory {
           offsetY = baseY - windupRatio * 7;
           rot = -cosA * 0.12 * windupRatio;
           scaleY *= 1 + windupRatio * 0.1;
-        } else if (handle.def.id === 'tagi' || handle.def.id === 'saasha') {
+        } else if (
+          handle.def.id === 'tagi' ||
+          handle.def.id === 'saasha' ||
+          handle.def.id === 'lantoin'
+        ) {
           offsetY = baseY - 2 - windupRatio * 4;
           scaleX *= 1 - windupRatio * 0.04;
           scaleY *= 1 + windupRatio * 0.05;
@@ -748,9 +846,9 @@ export class UnitSpriteFactory {
         );
       } else if (pulse > 0) {
         const snap = Math.sin(pulse * Math.PI);
-        if (handle.def.id === 'aleix') {
-          // Écrasement lourd au sol
-          offsetX = cosA * 7 * snap;
+        if (handle.def.id === 'aleix' || handle.def.id === 'al') {
+          // Écrasement lourd au sol / coup de poing blindé
+          offsetX = cosA * (handle.def.id === 'al' ? 9 : 7) * snap;
           offsetY = baseY + 4 * snap;
           rot = cosA * 0.2 * snap;
           scaleX *= 1 + 0.16 * snap;
@@ -758,7 +856,8 @@ export class UnitSpriteFactory {
         } else if (
           handle.def.id === 'tagi' ||
           handle.def.id === 'drogon' ||
-          handle.def.id === 'saasha'
+          handle.def.id === 'saasha' ||
+          handle.def.id === 'lantoin'
         ) {
           // Recul du souffle / sort / tir à l'arc
           offsetX = -cosA * 7 * snap;
@@ -807,6 +906,15 @@ export class UnitSpriteFactory {
     if (leoyPowered) {
       scaleX *= 1.12;
       scaleY *= 1.12;
+    }
+
+    // Animation de bond + écrasement sismique juste après l'ultime d'AL
+    if (!isFrozen && unit.defId === 'al' && unit.ultTimer > 4.55) {
+      const slamT = Math.max(0, Math.min(1, (5 - unit.ultTimer) / 0.45));
+      const arc = Math.sin(slamT * Math.PI);
+      offsetY -= arc * 18;
+      scaleX *= 1 + (slamT > 0.7 ? 0.18 * (1 - slamT) * 3 : 0.08 * arc);
+      scaleY *= 1 - (slamT > 0.7 ? 0.16 * (1 - slamT) * 3 : 0);
     }
 
     handle.body.x = offsetX;
@@ -992,6 +1100,43 @@ export class UnitSpriteFactory {
         .stroke({ color: 0x38bdf8, width: 2.4, alpha: 0.92 })
         .circle(0, centerY, pulseR * 0.75)
         .stroke({ color: 0xfacc15, width: 1.6, alpha: 0.85 });
+    } else if (unit.defId === 'al' && unit.ultTimer > 0) {
+      const pulseR = r * (1.35 + 0.12 * Math.sin(elapsed * 9));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, 4, pulseR, pulseR * 0.56)
+        .fill({ color: 0xf59e0b, alpha: 0.16 })
+        .stroke({ color: 0xf59e0b, width: 2.5, alpha: 0.92 })
+        .ellipse(0, 4, pulseR * 0.78, pulseR * 0.42)
+        .stroke({ color: 0xe2e8f0, width: 1.6, alpha: 0.82 });
+    } else if (unit.defId === 'lantoin' && unit.ultTimer > 0) {
+      const centerY = -r * 0.85;
+      const pulseR = r * (1.36 + 0.12 * Math.sin(elapsed * 8));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, pulseR)
+        .fill({ color: 0x10b981, alpha: 0.15 })
+        .stroke({ color: 0x34d399, width: 2.3, alpha: 0.9 })
+        .circle(0, centerY, pulseR * 0.74)
+        .stroke({ color: 0xfef08a, width: 1.5, alpha: 0.82 });
+    }
+
+    // Marque de provocation (ciblant AL de force)
+    if (unit.tauntTimer > 0 && handle.container.alpha > 0) {
+      const tPulse = 0.9 + 0.1 * Math.sin(elapsed * 14);
+      const badgeY = -r * 2.4 - (isFlying ? 28 : 18);
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, isFlying ? 18 : 4, r * 1.18 * tPulse, r * 0.58 * tPulse)
+        .stroke({ color: 0xf97316, width: 2.4, alpha: 0.92 });
+      // Icône d'alerte (!) au-dessus de la barre de PV
+      handle.ultOverlay
+        .roundRect(-2.5, badgeY - 11, 5, 8, 1.5)
+        .fill({ color: 0xfacc15 })
+        .stroke({ color: INK, width: 1.2 })
+        .circle(0, badgeY, 2.2)
+        .fill({ color: 0xf97316 })
+        .stroke({ color: INK, width: 1.1 });
     }
 
     // Aura de poison continu sur toute unité empoisonnée (visible tant qu'elle n'est pas invisible)
