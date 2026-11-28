@@ -121,16 +121,16 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       targets: 'ground',
     },
     ultimate: {
-      kind: 'aleix_projectile_shield',
+      kind: 'aleix_hp_shield',
       name: 'Égide du Colosse',
-      shortLabel: 'Bouclier -65%',
+      shortLabel: '+500 Bouclier',
       description:
-        'Active un bouclier runique pendant 9s réduisant de 65% les dégâts des projectiles.',
+        'Octroie 500 PV de bouclier gris pendant 10s qui absorbent les dégâts avant sa vie.',
       maxCharge: 100,
       chargePerDamage: 0.055,
       chargePerKill: 12,
-      durationSec: 9,
-      projectileDamageReduction: 0.65,
+      durationSec: 10,
+      shieldHp: 500,
     },
     visuals: {
       cardArt: '/assets/cards/card-aleix.png',
@@ -153,7 +153,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 310,
+      hp: 380,
       damage: 70,
       attackInterval: 0.48,
       attackWindup: 0.14,
@@ -218,17 +218,16 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     ultimate: {
       kind: 'drogon_inferno',
       name: 'Déferlement Draconique',
-      shortLabel: 'Jets & Gerbes',
+      shortLabel: 'Jets & Vitesse',
       description:
-        'Déborde de feu pendant 8s : crache des jets de flammes perforants et déclenche des gerbes enflammées autour de lui.',
+        'Déborde de feu pendant 8s : attaque beaucoup plus vite et crache des jets de flammes perforants.',
       maxCharge: 100,
       chargePerDamage: 0.045,
       chargePerKill: 10,
       durationSec: 8,
       damageMultiplier: 1.35,
-      attackSpeedMultiplier: 1.5,
+      attackSpeedMultiplier: 1.85,
       auraRadius: 68,
-      auraDps: 85,
     },
     visuals: {
       cardArt: '/assets/cards/card-drogon.png',
@@ -275,8 +274,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         'Empoisonne sa prochaine flèche : inflige de lourds dégâts continus à la cible pendant 7s.',
       maxCharge: 100,
-      chargePerDamage: 0.16,
-      chargePerKill: 24,
+      chargePerDamage: 0.24,
+      chargePerKill: 34,
       damageMultiplier: 1.4,
       poisonDps: 85,
       poisonDurationSec: 7,
@@ -303,7 +302,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 520,
-      damage: 275,
+      damage: 330,
       attackInterval: 2.25,
       attackWindup: 0.62,
       range: 138,

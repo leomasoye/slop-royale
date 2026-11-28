@@ -1,5 +1,6 @@
 import { getCharacterDef } from '@slop-royale/shared';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
+import { CardPortrait } from './CardPortrait';
 
 interface DeckBarProps {
   hand: string[];
@@ -47,7 +48,7 @@ export function DeckBar({
                   }}
                   className={[
                     'relative w-full flex flex-col justify-between rounded-lg p-1 transition-transform touch-none select-none overflow-visible royal-card-enter',
-                    'h-[98px]',
+                    'h-[104px]',
                     isSelected
                       ? 'royal-card-frame-selected -translate-y-2'
                       : affordable
@@ -58,7 +59,7 @@ export function DeckBar({
                   {/* Sceau pièce de bronze (coût) */}
                   <span
                     className={[
-                      'absolute -top-2.5 -right-1.5 z-20 px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[11px] leading-none',
+                      'absolute -top-2 right-0.5 z-20 px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[11px] leading-none',
                       affordable
                         ? 'royal-bronze-seal'
                         : 'bg-[#101C30] border border-[#475569] text-[#94A3B8]',
@@ -70,21 +71,13 @@ export function DeckBar({
 
                   {/* Portrait stylisé encadré */}
                   <div className="relative w-full flex-1 min-h-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
-                    {def.visuals.cardArt ? (
-                      <img
-                        src={def.visuals.cardArt}
-                        alt={def.name}
-                        draggable={false}
-                        className={[
-                          'w-full h-full object-cover object-top transition',
-                          affordable ? '' : 'grayscale brightness-65',
-                        ].join(' ')}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-royal text-xs text-[#F0E6D2]">
-                        {def.visuals.placeholder.badge}
-                      </div>
-                    )}
+                    <CardPortrait
+                      cardArt={def.visuals.cardArt}
+                      alt={def.name}
+                      badge={def.visuals.placeholder.badge}
+                      sizes="100px"
+                      className={affordable ? 'transition' : 'grayscale brightness-65 transition'}
+                    />
 
                     {!affordable && (
                       <div
@@ -132,18 +125,14 @@ export function DeckBar({
               </span>
 
               <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/60 bg-[#060D1A]">
-                {nextDef.visuals.cardArt ? (
-                  <img
-                    src={nextDef.visuals.cardArt}
-                    alt={nextDef.name}
-                    draggable={false}
-                    className="w-full h-full object-cover object-top brightness-90 saturate-95"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center font-royal text-[10px] text-[#F0E6D2]">
-                    {nextDef.visuals.placeholder.badge}
-                  </div>
-                )}
+                <CardPortrait
+                  cardArt={nextDef.visuals.cardArt}
+                  alt={nextDef.name}
+                  badge={nextDef.visuals.placeholder.badge}
+                  sizes="60px"
+                  className="brightness-90 saturate-95"
+                  fallbackClassName="text-[10px]"
+                />
               </div>
 
               <div className="mt-0.5 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/40 px-0.5 py-[1px] text-center leading-none">

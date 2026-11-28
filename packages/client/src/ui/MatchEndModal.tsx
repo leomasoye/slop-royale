@@ -4,6 +4,7 @@ import {
   type PlayerMatchStats,
   type TeamId,
 } from '@slop-royale/shared';
+import { CardPortrait } from './CardPortrait';
 
 interface MatchEndModalProps {
   winner: TeamId | 'draw';
@@ -67,12 +68,17 @@ export function MatchEndModal({
     return () => window.cancelAnimationFrame(id);
   }, []);
 
+  const endedByTimeout = myHp > 0 && enemyHp > 0;
   const title = isVictory ? 'VICTOIRE' : isDraw ? 'ÉGALITÉ' : 'DÉFAITE';
   const subtitle = isVictory
-    ? 'Le donjon adverse s’effondre dans la lueur arcanique.'
+    ? endedByTimeout
+      ? 'Temps écoulé — ton donjon conserve plus de PV.'
+      : 'Le donjon adverse s’effondre dans la lueur arcanique.'
     : isDraw
-      ? 'Les deux bastions tiennent toujours.'
-      : 'Ton donjon est tombé. Rassemble tes forces !';
+      ? 'Temps écoulé — égalité parfaite entre les deux bastions.'
+      : endedByTimeout
+        ? 'Temps écoulé — le donjon adverse conserve plus de PV.'
+        : 'Ton donjon est tombé. Rassemble tes forces !';
 
   const rematchLabel = !isOnline
     ? 'Revanche'
@@ -339,18 +345,13 @@ export function MatchEndModal({
           {/* Troupe MVP (plus gros dégâts infligés) */}
           {mvpEntry && (
             <div className="royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 border-[#C8AA6E]/60">
-              <div className="w-11 h-12 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E] bg-[#060D1A]">
-                {mvpEntry.def.visuals.cardArt ? (
-                  <img
-                    src={mvpEntry.def.visuals.cardArt}
-                    alt={mvpEntry.def.name}
-                    className="w-full h-full object-cover object-top"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center font-royal text-xs text-[#F0E6D2]">
-                    {mvpEntry.def.visuals.placeholder.badge}
-                  </div>
-                )}
+              <div className="w-14 h-14 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E] bg-[#060D1A]">
+                <CardPortrait
+                  cardArt={mvpEntry.def.visuals.cardArt}
+                  alt={mvpEntry.def.name}
+                  badge={mvpEntry.def.visuals.placeholder.badge}
+                  sizes="60px"
+                />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-1">

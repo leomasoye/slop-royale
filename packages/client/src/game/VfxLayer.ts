@@ -295,7 +295,7 @@ export class VfxLayer {
         fill: isPoison
           ? 0x86efac
           : shielded
-            ? 0x5eead4
+            ? 0xcbd5e1
             : isUltimate
               ? 0xfef08a
               : isTower
@@ -664,8 +664,8 @@ export class VfxLayer {
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
       }
       if (ev.shielded) {
-        this.spawnShockwave(ev.x, ev.y, 26, 0x0ac8b9, 0.22);
-        this.spawnParticles(ev.x, ev.y, 5, 0x5eead4, [50, 105], 3.8, 0.22);
+        this.spawnShockwave(ev.x, ev.y, 26, 0xcbd5e1, 0.22);
+        this.spawnParticles(ev.x, ev.y, 5, 0xe2e8f0, [50, 105], 3.8, 0.22);
       }
       if (ev.value) {
         this.spawnDamageNumber(ev.x, ev.y, ev.value, false, ev.shielded, ev.isUltimate);

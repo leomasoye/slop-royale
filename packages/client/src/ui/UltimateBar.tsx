@@ -1,4 +1,5 @@
 import { getCharacterDef } from '@slop-royale/shared';
+import { CardPortrait } from './CardPortrait';
 
 export interface UltimateHudItem {
   defId: string;
@@ -79,7 +80,7 @@ export function UltimateBar({
             >
               <div
                 className={[
-                  'w-6 h-6 sm:w-7 sm:h-7 shrink-0 rounded overflow-hidden border bg-[#060D1A]',
+                  'w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded overflow-hidden border bg-[#060D1A]',
                   item.canActivate
                     ? 'border-[#451A03]'
                     : item.isActive
@@ -89,18 +90,13 @@ export function UltimateBar({
                         : 'border-[#785A28]/70',
                 ].join(' ')}
               >
-                {def.visuals.cardArt ? (
-                  <img
-                    src={def.visuals.cardArt}
-                    alt={def.name}
-                    draggable={false}
-                    className="w-full h-full object-cover object-top"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center font-royal text-[9px] text-[#F0E6D2]">
-                    {def.visuals.placeholder.badge}
-                  </div>
-                )}
+                <CardPortrait
+                  cardArt={def.visuals.cardArt}
+                  alt={def.name}
+                  badge={def.visuals.placeholder.badge}
+                  sizes="36px"
+                  fallbackClassName="text-[9px]"
+                />
               </div>
 
               <div className="flex-1 min-w-0 flex flex-col justify-center gap-0.5">

@@ -1,6 +1,6 @@
 import { DECK_SIZE, HAND_SIZE } from './constants.js';
 import { CHARACTER_REGISTRY, DEFAULT_DECK_IDS } from './characters/registry.js';
-import type { PlayerState } from './engine/types.js';
+import type { BotDifficulty, PlayerState } from './engine/types.js';
 
 /** Checks whether a deck has DECK_SIZE unique valid character IDs. */
 export function isValidDeck(deck: readonly string[]): boolean {
@@ -106,6 +106,43 @@ export function generateRandomDeck(rng: () => number = Math.random): string[] {
   }
 
   return sanitizeDeck(firstDraw ?? undefined);
+}
+
+const GOD_META_DECKS: readonly (readonly string[])[] = [
+  ['tagi', 'aleix', 'antonn', 'saasha'],
+  ['tagi', 'drogon', 'aleix', 'saasha'],
+  ['tagi', 'drogon', 'aleix', 'leoy'],
+  ['tagi', 'drogon', 'leoy', 'saasha'],
+];
+
+const ANTI_AIR_IDS = new Set(['saasha', 'tagi', 'antonn', 'drogon']);
+
+/** Generates a curated synergistic meta deck for God difficulty, or a balanced random deck otherwise. */
+export function generateBotDeck(
+  difficulty: BotDifficulty,
+  opponentDeck?: readonly string[],
+  rng: () => number = Math.random
+): string[] {
+  if (difficulty !== 'god') {
+    return generateRandomDeck(rng);
+  }
+
+  let pool = GOD_META_DECKS.filter((deck) => isValidDeck(deck));
+  if (opponentDeck?.includes('drogon')) {
+    const strongAntiAir = pool.filter(
+      (deck) => deck.filter((id) => ANTI_AIR_IDS.has(id)).length >= 2
+    );
+    if (strongAntiAir.length > 0) {
+      pool = strongAntiAir;
+    }
+  }
+
+  if (pool.length === 0) {
+    return generateRandomDeck(rng);
+  }
+
+  const pick = pool[Math.floor(rng() * pool.length)]!;
+  return sanitizeDeck(pick);
 }
 
 /** Splits a sanitized deck into HAND_SIZE active hand cards and the waiting queue. */

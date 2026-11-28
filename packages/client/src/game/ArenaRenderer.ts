@@ -130,6 +130,7 @@ export class ArenaRenderer {
   private timeStopOverlay = new PIXI.Graphics();
   private vfxLayer = new VfxLayer();
   private frozenEnvTime = 0;
+  private visualTime = 0;
 
   private towerVisuals: [TowerVisual | null, TowerVisual | null] = [null, null];
   private unitHandles = new Map<string, UnitVisualHandle>();
@@ -150,11 +151,28 @@ export class ArenaRenderer {
 
     const allUrls = Array.from(new Set([...ARENA_ASSET_URLS, ...unitUrls]));
     await Promise.all(
-      allUrls.map((url) =>
-        PIXI.Assets.load(url).catch(() => {
+      allUrls.map(async (url) => {
+        try {
+          const tex = await PIXI.Assets.load<PIXI.Texture>({
+            src: url,
+            data: {
+              autoGenerateMipmaps: true,
+              scaleMode: 'linear',
+              mipmapFilter: 'linear',
+              maxAnisotropy: 4,
+            },
+          });
+          if (tex?.source) {
+            tex.source.autoGenerateMipmaps = true;
+            tex.source.scaleMode = 'linear';
+            tex.source.mipmapFilter = 'linear';
+            tex.source.maxAnisotropy = 4;
+            tex.source.updateMipmaps();
+          }
+        } catch {
           // Tolère l'échec individuel pour préserver le fallback
-        })
-      )
+        }
+      })
     );
   }
 
@@ -164,7 +182,7 @@ export class ArenaRenderer {
       resizeTo: container,
       backgroundAlpha: 0,
       antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: Math.min(window.devicePixelRatio || 1, 3),
       autoDensity: true,
     });
 
@@ -582,6 +600,7 @@ export class ArenaRenderer {
 
   resetVisuals(): void {
     this.frozenEnvTime = 0;
+    this.visualTime = 0;
     this.timeStopOverlay.clear();
     this.timeStopOverlay.visible = false;
     this.vfxLayer.reset();
@@ -616,6 +635,7 @@ export class ArenaRenderer {
   }
 
   sync(state: GameState, dt: number): void {
+    this.visualTime += dt;
     const isTimeStopped = state.timeStop !== null && state.timeStop.remaining > 0;
     if (!isTimeStopped) {
       this.frozenEnvTime = state.elapsed;
@@ -642,10 +662,7 @@ export class ArenaRenderer {
       if (!visual) continue;
 
       const teamId = i as 0 | 1;
-      const shouldExplode =
-        tower.hp <= 0 ||
-        (state.status === 'finished' &&
-          ((state.winner === 0 && i === 1) || (state.winner === 1 && i === 0)));
+      const shouldExplode = tower.hp <= 0;
 
       if (shouldExplode && !visual.explosion.active) {
         visual.explosion = {
@@ -821,7 +838,7 @@ export class ArenaRenderer {
       const color = dep.team === 0 ? 0x0ac8b9 : 0xf43f5e;
       const outerR = 26 * (1 - progress * 0.35);
       const innerR = outerR * 0.62;
-      const spin = state.elapsed * 5.2;
+      const spin = this.visualTime * 5.2;
 
       this.pendingLayer
         .circle(dep.x, dep.y, outerR)
@@ -858,7 +875,7 @@ export class ArenaRenderer {
       this.spriteFactory.updateUnitVisual(
         handle,
         unit,
-        state.elapsed,
+        this.visualTime,
         dt,
         isUnitFrozenByTimeStop(state, unit)
       );
@@ -867,7 +884,7 @@ export class ArenaRenderer {
     // Voile Vide Statique (arrêt du temps de Léoy)
     this.timeStopOverlay.clear();
     if (isTimeStopped && state.timeStop) {
-      const pulse = 0.85 + 0.15 * Math.sin(state.elapsed * 7);
+      const pulse = 0.85 + 0.15 * Math.sin(this.visualTime * 7);
       const isAlly = state.timeStop.team === 0;
       const borderColor = isAlly ? 0xa855f7 : 0xf43f5e;
       this.timeStopOverlay.visible = true;

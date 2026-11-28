@@ -4,6 +4,8 @@ import {
   BRIDGES,
   DEPLOY_DELAY_SEC,
   TOWERS,
+  TOWER_ATTACK_INTERVAL,
+  TOWER_DAMAGE,
   TOWER_RANGE,
 } from '../constants.js';
 import { getCharacterDef } from '../characters/registry.js';
@@ -12,6 +14,8 @@ import {
   activateUltimate,
   canActivateUltimate,
   clampToDeployZone,
+  isTowerPoisoned,
+  isUnitPoisoned,
   isUnitStealthed,
   playCard,
 } from './simulation.js';
@@ -22,6 +26,13 @@ export interface BotState {
   preferredLane: 'left' | 'right';
   lastPunishAt: number;
 }
+
+export const BOT_TOWER_MAX_HP: Record<BotDifficulty, number> = {
+  chill: 2000,
+  normal: 2500,
+  hard: 3000,
+  god: 5000,
+};
 
 export function createBotState(): BotState {
   return {
@@ -41,6 +52,7 @@ interface BotProfile {
   useBacklineSnipe: boolean;
   useSlowTankStart: boolean;
   useOppositePunish: boolean;
+  isGod: boolean;
 }
 
 const DIFFICULTY_PROFILES: Record<BotDifficulty, BotProfile> = {
@@ -54,6 +66,7 @@ const DIFFICULTY_PROFILES: Record<BotDifficulty, BotProfile> = {
     useBacklineSnipe: false,
     useSlowTankStart: false,
     useOppositePunish: false,
+    isGod: false,
   },
   normal: {
     cadence: 0.85,
@@ -65,6 +78,7 @@ const DIFFICULTY_PROFILES: Record<BotDifficulty, BotProfile> = {
     useBacklineSnipe: true,
     useSlowTankStart: true,
     useOppositePunish: false,
+    isGod: false,
   },
   hard: {
     cadence: 0.42,
@@ -76,6 +90,19 @@ const DIFFICULTY_PROFILES: Record<BotDifficulty, BotProfile> = {
     useBacklineSnipe: true,
     useSlowTankStart: true,
     useOppositePunish: true,
+    isGod: false,
+  },
+  god: {
+    cadence: 0.18,
+    pushThreshold: 9.0,
+    leakThreshold: 9.6,
+    jitter: 1,
+    predictDelay: DEPLOY_DELAY_SEC,
+    useCenterPull: true,
+    useBacklineSnipe: true,
+    useSlowTankStart: true,
+    useOppositePunish: true,
+    isGod: true,
   },
 };
 
@@ -158,6 +185,81 @@ function getAffordableRoles(hand: string[], cash: number): CardRole[] {
   return roles;
 }
 
+function chooseGodDefensivePosition(
+  state: GameState,
+  cardRole: CardRole,
+  threatRole: CardRole,
+  px: number,
+  py: number
+): { x: number; y: number } {
+  // Snipe direct sur les unités à distance ayant déjà franchi la rivière
+  if (cardRole.isFastAssassin && threatRole.isRanged && py <= 378) {
+    return {
+      x: clamp(px + (px < 270 ? -12 : 12), 24, ARENA_WIDTH - 24),
+      y: clamp(py + 10, 120, 378),
+    };
+  }
+
+  // Géométrie anti-splash pour nos tireurs / lanciers (même voie, dans la zone de tir du donjon)
+  if (cardRole.isFragileRanged || cardRole.def.id === 'antonn') {
+    const y = clamp(py - 185, 105, 175);
+    const candidateXs = px < 270 ? [165, 140, 195] : [375, 400, 345];
+
+    let bestX = candidateXs[0]!;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const cx of candidateXs) {
+      let score = -Math.abs(cx - px) * 0.25;
+      const distTower = Math.hypot(cx - TOWERS[1].x, y - TOWERS[1].y);
+      if (threatRole.isSplash || threatRole.def.id === 'antonn') {
+        score += distTower >= 95 ? 80 : -120;
+      } else {
+        score += distTower >= 65 ? 25 : -30;
+      }
+      for (const ally of state.units) {
+        if (ally.team !== 1 || ally.hp <= 0) continue;
+        const d = Math.hypot(ally.x - cx, ally.y - y);
+        if (d < 80) score -= (80 - d) * 1.6;
+      }
+      for (const dep of state.pendingDeploys) {
+        if (dep.team !== 1) continue;
+        const d = Math.hypot(dep.x - cx, dep.y - y);
+        if (d < 80) score -= (80 - d) * 1.6;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = cx;
+      }
+    }
+    return { x: bestX, y };
+  }
+
+  if (cardRole.isAir) {
+    return {
+      x: clamp(px + (px < 270 ? 22 : -22), 40, ARENA_WIDTH - 40),
+      y: clamp(py - 90, 155, 260),
+    };
+  }
+
+  // Kiting croisé : attire les mêlées terrestres de l'autre côté du centre en plein feu du donjon
+  if (
+    !cardRole.isAir &&
+    !threatRole.isAir &&
+    (threatRole.def.id === 'aleix' ||
+      threatRole.def.id === 'leoy' ||
+      threatRole.def.id === 'viktor')
+  ) {
+    return {
+      x: px < 270 ? 295 : 245,
+      y: clamp(py - 65, 165, 225),
+    };
+  }
+
+  return {
+    x: px < 270 ? Math.min(258, px + 54) : Math.max(282, px - 54),
+    y: clamp(py - 32, 165, 255),
+  };
+}
+
 function chooseDefensivePosition(
   cardRole: CardRole,
   threatRole: CardRole,
@@ -232,6 +334,179 @@ function chooseOffensivePosition(
   return { x: bridge.x, y: 315 };
 }
 
+interface ThreatInfo {
+  id: string;
+  defId: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  role: CardRole;
+  distToTower: number;
+  urgency: number;
+  isPending: boolean;
+  pendingRemaining: number;
+}
+
+function predictThreatPos(threat: ThreatInfo, leadSec: number): { x: number; y: number } {
+  const effectiveLead = threat.isPending
+    ? Math.max(0, leadSec - threat.pendingRemaining)
+    : leadSec;
+  return {
+    x: clamp(threat.x + threat.vx * effectiveLead, 20, ARENA_WIDTH - 20),
+    y: clamp(threat.y + threat.vy * effectiveLead, 20, ARENA_HEIGHT - 20),
+  };
+}
+
+function collectThreats(state: GameState, isGod: boolean): ThreatInfo[] {
+  const threats: ThreatInfo[] = [];
+
+  for (const u of state.units) {
+    if (u.team !== 0 || u.hp <= 0 || isUnitStealthed(u)) continue;
+    const role = classifyCard(u.defId);
+    const maxY = isGod
+      ? role.isAir
+        ? 445
+        : role.isFastAssassin
+          ? 455
+          : 425
+      : role.isAir || role.isFastAssassin
+        ? 600
+        : 540;
+    if (u.y >= maxY) continue;
+    const distToTower = Math.hypot(u.x - TOWERS[1].x, u.y - TOWERS[1].y);
+    const urgency =
+      (650 - distToTower) * 1.4 +
+      (distToTower <= TOWER_RANGE + 30 ? 160 : 0) +
+      u.hp * 0.12 +
+      role.dps * 0.45 +
+      role.def.cost * 18;
+    threats.push({
+      id: u.id,
+      defId: u.defId,
+      x: u.x,
+      y: u.y,
+      vx: u.vx,
+      vy: u.vy,
+      hp: u.hp,
+      maxHp: u.maxHp,
+      role,
+      distToTower,
+      urgency,
+      isPending: false,
+      pendingRemaining: 0,
+    });
+  }
+
+  threats.sort((a, b) => b.urgency - a.urgency);
+  return threats;
+}
+
+function canTowerSoloKillThreat(threat: ThreatInfo, threats: ThreatInfo[]): boolean {
+  if (threat.isPending || threat.distToTower > TOWER_RANGE + 75) {
+    return false;
+  }
+  const hasNearbyThreat = threats.some(
+    (other) =>
+      other.id !== threat.id &&
+      Math.hypot(other.x - threat.x, other.y - threat.y) <= 200
+  );
+  if (hasNearbyThreat) return false;
+
+  if (threat.hp <= 150 && threat.distToTower <= TOWER_RANGE) {
+    return true;
+  }
+
+  const threatAttackDist =
+    TOWERS[1].radius + threat.role.def.stats.hitRadius + threat.role.def.stats.range;
+  const walkDist = Math.max(0, threat.distToTower - threatAttackDist);
+  const walkTime = walkDist / Math.max(1, threat.role.def.stats.moveSpeed);
+  const freeShots = Math.floor(walkTime / TOWER_ATTACK_INTERVAL);
+  const hpAtRange = Math.max(0, threat.hp - freeShots * TOWER_DAMAGE);
+  if (hpAtRange <= 0) return true;
+
+  const shotsToKill = Math.ceil(hpAtRange / TOWER_DAMAGE);
+  const timeToKill = shotsToKill * TOWER_ATTACK_INTERVAL;
+  const windup = threat.role.def.stats.attackWindup;
+  return timeToKill <= windup;
+}
+
+function scoreGodDefenseCounter(
+  state: GameState,
+  cand: CardRole,
+  top: ThreatInfo,
+  nearbyEnemies: number,
+  cash: number
+): number {
+  let score = 0;
+  const tid = top.defId;
+  const cid = cand.def.id;
+
+  if (tid === 'aleix') {
+    if (cid === 'drogon') score += 95;
+    else if (cid === 'antonn') score += 70;
+    else if (cid === 'viktor') score += 65;
+    else if (cid === 'saasha') score += 52;
+    else if (cid === 'aleix' && state.towers[1].hp >= state.towers[1].maxHp * 0.28 && cash < 9) score -= 45;
+  } else if (tid === 'drogon') {
+    if (cid === 'antonn') score += 85;
+    else if (cid === 'saasha') score += 78;
+    else if (cid === 'tagi') score += 78;
+    else if (cid === 'drogon') score += 55;
+    else if (cid === 'viktor') score -= 80;
+  } else if (tid === 'viktor') {
+    if (cid === 'leoy') score += 85;
+    else if (cid === 'tagi') score += 65;
+    else if (cid === 'saasha') score += 60;
+    else if (cid === 'drogon') score += 45;
+  } else if (tid === 'leoy') {
+    if (cid === 'drogon') score += 85;
+    else if (cid === 'tagi') score += 72;
+    else if (cid === 'viktor') score += 68;
+    else if (cid === 'antonn') score += 52;
+  } else if (tid === 'tagi' || tid === 'antonn' || tid === 'saasha') {
+    if (top.y <= 375) {
+      if (cid === 'viktor') score += 80;
+      else if (cid === 'leoy') score += 55;
+      else if (cid === 'drogon') score += 50;
+    } else {
+      if (cid === 'tagi') score += 65;
+      else if (cid === 'saasha') score += 55;
+      else if (cid === 'viktor' && tid === 'tagi') score -= 50;
+    }
+    if (cand.isTanky) {
+      score += 35;
+    }
+  }
+
+  // Échange positif en bronze
+  score += (top.role.def.cost - cand.def.cost) * 14;
+
+  // Valeur de zone contre les paquets
+  if (nearbyEnemies >= 2 && cand.isSplash) {
+    score += 85;
+  }
+
+  // Éviter de gaspiller une carte chère sur une menace faible isolée
+  if (
+    cand.def.cost >= 6 &&
+    top.role.def.cost <= 3 &&
+    nearbyEnemies < 2 &&
+    state.towers[1].hp > state.towers[1].maxHp * 0.28
+  ) {
+    score -= 75;
+  }
+
+  if (state.towers[1].hp < state.towers[1].maxHp * 0.3 && cand.isTanky) {
+    score += 28;
+  }
+
+  score += Math.min(18, (cash - cand.def.cost) * 3.5);
+  return score;
+}
+
 function tryDefensePhase(
   state: GameState,
   profile: BotProfile,
@@ -241,30 +516,11 @@ function tryDefensePhase(
   const cash = botPlayer.cash;
   const hand = botPlayer.hand;
 
-  const threats = state.units
-    .filter((u) => {
-      if (u.team !== 0 || u.hp <= 0 || isUnitStealthed(u)) return false;
-      const role = classifyCard(u.defId);
-      const maxY = role.isAir || role.isFastAssassin ? 600 : 540;
-      return u.y < maxY;
-    })
-    .map((u) => {
-      const role = classifyCard(u.defId);
-      const distToTower = Math.hypot(u.x - TOWERS[1].x, u.y - TOWERS[1].y);
-      const urgency =
-        (650 - distToTower) * 1.4 +
-        (distToTower <= TOWER_RANGE + 30 ? 160 : 0) +
-        u.hp * 0.12 +
-        role.dps * 0.45 +
-        role.def.cost * 18;
-      return { unit: u, role, distToTower, urgency };
-    })
-    .sort((a, b) => b.urgency - a.urgency);
-
+  const threats = collectThreats(state, profile.isGod);
   if (threats.length === 0) return false;
 
   const top = threats[0]!;
-  const predicted = predictPos(top.unit, profile.predictDelay);
+  const predicted = predictThreatPos(top, profile.predictDelay);
 
   // Backline snipe : élimine un tireur fragile ennemi déjà passé sur notre terrain
   if (profile.useBacklineSnipe) {
@@ -272,19 +528,19 @@ function tryDefensePhase(
     if (assassin) {
       const fragileTarget = threats.find((t) => {
         if (!t.role.isFragileRanged) return false;
-        const p = predictPos(t.unit, profile.predictDelay * 0.7);
-        if (p.y > 372) return false;
+        const p = predictThreatPos(t, profile.predictDelay * 0.7);
+        if (p.y > (profile.isGod ? 378 : 372)) return false;
         const hasFrontline = threats.some(
           (other) =>
-            other.unit.id !== t.unit.id &&
-            other.unit.y < t.unit.y &&
-            Math.abs(other.unit.x - t.unit.x) < 200
+            other.id !== t.id &&
+            other.y < t.y &&
+            Math.abs(other.x - t.x) < 200
         );
-        return hasFrontline;
+        return hasFrontline || (profile.isGod && p.y <= 378);
       });
 
       if (fragileTarget) {
-        const fp = predictPos(fragileTarget.unit, profile.predictDelay * 0.7);
+        const fp = predictThreatPos(fragileTarget, profile.predictDelay * 0.7);
         const alreadyCovered =
           state.units.some(
             (u) =>
@@ -296,8 +552,8 @@ function tryDefensePhase(
             (d) => d.team === 1 && Math.hypot(d.x - fp.x, d.y - fp.y) <= 95
           );
         if (!alreadyCovered) {
-          const sx = fp.x + (fp.x < 270 ? -18 : 18);
-          const sy = Math.min(374, fp.y + 14);
+          const sx = fp.x + (fp.x < 270 ? (profile.isGod ? -12 : -18) : (profile.isGod ? 12 : 18));
+          const sy = profile.isGod ? clamp(fp.y + 10, 120, 378) : Math.min(374, fp.y + 14);
           if (deployWithJitter(state, assassin.def.id, sx, sy, profile.jitter)) {
             return true;
           }
@@ -311,33 +567,78 @@ function tryDefensePhase(
   let assignedPower = 0;
   let assignedCount = 0;
 
+  const isGodDefenderCovering = (dx: number, dy: number, role: CardRole): boolean => {
+    const directDist = Math.hypot(dx - predicted.x, dy - predicted.y);
+    if (directDist <= Math.max(210, role.def.stats.range + 150)) {
+      return true;
+    }
+    const distFromTower = Math.hypot(dx - TOWERS[1].x, dy - TOWERS[1].y);
+    const midX = (predicted.x + TOWERS[1].x) * 0.5;
+    return (
+      dy <= Math.max(predicted.y + 40, 420) &&
+      distFromTower <= top.distToTower + 55 &&
+      Math.abs(dx - midX) <= 175
+    );
+  };
+
   for (const ally of state.units) {
     if (ally.team !== 1 || ally.hp <= 0) continue;
     const allyRole = classifyCard(ally.defId);
     if (!canHitLayer(allyRole.def.targeting.targets, threatLayer)) continue;
-    if (Math.hypot(ally.x - predicted.x, ally.y - predicted.y) <= 180) {
+    const covers = profile.isGod
+      ? isGodDefenderCovering(ally.x, ally.y, allyRole)
+      : Math.hypot(ally.x - predicted.x, ally.y - predicted.y) <= 180;
+    if (covers) {
       assignedCount += 1;
-      assignedPower += ally.hp + allyRole.dps * 4;
+      const dpsMult = profile.isGod && (allyRole.isRanged || allyRole.isAir) ? 5.2 : 4;
+      assignedPower += ally.hp + allyRole.dps * dpsMult;
     }
   }
 
+  let hasPendingCover = false;
   for (const dep of state.pendingDeploys) {
     if (dep.team !== 1) continue;
     const depRole = classifyCard(dep.defId);
     if (!canHitLayer(depRole.def.targeting.targets, threatLayer)) continue;
-    if (Math.hypot(dep.x - predicted.x, dep.y - predicted.y) <= 180) {
+    const covers = profile.isGod
+      ? isGodDefenderCovering(dep.x, dep.y, depRole)
+      : Math.hypot(dep.x - predicted.x, dep.y - predicted.y) <= 180;
+    if (covers) {
+      hasPendingCover = true;
       assignedCount += 1;
-      assignedPower += depRole.def.stats.hp + depRole.dps * 4;
+      const dpsMult = profile.isGod && (depRole.isRanged || depRole.isAir) ? 5.2 : 4;
+      assignedPower += depRole.def.stats.hp + depRole.dps * dpsMult;
     }
   }
 
-  // Si la tour seule achève la menace ou si nos renforts couvrent déjà la zone, ne pas sur-dépenser
-  if (top.distToTower <= TOWER_RANGE && top.unit.hp <= 180 && threats.length === 1) {
+  // Si la tour seule achève la menace ou si nos renforts + tour couvrent déjà la zone, ne pas sur-dépenser
+  if (profile.isGod) {
+    if (assignedCount >= 1 && top.distToTower <= 460) {
+      assignedPower += 450;
+    }
+    if (threats.length === 1 && canTowerSoloKillThreat(top, threats)) {
+      return false;
+    }
+  } else if (top.distToTower <= TOWER_RANGE && top.hp <= 180 && threats.length === 1) {
     return false;
   }
+
+  const clusterThreatHp = profile.isGod
+    ? Math.max(
+        top.hp,
+        threats
+          .filter((t) => Math.hypot(t.x - predicted.x, t.y - predicted.y) <= 190)
+          .reduce((sum, t) => sum + t.hp, 0)
+      )
+    : top.hp;
+
+  if (profile.isGod && hasPendingCover && clusterThreatHp < 1300) {
+    return false;
+  }
+
   if (
     assignedCount >= 1 &&
-    assignedPower >= top.unit.hp * 0.85 &&
+    assignedPower >= clusterThreatHp * 0.85 &&
     (top.distToTower > 95 || assignedCount > 0)
   ) {
     return false;
@@ -368,7 +669,7 @@ function tryDefensePhase(
   if (candidates.length === 0) return false;
 
   const nearbyEnemies = threats.filter(
-    (t) => Math.hypot(t.unit.x - predicted.x, t.unit.y - predicted.y) <= 85
+    (t) => Math.hypot(t.x - predicted.x, t.y - predicted.y) <= 85
   ).length;
 
   let bestCard: CardRole | null = null;
@@ -376,29 +677,33 @@ function tryDefensePhase(
 
   for (const cand of candidates) {
     let score = 0;
-    if (nearbyEnemies >= 2 && cand.isSplash) {
-      score += 55;
+    if (profile.isGod) {
+      score = scoreGodDefenseCounter(state, cand, top, nearbyEnemies, cash);
+    } else {
+      if (nearbyEnemies >= 2 && cand.isSplash) {
+        score += 55;
+      }
+      if (top.role.isHeavyTank) {
+        score += cand.dps * 0.45;
+        if (cand.isAir) score += 35;
+      }
+      if (top.role.isFastAssassin || top.role.isFragileRanged) {
+        if (cand.isTanky) score += 35;
+        else if (cand.isFastAssassin) score += 25;
+      }
+      if (
+        cand.def.cost >= 6 &&
+        top.role.def.cost <= 3 &&
+        nearbyEnemies < 2 &&
+        state.towers[1].hp > state.towers[1].maxHp * 0.28
+      ) {
+        score -= 65;
+      }
+      if (state.towers[1].hp < state.towers[1].maxHp * 0.3 && cand.isTanky) {
+        score += 22;
+      }
+      score += Math.min(20, (cash - cand.def.cost) * 4);
     }
-    if (top.role.isHeavyTank) {
-      score += cand.dps * 0.45;
-      if (cand.isAir) score += 35;
-    }
-    if (top.role.isFastAssassin || top.role.isFragileRanged) {
-      if (cand.isTanky) score += 35;
-      else if (cand.isFastAssassin) score += 25;
-    }
-    if (
-      cand.def.cost >= 6 &&
-      top.role.def.cost <= 3 &&
-      nearbyEnemies < 2 &&
-      state.towers[1].hp > 700
-    ) {
-      score -= 65;
-    }
-    if (state.towers[1].hp < 750 && cand.isTanky) {
-      score += 22;
-    }
-    score += Math.min(20, (cash - cand.def.cost) * 4);
 
     if (score > bestScore) {
       bestScore = score;
@@ -408,14 +713,160 @@ function tryDefensePhase(
 
   if (!bestCard) return false;
 
-  const pos = chooseDefensivePosition(
-    bestCard,
-    top.role,
-    predicted.x,
-    predicted.y,
-    profile
-  );
+  const pos = profile.isGod
+    ? chooseGodDefensivePosition(state, bestCard, top.role, predicted.x, predicted.y)
+    : chooseDefensivePosition(
+        bestCard,
+        top.role,
+        predicted.x,
+        predicted.y,
+        profile
+      );
   return deployWithJitter(state, bestCard.def.id, pos.x, pos.y, profile.jitter);
+}
+
+function tryGodSupportPhase(state: GameState, profile: BotProfile): boolean {
+  const botPlayer = state.players[1];
+  const cash = botPlayer.cash;
+  if (cash < 3) return false;
+
+  const hasOppositeLaneThreat = (allyX: number): boolean => {
+    const allyLeft = allyX < 270;
+    return (
+      state.units.some(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          e.y < 580 &&
+          !isUnitStealthed(e) &&
+          (allyLeft ? e.x >= 270 : e.x < 270)
+      ) ||
+      state.pendingDeploys.some(
+        (d) => d.team === 0 && d.y < 580 && (allyLeft ? d.x >= 270 : d.x < 270)
+      )
+    );
+  };
+
+  // 1. Soutien derrière un tank sain suffisamment avancé pour ne pas être dépassé
+  const advancingTank = state.units.find((u) => {
+    if (u.team !== 1 || u.hp <= 0) return false;
+    if (u.hp <= u.maxHp * 0.35) return false;
+    const role = classifyCard(u.defId);
+    if (!role.isHeavyTank && !role.isTanky) return false;
+    const minY = role.isHeavyTank ? 265 : 210;
+    return u.y >= minY && u.y <= 590;
+  });
+
+  if (advancingTank) {
+    const tankRole = classifyCard(advancingTank.defId);
+    let nearbySupport = 0;
+    for (const ally of state.units) {
+      if (ally.team !== 1 || ally.hp <= 0 || ally.id === advancingTank.id) continue;
+      if (Math.hypot(ally.x - advancingTank.x, ally.y - advancingTank.y) <= 170) {
+        nearbySupport += 1;
+      }
+    }
+    for (const dep of state.pendingDeploys) {
+      if (dep.team !== 1) continue;
+      if (Math.hypot(dep.x - advancingTank.x, dep.y - advancingTank.y) <= 170) {
+        nearbySupport += 1;
+      }
+    }
+
+    const oppThreat = hasOppositeLaneThreat(advancingTank.x);
+    const maxSupport = state.isDoubleCash ? 2 : 1;
+    if (nearbySupport < maxSupport) {
+      const affordable = getAffordableRoles(botPlayer.hand, cash).filter(
+        (r) =>
+          !r.isHeavyTank &&
+          (!oppThreat || cash - r.def.cost >= 3.0 || state.isDoubleCash)
+      );
+      if (affordable.length > 0) {
+        affordable.sort((a, b) => {
+          const score = (r: CardRole) =>
+            (r.def.id === 'tagi' ? 65 : 0) +
+            (r.def.id === 'saasha' ? 48 : 0) +
+            (r.def.id === 'antonn' ? 44 : 0) +
+            (r.def.id === 'drogon' ? 40 : 0) +
+            (r.def.id === 'viktor' ? 18 : 0) +
+            r.dps * 0.1;
+          return score(b) - score(a);
+        });
+        const support = affordable[0]!;
+        const tooFastEarly =
+          support.def.stats.moveSpeed > tankRole.def.stats.moveSpeed + 15 &&
+          advancingTank.y < 305;
+        if (!tooFastEarly) {
+          const targetY = clamp(
+            advancingTank.y - (support.isFastAssassin ? 42 : 78),
+            62,
+            368
+          );
+          const lateralShift = nearbySupport > 0 ? -42 : 34;
+          const targetX = clamp(
+            advancingTank.x + (advancingTank.x < 270 ? lateralShift : -lateralShift),
+            36,
+            ARENA_WIDTH - 36
+          );
+          if (deployWithJitter(state, support.def.id, targetX, targetY, profile.jitter)) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Contre-push bidirectionnel : placer un tank devant un tireur survivant
+  const advancingRanged = state.units.find((u) => {
+    if (u.team !== 1 || u.hp <= 0) return false;
+    if (u.y < 240 || u.y > 540) return false;
+    if (u.hp <= u.maxHp * 0.38) return false;
+    const role = classifyCard(u.defId);
+    if (!role.isRanged) return false;
+    const hasFrontTank =
+      state.units.some((ally) => {
+        if (ally.team !== 1 || ally.hp <= 0 || ally.id === u.id) return false;
+        const aRole = classifyCard(ally.defId);
+        return (
+          (aRole.isTanky || aRole.isHeavyTank) &&
+          ally.y >= u.y - 25 &&
+          Math.hypot(ally.x - u.x, ally.y - u.y) <= 160
+        );
+      }) ||
+      state.pendingDeploys.some((dep) => {
+        if (dep.team !== 1) return false;
+        const dRole = classifyCard(dep.defId);
+        return (
+          (dRole.isTanky || dRole.isHeavyTank) &&
+          dep.y >= u.y - 25 &&
+          Math.hypot(dep.x - u.x, dep.y - u.y) <= 160
+        );
+      });
+    return !hasFrontTank;
+  });
+
+  if (advancingRanged) {
+    const oppThreat = hasOppositeLaneThreat(advancingRanged.x);
+    const frontCandidates = getAffordableRoles(botPlayer.hand, cash)
+      .filter(
+        (r) =>
+          (r.isHeavyTank || r.isTanky) &&
+          (!oppThreat || cash - r.def.cost >= 3.0 || state.isDoubleCash)
+      )
+      .sort((a, b) => b.def.stats.hp - a.def.stats.hp);
+    const frontline = frontCandidates[0];
+    if (frontline) {
+      const targetY = clamp(advancingRanged.y + 85, 220, 368);
+      const targetX = clamp(
+        advancingRanged.x + (advancingRanged.x < 270 ? 18 : -18),
+        36,
+        ARENA_WIDTH - 36
+      );
+      return deployWithJitter(state, frontline.def.id, targetX, targetY, profile.jitter);
+    }
+  }
+
+  return false;
 }
 
 function trySupportPhase(
@@ -424,6 +875,7 @@ function trySupportPhase(
   difficulty: BotDifficulty
 ): boolean {
   if (difficulty === 'chill') return false;
+  if (profile.isGod) return tryGodSupportPhase(state, profile);
 
   const botPlayer = state.players[1];
   const cash = botPlayer.cash;
@@ -434,7 +886,7 @@ function trySupportPhase(
     if (u.y < 110 || u.y > 560) return false;
     if (u.hp <= u.maxHp * 0.35) return false;
     const role = classifyCard(u.defId);
-    return role.isHeavyTank || (difficulty === 'hard' && role.isTanky);
+    return role.isHeavyTank || ((difficulty === 'hard' || difficulty === 'god') && role.isTanky);
   });
 
   if (!advancingTank) return false;
@@ -478,12 +930,76 @@ function trySupportPhase(
   return deployWithJitter(state, support.def.id, targetX, targetY, profile.jitter);
 }
 
+function tryGodOppositePunishPhase(
+  state: GameState,
+  bot: BotState,
+  profile: BotProfile
+): boolean {
+  if (state.elapsed - bot.lastPunishAt < 10) return false;
+
+  const hasLocalDanger = state.units.some(
+    (u) => u.team === 0 && u.hp > 0 && u.y < 430 && !isUnitStealthed(u)
+  );
+  if (hasLocalDanger) return false;
+
+  const botPlayer = state.players[1];
+  const cash = botPlayer.cash;
+
+  let commitX: number | null = null;
+  for (const u of state.units) {
+    if (u.team !== 0 || u.hp <= 0 || u.y <= 470 || isUnitStealthed(u)) continue;
+    const def = getCharacterDef(u.defId);
+    if (def.cost >= 6 && def.targeting.layer === 'ground') {
+      commitX = u.x;
+      break;
+    }
+  }
+  if (commitX === null) {
+    for (const dep of state.pendingDeploys) {
+      if (dep.team !== 0 || dep.y <= 470) continue;
+      const def = getCharacterDef(dep.defId);
+      if (def.cost >= 6 && def.targeting.layer === 'ground') {
+        commitX = dep.x;
+        break;
+      }
+    }
+  }
+
+  if (commitX === null) return false;
+
+  const oppBridge = commitX < 270 ? BRIDGES[1]! : BRIDGES[0]!;
+  const allowViktor = state.towers[0].hp < 900;
+
+  const punishCard = getAffordableRoles(botPlayer.hand, cash)
+    .filter(
+      (r) =>
+        (r.def.id === 'drogon' ||
+          r.def.id === 'leoy' ||
+          (allowViktor && r.def.id === 'viktor')) &&
+        (cash - r.def.cost >= 3.0 || state.isDoubleCash)
+    )
+    .sort((a, b) => {
+      const rank = (r: CardRole) =>
+        r.def.id === 'drogon' ? 3 : r.def.id === 'leoy' ? 2 : 1;
+      return rank(b) - rank(a);
+    })[0];
+
+  if (!punishCard) return false;
+
+  if (deployWithJitter(state, punishCard.def.id, oppBridge.x, 368, profile.jitter)) {
+    bot.lastPunishAt = state.elapsed;
+    return true;
+  }
+  return false;
+}
+
 function tryOppositePunishPhase(
   state: GameState,
   bot: BotState,
   profile: BotProfile
 ): boolean {
   if (!profile.useOppositePunish) return false;
+  if (profile.isGod) return tryGodOppositePunishPhase(state, bot, profile);
   if (state.elapsed - bot.lastPunishAt < 12) return false;
 
   const botPlayer = state.players[1];
@@ -525,11 +1041,172 @@ function tryOppositePunishPhase(
   return false;
 }
 
+function tryGodOffensivePushPhase(
+  state: GameState,
+  bot: BotState,
+  profile: BotProfile
+): boolean {
+  const botPlayer = state.players[1];
+  const cash = botPlayer.cash;
+  const bronzeLead = cash - state.players[0].cash;
+
+  const isFinisher =
+    state.towers[0].hp <= 650 ||
+    state.isOvertime ||
+    (!state.isOvertime &&
+      state.timeRemaining < 25 &&
+      state.towers[1].hp <= state.towers[0].hp);
+  const isLockdown =
+    !state.isOvertime &&
+    state.timeRemaining <= 22 &&
+    state.towers[1].hp - state.towers[0].hp >= 300;
+
+  const advancingAllies = state.units.filter(
+    (u) => u.team === 1 && u.hp > 0 && u.y > 160
+  );
+
+  // Conscience des pushs ennemis en approche : ne jamais dépenser à l'aveugle sur l'autre voie
+  const incomingEnemies: Array<{ x: number }> = [];
+  for (const u of state.units) {
+    if (u.team === 0 && u.hp > 0 && u.y < 600 && !isUnitStealthed(u)) {
+      incomingEnemies.push({ x: u.x });
+    }
+  }
+  for (const dep of state.pendingDeploys) {
+    if (dep.team === 0 && dep.y < 600) {
+      incomingEnemies.push({ x: dep.x });
+    }
+  }
+
+  if (incomingEnemies.length > 0 && !isFinisher) {
+    if (cash < profile.leakThreshold) {
+      return false;
+    }
+    const affordableLeak = getAffordableRoles(botPlayer.hand, cash);
+    if (affordableLeak.length === 0) return false;
+
+    const avgEnemyX =
+      incomingEnemies.reduce((sum, e) => sum + e.x, 0) / incomingEnemies.length;
+    const defLane: 'left' | 'right' = avgEnemyX < 270 ? 'left' : 'right';
+    const backX = defLane === 'left' ? 195 : 345;
+
+    const defRank = (r: CardRole): number => {
+      switch (r.def.id) {
+        case 'tagi':
+          return 60;
+        case 'drogon':
+          return 55;
+        case 'saasha':
+          return 48;
+        case 'leoy':
+          return 42;
+        case 'antonn':
+          return 38;
+        case 'viktor':
+          return 22;
+        default:
+          return 12;
+      }
+    };
+    const picked = [...affordableLeak].sort((a, b) => defRank(b) - defRank(a))[0]!;
+    return deployWithJitter(state, picked.def.id, backX, 115, profile.jitter);
+  }
+
+  const threshold = state.isDoubleCash
+    ? isFinisher
+      ? 4.8
+      : 5.8
+    : isFinisher
+      ? 6.2
+      : isLockdown
+        ? 9.4
+        : bronzeLead >= 2.8 || advancingAllies.length > 0
+          ? 7.5
+          : profile.pushThreshold;
+
+  if (cash < threshold && cash < profile.leakThreshold) return false;
+
+  const affordable = getAffordableRoles(botPlayer.hand, cash);
+  if (affordable.length === 0) return false;
+
+  // Ouverture intelligente : ne pas gaspiller une archère/assassin isolé au pont
+  let pool = affordable;
+  if (advancingAllies.length === 0 && cash < 9.2 && !isFinisher) {
+    const nonFragile = affordable.filter((r) => !r.isFragileRanged);
+    if (nonFragile.length > 0) {
+      pool = nonFragile;
+    } else if (cash < profile.leakThreshold) {
+      return false;
+    }
+  }
+
+  pool = [...pool].sort((a, b) => {
+    const score = (r: CardRole) =>
+      (r.isHeavyTank ? 70 : 0) +
+      (r.def.id === 'antonn' ? 56 : 0) +
+      (r.isAir ? 50 : 0) +
+      (r.isTanky ? 38 : 0) +
+      (r.def.id === 'tagi' ? 36 : 0) +
+      (r.isFastAssassin ? (isFinisher ? 44 : 18) : 0) +
+      r.def.cost * 4;
+    return score(b) - score(a);
+  });
+
+  const pushCard = pool[0]!;
+
+  let lane: 'left' | 'right' = bot.preferredLane;
+  if (advancingAllies.length > 0 && !isFinisher) {
+    const avgX =
+      advancingAllies.reduce((sum, u) => sum + u.x, 0) / advancingAllies.length;
+    lane = avgX < 270 ? 'left' : 'right';
+  } else {
+    let leftEnemyPower = 0;
+    let rightEnemyPower = 0;
+    for (const u of state.units) {
+      if (u.team !== 0 || u.hp <= 0 || u.y <= 260 || isUnitStealthed(u)) continue;
+      const role = classifyCard(u.defId);
+      if (role.isAir) continue;
+      if (u.x < 270) leftEnemyPower += u.hp;
+      else rightEnemyPower += u.hp;
+    }
+    if (Math.abs(leftEnemyPower - rightEnemyPower) > 220) {
+      lane = leftEnemyPower < rightEnemyPower ? 'left' : 'right';
+    } else {
+      bot.preferredLane = bot.preferredLane === 'left' ? 'right' : 'left';
+      lane = bot.preferredLane;
+    }
+  }
+
+  // Sur terrain vide, démarrer en fond de cour pour régénérer du bronze et bâtir un push complet à 2-3 unités
+  if (
+    advancingAllies.length === 0 &&
+    !isFinisher &&
+    !state.isOvertime &&
+    state.timeRemaining > 25
+  ) {
+    const backX = lane === 'left' ? 195 : 345;
+    if (pushCard.isHeavyTank || pushCard.def.id === 'antonn') {
+      return deployWithJitter(state, pushCard.def.id, backX, 60, profile.jitter);
+    }
+    if (pushCard.def.id === 'drogon' || pushCard.def.id === 'leoy') {
+      return deployWithJitter(state, pushCard.def.id, backX, 120, profile.jitter);
+    }
+    if (pushCard.def.id === 'tagi') {
+      return deployWithJitter(state, pushCard.def.id, backX, 110, profile.jitter);
+    }
+  }
+
+  const pos = chooseOffensivePosition(state, pushCard, lane, profile);
+  return deployWithJitter(state, pushCard.def.id, pos.x, pos.y, profile.jitter);
+}
+
 function tryOffensivePushPhase(
   state: GameState,
   bot: BotState,
   profile: BotProfile
 ): boolean {
+  if (profile.isGod) return tryGodOffensivePushPhase(state, bot, profile);
+
   const botPlayer = state.players[1];
   const cash = botPlayer.cash;
 
@@ -582,10 +1259,172 @@ function tryOffensivePushPhase(
   return deployWithJitter(state, pushCard.def.id, pos.x, pos.y, profile.jitter);
 }
 
+function tryGodUltimatePhase(state: GameState): boolean {
+  const botPlayer = state.players[1];
+  const enemyTower = state.towers[0];
+
+  for (const defId of botPlayer.deck) {
+    if (!canActivateUltimate(state, 1, defId)) continue;
+
+    if (defId === 'leoy') {
+      const shouldCast = state.units.some((u) => {
+        if (u.team !== 1 || u.defId !== 'leoy' || u.hp <= u.maxHp * 0.3 || u.ultTimer > 0) {
+          return false;
+        }
+        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+        if (distTower <= 255) return true;
+        const nearbyEnemies = state.units.filter(
+          (e) =>
+            e.team === 0 &&
+            e.hp > 0 &&
+            !isUnitStealthed(e) &&
+            Math.hypot(e.x - u.x, e.y - u.y) <= 175
+        );
+        if (nearbyEnemies.length >= 2 || nearbyEnemies.some((e) => e.hp >= 220)) {
+          return true;
+        }
+        return (
+          state.towers[1].hp < state.towers[1].maxHp * 0.36 &&
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 185
+          )
+        );
+      });
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'tagi') {
+      const shouldCast = state.units.some((u) => {
+        if (u.team !== 1 || u.defId !== 'tagi' || u.hp <= 0 || u.ultTagiReady) {
+          return false;
+        }
+        const enemiesInRange = state.units.filter(
+          (e) =>
+            e.team === 0 &&
+            e.hp > 0 &&
+            !isUnitStealthed(e) &&
+            Math.hypot(e.x - u.x, e.y - u.y) <= 235
+        );
+        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+        return (
+          enemiesInRange.some(
+            (e) => e.hp > 110 && Math.hypot(e.x - u.x, e.y - u.y) <= 225
+          ) ||
+          distTower <= 235 ||
+          (u.hp <= 110 && (enemiesInRange.length >= 1 || distTower <= 235))
+        );
+      });
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'antonn') {
+      const shouldCast = state.units.some((u) => {
+        if (u.team !== 1 || u.defId !== 'antonn' || u.hp <= 0 || u.ultAntonnReady) {
+          return false;
+        }
+        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+        if (distTower <= 210) return true;
+        const enemiesInRange = state.units.filter(
+          (e) =>
+            e.team === 0 &&
+            e.hp > 0 &&
+            !isUnitStealthed(e) &&
+            Math.hypot(e.x - u.x, e.y - u.y) <= 205
+        );
+        if (u.hp <= 220 && enemiesInRange.length >= 1) return true;
+        for (const target of enemiesInRange) {
+          if (target.hp >= 220) return true;
+          const clusterCount = state.units.filter(
+            (other) =>
+              other.team === 0 &&
+              other.hp > 0 &&
+              !isUnitStealthed(other) &&
+              Math.hypot(other.x - target.x, other.y - target.y) <= 72
+          ).length;
+          if (clusterCount >= 2) return true;
+        }
+        return false;
+      });
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'drogon') {
+      const shouldCast = state.units.some((u) => {
+        if (u.team !== 1 || u.defId !== 'drogon' || u.hp <= u.maxHp * 0.28 || u.ultTimer > 0) {
+          return false;
+        }
+        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+        if (distTower <= 225) return true;
+        return state.units.some(
+          (e) =>
+            e.team === 0 &&
+            e.hp > 0 &&
+            !isUnitStealthed(e) &&
+            Math.hypot(e.x - u.x, e.y - u.y) <= 200
+        );
+      });
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'aleix') {
+      const shouldCast = state.units.some((u) => {
+        if (u.team !== 1 || u.defId !== 'aleix' || u.hp <= 0 || u.shieldHp > 0 || u.ultTimer > 0) {
+          return false;
+        }
+        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+        if (distTower <= TOWER_RANGE + 55 || u.hp < u.maxHp * 0.85) return true;
+        return state.units.some(
+          (e) =>
+            e.team === 0 &&
+            e.hp > 0 &&
+            !isUnitStealthed(e) &&
+            Math.hypot(e.x - u.x, e.y - u.y) <= 180
+        );
+      });
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'saasha') {
+      const shouldCast = state.units.some((u) => {
+        if (u.team !== 1 || u.defId !== 'saasha' || u.hp <= 0 || u.ultSaashaReady) {
+          return false;
+        }
+        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+        if (distTower <= 195 && !isTowerPoisoned(enemyTower)) return true;
+        const validTargets = state.units.filter(
+          (e) =>
+            e.team === 0 &&
+            e.hp > 0 &&
+            !isUnitStealthed(e) &&
+            !isUnitPoisoned(e) &&
+            Math.hypot(e.x - u.x, e.y - u.y) <= 195
+        );
+        return (
+          validTargets.some((e) => e.hp > 140) ||
+          (u.hp <= 75 && validTargets.length >= 1)
+        );
+      });
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'viktor') {
+      const shouldCast = state.units.some((u) => {
+        if (u.team !== 1 || u.defId !== 'viktor' || u.hp <= u.maxHp * 0.28 || u.ultTimer > 0) {
+          return false;
+        }
+        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+        if (u.y >= 260 || distTower <= 260) return true;
+        return state.units.some(
+          (e) =>
+            e.team === 0 &&
+            e.hp > 0 &&
+            !isUnitStealthed(e) &&
+            Math.hypot(e.x - u.x, e.y - u.y) <= 180
+        );
+      });
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    }
+  }
+  return false;
+}
+
 function tryUltimatePhase(
   state: GameState,
   difficulty: BotDifficulty
 ): boolean {
+  if (difficulty === 'god') return tryGodUltimatePhase(state);
   if (difficulty === 'chill' && Math.random() < 0.5) {
     return false;
   }
@@ -625,15 +1464,21 @@ function tryUltimatePhase(
         return true;
       }
     } else if (defId === 'aleix') {
-      const enemyRangedExists = state.units.some((e) => {
-        if (e.team !== 0 || e.hp <= 0) return false;
-        return Boolean(getCharacterDef(e.defId).behaviors?.projectileId);
-      });
       const hasAleix = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'aleix' || u.hp <= 0 || u.ultTimer > 0) {
+        if (u.team !== 1 || u.defId !== 'aleix' || u.hp <= 0 || u.shieldHp > 0 || u.ultTimer > 0) {
           return false;
         }
-        return u.y > 460 || enemyRangedExists || u.hp < u.maxHp * 0.92;
+        return (
+          u.y > 460 ||
+          u.hp < u.maxHp * 0.85 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 180
+          )
+        );
       });
       if (hasAleix && activateUltimate(state, 1, defId)) {
         return true;

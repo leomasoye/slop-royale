@@ -3,7 +3,7 @@ import type { TargetFilter } from '../characters/types.js';
 export type TeamId = 0 | 1;
 export type UnitAnimState = 'idle' | 'walk' | 'attack' | 'die';
 export type MatchStatus = 'waiting' | 'playing' | 'finished';
-export type BotDifficulty = 'chill' | 'normal' | 'hard';
+export type BotDifficulty = 'chill' | 'normal' | 'hard' | 'god';
 
 export interface TowerState {
   team: TeamId;
@@ -36,6 +36,8 @@ export interface UnitState {
   vy: number;
   hp: number;
   maxHp: number;
+  shieldHp: number;
+  maxShieldHp: number;
   animState: UnitAnimState;
   facingUp: boolean;
   facingLeft: boolean;
@@ -169,6 +171,7 @@ export interface GameState {
   isOvertime: boolean;
   overtimeRemaining: number;
   isDoubleCash: boolean;
+  cashMultiplier: 1 | 2 | 3;
   timeStop: TimeStopState | null;
   status: MatchStatus;
   winner: TeamId | 'draw' | null;

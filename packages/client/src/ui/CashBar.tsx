@@ -3,11 +3,11 @@ import { BronzeCoinIcon } from './BronzeCoinIcon';
 
 interface CashBarProps {
   cash: number;
-  isDoubleCash: boolean;
+  cashMultiplier: 1 | 2 | 3;
   isFrozen?: boolean;
 }
 
-export function CashBar({ cash, isDoubleCash, isFrozen = false }: CashBarProps) {
+export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps) {
   const wholeCash = Math.floor(cash);
   const progressPct = Math.min(100, Math.max(0, (cash / MAX_CASH) * 100));
 
@@ -16,7 +16,11 @@ export function CashBar({ cash, isDoubleCash, isFrozen = false }: CashBarProps) 
       <div
         className={[
           'flex items-center gap-2.5 royal-wood-panel rounded-xl px-2.5 py-1.5',
-          isFrozen ? 'border-[#818CF8]/75' : '',
+          isFrozen
+            ? 'border-[#818CF8]/75'
+            : cashMultiplier === 3
+              ? 'border-[#FACC15]/75'
+              : '',
         ].join(' ')}
       >
         {/* Médaillon Pièces de Bronze */}
@@ -32,9 +36,11 @@ export function CashBar({ cash, isDoubleCash, isFrozen = false }: CashBarProps) 
               'relative h-full transition-[width] duration-75',
               isFrozen
                 ? 'bg-gradient-to-r from-[#4338CA] via-[#818CF8] to-[#E0E7FF] shadow-[0_0_12px_rgba(129,140,248,0.65)]'
-                : isDoubleCash
-                  ? 'hex-shimmer bg-gradient-to-r from-[#0AC8B9] via-[#5EEAD4] to-[#C8AA6E] shadow-[0_0_12px_rgba(10,200,185,0.65)]'
-                  : 'hex-shimmer bg-gradient-to-r from-[#8E6225] via-[#C89B3C] to-[#F5E6C4]',
+                : cashMultiplier === 3
+                  ? 'hex-shimmer bg-gradient-to-r from-[#A855F7] via-[#FACC15] to-[#FEF08A] shadow-[0_0_14px_rgba(250,204,21,0.75)]'
+                  : cashMultiplier === 2
+                    ? 'hex-shimmer bg-gradient-to-r from-[#0AC8B9] via-[#5EEAD4] to-[#C8AA6E] shadow-[0_0_12px_rgba(10,200,185,0.65)]'
+                    : 'hex-shimmer bg-gradient-to-r from-[#8E6225] via-[#C89B3C] to-[#F5E6C4]',
             ].join(' ')}
             style={{ width: `${progressPct}%` }}
           />
@@ -48,14 +54,21 @@ export function CashBar({ cash, isDoubleCash, isFrozen = false }: CashBarProps) 
           </div>
         </div>
 
-        {/* État figé, surcharge x2 ou plafond */}
+        {/* État figé, surcharge x2 / x3 ou plafond */}
         {isFrozen ? (
           <div className="px-2 py-1 rounded-md border border-[#818CF8]/70 bg-[#1E1B4B]/90 flex items-center">
             <span className="font-royal font-black text-[10px] text-[#E0E7FF] tracking-wide leading-none uppercase">
               FIGÉ
             </span>
           </div>
-        ) : isDoubleCash ? (
+        ) : cashMultiplier === 3 ? (
+          <div className="royal-god-btn px-2 py-1 rounded-md flex items-center gap-1 animate-pulse">
+            <span className="font-royal font-black text-[11px] text-[#FEF9C3] leading-none">
+              x3
+            </span>
+            <BronzeCoinIcon className="w-3.5 h-3.5" />
+          </div>
+        ) : cashMultiplier === 2 ? (
           <div className="royal-blue-btn px-2 py-1 rounded-md flex items-center gap-1 animate-pulse">
             <span className="font-royal font-black text-[11px] text-[#CDFAFA] leading-none">
               x2

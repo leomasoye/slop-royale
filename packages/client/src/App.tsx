@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BOT_TOWER_MAX_HP,
   activateUltimate,
   canActivateUltimate,
   canPlayCard,
   createBotState,
   createInitialGameState,
+  generateBotDeck,
   generateRandomDeck,
   getCharacterDef,
   getNextCardId,
@@ -74,7 +76,7 @@ interface HudSnapshot {
   timeRemaining: number;
   isOvertime: boolean;
   overtimeRemaining: number;
-  isDoubleCash: boolean;
+  cashMultiplier: 1 | 2 | 3;
   timeStop: TimeStopState | null;
   status: MatchStatus;
   winner: TeamId | 'draw' | null;
@@ -123,7 +125,7 @@ function extractHud(state: GameState): HudSnapshot {
     timeRemaining: state.timeRemaining,
     isOvertime: state.isOvertime,
     overtimeRemaining: state.overtimeRemaining,
-    isDoubleCash: state.isDoubleCash,
+    cashMultiplier: state.cashMultiplier,
     timeStop: state.timeStop ? { ...state.timeStop } : null,
     status: state.status,
     winner: state.winner,
@@ -170,7 +172,9 @@ export default function App() {
   const arenaContainerRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<ArenaRenderer | null>(null);
   const gameStateRef = useRef<GameState>(
-    createInitialGameState([activeDeck, generateRandomDeck()])
+    createInitialGameState([activeDeck, generateBotDeck(difficulty, activeDeck)], {
+      towerMaxHp: [undefined, BOT_TOWER_MAX_HP[difficulty]],
+    })
   );
   const botStateRef = useRef<BotState>(createBotState());
   const interpolatorRef = useRef<StateInterpolator>(new StateInterpolator());
@@ -206,8 +210,12 @@ export default function App() {
     }
   }, [hudState.hand, selectedCardId]);
 
-  const resetSoloMatch = useCallback(() => {
-    gameStateRef.current = createInitialGameState([activeDeckRef.current, generateRandomDeck()]);
+  const resetSoloMatch = useCallback((targetDifficulty?: BotDifficulty) => {
+    const diff = targetDifficulty ?? difficultyRef.current;
+    gameStateRef.current = createInitialGameState(
+      [activeDeckRef.current, generateBotDeck(diff, activeDeckRef.current)],
+      { towerMaxHp: [undefined, BOT_TOWER_MAX_HP[diff]] }
+    );
     botStateRef.current = createBotState();
     rendererRef.current?.resetVisuals();
     setShowEndModal(false);
@@ -535,11 +543,7 @@ export default function App() {
     };
   }, [screen, tryPlaceCardAtClientPoint]);
 
-  const hasTowerExplosion =
-    hudState.myHp <= 0 ||
-    hudState.enemyHp <= 0 ||
-    hudState.winner === 0 ||
-    hudState.winner === 1;
+  const hasTowerExplosion = hudState.myHp <= 0 || hudState.enemyHp <= 0;
 
   useEffect(() => {
     if (hudState.status !== 'finished' || hudState.winner === null) {
@@ -567,7 +571,7 @@ export default function App() {
           onStartSolo={() => {
             setMode('solo');
             modeRef.current = 'solo';
-            resetSoloMatch();
+            resetSoloMatch(difficulty);
             setScreen('arena');
           }}
           onCreateOnlineRoom={handleCreateOnlineRoom}
@@ -649,9 +653,11 @@ export default function App() {
               'font-royal font-black text-sm tabular-nums',
               hudState.isOvertime
                 ? 'text-[#FB7185]'
-                : hudState.isDoubleCash
-                  ? 'text-[#0AC8B9]'
-                  : 'text-[#F0E6D2]',
+                : hudState.cashMultiplier === 3
+                  ? 'text-[#FACC15]'
+                  : hudState.cashMultiplier === 2
+                    ? 'text-[#0AC8B9]'
+                    : 'text-[#F0E6D2]',
             ].join(' ')}
           >
             {displayedClock}
@@ -675,7 +681,7 @@ export default function App() {
         ) : (
           <button
             type="button"
-            onClick={resetSoloMatch}
+            onClick={() => resetSoloMatch()}
             className="px-2.5 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
           >
             Reset
@@ -761,7 +767,7 @@ export default function App() {
         />
         <CashBar
           cash={hudState.cash}
-          isDoubleCash={hudState.isDoubleCash}
+          cashMultiplier={hudState.cashMultiplier}
           isFrozen={hudState.timeStop !== null}
         />
         <DeckBar

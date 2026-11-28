@@ -5,7 +5,7 @@ export type PlaceholderShape = 'circle' | 'square' | 'diamond' | 'hex';
 export type UltimateKind =
   | 'tagi_piercing_orb'
   | 'viktor_stealth'
-  | 'aleix_projectile_shield'
+  | 'aleix_hp_shield'
   | 'drogon_inferno'
   | 'leoy_time_stop'
   | 'saasha_poison_arrow'
@@ -22,6 +22,7 @@ export interface CharacterUltimateDef {
   durationSec?: number;
   damageMultiplier?: number;
   projectileDamageReduction?: number;
+  shieldHp?: number;
   auraRadius?: number;
   auraDps?: number;
   attackSpeedMultiplier?: number;

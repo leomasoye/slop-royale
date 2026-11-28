@@ -9,6 +9,7 @@ import type { StoredSession } from '../net/MultiplayerClient';
 import { InstallBanner } from '../pwa/InstallBanner';
 import { extractRoomCode } from '../utils/clipboard';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
+import { CardPortrait } from './CardPortrait';
 
 export type OnlineAction =
   | { kind: 'creating' }
@@ -37,9 +38,10 @@ interface LobbyOverlayProps {
 }
 
 const DIFFICULTIES: { id: BotDifficulty; label: string; hint: string }[] = [
-  { id: 'chill', label: 'Écuyer', hint: 'Rythme posé' },
-  { id: 'normal', label: 'Chevalier', hint: 'Équilibré' },
-  { id: 'hard', label: 'Roi', hint: 'Contres vifs' },
+  { id: 'chill', label: 'Écuyer', hint: '2000 PV · Rythme posé' },
+  { id: 'normal', label: 'Chevalier', hint: '2500 PV · Équilibré' },
+  { id: 'hard', label: 'Roi', hint: '3000 PV · Contres vifs' },
+  { id: 'god', label: 'Dieu', hint: '5000 PV · IA impitoyable' },
 ];
 
 export function LobbyOverlay({
@@ -160,7 +162,7 @@ export function LobbyOverlay({
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-2">
             {activeDeck.map((cardId) => {
               const def = getCharacterDef(cardId);
               return (
@@ -168,26 +170,21 @@ export function LobbyOverlay({
                   key={cardId}
                   type="button"
                   onClick={onOpenDeckBuilder}
-                  className="relative h-[68px] flex flex-col justify-between royal-card-frame rounded-lg p-1 cursor-pointer hover:brightness-110 transition"
+                  className="relative h-[88px] flex flex-col justify-between royal-card-frame rounded-lg p-1 cursor-pointer hover:border-[#C8AA6E] transition"
                 >
-                  <span className="absolute -top-1.5 -right-1 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
+                  <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
                     <span>{def.cost}</span>
                     <BronzeCoinIcon className="w-2.5 h-2.5" />
                   </span>
 
                   <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
-                    {def.visuals.cardArt ? (
-                      <img
-                        src={def.visuals.cardArt}
-                        alt={def.name}
-                        draggable={false}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-royal text-[10px] text-[#F0E6D2]">
-                        {def.visuals.placeholder.badge}
-                      </div>
-                    )}
+                    <CardPortrait
+                      cardArt={def.visuals.cardArt}
+                      alt={def.name}
+                      badge={def.visuals.placeholder.badge}
+                      sizes="76px"
+                      fallbackClassName="text-[10px]"
+                    />
                   </div>
 
                   <div className="mt-0.5 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/40 px-0.5 py-[1px] text-center leading-none">
@@ -374,13 +371,19 @@ export function LobbyOverlay({
               <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
                 Entraînement Solo (IA)
               </span>
-              <span className="text-xs font-semibold text-[#0AC8B9]">
+              <span
+                className={[
+                  'text-xs font-semibold',
+                  difficulty === 'god' ? 'text-[#FACC15]' : 'text-[#0AC8B9]',
+                ].join(' ')}
+              >
                 {DIFFICULTIES.find((d) => d.id === difficulty)?.hint}
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {DIFFICULTIES.map((d) => {
                 const active = d.id === difficulty;
+                const activeClass = d.id === 'god' ? 'royal-god-btn' : 'royal-blue-btn';
                 return (
                   <button
                     key={d.id}
@@ -389,7 +392,7 @@ export function LobbyOverlay({
                     className={[
                       'py-2 px-2 rounded-lg font-royal font-bold text-[11px] uppercase transition cursor-pointer',
                       active
-                        ? 'royal-blue-btn'
+                        ? activeClass
                         : 'royal-stone-bar text-[#A09B8C] hover:text-[#F0E6D2]',
                     ].join(' ')}
                   >

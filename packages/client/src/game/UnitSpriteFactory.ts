@@ -30,6 +30,7 @@ export interface UnitVisualHandle {
   fallbackFlash: PIXI.Graphics | null;
   hpTrailFill: PIXI.Graphics;
   hpFill: PIXI.Graphics;
+  hpShieldFill: PIXI.Graphics;
   hpWidth: number;
   trailRatio: number;
   wasWindingUp: boolean;
@@ -561,6 +562,10 @@ export class UnitSpriteFactory {
     hpFill.position.set(-hpWidth / 2, hpY);
     container.addChild(hpFill);
 
+    const hpShieldFill = new PIXI.Graphics();
+    hpShieldFill.position.set(-hpWidth / 2, hpY);
+    container.addChild(hpShieldFill);
+
     return {
       container,
       body,
@@ -579,6 +584,7 @@ export class UnitSpriteFactory {
       fallbackFlash,
       hpTrailFill,
       hpFill,
+      hpShieldFill,
       hpWidth,
       trailRatio: 1,
       wasWindingUp: false,
@@ -815,15 +821,22 @@ export class UnitSpriteFactory {
       handle.fallbackFlash.visible = unit.hitFlash > 0;
     }
 
-    const ratio = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
-    if (handle.trailRatio > ratio) {
-      handle.trailRatio = Math.max(ratio, handle.trailRatio - dt * 1.45);
+    const totalPool = Math.max(unit.maxHp, unit.hp + unit.shieldHp);
+    const hpRatio = Math.max(0, Math.min(1, unit.hp / totalPool));
+    const shieldRatio =
+      unit.shieldHp > 0
+        ? Math.max(0, Math.min(1 - hpRatio, unit.shieldHp / totalPool))
+        : 0;
+    const totalRatio = Math.min(1, hpRatio + shieldRatio);
+
+    if (handle.trailRatio > totalRatio) {
+      handle.trailRatio = Math.max(totalRatio, handle.trailRatio - dt * 1.45);
     } else {
-      handle.trailRatio = ratio;
+      handle.trailRatio = totalRatio;
     }
 
     handle.hpTrailFill.clear();
-    if (handle.trailRatio > ratio) {
+    if (handle.trailRatio > totalRatio) {
       handle.hpTrailFill
         .roundRect(0, 0, handle.hpWidth * handle.trailRatio, 4, 1.5)
         .fill({ color: 0xfef08a, alpha: 0.9 });
@@ -831,8 +844,19 @@ export class UnitSpriteFactory {
 
     const color = unit.team === 0 ? 0x0ac8b9 : 0xf43f5e;
     handle.hpFill.clear();
-    if (ratio > 0) {
-      handle.hpFill.roundRect(0, 0, handle.hpWidth * ratio, 4, 1.5).fill({ color });
+    if (hpRatio > 0) {
+      handle.hpFill.roundRect(0, 0, handle.hpWidth * hpRatio, 4, 1.5).fill({ color });
+    }
+
+    handle.hpShieldFill.clear();
+    if (shieldRatio > 0) {
+      const sx = handle.hpWidth * hpRatio;
+      const sw = handle.hpWidth * shieldRatio;
+      handle.hpShieldFill
+        .roundRect(sx, 0, sw, 4, 1.5)
+        .fill({ color: 0x94a3b8 })
+        .rect(sx, 0, sw, 1.5)
+        .fill({ color: 0xe2e8f0, alpha: 0.9 });
     }
 
     // Rendu des états Ultimes (Tagi, Viktor, Aleix, Drogon, Léoy) et stase temporelle
@@ -895,10 +919,10 @@ export class UnitSpriteFactory {
       handle.ultOverlay.visible = true;
       handle.ultOverlay
         .poly(hexPts)
-        .fill({ color: 0x0ac8b9, alpha: 0.16 * flicker })
-        .stroke({ color: 0x4ade80, width: 2.6, alpha: 0.88 * flicker })
+        .fill({ color: 0x94a3b8, alpha: 0.2 * flicker })
+        .stroke({ color: 0xe2e8f0, width: 2.6, alpha: 0.9 * flicker })
         .circle(0, domeY, domeR * 0.86)
-        .stroke({ color: 0xc8aa6e, width: 1.4, alpha: 0.72 * flicker });
+        .stroke({ color: 0xcbd5e1, width: 1.4, alpha: 0.78 * flicker });
     } else if (isUnitDrogonInferno(unit)) {
       const flicker =
         unit.ultTimer < 1.5 ? 0.6 + 0.4 * Math.sin(elapsed * 18) : 1;

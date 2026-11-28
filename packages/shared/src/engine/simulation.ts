@@ -19,6 +19,7 @@ import {
   TOWER_DAMAGE,
   TOWER_PROJECTILE_SPEED,
   TOWER_RANGE,
+  TRIPLE_CASH_TIME_REMAINING,
 } from '../constants.js';
 import { getCharacterDef } from '../characters/registry.js';
 import {
@@ -86,7 +87,7 @@ export function isUnitStealthed(unit: UnitState): boolean {
 }
 
 export function isUnitShielded(unit: UnitState): boolean {
-  return unit.defId === 'aleix' && unit.ultTimer > 0;
+  return unit.shieldHp > 0 && unit.ultTimer > 0;
 }
 
 export function isUnitDrogonInferno(unit: UnitState): boolean {
@@ -110,15 +111,16 @@ export function isTowerPoisoned(tower: TowerState): boolean {
   return tower.poisonTimer > 0;
 }
 
-function createTower(team: TeamId): TowerState {
+function createTower(team: TeamId, maxHpOverride?: number): TowerState {
   const cfg = TOWERS[team];
+  const maxHp = maxHpOverride ?? cfg.maxHp;
   return {
     team,
     x: cfg.x,
     y: cfg.y,
     radius: cfg.radius,
-    hp: cfg.maxHp,
-    maxHp: cfg.maxHp,
+    hp: maxHp,
+    maxHp,
     range: TOWER_RANGE,
     damage: TOWER_DAMAGE,
     attackInterval: TOWER_ATTACK_INTERVAL,
@@ -136,7 +138,7 @@ function createTower(team: TeamId): TowerState {
 
 export function createInitialGameState(
   decks?: [string[] | undefined, string[] | undefined],
-  options?: { shuffle?: boolean }
+  options?: { shuffle?: boolean; towerMaxHp?: [number | undefined, number | undefined] }
 ): GameState {
   const deck0 = sanitizeDeck(decks?.[0]);
   const deck1 = sanitizeDeck(decks?.[1]);
@@ -151,6 +153,7 @@ export function createInitialGameState(
     isOvertime: false,
     overtimeRemaining: OVERTIME_DURATION_SEC,
     isDoubleCash: false,
+    cashMultiplier: 1,
     timeStop: null,
     status: 'playing',
     winner: null,
@@ -174,7 +177,10 @@ export function createInitialGameState(
         stats: createInitialPlayerStats(),
       },
     ],
-    towers: [createTower(0), createTower(1)],
+    towers: [
+      createTower(0, options?.towerMaxHp?.[0]),
+      createTower(1, options?.towerMaxHp?.[1]),
+    ],
     units: [],
     projectiles: [],
     pendingDeploys: [],
@@ -350,8 +356,11 @@ export function activateUltimate(
     } else if (ult.kind === 'viktor_stealth') {
       u.ultTimer = ult.durationSec ?? 10;
       u.ultRevealTimer = 0;
-    } else if (ult.kind === 'aleix_projectile_shield') {
-      u.ultTimer = ult.durationSec ?? 9;
+    } else if (ult.kind === 'aleix_hp_shield') {
+      const shieldAmount = ult.shieldHp ?? 500;
+      u.ultTimer = ult.durationSec ?? 10;
+      u.shieldHp = shieldAmount;
+      u.maxShieldHp = shieldAmount;
     } else if (ult.kind === 'drogon_inferno') {
       u.ultTimer = ult.durationSec ?? 8;
       u.ultTickTimer = 0.05;
@@ -648,21 +657,27 @@ function dealDamageToUnit(
   options?: DamageOptions
 ): void {
   if (targetUnit.hp <= 0) return;
-  let reducedDamage = rawDamage;
-  let shielded = false;
-
-  if (options?.isProjectile && isUnitShielded(targetUnit)) {
-    const targetDef = getCharacterDef(targetUnit.defId);
-    const reduction = targetDef.ultimate?.projectileDamageReduction ?? 0.65;
-    reducedDamage = rawDamage * (1 - reduction);
-    shielded = true;
+  const finalDamage = Math.max(1, Math.round(rawDamage));
+  const shieldAbsorbed = Math.min(targetUnit.shieldHp, finalDamage);
+  const shielded = shieldAbsorbed > 0;
+  if (shielded) {
+    targetUnit.shieldHp = Math.max(0, targetUnit.shieldHp - shieldAbsorbed);
+    if (targetUnit.shieldHp <= 0) {
+      targetUnit.shieldHp = 0;
+      targetUnit.maxShieldHp = 0;
+      if (targetUnit.defId === 'aleix') {
+        targetUnit.ultTimer = 0;
+      }
+    }
   }
 
-  const finalDamage = Math.max(1, Math.round(reducedDamage));
+  const remainingDamage = finalDamage - shieldAbsorbed;
   const prevHp = targetUnit.hp;
-  targetUnit.hp = Math.max(0, prevHp - finalDamage);
+  if (remainingDamage > 0) {
+    targetUnit.hp = Math.max(0, prevHp - remainingDamage);
+  }
   targetUnit.hitFlash = 0.14;
-  const actualDamage = prevHp - targetUnit.hp;
+  const actualDamage = shieldAbsorbed + (prevHp - targetUnit.hp);
   const killed = prevHp > 0 && targetUnit.hp <= 0;
 
   const stats = state.players[attackerTeam].stats;
@@ -894,9 +909,13 @@ function finishByHpComparison(state: GameState): void {
   state.status = 'finished';
   const hp0 = state.towers[0].hp;
   const hp1 = state.towers[1].hp;
-  if (hp0 > hp1) state.winner = 0;
-  else if (hp1 > hp0) state.winner = 1;
-  else state.winner = 'draw';
+  if (hp0 > hp1) {
+    state.winner = 0;
+  } else if (hp1 > hp0) {
+    state.winner = 1;
+  } else {
+    state.winner = 'draw';
+  }
 }
 
 export function stepSimulation(state: GameState, dt: number): void {
@@ -915,7 +934,6 @@ export function stepSimulation(state: GameState, dt: number): void {
   if (state.status !== 'playing') return;
 
   state.tick += 1;
-  state.elapsed += clampedDt;
 
   if (state.timeStop) {
     state.timeStop.remaining = Math.max(0, state.timeStop.remaining - clampedDt);
@@ -926,16 +944,24 @@ export function stepSimulation(state: GameState, dt: number): void {
   const isTimeStopped = state.timeStop !== null;
 
   if (!isTimeStopped) {
+    state.elapsed += clampedDt;
     if (!state.isOvertime) {
       state.timeRemaining = Math.max(0, state.timeRemaining - clampedDt);
-      state.isDoubleCash = state.timeRemaining <= DOUBLE_CASH_TIME_REMAINING;
+      state.cashMultiplier =
+        state.timeRemaining <= TRIPLE_CASH_TIME_REMAINING
+          ? 3
+          : state.timeRemaining <= DOUBLE_CASH_TIME_REMAINING
+            ? 2
+            : 1;
+      state.isDoubleCash = state.cashMultiplier >= 2;
     } else {
       state.overtimeRemaining = Math.max(0, state.overtimeRemaining - clampedDt);
+      state.cashMultiplier = 3;
       state.isDoubleCash = true;
     }
 
     // 1. Régénération de l'argent (figée pendant l'arrêt du temps de Léoy)
-    const cashRate = CASH_REGEN_PER_SEC * (state.isDoubleCash ? 2 : 1);
+    const cashRate = CASH_REGEN_PER_SEC * state.cashMultiplier;
     for (const player of state.players) {
       player.cash = Math.min(MAX_CASH, player.cash + cashRate * clampedDt);
     }
@@ -971,6 +997,8 @@ export function stepSimulation(state: GameState, dt: number): void {
           vy: 0,
           hp: def.stats.hp,
           maxHp: def.stats.hp,
+          shieldHp: 0,
+          maxShieldHp: 0,
           animState: 'walk',
           facingUp: deploy.team === 0,
           facingLeft: false,
@@ -1014,6 +1042,10 @@ export function stepSimulation(state: GameState, dt: number): void {
 
     unit.attackCooldown = Math.max(0, unit.attackCooldown - clampedDt);
     unit.ultTimer = Math.max(0, unit.ultTimer - clampedDt);
+    if (unit.ultTimer <= 0 && unit.shieldHp > 0) {
+      unit.shieldHp = 0;
+      unit.maxShieldHp = 0;
+    }
     unit.ultRevealTimer = Math.max(0, unit.ultRevealTimer - clampedDt);
 
     // Dégâts continus de poison (Saasha)
@@ -1039,15 +1071,12 @@ export function stepSimulation(state: GameState, dt: number): void {
 
     const def = getCharacterDef(unit.defId);
 
-    // Gerbes enflammées autour de Drogon pendant son ultime
+    // Visuel des gerbes enflammées autour de Drogon pendant son ultime (sans dégâts d'aura)
     if (isUnitDrogonInferno(unit)) {
       unit.ultTickTimer -= clampedDt;
       if (unit.ultTickTimer <= 0) {
         unit.ultTickTimer = 0.45;
         const auraR = def.ultimate?.auraRadius ?? 68;
-        const tickDmg = Math.max(1, Math.round((def.ultimate?.auraDps ?? 85) * 0.45));
-        const enemyTeam: TeamId = unit.team === 0 ? 1 : 0;
-
         pushFx(state, {
           type: 'flame_geyser',
           x: unit.x,
@@ -1057,36 +1086,6 @@ export function stepSimulation(state: GameState, dt: number): void {
           radius: auraR,
           isUltimate: true,
         });
-
-        for (const other of state.units) {
-          if (other.team !== enemyTeam || other.hp <= 0 || isUnitStealthed(other)) {
-            continue;
-          }
-          const otherDef = getCharacterDef(other.defId);
-          if (Math.hypot(other.x - unit.x, other.y - unit.y) <= auraR + otherDef.stats.hitRadius) {
-            dealDamageToUnit(state, unit.team, other, tickDmg, 'drogon', {
-              isProjectile: false,
-              fromUltimate: true,
-            });
-          }
-        }
-
-        const enemyTower = state.towers[enemyTeam];
-        if (
-          enemyTower.hp > 0 &&
-          Math.hypot(enemyTower.x - unit.x, enemyTower.y - unit.y) <= auraR + enemyTower.radius
-        ) {
-          dealDamageToTower(
-            state,
-            unit.team,
-            enemyTower,
-            enemyTower.x,
-            enemyTower.y,
-            tickDmg,
-            'drogon',
-            { isProjectile: false, fromUltimate: true }
-          );
-        }
       }
     }
 
@@ -1095,11 +1094,11 @@ export function stepSimulation(state: GameState, dt: number): void {
     const atkSpeedMult = leoyUlt
       ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
       : drogonUlt
-        ? (def.ultimate?.attackSpeedMultiplier ?? 1.5)
+        ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
         : 1;
     const effAttackInterval = def.stats.attackInterval / atkSpeedMult;
     const effAttackWindup =
-      def.stats.attackWindup / (leoyUlt ? atkSpeedMult : drogonUlt ? 1.4 : 1);
+      def.stats.attackWindup / (leoyUlt || drogonUlt ? atkSpeedMult : 1);
     const effMoveSpeed =
       def.stats.moveSpeed * (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1);
     const effDamage = leoyUlt
@@ -1634,6 +1633,7 @@ export function stepSimulation(state: GameState, dt: number): void {
       } else {
         state.isOvertime = true;
         state.overtimeRemaining = OVERTIME_DURATION_SEC;
+        state.cashMultiplier = 3;
         state.isDoubleCash = true;
       }
     } else if (state.isOvertime && state.overtimeRemaining <= 0) {

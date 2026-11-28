@@ -10,6 +10,7 @@ import {
   type CharacterDef,
 } from '@slop-royale/shared';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
+import { CardPortrait } from './CardPortrait';
 
 interface DeckBuilderModalProps {
   decks: string[][];
@@ -199,14 +200,14 @@ export function DeckBuilderModal({
 
           {/* Plateau des 4 emplacements actifs */}
           <div className="royal-wood-panel rounded-xl p-2.5 space-y-2">
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-2.5">
               {Array.from({ length: DECK_SIZE }).map((_, idx) => {
                 const cardId = currentDeck[idx];
                 if (!cardId) {
                   return (
                     <div
                       key={`empty-${idx}`}
-                      className="h-[92px] rounded-lg royal-slot-empty flex flex-col items-center justify-center text-center px-1"
+                      className="h-[116px] rounded-lg royal-slot-empty flex flex-col items-center justify-center text-center px-1"
                     >
                       <span className="font-royal font-black text-lg text-[#0AC8B9] leading-none">
                         +
@@ -242,12 +243,12 @@ export function DeckBuilderModal({
                       }
                     }}
                     className={[
-                      'relative h-[92px] flex flex-col justify-between rounded-lg p-1 cursor-pointer transition-transform',
+                      'relative h-[116px] flex flex-col justify-between rounded-lg p-1 cursor-pointer transition-transform',
                       isSwapTarget
                         ? 'royal-card-frame royal-slot-swap-target hover:-translate-y-0.5'
                         : isInspected
                           ? 'royal-card-frame-selected -translate-y-0.5'
-                          : 'royal-card-frame hover:brightness-110',
+                          : 'royal-card-frame hover:border-[#C8AA6E]',
                     ].join(' ')}
                   >
                     {/* Bouton retirer */}
@@ -259,31 +260,25 @@ export function DeckBuilderModal({
                           e.stopPropagation();
                           handleRemoveCard(cardId);
                         }}
-                        className="absolute -top-2 -left-1.5 z-20 w-5 h-5 rounded-full bg-[#881337] border border-[#F0E6D2]/60 text-[#FFE4E6] font-royal font-black text-[11px] leading-none flex items-center justify-center shadow cursor-pointer hover:bg-[#BE123C]"
+                        className="absolute -top-2 left-0.5 z-20 w-5 h-5 rounded-full bg-[#881337] border border-[#F0E6D2]/60 text-[#FFE4E6] font-royal font-black text-[11px] leading-none flex items-center justify-center shadow cursor-pointer hover:bg-[#BE123C]"
                       >
                         ×
                       </button>
                     )}
 
                     {/* Sceau bronze */}
-                    <span className="absolute -top-2 -right-1.5 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
+                    <span className="absolute -top-2 right-0.5 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
                       <span>{def.cost}</span>
                       <BronzeCoinIcon className="w-2.5 h-2.5" />
                     </span>
 
                     <div className="relative w-full flex-1 min-h-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
-                      {def.visuals.cardArt ? (
-                        <img
-                          src={def.visuals.cardArt}
-                          alt={def.name}
-                          draggable={false}
-                          className="w-full h-full object-cover object-top"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center font-royal text-xs text-[#F0E6D2]">
-                          {def.visuals.placeholder.badge}
-                        </div>
-                      )}
+                      <CardPortrait
+                        cardArt={def.visuals.cardArt}
+                        alt={def.name}
+                        badge={def.visuals.placeholder.badge}
+                        sizes="88px"
+                      />
                     </div>
 
                     <div className="mt-1 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/45 px-1 py-0.5 text-center leading-none">
@@ -340,18 +335,14 @@ export function DeckBuilderModal({
           {inspectedDef && (
             <div className="royal-parchment rounded-xl p-3 space-y-2.5">
               <div className="flex items-center gap-3">
-                <div className="w-14 h-16 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E]/70 bg-[#060D1A] shadow">
-                  {inspectedDef.visuals.cardArt ? (
-                    <img
-                      src={inspectedDef.visuals.cardArt}
-                      alt={inspectedDef.name}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center font-royal text-sm text-[#F0E6D2]">
-                      {inspectedDef.visuals.placeholder.badge}
-                    </div>
-                  )}
+                <div className="w-[88px] h-[88px] shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E]/70 bg-[#060D1A] shadow">
+                  <CardPortrait
+                    cardArt={inspectedDef.visuals.cardArt}
+                    alt={inspectedDef.name}
+                    badge={inspectedDef.visuals.placeholder.badge}
+                    sizes="96px"
+                    fallbackClassName="text-sm"
+                  />
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-1">
@@ -562,38 +553,32 @@ export function DeckBuilderModal({
                       'relative flex flex-col gap-1.5 rounded-xl p-2 text-left cursor-pointer transition-transform min-w-0',
                       isSwapSource || isInspected
                         ? 'royal-card-frame-selected -translate-y-0.5'
-                        : 'royal-card-frame hover:brightness-110',
+                        : 'royal-card-frame hover:border-[#C8AA6E]',
                       equipped ? 'opacity-95' : '',
                     ].join(' ')}
                   >
                     {equipped && (
                       <span
                         title="Dans le deck"
-                        className="absolute -top-2 -left-1.5 z-20 w-5 h-5 rounded-full bg-[#0A323C] border border-[#0AC8B9] text-[#CDFAFA] font-royal font-black text-[10px] flex items-center justify-center shadow"
+                        className="absolute -top-1.5 left-1 z-20 w-5 h-5 rounded-full bg-[#0A323C] border border-[#0AC8B9] text-[#CDFAFA] font-royal font-black text-[10px] flex items-center justify-center shadow"
                       >
                         ✓
                       </span>
                     )}
 
-                    <span className="absolute -top-2 -right-1.5 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
+                    <span className="absolute -top-1.5 right-1 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
                       <span>{char.cost}</span>
                       <BronzeCoinIcon className="w-2.5 h-2.5" />
                     </span>
 
                     <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-11 h-12 shrink-0 rounded-md overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
-                        {char.visuals.cardArt ? (
-                          <img
-                            src={char.visuals.cardArt}
-                            alt={char.name}
-                            draggable={false}
-                            className="w-full h-full object-cover object-top"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center font-royal text-xs text-[#F0E6D2]">
-                            {char.visuals.placeholder.badge}
-                          </div>
-                        )}
+                      <div className="w-14 h-14 shrink-0 rounded-md overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
+                        <CardPortrait
+                          cardArt={char.visuals.cardArt}
+                          alt={char.name}
+                          badge={char.visuals.placeholder.badge}
+                          sizes="64px"
+                        />
                       </div>
 
                       <div className="flex-1 min-w-0 pr-2">
