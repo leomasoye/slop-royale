@@ -22,7 +22,7 @@ export const TOWERS = {
   1: { x: 270, y: 95, radius: 42, maxHp: 2500 },
 } as const;
 
-export const TOWER_RANGE = 195;
+export const TOWER_RANGE = 215;
 export const TOWER_DAMAGE = 90;
 export const TOWER_ATTACK_INTERVAL = 0.85;
 export const TOWER_PROJECTILE_SPEED = 430;

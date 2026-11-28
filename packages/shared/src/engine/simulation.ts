@@ -258,6 +258,26 @@ export function playCard(
   return true;
 }
 
+export function getUltimateTargetUnit(
+  state: GameState,
+  team: TeamId,
+  defId: string
+): UnitState | null {
+  const matching = state.units.filter(
+    (u) => u.team === team && u.defId === defId && u.hp > 0
+  );
+  if (matching.length === 0) return null;
+
+  const available = matching.find(
+    (u) =>
+      u.ultTimer <= 0 &&
+      !u.ultTagiReady &&
+      !u.ultSaashaReady &&
+      !u.ultAntonnReady
+  );
+  return available ?? matching[0]!;
+}
+
 export function canActivateUltimate(
   state: GameState,
   team: TeamId,
@@ -274,7 +294,7 @@ export function canActivateUltimate(
   const charge = player.ultimateCharges[defId] ?? 0;
   if (charge < def.ultimate.maxCharge) return false;
 
-  return state.units.some((u) => u.team === team && u.defId === defId && u.hp > 0);
+  return getUltimateTargetUnit(state, team, defId) !== null;
 }
 
 function triggerAntonnLightning(
@@ -320,6 +340,11 @@ export function activateUltimate(
     return false;
   }
 
+  const u = getUltimateTargetUnit(state, team, defId);
+  if (!u) {
+    return false;
+  }
+
   const def = getCharacterDef(defId);
   const ult = def.ultimate!;
   const player = state.players[team];
@@ -337,52 +362,48 @@ export function activateUltimate(
     };
   }
 
-  for (const u of state.units) {
-    if (u.team !== team || u.defId !== defId || u.hp <= 0) continue;
-
-    if (ult.kind === 'tagi_piercing_orb') {
-      u.ultTagiReady = true;
-    } else if (ult.kind === 'saasha_poison_arrow') {
-      u.ultSaashaReady = true;
-    } else if (ult.kind === 'antonn_lightning_strike') {
-      const target = acquireUnitTarget(state, u);
-      const centerDist = Math.hypot(target.x - u.x, target.y - u.y);
-      const effectiveDist = Math.max(0, centerDist - target.radius - def.stats.hitRadius);
-      if (effectiveDist <= Math.max(def.stats.aggroRadius, 195)) {
-        triggerAntonnLightning(state, u, target);
-      } else {
-        u.ultAntonnReady = true;
-      }
-    } else if (ult.kind === 'viktor_stealth') {
-      u.ultTimer = ult.durationSec ?? 10;
-      u.ultRevealTimer = 0;
-    } else if (ult.kind === 'aleix_hp_shield') {
-      const shieldAmount = ult.shieldHp ?? 500;
-      u.ultTimer = ult.durationSec ?? 10;
-      u.shieldHp = shieldAmount;
-      u.maxShieldHp = shieldAmount;
-    } else if (ult.kind === 'drogon_inferno') {
-      u.ultTimer = ult.durationSec ?? 8;
-      u.ultTickTimer = 0.05;
-    } else if (ult.kind === 'leoy_time_stop') {
-      const dur = ult.durationSec ?? ult.timeStopSec ?? 3;
-      u.ultTimer = dur;
-      u.attackCooldown = 0;
-      const spdMult = ult.attackSpeedMultiplier ?? 1.85;
-      if (u.isWindingUp) {
-        u.windupTimer = Math.min(u.windupTimer, def.stats.attackWindup / spdMult);
-      }
+  if (ult.kind === 'tagi_piercing_orb') {
+    u.ultTagiReady = true;
+  } else if (ult.kind === 'saasha_poison_arrow') {
+    u.ultSaashaReady = true;
+  } else if (ult.kind === 'antonn_lightning_strike') {
+    const target = acquireUnitTarget(state, u);
+    const centerDist = Math.hypot(target.x - u.x, target.y - u.y);
+    const effectiveDist = Math.max(0, centerDist - target.radius - def.stats.hitRadius);
+    if (effectiveDist <= Math.max(def.stats.aggroRadius, 195)) {
+      triggerAntonnLightning(state, u, target);
+    } else {
+      u.ultAntonnReady = true;
     }
-
-    pushFx(state, {
-      type: 'ultimate_activate',
-      x: u.x,
-      y: u.y,
-      team,
-      sourceDefId: defId,
-      radius: def.stats.hitRadius * 2.2,
-    });
+  } else if (ult.kind === 'viktor_stealth') {
+    u.ultTimer = ult.durationSec ?? 10;
+    u.ultRevealTimer = 0;
+  } else if (ult.kind === 'aleix_hp_shield') {
+    const shieldAmount = ult.shieldHp ?? 500;
+    u.ultTimer = ult.durationSec ?? 10;
+    u.shieldHp = shieldAmount;
+    u.maxShieldHp = shieldAmount;
+  } else if (ult.kind === 'drogon_inferno') {
+    u.ultTimer = ult.durationSec ?? 8;
+    u.ultTickTimer = 0.05;
+  } else if (ult.kind === 'leoy_time_stop') {
+    const dur = ult.durationSec ?? ult.timeStopSec ?? 3;
+    u.ultTimer = dur;
+    u.attackCooldown = 0;
+    const spdMult = ult.attackSpeedMultiplier ?? 1.85;
+    if (u.isWindingUp) {
+      u.windupTimer = Math.min(u.windupTimer, def.stats.attackWindup / spdMult);
+    }
   }
+
+  pushFx(state, {
+    type: 'ultimate_activate',
+    x: u.x,
+    y: u.y,
+    team,
+    sourceDefId: defId,
+    radius: def.stats.hitRadius * 2.2,
+  });
 
   return true;
 }

@@ -14,6 +14,7 @@ import {
   activateUltimate,
   canActivateUltimate,
   clampToDeployZone,
+  getUltimateTargetUnit,
   isTowerPoisoned,
   isUnitPoisoned,
   isUnitStealthed,
@@ -1265,155 +1266,135 @@ function tryGodUltimatePhase(state: GameState): boolean {
 
   for (const defId of botPlayer.deck) {
     if (!canActivateUltimate(state, 1, defId)) continue;
+    const u = getUltimateTargetUnit(state, 1, defId);
+    if (!u) continue;
 
     if (defId === 'leoy') {
-      const shouldCast = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'leoy' || u.hp <= u.maxHp * 0.3 || u.ultTimer > 0) {
-          return false;
-        }
-        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
-        if (distTower <= 255) return true;
-        const nearbyEnemies = state.units.filter(
-          (e) =>
-            e.team === 0 &&
-            e.hp > 0 &&
-            !isUnitStealthed(e) &&
-            Math.hypot(e.x - u.x, e.y - u.y) <= 175
-        );
-        if (nearbyEnemies.length >= 2 || nearbyEnemies.some((e) => e.hp >= 220)) {
-          return true;
-        }
-        return (
-          state.towers[1].hp < state.towers[1].maxHp * 0.36 &&
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const nearbyEnemies = state.units.filter(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 175
+      );
+      const shouldCast =
+        u.hp > u.maxHp * 0.3 &&
+        u.ultTimer <= 0 &&
+        (distTower <= 255 ||
+          nearbyEnemies.length >= 2 ||
+          nearbyEnemies.some((e) => e.hp >= 220) ||
+          (state.towers[1].hp < state.towers[1].maxHp * 0.36 &&
+            state.units.some(
+              (e) =>
+                e.team === 0 &&
+                e.hp > 0 &&
+                !isUnitStealthed(e) &&
+                Math.hypot(e.x - u.x, e.y - u.y) <= 185
+            )));
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'tagi') {
+      const enemiesInRange = state.units.filter(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 235
+      );
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const shouldCast =
+        !u.ultTagiReady &&
+        (enemiesInRange.some(
+          (e) => e.hp > 110 && Math.hypot(e.x - u.x, e.y - u.y) <= 225
+        ) ||
+          distTower <= 235 ||
+          (u.hp <= 110 && (enemiesInRange.length >= 1 || distTower <= 235)));
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'antonn') {
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const enemiesInRange = state.units.filter(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 205
+      );
+      const hasClusterOrHeavy = enemiesInRange.some((target) => {
+        if (target.hp >= 220) return true;
+        const clusterCount = state.units.filter(
+          (other) =>
+            other.team === 0 &&
+            other.hp > 0 &&
+            !isUnitStealthed(other) &&
+            Math.hypot(other.x - target.x, other.y - target.y) <= 72
+        ).length;
+        return clusterCount >= 2;
+      });
+      const shouldCast =
+        !u.ultAntonnReady &&
+        (distTower <= 210 ||
+          (u.hp <= 220 && enemiesInRange.length >= 1) ||
+          hasClusterOrHeavy);
+      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+    } else if (defId === 'drogon') {
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const shouldCast =
+        u.hp > u.maxHp * 0.28 &&
+        u.ultTimer <= 0 &&
+        (distTower <= 225 ||
           state.units.some(
             (e) =>
               e.team === 0 &&
               e.hp > 0 &&
               !isUnitStealthed(e) &&
-              Math.hypot(e.x - u.x, e.y - u.y) <= 185
-          )
-        );
-      });
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
-    } else if (defId === 'tagi') {
-      const shouldCast = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'tagi' || u.hp <= 0 || u.ultTagiReady) {
-          return false;
-        }
-        const enemiesInRange = state.units.filter(
-          (e) =>
-            e.team === 0 &&
-            e.hp > 0 &&
-            !isUnitStealthed(e) &&
-            Math.hypot(e.x - u.x, e.y - u.y) <= 235
-        );
-        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
-        return (
-          enemiesInRange.some(
-            (e) => e.hp > 110 && Math.hypot(e.x - u.x, e.y - u.y) <= 225
-          ) ||
-          distTower <= 235 ||
-          (u.hp <= 110 && (enemiesInRange.length >= 1 || distTower <= 235))
-        );
-      });
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
-    } else if (defId === 'antonn') {
-      const shouldCast = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'antonn' || u.hp <= 0 || u.ultAntonnReady) {
-          return false;
-        }
-        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
-        if (distTower <= 210) return true;
-        const enemiesInRange = state.units.filter(
-          (e) =>
-            e.team === 0 &&
-            e.hp > 0 &&
-            !isUnitStealthed(e) &&
-            Math.hypot(e.x - u.x, e.y - u.y) <= 205
-        );
-        if (u.hp <= 220 && enemiesInRange.length >= 1) return true;
-        for (const target of enemiesInRange) {
-          if (target.hp >= 220) return true;
-          const clusterCount = state.units.filter(
-            (other) =>
-              other.team === 0 &&
-              other.hp > 0 &&
-              !isUnitStealthed(other) &&
-              Math.hypot(other.x - target.x, other.y - target.y) <= 72
-          ).length;
-          if (clusterCount >= 2) return true;
-        }
-        return false;
-      });
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
-    } else if (defId === 'drogon') {
-      const shouldCast = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'drogon' || u.hp <= u.maxHp * 0.28 || u.ultTimer > 0) {
-          return false;
-        }
-        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
-        if (distTower <= 225) return true;
-        return state.units.some(
-          (e) =>
-            e.team === 0 &&
-            e.hp > 0 &&
-            !isUnitStealthed(e) &&
-            Math.hypot(e.x - u.x, e.y - u.y) <= 200
-        );
-      });
+              Math.hypot(e.x - u.x, e.y - u.y) <= 200
+          ));
       if (shouldCast && activateUltimate(state, 1, defId)) return true;
     } else if (defId === 'aleix') {
-      const shouldCast = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'aleix' || u.hp <= 0 || u.shieldHp > 0 || u.ultTimer > 0) {
-          return false;
-        }
-        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
-        if (distTower <= TOWER_RANGE + 55 || u.hp < u.maxHp * 0.85) return true;
-        return state.units.some(
-          (e) =>
-            e.team === 0 &&
-            e.hp > 0 &&
-            !isUnitStealthed(e) &&
-            Math.hypot(e.x - u.x, e.y - u.y) <= 180
-        );
-      });
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const shouldCast =
+        u.shieldHp <= 0 &&
+        u.ultTimer <= 0 &&
+        (distTower <= TOWER_RANGE + 55 ||
+          u.hp < u.maxHp * 0.85 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 180
+          ));
       if (shouldCast && activateUltimate(state, 1, defId)) return true;
     } else if (defId === 'saasha') {
-      const shouldCast = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'saasha' || u.hp <= 0 || u.ultSaashaReady) {
-          return false;
-        }
-        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
-        if (distTower <= 195 && !isTowerPoisoned(enemyTower)) return true;
-        const validTargets = state.units.filter(
-          (e) =>
-            e.team === 0 &&
-            e.hp > 0 &&
-            !isUnitStealthed(e) &&
-            !isUnitPoisoned(e) &&
-            Math.hypot(e.x - u.x, e.y - u.y) <= 195
-        );
-        return (
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const validTargets = state.units.filter(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          !isUnitPoisoned(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 195
+      );
+      const shouldCast =
+        !u.ultSaashaReady &&
+        ((distTower <= 195 && !isTowerPoisoned(enemyTower)) ||
           validTargets.some((e) => e.hp > 140) ||
-          (u.hp <= 75 && validTargets.length >= 1)
-        );
-      });
+          (u.hp <= 75 && validTargets.length >= 1));
       if (shouldCast && activateUltimate(state, 1, defId)) return true;
     } else if (defId === 'viktor') {
-      const shouldCast = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'viktor' || u.hp <= u.maxHp * 0.28 || u.ultTimer > 0) {
-          return false;
-        }
-        const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
-        if (u.y >= 260 || distTower <= 260) return true;
-        return state.units.some(
-          (e) =>
-            e.team === 0 &&
-            e.hp > 0 &&
-            !isUnitStealthed(e) &&
-            Math.hypot(e.x - u.x, e.y - u.y) <= 180
-        );
-      });
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      const shouldCast =
+        u.hp > u.maxHp * 0.28 &&
+        u.ultTimer <= 0 &&
+        (u.y >= 260 ||
+          distTower <= 260 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 180
+          ));
       if (shouldCast && activateUltimate(state, 1, defId)) return true;
     }
   }
@@ -1432,44 +1413,34 @@ function tryUltimatePhase(
   const botPlayer = state.players[1];
   for (const defId of botPlayer.deck) {
     if (!canActivateUltimate(state, 1, defId)) continue;
+    const u = getUltimateTargetUnit(state, 1, defId);
+    if (!u) continue;
 
     if (defId === 'tagi') {
-      const hasReadyTagi = state.units.some(
-        (u) =>
-          u.team === 1 &&
-          u.defId === 'tagi' &&
-          u.hp > 0 &&
-          !u.ultTagiReady &&
-          (u.y > 190 ||
-            state.units.some(
-              (e) =>
-                e.team === 0 &&
-                e.hp > 0 &&
-                !isUnitStealthed(e) &&
-                Math.hypot(e.x - u.x, e.y - u.y) <= 210
-            ))
-      );
+      const hasReadyTagi =
+        !u.ultTagiReady &&
+        (u.y > 190 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 210
+          ));
       if (hasReadyTagi && activateUltimate(state, 1, defId)) {
         return true;
       }
     } else if (defId === 'viktor') {
-      const hasViktor = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'viktor' || u.hp <= 0 || u.ultTimer > 0) {
-          return false;
-        }
-        const def = getCharacterDef('viktor');
-        return u.hp > def.stats.hp * 0.3;
-      });
+      const def = getCharacterDef('viktor');
+      const hasViktor = u.ultTimer <= 0 && u.hp > def.stats.hp * 0.3;
       if (hasViktor && activateUltimate(state, 1, defId)) {
         return true;
       }
     } else if (defId === 'aleix') {
-      const hasAleix = state.units.some((u) => {
-        if (u.team !== 1 || u.defId !== 'aleix' || u.hp <= 0 || u.shieldHp > 0 || u.ultTimer > 0) {
-          return false;
-        }
-        return (
-          u.y > 460 ||
+      const hasAleix =
+        u.shieldHp <= 0 &&
+        u.ultTimer <= 0 &&
+        (u.y > 460 ||
           u.hp < u.maxHp * 0.85 ||
           state.units.some(
             (e) =>
@@ -1477,85 +1448,64 @@ function tryUltimatePhase(
               e.hp > 0 &&
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 180
-          )
-        );
-      });
+          ));
       if (hasAleix && activateUltimate(state, 1, defId)) {
         return true;
       }
     } else if (defId === 'drogon') {
-      const hasDrogon = state.units.some(
-        (u) =>
-          u.team === 1 &&
-          u.defId === 'drogon' &&
-          u.hp > 0 &&
-          u.ultTimer <= 0 &&
-          (u.y > 260 ||
-            state.units.some(
-              (e) =>
-                e.team === 0 &&
-                e.hp > 0 &&
-                !isUnitStealthed(e) &&
-                Math.hypot(e.x - u.x, e.y - u.y) <= 195
-            ))
-      );
+      const hasDrogon =
+        u.ultTimer <= 0 &&
+        (u.y > 260 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 195
+          ));
       if (hasDrogon && activateUltimate(state, 1, defId)) {
         return true;
       }
     } else if (defId === 'leoy') {
-      const hasLeoy = state.units.some(
-        (u) =>
-          u.team === 1 &&
-          u.defId === 'leoy' &&
-          u.hp > u.maxHp * 0.45 &&
-          u.ultTimer <= 0 &&
-          (u.y > 280 ||
-            state.units.some(
-              (e) =>
-                e.team === 0 &&
-                e.hp > 0 &&
-                !isUnitStealthed(e) &&
-                Math.hypot(e.x - u.x, e.y - u.y) <= 165
-            ))
-      );
+      const hasLeoy =
+        u.hp > u.maxHp * 0.45 &&
+        u.ultTimer <= 0 &&
+        (u.y > 280 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 165
+          ));
       if (hasLeoy && activateUltimate(state, 1, defId)) {
         return true;
       }
     } else if (defId === 'saasha') {
-      const hasSaasha = state.units.some(
-        (u) =>
-          u.team === 1 &&
-          u.defId === 'saasha' &&
-          u.hp > 0 &&
-          !u.ultSaashaReady &&
-          (u.y > 220 ||
-            state.units.some(
-              (e) =>
-                e.team === 0 &&
-                e.hp > 0 &&
-                !isUnitStealthed(e) &&
-                Math.hypot(e.x - u.x, e.y - u.y) <= 195
-            ))
-      );
+      const hasSaasha =
+        !u.ultSaashaReady &&
+        (u.y > 220 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 195
+          ));
       if (hasSaasha && activateUltimate(state, 1, defId)) {
         return true;
       }
     } else if (defId === 'antonn') {
-      const hasAntonn = state.units.some(
-        (u) =>
-          u.team === 1 &&
-          u.defId === 'antonn' &&
-          u.hp > 0 &&
-          !u.ultAntonnReady &&
-          (u.y > 430 ||
-            state.units.some(
-              (e) =>
-                e.team === 0 &&
-                e.hp > 0 &&
-                !isUnitStealthed(e) &&
-                Math.hypot(e.x - u.x, e.y - u.y) <= 195
-            ))
-      );
+      const hasAntonn =
+        !u.ultAntonnReady &&
+        (u.y > 430 ||
+          state.units.some(
+            (e) =>
+              e.team === 0 &&
+              e.hp > 0 &&
+              !isUnitStealthed(e) &&
+              Math.hypot(e.x - u.x, e.y - u.y) <= 195
+          ));
       if (hasAntonn && activateUltimate(state, 1, defId)) {
         return true;
       }

@@ -173,8 +173,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         "Devient invisible et inciblable pendant 10s lorsqu'il n'attaque pas.",
       maxCharge: 100,
-      chargePerDamage: 0.14,
-      chargePerKill: 25,
+      chargePerDamage: 0.19,
+      chargePerKill: 32,
       durationSec: 10,
     },
     visuals: {
@@ -302,7 +302,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 520,
-      damage: 330,
+      damage: 355,
       attackInterval: 2.25,
       attackWindup: 0.62,
       range: 138,
