@@ -1424,6 +1424,35 @@ function tryGodUltimatePhase(state: GameState): boolean {
       if ((visibleEnemies >= 2 || (visibleEnemies >= 1 && distTower <= 320)) && activateUltimate(state, 1, defId)) {
         return true;
       }
+    } else if (defId === 'elza') {
+      const visibleEnemies = state.units.filter(
+        (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
+      );
+      const nearbyEnemies = visibleEnemies.filter(
+        (e) => Math.hypot(e.x - u.x, e.y - u.y) <= 300
+      );
+      if (
+        (nearbyEnemies.length >= 1 || visibleEnemies.length >= 2) &&
+        activateUltimate(state, 1, defId)
+      ) {
+        return true;
+      }
+    } else if (defId === 'yso') {
+      const hasTargetNearby = state.units.some(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 240
+      );
+      if (
+        !u.ultYsoActive &&
+        u.hp > u.maxHp * 0.25 &&
+        (hasTargetNearby || u.y >= 340) &&
+        activateUltimate(state, 1, defId)
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -1553,6 +1582,27 @@ function tryUltimatePhase(
         (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
       );
       if (hasEnemies && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'elza') {
+      const visibleEnemies = state.units.filter(
+        (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
+      );
+      const hasNearby = visibleEnemies.some(
+        (e) => Math.hypot(e.x - u.x, e.y - u.y) <= 300
+      );
+      if ((hasNearby || visibleEnemies.length >= 2) && activateUltimate(state, 1, defId)) {
+        return true;
+      }
+    } else if (defId === 'yso') {
+      const hasNearby = state.units.some(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 240
+      );
+      if (!u.ultYsoActive && (hasNearby || u.y >= 340) && activateUltimate(state, 1, defId)) {
         return true;
       }
     }

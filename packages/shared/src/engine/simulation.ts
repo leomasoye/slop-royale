@@ -118,6 +118,61 @@ export function isTowerPoisoned(tower: TowerState): boolean {
   return tower.poisonTimer > 0;
 }
 
+function applySlow(u: UnitState, factor: number, duration: number): void {
+  u.slowFactor = u.slowTimer > 0 ? Math.min(u.slowFactor, factor) : factor;
+  u.slowTimer = Math.max(u.slowTimer, duration);
+}
+
+function findBestEnemyClusterPoint(
+  state: GameState,
+  u: UnitState,
+  team: TeamId,
+  radius: number
+): { x: number; y: number } {
+  const enemyTeam: TeamId = team === 0 ? 1 : 0;
+  const visibleEnemies = state.units.filter(
+    (other) =>
+      other.team === enemyTeam &&
+      other.hp > 0 &&
+      !isUnitStealthed(other)
+  );
+
+  let vx: number;
+  let vy: number;
+  if (visibleEnemies.length > 0) {
+    let bestAnchor = visibleEnemies[0]!;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const cand of visibleEnemies) {
+      let clusterCount = 0;
+      for (const other of visibleEnemies) {
+        if (Math.hypot(other.x - cand.x, other.y - cand.y) <= radius) {
+          clusterCount += 1;
+        }
+      }
+      const dist = Math.hypot(cand.x - u.x, cand.y - u.y);
+      const score = clusterCount * 2000 - dist;
+      if (score > bestScore) {
+        bestScore = score;
+        bestAnchor = cand;
+      }
+    }
+    const members = visibleEnemies.filter(
+      (other) => Math.hypot(other.x - bestAnchor.x, other.y - bestAnchor.y) <= radius
+    );
+    vx = members.reduce((sum, m) => sum + m.x, 0) / members.length;
+    vy = members.reduce((sum, m) => sum + m.y, 0) / members.length;
+  } else {
+    const enemyTower = state.towers[enemyTeam];
+    vx = enemyTower.x;
+    vy = enemyTower.y;
+  }
+
+  return {
+    x: Math.max(40, Math.min(ARENA_WIDTH - 40, vx)),
+    y: Math.max(40, Math.min(ARENA_HEIGHT - 40, vy)),
+  };
+}
+
 function createTower(team: TeamId, maxHpOverride?: number): TowerState {
   const cfg = TOWERS[team];
   const maxHp = maxHpOverride ?? cfg.maxHp;
@@ -293,8 +348,13 @@ export function getUltimateTargetUnit(
       u.ultTimer <= 0 &&
       !u.ultTagiReady &&
       !u.ultSaashaReady &&
-      !u.ultAntonnReady
+      !u.ultAntonnReady &&
+      !u.ultYsoActive
   );
+  const def = getCharacterDef(defId);
+  if (def.ultimate?.kind === 'yso_pounce_toss') {
+    return available ?? null;
+  }
   return available ?? matching[0]!;
 }
 
@@ -474,46 +534,7 @@ export function activateUltimate(
   } else if (ult.kind === 'lantoin_vortex') {
     const dur = ult.durationSec ?? 3;
     const radius = ult.auraRadius ?? 155;
-    const enemyTeam: TeamId = team === 0 ? 1 : 0;
-    const visibleEnemies = state.units.filter(
-      (other) =>
-        other.team === enemyTeam &&
-        other.hp > 0 &&
-        !isUnitStealthed(other)
-    );
-
-    let vx: number;
-    let vy: number;
-    if (visibleEnemies.length > 0) {
-      let bestAnchor = visibleEnemies[0]!;
-      let bestScore = Number.NEGATIVE_INFINITY;
-      for (const cand of visibleEnemies) {
-        let clusterCount = 0;
-        for (const other of visibleEnemies) {
-          if (Math.hypot(other.x - cand.x, other.y - cand.y) <= radius) {
-            clusterCount += 1;
-          }
-        }
-        const dist = Math.hypot(cand.x - u.x, cand.y - u.y);
-        const score = clusterCount * 2000 - dist;
-        if (score > bestScore) {
-          bestScore = score;
-          bestAnchor = cand;
-        }
-      }
-      const members = visibleEnemies.filter(
-        (other) => Math.hypot(other.x - bestAnchor.x, other.y - bestAnchor.y) <= radius
-      );
-      vx = members.reduce((sum, m) => sum + m.x, 0) / members.length;
-      vy = members.reduce((sum, m) => sum + m.y, 0) / members.length;
-    } else {
-      const enemyTower = state.towers[enemyTeam];
-      vx = enemyTower.x;
-      vy = enemyTower.y;
-    }
-
-    vx = Math.max(40, Math.min(ARENA_WIDTH - 40, vx));
-    vy = Math.max(40, Math.min(ARENA_HEIGHT - 40, vy));
+    const { x: vx, y: vy } = findBestEnemyClusterPoint(state, u, team, radius);
 
     const dxCast = vx - u.x;
     const dyCast = vy - u.y;
@@ -547,6 +568,49 @@ export function activateUltimate(
         dps: ult.auraDps ?? 45,
       },
     });
+  } else if (ult.kind === 'elza_blizzard') {
+    const dur = ult.durationSec ?? 3;
+    const radius = ult.auraRadius ?? 125;
+    const { x: bx, y: by } = findBestEnemyClusterPoint(state, u, team, radius);
+
+    const dxCast = bx - u.x;
+    const dyCast = by - u.y;
+    const castDist = Math.hypot(dxCast, dyCast);
+    const castAngle = castDist > 0.001 ? Math.atan2(dyCast, dxCast) : u.attackAngle;
+    u.attackAngle = castAngle;
+    if (Math.abs(dyCast) > 6) u.facingUp = dyCast < 0;
+    if (Math.abs(dxCast) > 6) u.facingLeft = dxCast < 0;
+    u.ultTimer = dur;
+
+    state.zones.push({
+      id: `z_${state.nextEntityId++}`,
+      kind: 'elza_blizzard',
+      team,
+      sourceDefId: 'elza',
+      x: bx,
+      y: by,
+      radius,
+      remaining: dur,
+      duration: dur,
+      pullSpeed: 0,
+      dps: 0,
+      tickTimer: 0.05,
+      slowFactor: ult.slowFactor ?? 0.45,
+    });
+
+    pushFx(state, {
+      type: 'blizzard',
+      x: bx,
+      y: by,
+      team,
+      sourceDefId: 'elza',
+      radius,
+      isUltimate: true,
+    });
+  } else if (ult.kind === 'yso_pounce_toss') {
+    u.ultYsoActive = true;
+    u.pounceReady = true;
+    u.pounceWalkTimer = 0;
   }
 
   pushFx(state, {
@@ -1291,6 +1355,7 @@ export function stepSimulation(state: GameState, dt: number): void {
           ultTagiReady: false,
           ultSaashaReady: false,
           ultAntonnReady: false,
+          ultYsoActive: false,
           ultTickTimer: 0,
           poisonTimer: 0,
           poisonDps: 0,
@@ -1298,6 +1363,15 @@ export function stepSimulation(state: GameState, dt: number): void {
           poisonTeam: null,
           tauntTargetId: null,
           tauntTimer: 0,
+          slowTimer: 0,
+          slowFactor: 1,
+          pounceReady: true,
+          pounceTimer: 0,
+          pounceDuration: 0,
+          pounceWalkTimer: 0,
+          knockbackTimer: 0,
+          knockbackVx: 0,
+          knockbackVy: 0,
         });
       }
     } else {
@@ -1330,6 +1404,10 @@ export function stepSimulation(state: GameState, dt: number): void {
     if (unit.tauntTimer <= 0) {
       unit.tauntTargetId = null;
     }
+    unit.slowTimer = Math.max(0, unit.slowTimer - clampedDt);
+    if (unit.slowTimer <= 0) {
+      unit.slowFactor = 1;
+    }
 
     // Dégâts continus de poison (Saasha)
     if (unit.poisonTimer > 0 && unit.poisonTeam !== null) {
@@ -1350,6 +1428,23 @@ export function stepSimulation(state: GameState, dt: number): void {
         unit.poisonTickTimer = 0;
       }
       if (unit.hp <= 0) continue;
+    }
+
+    if (unit.knockbackTimer > 0) {
+      const kbStep = Math.min(clampedDt, unit.knockbackTimer);
+      unit.x += unit.knockbackVx * kbStep;
+      unit.y += unit.knockbackVy * kbStep;
+      unit.knockbackTimer = Math.max(0, unit.knockbackTimer - clampedDt);
+      unit.isWindingUp = false;
+      unit.windupTimer = 0;
+      unit.vx = 0;
+      unit.vy = 0;
+      unit.animState = 'idle';
+      if (unit.knockbackTimer <= 0) {
+        unit.knockbackVx = 0;
+        unit.knockbackVy = 0;
+      }
+      continue;
     }
 
     const def = getCharacterDef(unit.defId);
@@ -1374,16 +1469,19 @@ export function stepSimulation(state: GameState, dt: number): void {
 
     const leoyUlt = isUnitLeoyTimeStop(unit);
     const drogonUlt = isUnitDrogonInferno(unit);
+    const slowMult = unit.slowTimer > 0 ? unit.slowFactor : 1;
     const atkSpeedMult = leoyUlt
       ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
       : drogonUlt
         ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
         : 1;
-    const effAttackInterval = def.stats.attackInterval / atkSpeedMult;
+    const effAttackInterval = def.stats.attackInterval / (atkSpeedMult * slowMult);
     const effAttackWindup =
-      def.stats.attackWindup / (leoyUlt || drogonUlt ? atkSpeedMult : 1);
+      def.stats.attackWindup / ((leoyUlt || drogonUlt ? atkSpeedMult : 1) * slowMult);
     const effMoveSpeed =
-      def.stats.moveSpeed * (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1);
+      def.stats.moveSpeed *
+      (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1) *
+      slowMult;
     const effDamage = leoyUlt
       ? Math.round(def.stats.damage * (def.ultimate?.damageMultiplier ?? 2.15))
       : def.stats.damage;
@@ -1401,7 +1499,119 @@ export function stepSimulation(state: GameState, dt: number): void {
       ? (def.behaviors?.healRange ?? def.stats.range)
       : def.stats.range;
 
+    const pounce = def.behaviors?.pounce;
+    if (pounce && unit.pounceTimer > 0) {
+      unit.animState = 'attack';
+      unit.isWindingUp = false;
+      unit.vx = 0;
+      unit.vy = 0;
+      unit.attackAngle =
+        centerDist > 0.001 ? Math.atan2(dyTarget, dxTarget) : unit.attackAngle;
+      if (Math.abs(dyTarget) > 6) {
+        unit.facingUp = dyTarget < 0;
+      }
+      if (Math.abs(dxTarget) > 6) {
+        unit.facingLeft = dxTarget < 0;
+      }
+      if (centerDist > 0.001) {
+        const gap = Math.min(pounce.leapRange + 10, Math.max(0, effectiveDist - 2));
+        const stepT = Math.min(clampedDt, unit.pounceTimer);
+        const stepDist = (gap * stepT) / unit.pounceTimer;
+        unit.x += (dxTarget / centerDist) * stepDist;
+        unit.y += (dyTarget / centerDist) * stepDist;
+      }
+      unit.pounceTimer -= clampedDt;
+      if (unit.pounceTimer <= 0) {
+        unit.pounceTimer = 0;
+        const isUltFrenzy = unit.ultYsoActive;
+        applyDamage(
+          state,
+          unit.team,
+          target.id,
+          target.x,
+          target.y,
+          Math.round(effDamage * pounce.damageMultiplier),
+          0,
+          def.targeting.targets,
+          unit.defId,
+          { isProjectile: false, fromUltimate: isUltFrenzy }
+        );
+        pushFx(state, {
+          type: 'pounce_impact',
+          x: target.x,
+          y: target.y,
+          team: unit.team,
+          sourceDefId: unit.defId,
+          radius: isUltFrenzy ? 44 : 34,
+          isUltimate: isUltFrenzy,
+        });
+
+        if (isUltFrenzy && !target.isTower) {
+          const hitEnemy = state.units.find(
+            (e) => e.id === target.id && e.hp > 0
+          );
+          if (hitEnemy) {
+            const kbDist = def.ultimate?.knockbackDist ?? 72;
+            const kbDuration = 0.22;
+            let kx = hitEnemy.x - unit.x;
+            let ky = hitEnemy.y - unit.y;
+            let kLen = Math.hypot(kx, ky);
+            if (kLen < 0.001) {
+              kx = 0;
+              ky = unit.team === 0 ? -1 : 1;
+              kLen = 1;
+            }
+            hitEnemy.knockbackTimer = kbDuration;
+            hitEnemy.knockbackVx = (kx / kLen) * (kbDist / kbDuration);
+            hitEnemy.knockbackVy = (ky / kLen) * (kbDist / kbDuration);
+            hitEnemy.isWindingUp = false;
+            hitEnemy.windupTimer = 0;
+            pushFx(state, {
+              type: 'yso_toss',
+              x: hitEnemy.x,
+              y: hitEnemy.y,
+              team: unit.team,
+              sourceDefId: unit.defId,
+              radius: 28,
+              isUltimate: true,
+            });
+          }
+          unit.pounceReady = true;
+          unit.pounceWalkTimer = 0;
+          unit.attackCooldown = 0.26 / Math.max(0.2, slowMult);
+        } else {
+          unit.pounceReady = false;
+          unit.pounceWalkTimer = 0;
+          unit.attackCooldown = effAttackInterval;
+        }
+      }
+      continue;
+    }
+
+    if (
+      pounce &&
+      (unit.pounceReady || (unit.ultYsoActive && !target.isTower)) &&
+      unit.attackCooldown <= 0 &&
+      effectiveDist <= pounce.leapRange
+    ) {
+      unit.pounceTimer = pounce.leapDuration;
+      unit.pounceDuration = pounce.leapDuration;
+      unit.attackAngle =
+        centerDist > 0.001 ? Math.atan2(dyTarget, dxTarget) : unit.attackAngle;
+      if (Math.abs(dyTarget) > 6) {
+        unit.facingUp = dyTarget < 0;
+      }
+      if (Math.abs(dxTarget) > 6) {
+        unit.facingLeft = dxTarget < 0;
+      }
+      unit.vx = 0;
+      unit.vy = 0;
+      unit.animState = 'attack';
+      continue;
+    }
+
     if (effectiveDist <= effectiveRange) {
+      unit.pounceWalkTimer = 0;
       if (unit.defId === 'antonn' && unit.ultAntonnReady) {
         unit.ultAntonnReady = false;
         triggerAntonnLightning(state, unit, target);
@@ -1540,7 +1750,9 @@ export function stepSimulation(state: GameState, dt: number): void {
                       ? 'drogon_fireball'
                       : baseProjId === 'lantoin_bolt'
                         ? 'lantoin_bolt'
-                        : 'tagi_orb';
+                        : baseProjId === 'elza_frost'
+                          ? 'elza_frost'
+                          : 'tagi_orb';
               const speed =
                 baseProjId === 'saasha_arrow'
                   ? 430
@@ -1548,9 +1760,11 @@ export function stepSimulation(state: GameState, dt: number): void {
                     ? 390
                     : baseProjId === 'lantoin_bolt'
                       ? 360
-                      : baseProjId === 'drogon_fireball'
+                      : baseProjId === 'elza_frost'
                         ? 340
-                        : 310;
+                        : baseProjId === 'drogon_fireball'
+                          ? 340
+                          : 310;
               const dmg = isPoisonShot
                 ? Math.round(def.stats.damage * (def.ultimate?.damageMultiplier ?? 1.4))
                 : def.stats.damage;
@@ -1575,6 +1789,8 @@ export function stepSimulation(state: GameState, dt: number): void {
                 poisonDuration: isPoisonShot
                   ? (def.ultimate?.poisonDurationSec ?? 7)
                   : undefined,
+                slowFactor: def.behaviors.slowEffect?.factor,
+                slowDuration: def.behaviors.slowEffect?.duration,
               };
               state.projectiles.push(proj);
             }
@@ -1625,8 +1841,10 @@ export function stepSimulation(state: GameState, dt: number): void {
     const dist = Math.hypot(dx, dy);
 
     if (dist > 0.5) {
-      unit.vx = (dx / dist) * effMoveSpeed;
-      unit.vy = (dy / dist) * effMoveSpeed;
+      const moveSpeedNow =
+        effMoveSpeed * (pounce && !target.isTower ? pounce.sprintMultiplier : 1);
+      unit.vx = (dx / dist) * moveSpeedNow;
+      unit.vy = (dy / dist) * moveSpeedNow;
       unit.x += unit.vx * clampedDt;
       unit.y += unit.vy * clampedDt;
       unit.animState = 'walk';
@@ -1642,9 +1860,16 @@ export function stepSimulation(state: GameState, dt: number): void {
       unit.vy = 0;
       unit.animState = 'idle';
     }
+    if (pounce && !unit.pounceReady) {
+      unit.pounceWalkTimer += clampedDt;
+      if (unit.pounceWalkTimer >= pounce.rearmWalkSec) {
+        unit.pounceReady = true;
+        unit.pounceWalkTimer = 0;
+      }
+    }
   }
 
-  // 3b. Zones actives (Vortex de Lantoin : attraction + légers dégâts)
+  // 3b. Zones actives (Vortex de Lantoin / Blizzard d'Elza)
   if (!isTimeStopped && state.zones.length > 0) {
     const activeZones = [];
     for (const zone of state.zones) {
@@ -1652,19 +1877,31 @@ export function stepSimulation(state: GameState, dt: number): void {
       zone.tickTimer -= clampedDt;
       const enemyTeam: TeamId = zone.team === 0 ? 1 : 0;
 
-      for (const u of state.units) {
-        if (u.team !== enemyTeam || u.hp <= 0) continue;
-        const dx = zone.x - u.x;
-        const dy = zone.y - u.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= zone.radius && dist > 10) {
-          const pullStep = Math.min(dist - 8, zone.pullSpeed * clampedDt);
-          u.x += (dx / dist) * pullStep;
-          u.y += (dy / dist) * pullStep;
+      if (zone.pullSpeed > 0) {
+        for (const u of state.units) {
+          if (u.team !== enemyTeam || u.hp <= 0) continue;
+          const dx = zone.x - u.x;
+          const dy = zone.y - u.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= zone.radius && dist > 10) {
+            const pullStep = Math.min(dist - 8, zone.pullSpeed * clampedDt);
+            u.x += (dx / dist) * pullStep;
+            u.y += (dy / dist) * pullStep;
+          }
         }
       }
 
-      if (zone.tickTimer <= 0) {
+      if (zone.slowFactor < 1) {
+        for (const u of state.units) {
+          if (u.team !== enemyTeam || u.hp <= 0) continue;
+          const uDef = getCharacterDef(u.defId);
+          if (Math.hypot(u.x - zone.x, u.y - zone.y) <= zone.radius + uDef.stats.hitRadius) {
+            applySlow(u, zone.slowFactor, 0.3);
+          }
+        }
+      }
+
+      if (zone.dps > 0 && zone.tickTimer <= 0) {
         zone.tickTimer += 0.5;
         const tickDmg = Math.max(1, Math.round(zone.dps * 0.5));
         for (const u of state.units) {
@@ -1909,6 +2146,7 @@ export function stepSimulation(state: GameState, dt: number): void {
             pullSpeed: v.pullSpeed,
             dps: v.dps,
             tickTimer: 0.05,
+            slowFactor: 1,
           });
           pushFx(state, {
             type: 'splash',
@@ -1971,6 +2209,15 @@ export function stepSimulation(state: GameState, dt: number): void {
           proj.sourceDefId,
           { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
         );
+
+        if (proj.slowFactor && proj.slowDuration && proj.targetId) {
+          const hit = state.units.find(
+            (u) => u.id === proj.targetId && u.hp > 0
+          );
+          if (hit) {
+            applySlow(hit, proj.slowFactor, proj.slowDuration);
+          }
+        }
 
         if (proj.poisonDps && proj.poisonDuration && proj.targetId) {
           const enemyTeam: TeamId = proj.team === 0 ? 1 : 0;

@@ -54,6 +54,7 @@ export interface UnitState {
   ultTagiReady: boolean;
   ultSaashaReady: boolean;
   ultAntonnReady: boolean;
+  ultYsoActive: boolean;
   ultTickTimer: number;
   poisonTimer: number;
   poisonDps: number;
@@ -61,6 +62,15 @@ export interface UnitState {
   poisonTeam: TeamId | null;
   tauntTargetId: string | null;
   tauntTimer: number;
+  slowTimer: number;
+  slowFactor: number;
+  pounceReady: boolean;
+  pounceTimer: number;
+  pounceDuration: number;
+  pounceWalkTimer: number;
+  knockbackTimer: number;
+  knockbackVx: number;
+  knockbackVy: number;
 }
 
 export interface ProjectileState {
@@ -79,7 +89,8 @@ export interface ProjectileState {
     | 'antonn_spear'
     | 'lantoin_bolt'
     | 'lantoin_heal'
-    | 'lantoin_vortex_orb';
+    | 'lantoin_vortex_orb'
+    | 'elza_frost';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;
@@ -106,6 +117,8 @@ export interface ProjectileState {
   fromUltimate?: boolean;
   poisonDps?: number;
   poisonDuration?: number;
+  slowFactor?: number;
+  slowDuration?: number;
 }
 
 export interface FxEvent {
@@ -121,7 +134,10 @@ export interface FxEvent {
     | 'flame_geyser'
     | 'lightning_strike'
     | 'heal'
-    | 'ground_slam';
+    | 'ground_slam'
+    | 'pounce_impact'
+    | 'blizzard'
+    | 'yso_toss';
   x: number;
   y: number;
   team: TeamId;
@@ -186,7 +202,7 @@ export interface TimeStopState {
 
 export interface ZoneEffect {
   id: string;
-  kind: 'lantoin_vortex';
+  kind: 'lantoin_vortex' | 'elza_blizzard';
   team: TeamId;
   sourceDefId: string;
   x: number;
@@ -197,6 +213,7 @@ export interface ZoneEffect {
   pullSpeed: number;
   dps: number;
   tickTimer: number;
+  slowFactor: number;
 }
 
 export interface GameState {

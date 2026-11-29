@@ -946,6 +946,43 @@ export class ArenaRenderer {
           .circle(zone.x, zone.y, coreR)
           .fill({ color: 0xfef08a, alpha: 0.35 * fade })
           .stroke({ color: accent, width: 2.2, alpha: 0.9 * fade });
+      } else if (zone.kind === 'elza_blizzard') {
+        const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
+        const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;
+
+        this.zonesLayer
+          .circle(zone.x, zone.y, zone.radius)
+          .fill({ color: 0xbae6fd, alpha: 0.18 * fade })
+          .stroke({ color: 0x7dd3fc, width: 2.6, alpha: 0.78 * fade });
+
+        const innerR = zone.radius * (0.66 + 0.04 * Math.sin(envTime * 7));
+        this.zonesLayer
+          .circle(zone.x, zone.y, innerR)
+          .stroke({ color: 0xe0f2fe, width: 1.6, alpha: 0.62 * fade });
+
+        // 14 rafales / flocons de blizzard déterministes
+        for (let k = 0; k < 14; k++) {
+          const seedA = k * 2.3999632;
+          const speed = 52 + (k % 4) * 14;
+          const rawX = (Math.cos(seedA) * zone.radius * 0.7 + envTime * speed * 0.78) % (zone.radius * 1.6);
+          const rawY = (Math.sin(seedA) * zone.radius * 0.7 + envTime * speed * 0.52) % (zone.radius * 1.6);
+          let px = rawX - zone.radius * 0.8;
+          let py = rawY - zone.radius * 0.8;
+          const d = Math.hypot(px, py);
+          if (d > zone.radius * 0.88) {
+            const scale = (zone.radius * 0.85) / d;
+            px *= scale;
+            py *= scale;
+          }
+          const fx = zone.x + px;
+          const fy = zone.y + py;
+          this.zonesLayer
+            .moveTo(fx - 4, fy - 2.5)
+            .lineTo(fx + 4, fy + 2.5)
+            .stroke({ color: 0xffffff, width: 1.6, alpha: 0.75 * fade })
+            .circle(fx, fy, 1.8 + (k % 2) * 0.8)
+            .fill({ color: 0xffffff, alpha: 0.85 * fade });
+        }
       }
     }
 

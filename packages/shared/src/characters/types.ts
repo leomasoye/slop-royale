@@ -11,7 +11,9 @@ export type UltimateKind =
   | 'saasha_poison_arrow'
   | 'antonn_lightning_strike'
   | 'al_ground_slam'
-  | 'lantoin_vortex';
+  | 'lantoin_vortex'
+  | 'elza_blizzard'
+  | 'yso_pounce_toss';
 
 export interface CharacterUltimateDef {
   kind: UltimateKind;
@@ -36,6 +38,9 @@ export interface CharacterUltimateDef {
   tauntRadius?: number;
   tauntDurationSec?: number;
   pullSpeed?: number;
+  slowFactor?: number;
+  slowDurationSec?: number;
+  knockbackDist?: number;
 }
 
 export interface CharacterStats {
@@ -61,6 +66,13 @@ export interface CharacterBehaviors {
   chargeMultiplier?: number;
   spawnOnDeath?: { id: string; count: number };
   slowEffect?: { factor: number; duration: number };
+  pounce?: {
+    sprintMultiplier: number;
+    leapRange: number;
+    leapDuration: number;
+    damageMultiplier: number;
+    rearmWalkSec: number;
+  };
   healAmount?: number;
   healRange?: number;
   healSearchRadius?: number;

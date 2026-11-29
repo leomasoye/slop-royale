@@ -116,7 +116,7 @@ const GOD_META_DECKS: readonly (readonly string[])[] = [
   ['al', 'lantoin', 'tagi', 'saasha'],
 ];
 
-const ANTI_AIR_IDS = new Set(['saasha', 'tagi', 'antonn', 'drogon', 'lantoin']);
+const ANTI_AIR_IDS = new Set(['saasha', 'tagi', 'antonn', 'drogon', 'lantoin', 'elza']);
 
 /** Generates a curated synergistic meta deck for God difficulty, or a balanced random deck otherwise. */
 export function generateBotDeck(

@@ -575,6 +575,16 @@ export class VfxLayer {
         this.spawnShockwave(ev.x, ev.y, 30, 0xfef08a, 0.26);
         this.spawnParticles(ev.x, ev.y, 10, 0x34d399, [45, 115], 4.6, 0.3);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
+      } else if (ev.sourceDefId === 'elza') {
+        this.spawnShockwave(ev.x, ev.y, 44, 0x7dd3fc, 0.34);
+        this.spawnShockwave(ev.x, ev.y, 30, 0xe0f2fe, 0.26);
+        this.spawnParticles(ev.x, ev.y, 10, 0x7dd3fc, [45, 115], 4.6, 0.3);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
+      } else if (ev.sourceDefId === 'yso') {
+        this.spawnShockwave(ev.x, ev.y, 52, 0xf59e0b, 0.38);
+        this.spawnShockwave(ev.x, ev.y, 36, 0x38bdf8, 0.3);
+        this.spawnParticles(ev.x, ev.y, 14, 0xfacc15, [65, 165], 5.2, 0.36);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
       }
       return;
     }
@@ -589,6 +599,36 @@ export class VfxLayer {
       this.spawnParticles(ev.x, ev.y, 14, 0xf59e0b, [80, 195], 6.0, 0.38);
       this.spawnParticles(ev.x, ev.y, 8, 0x94a3b8, [60, 145], 5.2, 0.32);
       this.shakeIntensity = Math.max(this.shakeIntensity, 9.5);
+      return;
+    }
+
+    if (ev.type === 'blizzard') {
+      const r = ev.radius ?? 125;
+      this.spawnShockwave(ev.x, ev.y, r, 0x7dd3fc, 0.44);
+      this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xe0f2fe, 0.34);
+      this.spawnParticles(ev.x, ev.y, 16, 0xe0f2fe, [60, 165], 4.8, 0.42);
+      this.spawnParticles(ev.x, ev.y, 10, 0x7dd3fc, [45, 130], 4.0, 0.36);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 3);
+      return;
+    }
+
+    if (ev.type === 'pounce_impact') {
+      const r = ev.radius ?? 34;
+      this.spawnShockwave(ev.x, ev.y, r, ev.isUltimate ? 0xfacc15 : 0xf59e0b, 0.32);
+      if (ev.isUltimate) {
+        this.spawnShockwave(ev.x, ev.y, r * 0.72, 0x38bdf8, 0.24);
+      }
+      this.spawnDebris(ev.x, ev.y, 6, ev.team, 0.6, 0.6);
+      this.spawnParticles(ev.x, ev.y, 10, 0xfacc15, [60, 145], 5.0, 0.32);
+      this.shakeIntensity = Math.max(this.shakeIntensity, ev.isUltimate ? 4.5 : 3);
+      return;
+    }
+
+    if (ev.type === 'yso_toss') {
+      const r = ev.radius ?? 28;
+      this.spawnShockwave(ev.x, ev.y, r, 0xfacc15, 0.26);
+      this.spawnParticles(ev.x, ev.y, 8, 0xfef08a, [55, 135], 4.4, 0.28);
+      this.spawnParticles(ev.x, ev.y, 5, 0x38bdf8, [40, 100], 3.4, 0.24);
       return;
     }
 
@@ -684,6 +724,12 @@ export class VfxLayer {
       } else if (ev.sourceDefId === 'lantoin') {
         this.spawnParticles(ev.x, ev.y, 6, 0x34d399, [50, 115], 4.4, 0.25);
         this.spawnParticles(ev.x, ev.y, 3, 0xfef08a, [40, 90], 3.4, 0.22);
+      } else if (ev.sourceDefId === 'elza') {
+        this.spawnParticles(ev.x, ev.y, 6, 0x7dd3fc, [50, 115], 4.2, 0.26);
+        this.spawnParticles(ev.x, ev.y, 4, 0xe0f2fe, [35, 90], 3.2, 0.22);
+      } else if (ev.sourceDefId === 'yso') {
+        this.spawnSlash(ev.x, ev.y, 'leoy');
+        this.spawnParticles(ev.x, ev.y, 7, 0xf59e0b, [60, 135], 4.8, 0.26);
       } else {
         this.spawnParticles(ev.x, ev.y, 6, 0xfde047, [55, 115], 4.8, 0.24);
       }
@@ -738,7 +784,11 @@ export class VfxLayer {
                     ? 0xf59e0b
                     : ev.sourceDefId === 'lantoin'
                       ? 0x34d399
-                      : 0xc8aa6e;
+                      : ev.sourceDefId === 'elza'
+                        ? 0x7dd3fc
+                        : ev.sourceDefId === 'yso'
+                          ? 0xf59e0b
+                          : 0xc8aa6e;
       this.spawnParticles(ev.x, ev.y, 8, sparkColor, [65, 135], 5.5, 0.3);
       if (ev.isUltimate) {
         this.spawnShockwave(
@@ -1073,6 +1123,28 @@ export class VfxLayer {
           .circle(proj.x, proj.y, 4.6)
           .fill({ color: 0x0ac8b9 })
           .stroke({ color: INK, width: 1.4 });
+      } else if (proj.style === 'elza_frost') {
+        // Éclat de givre d'Elza
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x7dd3fc, width: 5, alpha: 0.62 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 8,
+            proj.y + dy * 8,
+            proj.x + nx * 4.5,
+            proj.y + ny * 4.5,
+            proj.x - dx * 6,
+            proj.y - dy * 6,
+            proj.x - nx * 4.5,
+            proj.y - ny * 4.5,
+          ])
+          .fill({ color: 0xe0f2fe })
+          .stroke({ color: INK, width: 1.5 });
+        this.projectilesGfx.circle(proj.x, proj.y, 2.5).fill({ color: 0x7dd3fc });
       } else {
         // Orbe dorée arcanique de Tagi
         this.projectilesGfx

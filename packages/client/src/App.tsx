@@ -122,7 +122,8 @@ function extractHud(state: GameState): HudSnapshot {
         u.ultTimer > 0 ||
         u.ultTagiReady ||
         u.ultSaashaReady ||
-        u.ultAntonnReady
+        u.ultAntonnReady ||
+        u.ultYsoActive
     );
     ultimates.push({
       defId,

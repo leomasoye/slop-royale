@@ -82,6 +82,7 @@ export function toDisplayState(
       team: flipTeam(u.team),
       y: ARENA_HEIGHT - u.y,
       vy: -u.vy,
+      knockbackVy: -u.knockbackVy,
       facingUp: !u.facingUp,
       attackAngle: -u.attackAngle,
       targetId: flipTargetId(u.targetId),

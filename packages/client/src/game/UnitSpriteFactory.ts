@@ -731,7 +731,9 @@ export class UnitSpriteFactory {
         ? 0x94a3b8
         : isUnitPoisoned(unit)
           ? 0x86efac
-          : 0xffffff;
+          : unit.slowTimer > 0
+            ? 0x93c5fd
+            : 0xffffff;
     }
 
     if (!isFrozen) {
@@ -800,7 +802,11 @@ export class UnitSpriteFactory {
                         ? 0xf59e0b
                         : handle.def.id === 'lantoin'
                           ? 0x10b981
-                          : 0xfacc15;
+                          : handle.def.id === 'elza'
+                            ? 0x7dd3fc
+                            : handle.def.id === 'yso'
+                              ? 0xf59e0b
+                              : 0xfacc15;
         handle.castAura.visible = true;
         handle.castAura
           .circle(0, -r * 0.55, r * (0.9 + windupRatio * 0.45))
@@ -819,7 +825,8 @@ export class UnitSpriteFactory {
         } else if (
           handle.def.id === 'tagi' ||
           handle.def.id === 'saasha' ||
-          handle.def.id === 'lantoin'
+          handle.def.id === 'lantoin' ||
+          handle.def.id === 'elza'
         ) {
           offsetY = baseY - 2 - windupRatio * 4;
           scaleX *= 1 - windupRatio * 0.04;
@@ -857,7 +864,8 @@ export class UnitSpriteFactory {
           handle.def.id === 'tagi' ||
           handle.def.id === 'drogon' ||
           handle.def.id === 'saasha' ||
-          handle.def.id === 'lantoin'
+          handle.def.id === 'lantoin' ||
+          handle.def.id === 'elza'
         ) {
           // Recul du souffle / sort / tir à l'arc
           offsetX = -cosA * 7 * snap;
@@ -915,6 +923,21 @@ export class UnitSpriteFactory {
       offsetY -= arc * 18;
       scaleX *= 1 + (slamT > 0.7 ? 0.18 * (1 - slamT) * 3 : 0.08 * arc);
       scaleY *= 1 - (slamT > 0.7 ? 0.16 * (1 - slamT) * 3 : 0);
+    }
+
+    if (!isFrozen && unit.pounceTimer > 0 && unit.pounceDuration > 0) {
+      const t = 1 - unit.pounceTimer / unit.pounceDuration;
+      const arc = Math.sin(t * Math.PI);
+      offsetY -= arc * 22;
+      scaleX *= 1 + 0.12 * arc;
+      scaleY *= 1 - 0.06 * arc;
+    }
+
+    if (!isFrozen && unit.knockbackTimer > 0) {
+      const kbNorm = Math.min(1, unit.knockbackTimer / 0.22);
+      const hop = Math.sin(kbNorm * Math.PI);
+      offsetY -= hop * 16;
+      rot += (unit.knockbackVx >= 0 ? 1 : -1) * 0.22 * hop;
     }
 
     handle.body.x = offsetX;
@@ -1119,6 +1142,26 @@ export class UnitSpriteFactory {
         .stroke({ color: 0x34d399, width: 2.3, alpha: 0.9 })
         .circle(0, centerY, pulseR * 0.74)
         .stroke({ color: 0xfef08a, width: 1.5, alpha: 0.82 });
+    } else if (unit.defId === 'elza' && unit.ultTimer > 0) {
+      const centerY = -r * 0.85;
+      const pulseR = r * (1.36 + 0.12 * Math.sin(elapsed * 8));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, pulseR)
+        .fill({ color: 0x7dd3fc, alpha: 0.16 })
+        .stroke({ color: 0x7dd3fc, width: 2.3, alpha: 0.9 })
+        .circle(0, centerY, pulseR * 0.74)
+        .stroke({ color: 0xe0f2fe, width: 1.5, alpha: 0.82 });
+    } else if (unit.defId === 'yso' && unit.ultYsoActive) {
+      const centerY = -r * 0.82;
+      const pulseR = r * (1.34 + 0.14 * Math.sin(elapsed * 10));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, pulseR)
+        .fill({ color: 0xf59e0b, alpha: 0.14 })
+        .stroke({ color: 0xfacc15, width: 2.4, alpha: 0.9 })
+        .circle(0, centerY, pulseR * 0.76)
+        .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.78 });
     }
 
     // Marque de provocation (ciblant AL de force)
@@ -1155,6 +1198,13 @@ export class UnitSpriteFactory {
           .fill({ color: 0x86efac, alpha: 0.9 })
           .stroke({ color: 0x14532d, width: 0.9 });
       }
+    }
+
+    if (unit.slowTimer > 0 && handle.container.alpha > 0) {
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, isFlying ? 18 : 4, r * 1.15, r * 0.58)
+        .stroke({ color: 0x93c5fd, width: 2, alpha: 0.8 });
     }
   }
 }

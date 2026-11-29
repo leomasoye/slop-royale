@@ -8,11 +8,13 @@ BASE_CARDS = (
     "card-aleix.png",
     "card-antonn.png",
     "card-drogon.png",
+    "card-elza.png",
     "card-lantoin.png",
     "card-leoy.png",
     "card-saasha.png",
     "card-tagi.png",
     "card-viktor.png",
+    "card-yso.png",
 )
 
 
