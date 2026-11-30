@@ -11,7 +11,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     stats: {
       hp: 240,
       damage: 165,
-      attackInterval: 1.85,
+      attackInterval: 2,
       attackWindup: 0.55,
       range: 175,
       moveSpeed: 42,
@@ -33,7 +33,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         'La prochaine attaque lance une orbe géante perforante qui traverse tous les ennemis (dégâts ×2).',
       maxCharge: 100,
-      chargePerDamage: 0.14,
+      chargePerDamage: 0.1,
       chargePerKill: 25,
       damageMultiplier: 2,
     },
@@ -58,8 +58,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 760,
-      damage: 120,
+      hp: 1000,
+      damage: 150,
       attackInterval: 1.0,
       attackWindup: 0.28,
       range: 28,
@@ -125,12 +125,12 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       name: 'Égide du Colosse',
       shortLabel: '+500 Bouclier',
       description:
-        'Octroie 500 PV de bouclier gris pendant 10s qui absorbent les dégâts avant sa vie.',
+        'Octroie 1000 PV de bouclier gris pendant 10s qui absorbent les dégâts avant sa vie.',
       maxCharge: 100,
       chargePerDamage: 0.055,
       chargePerKill: 12,
       durationSec: 10,
-      shieldHp: 500,
+      shieldHp: 1000,
     },
     visuals: {
       cardArt: '/assets/cards/card-aleix.png',
@@ -153,7 +153,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 380,
+      hp: 420,
       damage: 90,
       attackInterval: 0.48,
       attackWindup: 0.14,
@@ -251,7 +251,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 175,
-      damage: 58,
+      damage: 62,
       attackInterval: 0.78,
       attackWindup: 0.22,
       range: 135,
@@ -415,8 +415,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     },
     behaviors: {
       projectileId: 'lantoin_bolt',
-      healAmount: 50,
-      healRange: 165,
+      healAmount: 70,
+      healRange: 145,
       healSearchRadius: 250,
     },
     ultimate: {

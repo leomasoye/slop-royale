@@ -114,12 +114,16 @@ export function MatchEndModal({
     }))
     .sort((a, b) => b.damageDealt - a.damageDealt || b.cardsPlayed - a.cardsPlayed);
 
+  const getMvpScore = (entry: (typeof unitEntries)[number]) =>
+    entry.damageDealt + entry.damageTanked * 0.8 + entry.healingDone * 0.6;
+
   const mvpEntry =
-    unitEntries.find((u) => u.damageDealt > 0) ??
-    [...unitEntries].sort((a, b) => b.damageTanked - a.damageTanked).find((u) => u.damageTanked > 0) ??
-    [...unitEntries].sort((a, b) => b.healingDone - a.healingDone).find((u) => u.healingDone > 0) ??
-    unitEntries[0] ??
-    null;
+    [...unitEntries].sort(
+      (a, b) =>
+        getMvpScore(b) - getMvpScore(a) ||
+        b.damageDealt - a.damageDealt ||
+        b.cardsPlayed - a.cardsPlayed
+    )[0] ?? null;
 
   const getMetricValue = (entry: (typeof unitEntries)[number]) => {
     if (unitMetric === 'tanked') return entry.damageTanked;
@@ -397,7 +401,7 @@ export function MatchEndModal({
             </div>
           </div>
 
-          {/* Troupe MVP (plus gros dégâts infligés) */}
+          {/* Troupe MVP (score pondéré : dégâts + 0.8× tankés + 0.6× soins) */}
           {mvpEntry && (
             <div className="royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 border-[#C8AA6E]/60">
               <div className="w-14 h-14 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E] bg-[#060D1A]">

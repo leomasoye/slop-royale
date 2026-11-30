@@ -134,6 +134,7 @@ export class ArenaRenderer {
   private zonesLayer = new PIXI.Graphics();
   private pendingLayer = new PIXI.Graphics();
   private unitsLayer = new PIXI.Container();
+  private towerHudLayer = new PIXI.Container();
   private timeStopOverlay = new PIXI.Graphics();
   private vfxLayer = new VfxLayer();
   private frozenEnvTime = 0;
@@ -358,11 +359,12 @@ export class ArenaRenderer {
       .stroke({ color: isTraining ? 0xd97706 : 0xc8aa6e, width: 2, alpha: 0.85 });
     this.world.addChild(border);
 
-    // 6. Zones d'effet, Déploiements, Unités, Donjons Royaux, VFX et Fantôme
+    // 6. Zones d'effet, Déploiements, Unités + Donjons Royaux (triés en Y), Barres de vie des tours, VFX et Fantôme
     this.world.addChild(this.zonesLayer);
     this.world.addChild(this.pendingLayer);
     this.unitsLayer.sortableChildren = true;
     this.world.addChild(this.unitsLayer);
+    this.world.addChild(this.towerHudLayer);
     this.towerVisuals[1] = this.createTowerVisual(1);
     this.towerVisuals[0] = isTraining ? null : this.createTowerVisual(0);
     this.timeStopOverlay.visible = false;
@@ -394,6 +396,10 @@ export class ArenaRenderer {
     const isTrainingTower = this.arenaMode === 'training' && team === 1;
     const container = new PIXI.Container();
     container.position.set(cfg.x, cfg.y);
+    container.zIndex = cfg.y;
+
+    const hudContainer = new PIXI.Container();
+    hudContainer.position.set(cfg.x, cfg.y);
 
     const intactGroup = new PIXI.Container();
 
@@ -547,7 +553,7 @@ export class ArenaRenderer {
     });
     tag.anchor.set(0.5);
     tag.y = team === 0 ? r + 16 : -r - 16;
-    container.addChild(tag);
+    hudContainer.addChild(tag);
 
     // Barre de PV Hextech sertie d'obsidienne & or
     const barW = isTrainingTower ? 118 : 104;
@@ -558,15 +564,15 @@ export class ArenaRenderer {
       .roundRect(-barW / 2 - 2, barY - 2, barW + 4, 16, 4)
       .fill({ color: 0x091428 })
       .stroke({ color: 0xc8aa6e, width: 1.5 });
-    container.addChild(hpFrame);
+    hudContainer.addChild(hpFrame);
 
     const hpTrailFill = new PIXI.Graphics();
     hpTrailFill.position.set(-barW / 2, barY);
-    container.addChild(hpTrailFill);
+    hudContainer.addChild(hpTrailFill);
 
     const hpFill = new PIXI.Graphics();
     hpFill.position.set(-barW / 2, barY);
-    container.addChild(hpFill);
+    hudContainer.addChild(hpFill);
 
     const hpText = new PIXI.Text({
       text: isTrainingTower ? '10 000' : `${cfg.maxHp}`,
@@ -580,9 +586,10 @@ export class ArenaRenderer {
     });
     hpText.anchor.set(0.5);
     hpText.position.set(0, barY + 6);
-    container.addChild(hpText);
+    hudContainer.addChild(hpText);
 
-    this.world.addChild(container);
+    this.unitsLayer.addChild(container);
+    this.towerHudLayer.addChild(hudContainer);
     return {
       container,
       intactGroup,
@@ -674,6 +681,7 @@ export class ArenaRenderer {
 
     for (const visual of this.towerVisuals) {
       if (!visual) continue;
+      visual.container.zIndex = TOWERS[visual.team].y;
       visual.explosion = createInitialExplosionState();
       visual.intactGroup.visible = true;
       visual.intactGroup.position.set(0, 0);
@@ -773,6 +781,7 @@ export class ArenaRenderer {
           if (!exp.mainBlastDone) {
             exp.mainBlastDone = true;
             this.vfxLayer.spawnTowerMainExplosion(tower.x, tower.y, teamId);
+            visual.container.zIndex = -1000;
             visual.intactGroup.visible = false;
             visual.intactGroup.position.set(0, 0);
             visual.intactGroup.scale.set(1, 1);
@@ -816,6 +825,7 @@ export class ArenaRenderer {
           }
         }
       } else {
+        visual.container.zIndex = TOWERS[teamId].y;
         visual.intactGroup.visible = true;
         visual.rubbleGroup.visible = false;
         visual.intactGroup.y = 0;
