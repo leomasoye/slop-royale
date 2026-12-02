@@ -41,7 +41,6 @@ export type ParticleMotif =
   | 'shadow_wisp';
 
 export type GroundDecalKind = 'none' | 'scorch' | 'crater' | 'frost' | 'venom' | 'claw';
-export type CalloutTone = 'gold' | 'cyan' | 'violet' | 'crimson' | 'emerald' | 'frost' | 'amber';
 
 export interface CharacterFeedbackDef {
   weight: UnitWeightClass;
@@ -51,7 +50,6 @@ export interface CharacterFeedbackDef {
   accentColor: number;
   secondaryColor?: number;
   groundDecal?: GroundDecalKind;
-  ultimateCalloutTone?: CalloutTone;
   hitstopSec?: number;
 }
 export type UltimateKind =

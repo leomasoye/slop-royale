@@ -15,7 +15,6 @@ import {
   isUnitLeoyTimeStop,
   isUnitStealthed,
   type ArenaMode,
-  type FxEvent,
   type GameState,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
@@ -114,8 +113,21 @@ interface TowerVisual {
   baseScale: number;
   team: 0 | 1;
   damageSmokeCooldown: number;
+  muzzleGlintGfx: PIXI.Graphics;
   explosion: TowerExplosionState;
 }
+
+interface DeathGhost {
+  display: PIXI.Container;
+  vx: number;
+  vy: number;
+  spin: number;
+  age: number;
+  ttl: number;
+  maxAlpha: number;
+}
+
+const MAX_DEATH_GHOSTS = 12;
 
 interface AfterimageItem {
   sprite: PIXI.Sprite;
@@ -170,9 +182,11 @@ export class ArenaRenderer {
     },
   });
   private zonesLayer = new PIXI.Graphics();
+  private aggroPreviewGfx = new PIXI.Graphics();
   private envRipplesGfx = new PIXI.Graphics();
   private pendingLayer = new PIXI.Graphics();
   private afterimageLayer = new PIXI.Container();
+  private deathGhostsLayer = new PIXI.Container();
   private unitsLayer = new PIXI.Container();
   private towerHudLayer = new PIXI.Container();
   private ambientLayer = new PIXI.Container();
@@ -189,7 +203,12 @@ export class ArenaRenderer {
 
   private seenProjectileIds = new Set<string>();
   private seenPendingDeployIds = new Set<string>();
+  private prevUltCharges: Record<string, number> = {};
+  private previewActive = false;
+  private previewCardId: string | null = null;
+  private previewPos: { x: number; y: number } | null = null;
   private afterimages: AfterimageItem[] = [];
+  private deathGhosts: DeathGhost[] = [];
   private ambientMotes: AmbientMote[] = [];
   private groundRipples: GroundRipple[] = [];
 
@@ -205,10 +224,6 @@ export class ArenaRenderer {
 
   constructor(arenaMode: ArenaMode = 'standard') {
     this.arenaMode = arenaMode;
-  }
-
-  setOnUltimateActivated(cb: ((ev: FxEvent) => void) | undefined): void {
-    this.vfxLayer.onUltimateActivated = cb;
   }
 
   triggerInvalidPlacementFeedback(x: number, y: number): void {
@@ -420,12 +435,14 @@ export class ArenaRenderer {
       .stroke({ color: isTraining ? 0xd97706 : 0xc8aa6e, width: 2, alpha: 0.85 });
     this.world.addChild(border);
 
-    // 6. Marques au sol, Zones d'effet, Ondes d'eau/pas, Déploiements, Afterimages, Unités + Donjons Royaux (triés en Y), Barres de vie des tours, Ambiance, VFX et Fantôme
+    // 6. Marques au sol, Zones d'effet, Aperçu tactique, Ondes d'eau/pas, Déploiements, Afterimages, Fantômes de mort, Unités + Donjons Royaux (triés en Y), Barres de vie des tours, Ambiance, VFX et Fantôme
     this.world.addChild(this.vfxLayer.decalsContainer);
     this.world.addChild(this.zonesLayer);
+    this.world.addChild(this.aggroPreviewGfx);
     this.world.addChild(this.envRipplesGfx);
     this.world.addChild(this.pendingLayer);
     this.world.addChild(this.afterimageLayer);
+    this.world.addChild(this.deathGhostsLayer);
     this.unitsLayer.sortableChildren = true;
     this.world.addChild(this.unitsLayer);
     this.world.addChild(this.towerHudLayer);
@@ -552,6 +569,10 @@ export class ArenaRenderer {
 
     const poisonGfx = new PIXI.Graphics();
     intactGroup.addChild(poisonGfx);
+
+    const muzzleGlintGfx = new PIXI.Graphics();
+    muzzleGlintGfx.position.set(0, -r * 0.62);
+    intactGroup.addChild(muzzleGlintGfx);
 
     container.addChild(intactGroup);
 
@@ -704,6 +725,7 @@ export class ArenaRenderer {
       baseScale,
       team,
       damageSmokeCooldown: 0.5,
+      muzzleGlintGfx,
       explosion: createInitialExplosionState(),
     };
   }
@@ -739,6 +761,9 @@ export class ArenaRenderer {
     cursorPos: { x: number; y: number } | null
   ): void {
     this.deployOverlay.visible = active && cardId !== null;
+    this.previewActive = active && cardId !== null;
+    this.previewCardId = cardId;
+    this.previewPos = cursorPos ? { x: cursorPos.x, y: cursorPos.y } : null;
 
     if (!active || !cardId || !cursorPos) {
       this.ghostContainer.visible = false;
@@ -823,12 +848,19 @@ export class ArenaRenderer {
     this.timeStopTickTimer = 0;
     this.seenProjectileIds.clear();
     this.seenPendingDeployIds.clear();
+    this.prevUltCharges = {};
+    this.previewActive = false;
+    this.previewCardId = null;
+    this.previewPos = null;
     this.groundRipples = [];
     this.envRipplesGfx.clear();
+    this.aggroPreviewGfx.clear();
     audioEngine.setTimeStop(false);
 
     for (const af of this.afterimages) af.sprite.destroy();
     this.afterimages = [];
+    for (const dg of this.deathGhosts) dg.display.destroy({ children: true });
+    this.deathGhosts = [];
 
     this.zonesLayer.clear();
     this.timeStopOverlay.clear();
@@ -855,6 +887,7 @@ export class ArenaRenderer {
       visual.rubbleGroup.scale.set(1, 1);
       visual.cracksGfx.clear();
       visual.poisonGfx.clear();
+      visual.muzzleGlintGfx.clear();
       visual.hpFrame.alpha = 1;
       visual.hpTrailFill.alpha = 1;
       visual.hpFill.alpha = 1;
@@ -1001,6 +1034,7 @@ export class ArenaRenderer {
             visual.intactGroup.scale.set(1, 1);
             visual.intactGroup.rotation = 0;
             visual.cracksGfx.clear();
+            visual.muzzleGlintGfx.clear();
             visual.rubbleGroup.visible = true;
           }
 
@@ -1070,6 +1104,36 @@ export class ArenaRenderer {
         if (visual.flashSprite) {
           visual.flashSprite.visible = tower.hitFlash > 0;
           visual.flashSprite.alpha = 0.75;
+        }
+
+        // Télégraphe lumineux 0.18s avant un tir de donjon
+        visual.muzzleGlintGfx.clear();
+        if (tower.targetId !== null && tower.attackCooldown > 0 && tower.attackCooldown <= 0.18) {
+          const chargeT = 1 - tower.attackCooldown / 0.18;
+          const glintR = 4 + chargeT * 9.5;
+          const glintColor = i === 0 ? 0xfef08a : 0xfb7185;
+          visual.muzzleGlintGfx
+            .poly([
+              0,
+              -glintR,
+              glintR * 0.28,
+              -glintR * 0.28,
+              glintR,
+              0,
+              glintR * 0.28,
+              glintR * 0.28,
+              0,
+              glintR,
+              -glintR * 0.28,
+              glintR * 0.28,
+              -glintR,
+              0,
+              -glintR * 0.28,
+              -glintR * 0.28,
+            ])
+            .fill({ color: glintColor, alpha: 0.45 + chargeT * 0.5 })
+            .circle(0, 0, 2.2 + chargeT * 2.5)
+            .fill({ color: 0xffffff, alpha: 0.9 });
         }
 
         // Légère impulsion / recul au tir + tremblement à l'impact
@@ -1277,6 +1341,16 @@ export class ArenaRenderer {
         unitFrozen
       );
 
+      // Détection de bris de bouclier (ex. Aleix)
+      if (handle.prevShieldHp > 0 && unit.shieldHp <= 0 && unit.hp > 0) {
+        const rad = handle.def.stats.hitRadius * handle.def.visuals.scale;
+        this.vfxLayer.spawnShieldShatter(unit.x, unit.y - rad * 0.8, rad);
+      }
+      handle.prevShieldHp = unit.shieldHp;
+      handle.lastX = unit.x;
+      handle.lastY = unit.y;
+      handle.lastFacingLeft = unit.facingLeft;
+
       if (!frozenByHitstop && !unitFrozen) {
         const isAfterimageActive =
           (unit.defId === 'leoy' && isUnitLeoyTimeStop(unit)) ||
@@ -1407,9 +1481,176 @@ export class ArenaRenderer {
 
     for (const [id, handle] of this.unitHandles) {
       if (!activeIds.has(id)) {
+        // Projection de mort cartoon (fantôme éjecté 0.28s)
+        if (!frozenByHitstop && handle.container.alpha > 0.05) {
+          while (this.deathGhosts.length >= MAX_DEATH_GHOSTS) {
+            const old = this.deathGhosts.shift();
+            old?.display.destroy({ children: true });
+          }
+          const ghostContainer = new PIXI.Container();
+          ghostContainer.position.set(handle.lastX, handle.lastY);
+          if (handle.mainSprite && handle.mainSprite.texture) {
+            const sp = new PIXI.Sprite(handle.mainSprite.texture);
+            sp.anchor.copyFrom(handle.mainSprite.anchor);
+            sp.scale.copyFrom(handle.mainSprite.scale);
+            if (handle.lastFacingLeft) sp.scale.x *= -1;
+            sp.tint = 0xffffff;
+            ghostContainer.addChild(sp);
+          } else {
+            const r = handle.def.stats.hitRadius * handle.def.visuals.scale;
+            const g = new PIXI.Graphics();
+            g.circle(0, -r * 0.75, r)
+              .fill({ color: 0xfef08a })
+              .stroke({ color: INK, width: 2 });
+            ghostContainer.addChild(g);
+          }
+          this.deathGhostsLayer.addChild(ghostContainer);
+          const dir = handle.lastFacingLeft ? 1 : -1;
+          this.deathGhosts.push({
+            display: ghostContainer,
+            vx: dir * (48 + Math.random() * 28),
+            vy: -88,
+            spin: dir * 7.5,
+            age: 0,
+            ttl: 0.28,
+            maxAlpha: 0.88,
+          });
+        }
+
         this.unitsLayer.removeChild(handle.container);
         handle.container.destroy({ children: true });
         this.unitHandles.delete(id);
+      }
+    }
+
+    // Mise à jour des fantômes d'éjection de mort
+    if (!frozenByHitstop) {
+      const nextDeathGhosts: DeathGhost[] = [];
+      for (const dg of this.deathGhosts) {
+        dg.age += dt;
+        if (dg.age >= dg.ttl) {
+          dg.display.destroy({ children: true });
+          continue;
+        }
+        const t = dg.age / dg.ttl;
+        dg.vy += 360 * dt;
+        dg.display.x += dg.vx * dt;
+        dg.display.y += dg.vy * dt;
+        dg.display.rotation += dg.spin * dt;
+        dg.display.scale.set(1 + t * 0.14, Math.max(0.35, 1 - t * 0.55));
+        dg.display.alpha = dg.maxAlpha * (1 - t);
+        nextDeathGhosts.push(dg);
+      }
+      this.deathGhosts = nextDeathGhosts;
+    }
+
+    // Orbes d'énergie vers les boutons d'Ultime quand une charge grimpe nettement
+    const myPlayer = state.players[0];
+    const deckLen = Math.max(1, myPlayer.deck.length);
+    for (let slot = 0; slot < myPlayer.deck.length; slot++) {
+      const defId = myPlayer.deck[slot]!;
+      const currCharge = myPlayer.ultimateCharges[defId] ?? 0;
+      const prevCharge = this.prevUltCharges[defId];
+      if (prevCharge !== undefined && currCharge - prevCharge >= 6) {
+        const def = getCharacterDef(defId);
+        const allyCaster = state.units.find(
+          (u) => u.team === 0 && u.defId === defId && u.hp > 0
+        );
+        let recentDeath: (typeof state.fxEvents)[number] | undefined;
+        for (let fi = state.fxEvents.length - 1; fi >= 0; fi--) {
+          const ev = state.fxEvents[fi]!;
+          if (ev.type === 'death' && ev.team === 1) {
+            recentDeath = ev;
+            break;
+          }
+        }
+        const origin = recentDeath ?? allyCaster;
+        if (origin) {
+          const targetX = ARENA_WIDTH * ((slot + 0.5) / deckLen);
+          const targetY = ARENA_HEIGHT - 4;
+          const orbColor = def.feedback?.accentColor ?? 0xfacc15;
+          const orbCount = currCharge - prevCharge >= 20 ? 2 : 1;
+          for (let k = 0; k < orbCount; k++) {
+            this.vfxLayer.spawnUltChargeOrb(
+              origin.x + (k === 1 ? 10 : 0),
+              origin.y - 12,
+              targetX,
+              targetY,
+              orbColor
+            );
+          }
+        }
+      }
+      this.prevUltCharges[defId] = currCharge;
+    }
+
+    // Aperçu d'aggro tactique et courbe de pose pendant le drag
+    this.aggroPreviewGfx.clear();
+    if (this.deployOverlay.visible) {
+      this.deployOverlay.alpha = 0.88 + 0.12 * Math.sin(this.visualTime * 6);
+    }
+    if (
+      this.previewActive &&
+      this.previewCardId &&
+      this.previewPos &&
+      isInsideDeployZone(0, this.previewPos.x, this.previewPos.y)
+    ) {
+      const pDef = getCharacterDef(this.previewCardId);
+      const px = this.previewPos.x;
+      const py = this.previewPos.y;
+      const startX = ARENA_WIDTH * 0.5;
+      const startY = ARENA_HEIGHT;
+      const ctrlX = (startX + px) * 0.5;
+      const ctrlY = Math.min(startY, py) - 24;
+
+      this.aggroPreviewGfx
+        .moveTo(startX, startY)
+        .quadraticCurveTo(ctrlX, ctrlY, px, py)
+        .stroke({ color: 0x0ac8b9, width: 2.2, alpha: 0.24 });
+
+      const pulse = 0.92 + 0.08 * Math.sin(this.visualTime * 10);
+      const targetsFilter = pDef.targeting.targets;
+      if (targetsFilter !== 'buildings') {
+        const candidates: Array<{ x: number; y: number; dist: number }> = [];
+        for (const u of state.units) {
+          if (u.team !== 1 || u.hp <= 0 || isUnitStealthed(u)) continue;
+          const uDef = getCharacterDef(u.defId);
+          if (targetsFilter === 'ground' && uDef.targeting.layer !== 'ground') continue;
+          if (targetsFilter === 'air' && uDef.targeting.layer !== 'air') continue;
+
+          const dist = Math.hypot(u.x - px, u.y - py);
+          if (dist <= pDef.stats.aggroRadius + uDef.stats.hitRadius) {
+            const inAttackRange = dist <= pDef.stats.range + uDef.stats.hitRadius;
+            const ringCol = inAttackRange ? 0xfacc15 : 0x0ac8b9;
+            const ringR = (uDef.stats.hitRadius * uDef.visuals.scale + 7) * pulse;
+            this.aggroPreviewGfx
+              .ellipse(u.x, u.y + 4, ringR, ringR * 0.54)
+              .stroke({ color: ringCol, width: inAttackRange ? 2.4 : 1.8, alpha: 0.85 });
+            candidates.push({ x: u.x, y: u.y, dist });
+          }
+        }
+        candidates.sort((a, b) => a.dist - b.dist);
+        for (let i = 0; i < Math.min(2, candidates.length); i++) {
+          const c = candidates[i]!;
+          this.aggroPreviewGfx
+            .moveTo(px, py)
+            .lineTo(c.x, c.y)
+            .stroke({ color: 0xfacc15, width: 1.5, alpha: 0.35 });
+        }
+      }
+
+      if (pDef.behaviors?.healRange) {
+        const healR = pDef.behaviors.healRange;
+        for (const u of state.units) {
+          if (u.team !== 0 || u.hp <= 0 || u.hp >= u.maxHp) continue;
+          const uDef = getCharacterDef(u.defId);
+          if (Math.hypot(u.x - px, u.y - py) <= healR + uDef.stats.hitRadius) {
+            const ringR = (uDef.stats.hitRadius * uDef.visuals.scale + 7) * pulse;
+            this.aggroPreviewGfx
+              .ellipse(u.x, u.y + 4, ringR, ringR * 0.54)
+              .stroke({ color: 0x34d399, width: 2.2, alpha: 0.85 });
+          }
+        }
       }
     }
 
@@ -1460,6 +1701,8 @@ export class ArenaRenderer {
     this.resizeObserver = null;
     for (const af of this.afterimages) af.sprite.destroy();
     this.afterimages = [];
+    for (const dg of this.deathGhosts) dg.display.destroy({ children: true });
+    this.deathGhosts = [];
     for (const m of this.ambientMotes) m.gfx.destroy();
     this.ambientMotes = [];
     this.vfxLayer.reset();

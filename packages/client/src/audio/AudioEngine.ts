@@ -45,6 +45,15 @@ class SlopAudioEngine {
   private lastPlayed = new Map<string, number>();
   private listeners = new Set<() => void>();
 
+  private ambienceGain: GainNode | null = null;
+  private ambienceSource: AudioBufferSourceNode | null = null;
+  private ambienceDrumInterval: number | null = null;
+  private ambienceDrumIntervalMs = 0;
+  private ambienceDesired: { active: boolean; intensity: 0 | 1 | 2 } = {
+    active: false,
+    intensity: 0,
+  };
+
   constructor() {
     this.muted = this.loadMutedPref();
   }
@@ -97,6 +106,7 @@ class SlopAudioEngine {
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.85, now, 0.02);
     }
+    this.syncAmbience();
     this.notify();
   }
 
@@ -113,7 +123,11 @@ class SlopAudioEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().then(() => {
+        this.syncAmbience();
+      }).catch(() => {});
+    } else {
+      this.syncAmbience();
     }
   }
 
@@ -167,6 +181,11 @@ class SlopAudioEngine {
       this.heroBus = heroBus;
       this.duckGain = duckGain;
       this.timeStopFilter = timeStopFilter;
+
+      const ambienceGain = ctx.createGain();
+      ambienceGain.gain.value = 0;
+      ambienceGain.connect(timeStopFilter);
+      this.ambienceGain = ambienceGain;
 
       this.createNoiseBuffers(ctx);
       return ctx;
@@ -457,6 +476,7 @@ class SlopAudioEngine {
         });
       }
     }
+    this.syncAmbience();
   }
 
   playTimeStopTick(): void {
@@ -1536,6 +1556,146 @@ class SlopAudioEngine {
       gain: 0.12,
       pan,
     });
+  }
+
+  playShieldShatter(x: number): void {
+    if (!this.canPlay('shield_shatter', 90)) return;
+    const pan = this.panFromArenaX(x);
+    this.playNoiseBurst({
+      noise: 'white',
+      filterType: 'highpass',
+      freqStart: 2200,
+      duration: 0.12,
+      gain: 0.14,
+      pan,
+    });
+    this.playMetallicPartials({
+      fundamental: jitter(1180, 0.05),
+      ratios: [1, 1.62, 2.38, 3.41],
+      duration: 0.22,
+      gain: 0.09,
+      pan,
+    });
+    this.playMetallicPartials({
+      fundamental: jitter(1640, 0.05),
+      ratios: [1, 1.54, 2.45],
+      duration: 0.18,
+      gain: 0.075,
+      pan,
+      delay: 0.045,
+    });
+    this.playThump({
+      freqStart: 210,
+      freqEnd: 72,
+      duration: 0.08,
+      gain: 0.09,
+      pan,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dynamic Arena Ambience (Courtyard Breeze + Escalating Distant War-Drum)
+  // ---------------------------------------------------------------------------
+
+  setMatchAmbience(active: boolean, intensity: 0 | 1 | 2): void {
+    if (
+      this.ambienceDesired.active === active &&
+      this.ambienceDesired.intensity === intensity
+    ) {
+      return;
+    }
+    this.ambienceDesired = { active, intensity };
+    this.syncAmbience();
+  }
+
+  private stopAmbienceBed(): void {
+    if (this.ambienceSource) {
+      try {
+        this.ambienceSource.stop();
+        this.ambienceSource.disconnect();
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.ambienceSource = null;
+    }
+    if (this.ctx && this.ambienceGain) {
+      this.ambienceGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  private clearAmbienceDrum(): void {
+    if (this.ambienceDrumInterval !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.ambienceDrumInterval);
+      this.ambienceDrumInterval = null;
+      this.ambienceDrumIntervalMs = 0;
+    }
+  }
+
+  private playAmbienceDrumPulse(intensity: 1 | 2): void {
+    if (this.muted || this.timeStopActive) return;
+    const gain = intensity === 2 ? 0.062 : 0.042;
+    this.playThump({
+      freqStart: jitter(92, 0.04),
+      freqEnd: 42,
+      duration: 0.16,
+      gain,
+    });
+    this.playThump({
+      freqStart: jitter(84, 0.04),
+      freqEnd: 38,
+      duration: 0.14,
+      gain: gain * 0.72,
+      delay: 0.14,
+    });
+  }
+
+  private syncAmbience(): void {
+    const { active, intensity } = this.ambienceDesired;
+    if (!active || this.muted || !this.ctx || this.ctx.state !== 'running') {
+      this.stopAmbienceBed();
+      this.clearAmbienceDrum();
+      return;
+    }
+
+    // Layer A: Calm Courtyard Breeze Bed
+    if (!this.ambienceSource && this.pinkBuffer && this.ambienceGain) {
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.pinkBuffer;
+        src.loop = true;
+
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 360;
+        bp.Q.value = 0.7;
+
+        src.connect(bp);
+        bp.connect(this.ambienceGain);
+        src.start();
+        this.ambienceSource = src;
+      } catch {
+        this.ambienceSource = null;
+      }
+    }
+    if (this.ambienceGain) {
+      const targetBedGain = intensity === 0 ? 0.022 : intensity === 1 ? 0.028 : 0.032;
+      this.ambienceGain.gain.setTargetAtTime(targetBedGain, this.ctx.currentTime, 0.35);
+    }
+
+    // Layer B: Distant War-Drum Pulse when intensity >= 1 and not frozen
+    if (intensity >= 1 && !this.timeStopActive && typeof window !== 'undefined') {
+      const drumLevel: 1 | 2 = intensity === 2 ? 2 : 1;
+      const targetMs = drumLevel === 2 ? 520 : 760;
+      if (this.ambienceDrumInterval === null || this.ambienceDrumIntervalMs !== targetMs) {
+        this.clearAmbienceDrum();
+        this.ambienceDrumIntervalMs = targetMs;
+        this.ambienceDrumInterval = window.setInterval(() => {
+          this.playAmbienceDrumPulse(drumLevel);
+        }, targetMs);
+      }
+    } else {
+      this.clearAmbienceDrum();
+    }
   }
 }
 

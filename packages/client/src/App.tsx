@@ -46,11 +46,7 @@ import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
 import { LobbyOverlay, type OnlineAction } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
-import {
-  MatchPhaseOverlay,
-  useMatchPhaseAlerts,
-  type UltimateCallout,
-} from './ui/MatchPhaseOverlay';
+import { MatchPhaseOverlay, useMatchPhaseAlerts } from './ui/MatchPhaseOverlay';
 import { OnlineRoomModal } from './ui/OnlineRoomModal';
 import { UltimateBar, type UltimateHudItem } from './ui/UltimateBar';
 import { extractRoomCode } from './utils/clipboard';
@@ -229,10 +225,7 @@ export default function App() {
   );
   const [showEndModal, setShowEndModal] = useState(false);
   const [matchKey, setMatchKey] = useState(0);
-  const [ultimateCallout, setUltimateCallout] = useState<UltimateCallout | null>(null);
   const [invalidPulseCardId, setInvalidPulseCardId] = useState<string | null>(null);
-  const ultCalloutTimerRef = useRef<number | null>(null);
-  const ultCalloutIdRef = useRef(1);
   const invalidPulseTimerRef = useRef<number | null>(null);
 
   // Déverrouillage AudioContext dès la première interaction utilisateur
@@ -247,15 +240,10 @@ export default function App() {
   }, []);
 
   const clearTransientFeedback = useCallback(() => {
-    if (ultCalloutTimerRef.current !== null) {
-      window.clearTimeout(ultCalloutTimerRef.current);
-      ultCalloutTimerRef.current = null;
-    }
     if (invalidPulseTimerRef.current !== null) {
       window.clearTimeout(invalidPulseTimerRef.current);
       invalidPulseTimerRef.current = null;
     }
-    setUltimateCallout(null);
     setInvalidPulseCardId(null);
   }, []);
 
@@ -648,18 +636,6 @@ export default function App() {
 
     const arenaMode: ArenaMode = mode === 'training' ? 'training' : 'standard';
     const renderer = new ArenaRenderer(arenaMode);
-    renderer.setOnUltimateActivated((ev) => {
-      if (!ev.sourceDefId) return;
-      const calloutId = ultCalloutIdRef.current++;
-      setUltimateCallout({ id: calloutId, defId: ev.sourceDefId, team: ev.team });
-      if (ultCalloutTimerRef.current !== null) {
-        window.clearTimeout(ultCalloutTimerRef.current);
-      }
-      ultCalloutTimerRef.current = window.setTimeout(() => {
-        ultCalloutTimerRef.current = null;
-        setUltimateCallout((curr) => (curr?.id === calloutId ? null : curr));
-      }, 900);
-    });
     rendererRef.current = renderer;
     let mounted = true;
 
@@ -758,6 +734,33 @@ export default function App() {
     mode === 'training'
       ? hudState.enemyHp <= 0
       : hudState.myHp <= 0 || hudState.enemyHp <= 0;
+
+  useEffect(() => {
+    const active = screen === 'arena' && hudState.status === 'playing';
+    const lowTower =
+      (mode !== 'training' && hudState.myHp / Math.max(1, hudState.myMaxHp) < 0.3) ||
+      hudState.enemyHp / Math.max(1, hudState.enemyMaxHp) < 0.3;
+    const intensity: 0 | 1 | 2 =
+      hudState.isOvertime || hudState.cashMultiplier === 3
+        ? 2
+        : hudState.cashMultiplier === 2 || lowTower
+          ? 1
+          : 0;
+    audioEngine.setMatchAmbience(active, intensity);
+    return () => {
+      audioEngine.setMatchAmbience(false, 0);
+    };
+  }, [
+    screen,
+    mode,
+    hudState.status,
+    hudState.isOvertime,
+    hudState.cashMultiplier,
+    hudState.myHp,
+    hudState.myMaxHp,
+    hudState.enemyHp,
+    hudState.enemyMaxHp,
+  ]);
 
   useEffect(() => {
     if (hudState.status !== 'finished' || hudState.winner === null) {
@@ -1071,7 +1074,6 @@ export default function App() {
         <MatchPhaseOverlay
           announcement={announcement}
           finalCountdown={finalCountdown}
-          ultimateCallout={ultimateCallout}
           isOvertime={hudState.isOvertime}
           isFrozen={hudState.timeStop !== null}
         />

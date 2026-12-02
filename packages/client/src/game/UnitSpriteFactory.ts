@@ -37,6 +37,10 @@ export interface UnitVisualHandle {
   attackPulse: number;
   afterimageCooldown: number;
   stepDustCooldown: number;
+  prevShieldHp: number;
+  lastX: number;
+  lastY: number;
+  lastFacingLeft: boolean;
   def: CharacterDef;
 }
 
@@ -683,6 +687,10 @@ export class UnitSpriteFactory {
       attackPulse: 0,
       afterimageCooldown: 0,
       stepDustCooldown: 0,
+      prevShieldHp: unit.shieldHp,
+      lastX: unit.x,
+      lastY: unit.y,
+      lastFacingLeft: unit.facingLeft,
       def,
     };
   }
@@ -805,6 +813,18 @@ export class UnitSpriteFactory {
       scaleX *= 1 + Math.abs(stride) * 0.045;
       scaleY *= 1 - Math.abs(stride) * 0.045;
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
+
+      // Télégraphe de bond prêt sur Yso (accroupissement & anneau ambré)
+      if (unit.defId === 'yso' && unit.pounceReady && unit.pounceTimer <= 0 && unit.targetId !== null) {
+        const coilPulse = 0.85 + 0.15 * Math.sin(elapsed * 14);
+        scaleX *= 1.07;
+        scaleY *= 0.92;
+        offsetY += 2;
+        handle.castAura.visible = true;
+        handle.castAura
+          .ellipse(0, 3, r * 1.1 * coilPulse, r * 0.52 * coilPulse)
+          .stroke({ color: 0xf59e0b, width: 2.2, alpha: 0.78 });
+      }
     } else if (unit.animState === 'attack') {
       const windupRatio =
         unit.isWindingUp && handle.def.stats.attackWindup > 0
@@ -838,6 +858,30 @@ export class UnitSpriteFactory {
         handle.castAura
           .circle(0, -r * 0.55, r * (0.9 + windupRatio * 0.45))
           .stroke({ color: auraColor, width: 2.2, alpha: 0.35 + windupRatio * 0.5 });
+
+        // Télégraphe de tir ultime chargé : lignes d'énergie convergentes
+        if (unit.ultTagiReady || unit.ultAntonnReady || unit.ultSaashaReady) {
+          const cy = -r * 0.7;
+          const outerR = r * (2.05 - windupRatio * 0.95);
+          const innerR = r * (0.55 - windupRatio * 0.25);
+          const chargeCol = unit.ultAntonnReady
+            ? 0x38bdf8
+            : unit.ultSaashaReady
+              ? 0x4ade80
+              : 0xfacc15;
+          for (let k = 0; k < 6; k++) {
+            const a = elapsed * 2.4 + (Math.PI * 2 * k) / 6;
+            handle.castAura
+              .moveTo(Math.cos(a) * outerR, cy + Math.sin(a) * outerR)
+              .lineTo(Math.cos(a) * innerR, cy + Math.sin(a) * innerR)
+              .stroke({
+                color: chargeCol,
+                width: 2.2,
+                alpha: 0.45 + windupRatio * 0.5,
+                cap: 'round',
+              });
+          }
+        }
 
         if (handle.def.id === 'aleix' || handle.def.id === 'al') {
           offsetY = baseY - windupRatio * (handle.def.id === 'al' ? 8 : 10);

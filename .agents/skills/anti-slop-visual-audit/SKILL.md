@@ -29,11 +29,13 @@ Avant de considérer une refonte graphique ou un nouvel asset comme terminé, v�
    - Vérifier : zéro texte parasite généré dans l'image, zéro frange magenta/blanche autour des silhouettes, cadrage centré, lumière cohérente haut-gauche.
 
 6. **Juice & Retours Physiques (`slop-royale-game-feel`)** :
-   - Impact avec flash lumineux, particules cel-shadées encrées (pas uniquement des ronds uniformes), chiffres de dégâts lisibles, courbes `easeOut`, recul des donjons et dégradation progressive (`<60 %` / `<25 % PV`).
-   - Hitstop visuel (`30–65 ms`) et micro-zoom sur les gros coups sans jamais désynchroniser la simulation.
-   - Marques au sol (`MAX_DECALS = 16`) et afterimages plafonnées, détruites proprement au reset.
+   - Impact avec flash lumineux, particules cel-shadées encrées (pas uniquement des ronds uniformes), traits d'impact BD sur les gros coups, chiffres de dégâts lisibles, courbes `easeOut`, recul des donjons et dégradation progressive (`<60 %` / `<25 % PV`).
+   - Hitstop visuel (`30–65 ms`) et micro-zoom sur les gros coups sans jamais désynchroniser la simulation (ni slow-mo sur KO de donjon).
+   - Marques au sol (`MAX_DECALS = 16`), afterimages (`MAX_AFTERIMAGES = 24`), fantômes de mort (`MAX_DEATH_GHOSTS = 12`) et orbes d'ultime (`MAX_ULT_ORBS = 18`) plafonnés et détruits proprement au reset.
+   - **Respect strict de la furtivité** : ni l'aperçu d'aggro au drag ni les fantômes d'éjection ne doivent révéler un Viktor ennemi invisible.
 
 7. **Audit Audio, Tactilité & Lisibilité ×3 (`slop-royale-audio-craft`)** :
    - Zéro bip synthétique brut ; tous les effets passent par `AudioEngine` avec panoramique stéréo, variation de pitch et voice-budget (zéro saturation en Mort Subite ×3).
+   - Nappe d'ambiance dynamique coupée proprement en quittant l'arène ou en Mute.
    - Bouton Mute accessible et persistant (`AudioToggleButton`), haptiques légères synchronisées avec l'état muet.
    - Tout personnage du `CHARACTER_REGISTRY` possède son bloc `feedback` complet (`weight`, `impactSound`, `particleMotif`, `accentColor`).

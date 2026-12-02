@@ -29,6 +29,8 @@ heroBus (Ultimes, Explosions de Donjon, Bannières, Fin de Match) ────�
 - **Voice-Budget (Anti-Saturation en Mort Subite ×3)** :
   - Utiliser `canPlay(category, minGapMs)` pour limiter les doublons dans la même fenêtre temporelle (`hit` ≥ 42 ms par matière, `poison` ≥ 120 ms, `heal` ≥ 90 ms, `coin` ≥ 120 ms, `projectile` ≥ 55 ms).
 - **Ducking dynamique** : les Ultimes majeurs et les explosions de donjon appellent `duck(0.42, 0.25, 0.45)` sur `sfxBus` tout en jouant sur `heroBus`, garantissant leur lisibilité au-dessus de la mêlée.
+- **Bris de bouclier (`playShieldShatter`)** : éclats métalliques/cristallins spatialisés lorsqu'un bouclier absorbe son dernier point de vie.
+- **Nappe d'ambiance dynamique (`setMatchAmbience`)** : brise de cour royale très feutrée au calme (`intensity: 0`), renforcée par un tambour de guerre grave lointain en Bronze ×2 ou donjon `< 30 % PV` (`intensity: 1`), puis plus rapide en ×3 / Mort Subite (`intensity: 2`). Routée via `timeStopFilter`, coupée instantanément au Mute et nettoyée dès la sortie de l'arène.
 - **Signature DSP « Vide Statique » (Léoy)** : `setTimeStop(true)` abaisse le passe-bas `timeStopFilter` à `480 Hz` (effet espace figé) avec un *sub-drop*, émet des tics d'horloge étouffés (`playTimeStopTick()`), puis restaure à `22000 Hz` avec un *whoosh* inversé à la fin.
 
 ## 3. Retours Tactiles du HUD & Haptique

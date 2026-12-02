@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getCharacterDef } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { CardPortrait } from './CardPortrait';
@@ -31,21 +31,50 @@ export function UltimateBar({
   onActivate,
 }: UltimateBarProps) {
   const prevReadyRef = useRef<Record<string, boolean>>({});
+  const prevChargeRef = useRef<Record<string, number>>({});
   const initRef = useRef(false);
+  const [absorbingIds, setAbsorbingIds] = useState<Record<string, number>>({});
 
   useEffect(() => {
     const nextReady: Record<string, boolean> = {};
+    const nextCharge: Record<string, number> = {};
     let triggered = false;
+    const absorbed: string[] = [];
+
     for (const item of ultimates) {
       nextReady[item.defId] = item.canActivate;
+      nextCharge[item.defId] = item.charge;
       if (initRef.current && item.canActivate && prevReadyRef.current[item.defId] === false) {
         triggered = true;
       }
+      const prevC = prevChargeRef.current[item.defId];
+      if (initRef.current && prevC !== undefined && item.charge - prevC >= 10) {
+        absorbed.push(item.defId);
+      }
     }
     prevReadyRef.current = nextReady;
+    prevChargeRef.current = nextCharge;
     initRef.current = true;
     if (triggered) {
       audioEngine.playUltimateReady();
+    }
+    if (absorbed.length > 0) {
+      const stamp = Date.now();
+      setAbsorbingIds((prev) => {
+        const next = { ...prev };
+        for (const id of absorbed) next[id] = stamp;
+        return next;
+      });
+      const timer = window.setTimeout(() => {
+        setAbsorbingIds((prev) => {
+          const next = { ...prev };
+          for (const id of absorbed) {
+            if (next[id] === stamp) delete next[id];
+          }
+          return next;
+        });
+      }, 240);
+      return () => window.clearTimeout(timer);
     }
   }, [ultimates]);
 
@@ -90,6 +119,7 @@ export function UltimateBar({
               title={`${ult.name} : ${ult.description}`}
               className={[
                 'relative min-w-0 h-11 rounded-lg px-1.5 py-1 flex items-center gap-1.5 text-left transition-transform overflow-hidden select-none',
+                absorbingIds[item.defId] !== undefined ? 'royal-ult-absorb' : '',
                 item.canActivate
                   ? 'royal-gold-btn hex-shimmer royal-ult-ready cursor-pointer active:translate-y-0.5'
                   : item.isActive

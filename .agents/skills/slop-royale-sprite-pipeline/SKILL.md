@@ -33,7 +33,7 @@ packages/client/public/assets/
 ## 3. Enregistrement dans le Jeu
 
 1. Déclarer la fiche dans `packages/shared/src/characters/registry.ts` avec `visuals.cardArt` et `visuals.spriteUrl` (et/ou `visuals.spritesheet` + `visuals.animations`).
-2. **Remplir obligatoirement `feedback` (`CharacterFeedbackDef`)** dans `registry.ts` (`weight`, `impactSound`, `ultimateSound`, `particleMotif`, `accentColor`, `secondaryColor`, `groundDecal`, `ultimateCalloutTone`, `hitstopSec`) en suivant les skills `slop-royale-audio-craft` et `slop-royale-game-feel`.
+2. **Remplir obligatoirement `feedback` (`CharacterFeedbackDef`)** dans `registry.ts` (`weight`, `impactSound`, `ultimateSound`, `particleMotif`, `accentColor`, `secondaryColor`, `groundDecal`, `hitstopSec`) en suivant les skills `slop-royale-audio-craft` et `slop-royale-game-feel`.
 3. Synchroniser `stats.attackWindup` avec le moment de l'impact.
 4. Précharger la texture dans `ArenaRenderer.ts` (`PRELOAD_ASSETS`) pour qu'elle soit immédiatement disponible dans `UnitSpriteFactory.ts`.
 5. Vérifier avec `npm run build` et `npm run typecheck`.

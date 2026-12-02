@@ -96,6 +96,26 @@ interface GroundDecal {
   maxAlpha: number;
 }
 
+interface ImpactLines {
+  gfx: PIXI.Graphics;
+  age: number;
+  ttl: number;
+}
+
+interface UltChargeOrb {
+  fromX: number;
+  fromY: number;
+  ctrlX: number;
+  ctrlY: number;
+  targetX: number;
+  targetY: number;
+  color: number;
+  age: number;
+  ttl: number;
+}
+
+const MAX_ULT_ORBS = 18;
+
 export interface VfxUpdateResult {
   shakeX: number;
   shakeY: number;
@@ -110,6 +130,7 @@ export class VfxLayer {
 
   private tauntTethersGfx = new PIXI.Graphics();
   private projectilesGfx = new PIXI.Graphics();
+  private ultOrbsGfx = new PIXI.Graphics();
   private effectsContainer = new PIXI.Container();
 
   private particles: Particle[] = [];
@@ -121,6 +142,8 @@ export class VfxLayer {
   private smokes: SmokePuff[] = [];
   private lightningBolts: LightningBolt[] = [];
   private decals: GroundDecal[] = [];
+  private impactLines: ImpactLines[] = [];
+  private ultOrbs: UltChargeOrb[] = [];
 
   private lastFxId = 0;
   private shakeIntensity = 0;
@@ -130,13 +153,12 @@ export class VfxLayer {
   private pendingHitstop = 0;
   private skyFlashAlpha = 0;
 
-  onUltimateActivated?: (ev: FxEvent) => void;
-
   constructor() {
     this.container.addChild(
       this.tauntTethersGfx,
       this.projectilesGfx,
-      this.effectsContainer
+      this.effectsContainer,
+      this.ultOrbsGfx
     );
   }
 
@@ -150,6 +172,7 @@ export class VfxLayer {
     this.skyFlashAlpha = 0;
     this.tauntTethersGfx.clear();
     this.projectilesGfx.clear();
+    this.ultOrbsGfx.clear();
 
     for (const p of this.particles) p.gfx.destroy();
     for (const s of this.shockwaves) s.gfx.destroy();
@@ -160,6 +183,7 @@ export class VfxLayer {
     for (const sm of this.smokes) sm.gfx.destroy();
     for (const lb of this.lightningBolts) lb.gfx.destroy();
     for (const dc of this.decals) dc.gfx.destroy();
+    for (const il of this.impactLines) il.gfx.destroy();
 
     this.particles = [];
     this.shockwaves = [];
@@ -170,6 +194,8 @@ export class VfxLayer {
     this.smokes = [];
     this.lightningBolts = [];
     this.decals = [];
+    this.impactLines = [];
+    this.ultOrbs = [];
   }
 
   addDirectionalKick(dx: number, dy: number, mag: number): void {
@@ -207,6 +233,101 @@ export class VfxLayer {
       .stroke({ color: 0xf87171, width: 3.2, cap: 'round' });
     this.effectsContainer.addChild(gfx);
     this.slashes.push({ gfx, age: 0, ttl: 0.34 });
+  }
+
+  spawnComicImpactLines(x: number, y: number, radius = 44, accent = 0xfef08a): void {
+    const gfx = new PIXI.Graphics();
+    gfx.position.set(x, y);
+    const count = 8;
+    const baseRot = Math.random() * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      const a = baseRot + (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
+      const r0 = radius * (0.28 + (i % 2) * 0.08);
+      const r1 = radius * (0.95 + (i % 3) * 0.14);
+      const spread = 0.085;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const nx = -sin;
+      const ny = cos;
+      const halfW = r1 * spread;
+
+      gfx
+        .poly([
+          cos * r0,
+          sin * r0,
+          cos * r1 + nx * halfW,
+          sin * r1 + ny * halfW,
+          cos * (r1 * 1.15),
+          sin * (r1 * 1.15),
+          cos * r1 - nx * halfW,
+          sin * r1 - ny * halfW,
+        ])
+        .fill({ color: i % 2 === 0 ? 0xffffff : accent })
+        .stroke({ color: INK, width: 1.5 });
+    }
+    gfx.scale.set(0.45);
+    this.effectsContainer.addChild(gfx);
+    this.impactLines.push({ gfx, age: 0, ttl: 0.095 });
+  }
+
+  spawnShieldShatter(x: number, y: number, radius = 28): void {
+    audioEngine.playShieldShatter(x);
+    this.spawnShockwave(x, y, radius * 1.7, 0x38bdf8, 0.32);
+    this.spawnShockwave(x, y, radius * 1.25, 0xe2e8f0, 0.24);
+    this.spawnShapedParticles(x, y, 8, 'spark_diamond', 0xe2e8f0, 0x38bdf8, [70, 165], 5.2, 0.34);
+
+    const shardColors = [0xcbd5e1, 0x94a3b8, 0xe2e8f0, 0x38bdf8];
+    for (let i = 0; i < 8; i++) {
+      const s = 5.5 + Math.random() * 3.5;
+      const gfx = new PIXI.Graphics();
+      gfx
+        .poly([-s * 0.9, -s * 0.45, s * 0.8, -s * 0.7, s, s * 0.3, -s * 0.3, s * 0.85])
+        .fill({ color: shardColors[i % shardColors.length]! })
+        .stroke({ color: INK, width: 1.5 });
+      gfx.position.set(x + (Math.random() - 0.5) * 16, y + (Math.random() - 0.5) * 12);
+      gfx.rotation = Math.random() * Math.PI * 2;
+      this.effectsContainer.addChild(gfx);
+
+      const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.35;
+      const speed = 115 + Math.random() * 130;
+      this.debris.push({
+        gfx,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 65,
+        gravity: 420,
+        groundY: y + 24 + Math.random() * 14,
+        bounced: false,
+        age: 0,
+        ttl: 0.55 + Math.random() * 0.2,
+        spin: (Math.random() - 0.5) * 16,
+      });
+    }
+    this.shakeIntensity = Math.max(this.shakeIntensity, 3.8);
+  }
+
+  spawnUltChargeOrb(
+    fromX: number,
+    fromY: number,
+    targetX: number,
+    targetY: number,
+    color = 0xfacc15
+  ): void {
+    while (this.ultOrbs.length >= MAX_ULT_ORBS) {
+      this.ultOrbs.shift();
+    }
+    const midX = (fromX + targetX) * 0.5 + (Math.random() - 0.5) * 70;
+    const midY = Math.min(fromY, targetY) - 45 + (Math.random() - 0.5) * 25;
+    this.ultOrbs.push({
+      fromX,
+      fromY,
+      ctrlX: midX,
+      ctrlY: midY,
+      targetX,
+      targetY,
+      color,
+      age: 0,
+      ttl: 0.46 + Math.random() * 0.08,
+    });
   }
 
   private drawMotifParticle(
@@ -553,6 +674,7 @@ export class VfxLayer {
     this.spawnShockwave(x, y, radius * 1.18, 0xffffff, 0.28);
     this.spawnShapedParticles(x, y, 10, 'lightning_arc', 0x38bdf8, 0xfef08a, [90, 225], 6.4, 0.4);
     this.spawnShapedParticles(x, y, 8, 'spark_diamond', 0xfef08a, 0xffffff, [75, 190], 5.2, 0.36);
+    this.spawnComicImpactLines(x, y, 62, 0x38bdf8);
     this.spawnDecal(x, y, 'scorch', 42, team);
 
     this.shakeIntensity = Math.max(this.shakeIntensity, 10);
@@ -776,6 +898,7 @@ export class VfxLayer {
 
     this.spawnDecal(x, y + 6, 'crater', 68, team);
     this.spawnDecal(x, y + 6, 'scorch', 54, team);
+    this.spawnComicImpactLines(x, y - 6, 86, 0xfef08a);
     this.shakeIntensity = Math.max(this.shakeIntensity, 13);
     this.addDirectionalKick(0, team === 0 ? 1 : -1, 10);
     this.triggerZoomPunch(0.032);
@@ -836,7 +959,6 @@ export class VfxLayer {
       if (fb?.ultimateSound) {
         audioEngine.playUltimate(ev.x, fb.ultimateSound);
       }
-      this.onUltimateActivated?.(ev);
 
       if (ev.sourceDefId === 'tagi') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.5, 0xfacc15, 0.36);
@@ -927,6 +1049,7 @@ export class VfxLayer {
       this.spawnShapedParticles(ev.x, ev.y, 14, 'stone_chunk', 0xf59e0b, 0xfef08a, [80, 195], 6.0, 0.38);
       this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0x94a3b8, 0xfef08a, [60, 145], 5.2, 0.32);
       this.spawnDecal(ev.x, ev.y + 4, 'crater', 56, ev.team);
+      this.spawnComicImpactLines(ev.x, ev.y, 64, 0xf59e0b);
       this.shakeIntensity = Math.max(this.shakeIntensity, 9.5);
       this.addDirectionalKick(0, 1, 7.5);
       this.triggerZoomPunch(0.026);
@@ -950,6 +1073,7 @@ export class VfxLayer {
       this.spawnShockwave(ev.x, ev.y, r, ev.isUltimate ? 0xfacc15 : 0xf59e0b, 0.32);
       if (ev.isUltimate) {
         this.spawnShockwave(ev.x, ev.y, r * 0.72, 0x38bdf8, 0.24);
+        this.spawnComicImpactLines(ev.x, ev.y, 44, 0xfacc15);
         this.triggerHitstop(0.025);
         this.triggerZoomPunch(0.014);
       }
@@ -1089,6 +1213,16 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [55, 135], 4.8, 0.26);
       }
 
+      if (ev.isUltimate || (ev.value ?? 0) >= 220) {
+        const ultRing =
+          ev.sourceDefId === 'saasha'
+            ? 0x22c55e
+            : ev.sourceDefId === 'antonn'
+              ? 0x38bdf8
+              : 0xfacc15;
+        this.spawnComicImpactLines(ev.x, ev.y, ev.isUltimate ? 48 : 38, ultRing);
+      }
+
       if (ev.isUltimate) {
         const ultRing =
           ev.sourceDefId === 'saasha'
@@ -1132,14 +1266,12 @@ export class VfxLayer {
       this.addDirectionalKick(0, ev.team === 0 ? -1 : 1, ev.isUltimate ? 4.5 : 2.2);
 
       if (ev.isUltimate) {
-        this.spawnShockwave(
-          ev.x,
-          ev.y,
-          52,
-          ev.sourceDefId === 'antonn' ? 0x38bdf8 : 0xfacc15,
-          0.34
-        );
+        const ringCol = ev.sourceDefId === 'antonn' ? 0x38bdf8 : 0xfacc15;
+        this.spawnShockwave(ev.x, ev.y, 52, ringCol, 0.34);
+        this.spawnComicImpactLines(ev.x, ev.y, 50, ringCol);
         this.triggerZoomPunch(0.015);
+      } else if ((ev.value ?? 0) >= 220) {
+        this.spawnComicImpactLines(ev.x, ev.y, 40, accent);
       }
       if (ev.value) {
         this.spawnDamageNumber(ev.x, ev.y, ev.value, true, false, ev.isUltimate);
@@ -1653,6 +1785,61 @@ export class VfxLayer {
         nextDecals.push(dc);
       }
       this.decals = nextDecals;
+
+      const nextImpactLines: ImpactLines[] = [];
+      for (const il of this.impactLines) {
+        il.age += dt;
+        if (il.age >= il.ttl) {
+          il.gfx.destroy();
+          continue;
+        }
+        const t = il.age / il.ttl;
+        const eased = easeOutCubic(t);
+        il.gfx.scale.set(0.45 + 0.85 * eased);
+        il.gfx.alpha = 1 - t * t;
+        nextImpactLines.push(il);
+      }
+      this.impactLines = nextImpactLines;
+
+      this.ultOrbsGfx.clear();
+      const nextOrbs: UltChargeOrb[] = [];
+      for (const orb of this.ultOrbs) {
+        orb.age += dt;
+        if (orb.age >= orb.ttl) {
+          this.spawnShockwave(orb.targetX, orb.targetY, 16, orb.color, 0.18);
+          continue;
+        }
+        const t = orb.age / orb.ttl;
+        const eased = t * t * (3 - 2 * t);
+        const inv = 1 - eased;
+        const px =
+          inv * inv * orb.fromX + 2 * inv * eased * orb.ctrlX + eased * eased * orb.targetX;
+        const py =
+          inv * inv * orb.fromY + 2 * inv * eased * orb.ctrlY + eased * eased * orb.targetY;
+
+        const prevT = Math.max(0, eased - 0.14);
+        const prevInv = 1 - prevT;
+        const tx =
+          prevInv * prevInv * orb.fromX +
+          2 * prevInv * prevT * orb.ctrlX +
+          prevT * prevT * orb.targetX;
+        const ty =
+          prevInv * prevInv * orb.fromY +
+          2 * prevInv * prevT * orb.ctrlY +
+          prevT * prevT * orb.targetY;
+
+        this.ultOrbsGfx
+          .moveTo(tx, ty)
+          .lineTo(px, py)
+          .stroke({ color: orb.color, width: 4.5, alpha: 0.72, cap: 'round' })
+          .circle(px, py, 6)
+          .fill({ color: orb.color, alpha: 0.35 })
+          .circle(px, py, 3.8)
+          .fill({ color: 0xfef9c3 })
+          .stroke({ color: INK, width: 1.3 });
+        nextOrbs.push(orb);
+      }
+      this.ultOrbs = nextOrbs;
     }
 
     let shakeX = this.kickX;
