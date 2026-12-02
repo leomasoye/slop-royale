@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { getCharacterDef } from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
 import { CardPortrait } from './CardPortrait';
 
 export interface UltimateHudItem {
@@ -28,6 +30,25 @@ export function UltimateBar({
   timeStopActive = false,
   onActivate,
 }: UltimateBarProps) {
+  const prevReadyRef = useRef<Record<string, boolean>>({});
+  const initRef = useRef(false);
+
+  useEffect(() => {
+    const nextReady: Record<string, boolean> = {};
+    let triggered = false;
+    for (const item of ultimates) {
+      nextReady[item.defId] = item.canActivate;
+      if (initRef.current && item.canActivate && prevReadyRef.current[item.defId] === false) {
+        triggered = true;
+      }
+    }
+    prevReadyRef.current = nextReady;
+    initRef.current = true;
+    if (triggered) {
+      audioEngine.playUltimateReady();
+    }
+  }, [ultimates]);
+
   if (ultimates.length === 0) return null;
 
   return (

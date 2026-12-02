@@ -1,7 +1,21 @@
 import * as PIXI from 'pixi.js';
-import type { FxEvent, GameState } from '@slop-royale/shared';
+import {
+  getCharacterDef,
+  type FxEvent,
+  type GameState,
+  type GroundDecalKind,
+  type ParticleMotif,
+  type TeamId,
+} from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
 
 const INK = 0x1a0f07;
+const MAX_DECALS = 16;
+
+function easeOutCubic(t: number): number {
+  const inv = 1 - Math.max(0, Math.min(1, t));
+  return 1 - inv * inv * inv;
+}
 
 interface Particle {
   gfx: PIXI.Graphics;
@@ -75,8 +89,26 @@ interface LightningBolt {
   ttl: number;
 }
 
+interface GroundDecal {
+  gfx: PIXI.Graphics;
+  age: number;
+  ttl: number;
+  maxAlpha: number;
+}
+
+export interface VfxUpdateResult {
+  shakeX: number;
+  shakeY: number;
+  zoomPunch: number;
+  hitstopSec: number;
+  skyFlashAlpha: number;
+}
+
 export class VfxLayer {
   readonly container = new PIXI.Container();
+  readonly decalsContainer = new PIXI.Container();
+
+  private tauntTethersGfx = new PIXI.Graphics();
   private projectilesGfx = new PIXI.Graphics();
   private effectsContainer = new PIXI.Container();
 
@@ -88,16 +120,35 @@ export class VfxLayer {
   private bursts: FireBurst[] = [];
   private smokes: SmokePuff[] = [];
   private lightningBolts: LightningBolt[] = [];
+  private decals: GroundDecal[] = [];
+
   private lastFxId = 0;
   private shakeIntensity = 0;
+  private kickX = 0;
+  private kickY = 0;
+  private zoomPunch = 0;
+  private pendingHitstop = 0;
+  private skyFlashAlpha = 0;
+
+  onUltimateActivated?: (ev: FxEvent) => void;
 
   constructor() {
-    this.container.addChild(this.projectilesGfx, this.effectsContainer);
+    this.container.addChild(
+      this.tauntTethersGfx,
+      this.projectilesGfx,
+      this.effectsContainer
+    );
   }
 
   reset(): void {
     this.lastFxId = 0;
     this.shakeIntensity = 0;
+    this.kickX = 0;
+    this.kickY = 0;
+    this.zoomPunch = 0;
+    this.pendingHitstop = 0;
+    this.skyFlashAlpha = 0;
+    this.tauntTethersGfx.clear();
     this.projectilesGfx.clear();
 
     for (const p of this.particles) p.gfx.destroy();
@@ -108,6 +159,7 @@ export class VfxLayer {
     for (const b of this.bursts) b.gfx.destroy();
     for (const sm of this.smokes) sm.gfx.destroy();
     for (const lb of this.lightningBolts) lb.gfx.destroy();
+    for (const dc of this.decals) dc.gfx.destroy();
 
     this.particles = [];
     this.shockwaves = [];
@@ -117,6 +169,165 @@ export class VfxLayer {
     this.bursts = [];
     this.smokes = [];
     this.lightningBolts = [];
+    this.decals = [];
+  }
+
+  addDirectionalKick(dx: number, dy: number, mag: number): void {
+    const len = Math.hypot(dx, dy) || 1;
+    this.kickX += (dx / len) * mag;
+    this.kickY += (dy / len) * mag;
+  }
+
+  triggerZoomPunch(amount: number): void {
+    this.zoomPunch = Math.min(0.036, Math.max(this.zoomPunch, amount));
+  }
+
+  triggerHitstop(sec: number): void {
+    this.pendingHitstop = Math.max(this.pendingHitstop, sec);
+  }
+
+  triggerSkyFlash(alpha: number): void {
+    this.skyFlashAlpha = Math.max(this.skyFlashAlpha, alpha);
+  }
+
+  spawnInvalidDrop(x: number, y: number): void {
+    this.spawnShockwave(x, y, 30, 0xef4444, 0.28);
+    const gfx = new PIXI.Graphics();
+    gfx.position.set(x, y);
+    gfx
+      .moveTo(-10, -10)
+      .lineTo(10, 10)
+      .moveTo(10, -10)
+      .lineTo(-10, 10)
+      .stroke({ color: INK, width: 6, cap: 'round' })
+      .moveTo(-10, -10)
+      .lineTo(10, 10)
+      .moveTo(10, -10)
+      .lineTo(-10, 10)
+      .stroke({ color: 0xf87171, width: 3.2, cap: 'round' });
+    this.effectsContainer.addChild(gfx);
+    this.slashes.push({ gfx, age: 0, ttl: 0.34 });
+  }
+
+  private drawMotifParticle(
+    gfx: PIXI.Graphics,
+    motif: ParticleMotif,
+    size: number,
+    color: number,
+    secondary: number
+  ): void {
+    const s = size * 0.65;
+    switch (motif) {
+      case 'spark_diamond': {
+        gfx
+          .poly([s * 1.45, 0, 0, s * 0.52, -s * 1.45, 0, 0, -s * 0.52])
+          .fill({ color })
+          .stroke({ color: INK, width: 1.1 });
+        break;
+      }
+      case 'slash_shard': {
+        gfx
+          .poly([s * 1.65, 0, -s * 0.85, s * 0.58, -s * 0.35, 0, -s * 0.85, -s * 0.58])
+          .fill({ color })
+          .stroke({ color: INK, width: 1.1 });
+        break;
+      }
+      case 'stone_chunk': {
+        gfx
+          .poly([-s * 0.9, -s * 0.6, s * 0.7, -s * 0.8, s * 1.0, s * 0.35, -s * 0.3, s * 0.9])
+          .fill({ color })
+          .stroke({ color: INK, width: 1.3 });
+        break;
+      }
+      case 'ember_tongue': {
+        gfx
+          .poly([s * 1.35, 0, -s * 0.25, s * 0.7, -s * 1.15, 0, -s * 0.25, -s * 0.7])
+          .fill({ color })
+          .stroke({ color: INK, width: 1.1 })
+          .circle(s * 0.2, 0, s * 0.32)
+          .fill({ color: secondary });
+        break;
+      }
+      case 'frost_crystal': {
+        const pts: number[] = [];
+        for (let i = 0; i < 12; i++) {
+          const a = (Math.PI * i) / 6;
+          const r = i % 2 === 0 ? s * 1.15 : s * 0.42;
+          pts.push(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        gfx.poly(pts).fill({ color }).stroke({ color: INK, width: 1 });
+        break;
+      }
+      case 'venom_drop': {
+        gfx
+          .poly([s * 1.25, 0, -s * 0.35, s * 0.72, -s * 0.95, 0, -s * 0.35, -s * 0.72])
+          .fill({ color })
+          .stroke({ color: 0x052e16, width: 1.2 });
+        break;
+      }
+      case 'lightning_arc': {
+        gfx
+          .moveTo(-s * 1.3, -s * 0.35)
+          .lineTo(-s * 0.15, s * 0.45)
+          .lineTo(s * 0.4, -s * 0.35)
+          .lineTo(s * 1.35, s * 0.2)
+          .stroke({ color, width: 3.2, cap: 'round', join: 'round' })
+          .moveTo(-s * 1.3, -s * 0.35)
+          .lineTo(-s * 0.15, s * 0.45)
+          .lineTo(s * 0.4, -s * 0.35)
+          .lineTo(s * 1.35, s * 0.2)
+          .stroke({ color: 0xffffff, width: 1.3, cap: 'round', join: 'round' });
+        break;
+      }
+      case 'sanctuary_petal': {
+        gfx
+          .poly([s * 1.1, 0, 0, s * 0.68, -s * 0.95, 0, 0, -s * 0.68])
+          .fill({ color })
+          .stroke({ color: secondary, width: 1.1 });
+        break;
+      }
+      case 'shadow_wisp': {
+        gfx
+          .poly([s * 1.3, 0, 0, s * 0.56, -s * 1.2, 0, 0, -s * 0.56])
+          .fill({ color: secondary })
+          .stroke({ color, width: 1.3 });
+        break;
+      }
+    }
+  }
+
+  private spawnShapedParticles(
+    x: number,
+    y: number,
+    count: number,
+    motif: ParticleMotif,
+    color: number,
+    secondary: number,
+    speedRange: [number, number],
+    size: number,
+    ttl: number
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.55;
+      const speed = speedRange[0] + Math.random() * (speedRange[1] - speedRange[0]);
+      const gfx = new PIXI.Graphics();
+      const useAlt = i % 3 === 1;
+      this.drawMotifParticle(gfx, motif, size, useAlt ? secondary : color, color);
+      gfx.position.set(x, y);
+      gfx.rotation = angle;
+      this.effectsContainer.addChild(gfx);
+      this.particles.push({
+        gfx,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        age: 0,
+        ttl,
+        spin:
+          motif === 'stone_chunk' || motif === 'frost_crystal'
+            ? (Math.random() - 0.5) * 10
+            : (Math.random() - 0.5) * 3.5,
+      });
+    }
   }
 
   private spawnParticles(
@@ -128,25 +339,7 @@ export class VfxLayer {
     size: number,
     ttl: number
   ): void {
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const speed = speedRange[0] + Math.random() * (speedRange[1] - speedRange[0]);
-      const gfx = new PIXI.Graphics();
-      gfx
-        .circle(0, 0, size * 0.55)
-        .fill({ color })
-        .stroke({ color: INK, width: 1 });
-      gfx.position.set(x, y);
-      this.effectsContainer.addChild(gfx);
-      this.particles.push({
-        gfx,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        age: 0,
-        ttl,
-        spin: (Math.random() - 0.5) * 8,
-      });
-    }
+    this.spawnShapedParticles(x, y, count, 'spark_diamond', color, 0xfef9c3, speedRange, size, ttl);
   }
 
   private spawnShockwave(
@@ -161,11 +354,94 @@ export class VfxLayer {
     this.shockwaves.push({ gfx, x, y, maxRadius, color, age: 0, ttl });
   }
 
-  private spawnSlash(x: number, y: number, kind: 'leoy' | 'leoy_ult' | 'viktor'): void {
+  private spawnDecal(
+    x: number,
+    y: number,
+    kind: GroundDecalKind,
+    radius: number,
+    team: TeamId = 0
+  ): void {
+    if (kind === 'none') return;
+    while (this.decals.length >= MAX_DECALS) {
+      const oldest = this.decals.shift();
+      oldest?.gfx.destroy();
+    }
+
+    const gfx = new PIXI.Graphics();
+    gfx.position.set(x, y);
+    const r = Math.max(14, radius);
+
+    if (kind === 'scorch') {
+      gfx
+        .ellipse(0, 0, r * 1.05, r * 0.62)
+        .fill({ color: 0x1c1917, alpha: 0.52 })
+        .stroke({ color: INK, width: 1.5, alpha: 0.55 })
+        .ellipse(0, 0, r * 0.56, r * 0.32)
+        .fill({ color: 0x451a03, alpha: 0.48 });
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + 0.3;
+        gfx
+          .moveTo(Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.24)
+          .lineTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.68)
+          .stroke({ color: 0x1c1917, width: 2.2, alpha: 0.45 });
+      }
+    } else if (kind === 'crater') {
+      gfx
+        .ellipse(0, 0, r * 1.08, r * 0.64)
+        .fill({ color: 0x292524, alpha: 0.45 })
+        .stroke({ color: INK, width: 2, alpha: 0.6 });
+      for (let i = 0; i < 7; i++) {
+        const a = (Math.PI * 2 * i) / 7 + (i % 2) * 0.25;
+        gfx
+          .moveTo(Math.cos(a) * r * 0.22, Math.sin(a) * r * 0.14)
+          .lineTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.44)
+          .lineTo(Math.cos(a + 0.14) * r * 1.18, Math.sin(a + 0.14) * r * 0.7)
+          .stroke({ color: INK, width: 1.8, alpha: 0.65 });
+      }
+    } else if (kind === 'frost') {
+      const pts: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (Math.PI * i) / 6;
+        const rad = i % 2 === 0 ? r * 1.0 : r * 0.68;
+        pts.push(Math.cos(a) * rad, Math.sin(a) * rad * 0.65);
+      }
+      gfx
+        .poly(pts)
+        .fill({ color: 0xbae6fd, alpha: 0.26 })
+        .stroke({ color: 0x7dd3fc, width: 1.6, alpha: 0.55 });
+    } else if (kind === 'venom') {
+      gfx
+        .ellipse(0, 0, r * 0.95, r * 0.56)
+        .fill({ color: 0x15803d, alpha: 0.34 })
+        .stroke({ color: 0x4ade80, width: 1.5, alpha: 0.5 })
+        .circle(-r * 0.3, -r * 0.08, 3.2)
+        .fill({ color: 0x86efac, alpha: 0.6 })
+        .circle(r * 0.28, r * 0.1, 2.4)
+        .fill({ color: 0x86efac, alpha: 0.55 });
+    } else if (kind === 'claw') {
+      const clawColor = team === 0 ? 0xfacc15 : 0xfb7185;
+      for (let k = -1; k <= 1; k++) {
+        const off = k * 5.5;
+        gfx
+          .moveTo(-r * 0.65, -r * 0.28 + off)
+          .lineTo(r * 0.65, r * 0.24 + off)
+          .stroke({ color: INK, width: 3.4, alpha: 0.65, cap: 'round' })
+          .moveTo(-r * 0.65, -r * 0.28 + off)
+          .lineTo(r * 0.65, r * 0.24 + off)
+          .stroke({ color: clawColor, width: 1.5, alpha: 0.55, cap: 'round' });
+      }
+    }
+
+    const maxAlpha = 0.72;
+    gfx.alpha = maxAlpha;
+    this.decalsContainer.addChild(gfx);
+    this.decals.push({ gfx, age: 0, ttl: 6.2, maxAlpha });
+  }
+
+  private spawnSlash(x: number, y: number, kind: 'leoy' | 'leoy_ult' | 'viktor' | 'yso'): void {
     const gfx = new PIXI.Graphics();
     gfx.position.set(x, y);
     if (kind === 'leoy_ult') {
-      // Double croissant éthéré violet & or (Léoy Vide Statique)
       gfx
         .arc(0, 0, 29, -Math.PI * 0.85, Math.PI * 0.35)
         .stroke({ color: 0xa855f7, width: 7.5 })
@@ -175,15 +451,25 @@ export class VfxLayer {
         .stroke({ color: 0xe0e7ff, width: 3 });
       gfx.rotation = (Math.random() - 0.5) * 1.6;
     } else if (kind === 'leoy') {
-      // Arc de lame bleue lumineuse
       gfx
         .arc(0, 0, 22, -Math.PI * 0.75, Math.PI * 0.25)
         .stroke({ color: 0x38bdf8, width: 6 })
         .arc(0, 0, 22, -Math.PI * 0.65, Math.PI * 0.15)
         .stroke({ color: 0xe0f2fe, width: 2.5 });
       gfx.rotation = (Math.random() - 0.5) * 1.4;
+    } else if (kind === 'yso') {
+      for (let k = -1; k <= 1; k++) {
+        const off = k * 5;
+        gfx
+          .moveTo(-14, -8 + off)
+          .lineTo(14, 6 + off)
+          .stroke({ color: 0xf59e0b, width: 3.8, cap: 'round' })
+          .moveTo(-12, -7 + off)
+          .lineTo(12, 5 + off)
+          .stroke({ color: 0xfef9c3, width: 1.6, cap: 'round' });
+      }
+      gfx.rotation = (Math.random() - 0.5) * 1.1;
     } else {
-      // Double entaille rapide en croix de Viktor
       gfx
         .moveTo(-14, -14)
         .lineTo(14, 14)
@@ -200,7 +486,7 @@ export class VfxLayer {
     this.slashes.push({ gfx, age: 0, ttl: kind === 'leoy_ult' ? 0.26 : 0.2 });
   }
 
-  private spawnLightningBolt(x: number, y: number, radius: number): void {
+  private spawnLightningBolt(x: number, y: number, radius: number, team: TeamId): void {
     const gfx = new PIXI.Graphics();
     const topY = y - 380;
     const segments = 9;
@@ -225,7 +511,6 @@ export class VfxLayer {
     drawPolyline(pts, 0xfef08a, 9, 0.85);
     drawPolyline(pts, 0xffffff, 4, 1);
 
-    // Deux ramifications secondaires
     const fork1Idx = 4;
     const fork1 = [
       pts[fork1Idx]!,
@@ -249,7 +534,6 @@ export class VfxLayer {
     drawPolyline(fork2, 0x38bdf8, 5.5, 0.6);
     drawPolyline(fork2, 0xffffff, 2, 0.9);
 
-    // Étoile d'impact électrique au sol
     const starPts: number[] = [];
     for (let i = 0; i < 16; i++) {
       const a = (i * Math.PI) / 8;
@@ -267,9 +551,16 @@ export class VfxLayer {
     this.spawnShockwave(x, y, radius, 0x38bdf8, 0.42);
     this.spawnShockwave(x, y, radius * 0.72, 0xfef08a, 0.34);
     this.spawnShockwave(x, y, radius * 1.18, 0xffffff, 0.28);
-    this.spawnParticles(x, y, 10, 0x38bdf8, [90, 220], 5.6, 0.4);
-    this.spawnParticles(x, y, 8, 0xfef08a, [75, 190], 4.8, 0.36);
+    this.spawnShapedParticles(x, y, 10, 'lightning_arc', 0x38bdf8, 0xfef08a, [90, 225], 6.4, 0.4);
+    this.spawnShapedParticles(x, y, 8, 'spark_diamond', 0xfef08a, 0xffffff, [75, 190], 5.2, 0.36);
+    this.spawnDecal(x, y, 'scorch', 42, team);
+
     this.shakeIntensity = Math.max(this.shakeIntensity, 10);
+    this.addDirectionalKick(0, 1, 8);
+    this.triggerZoomPunch(0.024);
+    this.triggerHitstop(0.055);
+    this.triggerSkyFlash(0.42);
+    audioEngine.playLightningStrike(x);
   }
 
   private spawnDamageNumber(
@@ -312,7 +603,7 @@ export class VfxLayer {
       },
     });
     text.anchor.set(0.5);
-    text.scale.set(1.45);
+    text.scale.set(1.55);
     text.position.set(x + (Math.random() - 0.5) * 14, y - 16);
     this.effectsContainer.addChild(text);
     this.floatingNumbers.push({
@@ -328,7 +619,7 @@ export class VfxLayer {
     x: number,
     y: number,
     count: number,
-    team: 0 | 1,
+    team: TeamId,
     speedScale = 1,
     sizeScale = 1
   ): void {
@@ -405,21 +696,21 @@ export class VfxLayer {
     this.smokes.push({ gfx, vx, vy, startScale, endScale, maxAlpha, age: 0, ttl });
   }
 
-  spawnTowerPreBlast(x: number, y: number, team: 0 | 1): void {
+  spawnTowerPreBlast(x: number, y: number, team: TeamId, step = 1): void {
     this.spawnFireBurst(x - 6, y - 4, 14, 0xf97316, -24, -18, 0.4, 1.35, 0.24);
     this.spawnFireBurst(x + 6, y + 3, 11, 0xfef08a, 22, -16, 0.35, 1.2, 0.2);
     if (Math.random() < 0.7) {
       this.spawnFireBurst(x, y - 10, 9, 0xfacc15, 0, -28, 0.3, 1.15, 0.22);
     }
-    this.spawnParticles(x, y, 6, 0xfef08a, [55, 130], 4.5, 0.28);
+    this.spawnShapedParticles(x, y, 6, 'ember_tongue', 0xfef08a, 0xf97316, [55, 130], 4.8, 0.28);
     this.spawnDebris(x, y, 3, team, 0.65, 0.72);
     this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+    audioEngine.playTowerPreBlast(x, step);
   }
 
-  spawnTowerMainExplosion(x: number, y: number, team: 0 | 1): void {
+  spawnTowerMainExplosion(x: number, y: number, team: TeamId): void {
     const teamColor = team === 0 ? 0x0ac8b9 : 0xf43f5e;
 
-    // Étoile d'éclair cartoon à 10 pointes construite avec .poly(...)
     const starPts: number[] = [];
     const points = 10;
     for (let i = 0; i < points * 2; i++) {
@@ -464,8 +755,8 @@ export class VfxLayer {
     }
 
     this.spawnDebris(x, y, 16, team, 1.0, 1.0);
-    this.spawnParticles(x, y, 14, 0xfef08a, [95, 250], 7.5, 0.58);
-    this.spawnParticles(x, y, 8, teamColor, [75, 210], 7.0, 0.52);
+    this.spawnShapedParticles(x, y, 14, 'ember_tongue', 0xfef08a, 0xf97316, [95, 250], 7.8, 0.58);
+    this.spawnShapedParticles(x, y, 8, 'spark_diamond', teamColor, 0xfef08a, [75, 210], 7.2, 0.52);
 
     const smokePalette = [0x44403c, 0x57534e, 0x78716c];
     for (let i = 0; i < 7; i++) {
@@ -483,17 +774,24 @@ export class VfxLayer {
       );
     }
 
+    this.spawnDecal(x, y + 6, 'crater', 68, team);
+    this.spawnDecal(x, y + 6, 'scorch', 54, team);
     this.shakeIntensity = Math.max(this.shakeIntensity, 13);
+    this.addDirectionalKick(0, team === 0 ? 1 : -1, 10);
+    this.triggerZoomPunch(0.032);
+    this.triggerHitstop(0.065);
+    audioEngine.playTowerMainExplosion(x);
   }
 
-  spawnTowerAfterPop(x: number, y: number, team: 0 | 1): void {
+  spawnTowerAfterPop(x: number, y: number, team: TeamId): void {
     this.spawnShockwave(x, y, 52, 0xf97316, 0.34);
     this.spawnFireBurst(x - 7, y, 12, 0xf97316, -16, -22, 0.4, 1.25, 0.26);
     this.spawnFireBurst(x + 7, y - 4, 10, 0xfef08a, 18, -20, 0.35, 1.15, 0.24);
     this.spawnFireBurst(x, y - 8, 9, 0xea580c, 0, -26, 0.35, 1.1, 0.25);
-    this.spawnParticles(x, y, 6, 0xfef08a, [55, 145], 5.0, 0.32);
+    this.spawnShapedParticles(x, y, 6, 'ember_tongue', 0xfef08a, 0xf97316, [55, 145], 5.2, 0.32);
     this.spawnDebris(x, y, 3, team, 0.65, 0.7);
     this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+    audioEngine.playTowerAfterPop(x);
   }
 
   spawnTowerSmokePuff(x: number, y: number): void {
@@ -512,28 +810,50 @@ export class VfxLayer {
       0.9 + Math.random() * 0.3
     );
     if (Math.random() < 0.35) {
-      this.spawnParticles(x + (Math.random() - 0.5) * 16, y, 1, 0xfacc15, [18, 38], 3.8, 0.45);
+      this.spawnShapedParticles(
+        x + (Math.random() - 0.5) * 16,
+        y,
+        1,
+        'ember_tongue',
+        0xfacc15,
+        0xf97316,
+        [18, 38],
+        3.8,
+        0.45
+      );
     }
   }
 
   private consumeFxEvent(ev: FxEvent): void {
     const teamColor = ev.team === 0 ? 0x0ac8b9 : 0xf43f5e;
+    const def = ev.sourceDefId ? getCharacterDef(ev.sourceDefId) : null;
+    const fb = def?.feedback;
+    const motif: ParticleMotif = fb?.particleMotif ?? 'spark_diamond';
+    const accent = fb?.accentColor ?? 0xfacc15;
+    const secondary = fb?.secondaryColor ?? 0xfef08a;
 
     if (ev.type === 'ultimate_activate') {
+      if (fb?.ultimateSound) {
+        audioEngine.playUltimate(ev.x, fb.ultimateSound);
+      }
+      this.onUltimateActivated?.(ev);
+
       if (ev.sourceDefId === 'tagi') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.5, 0xfacc15, 0.36);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.1, 0x0ac8b9, 0.28);
-        this.spawnParticles(ev.x, ev.y, 12, 0xfef08a, [60, 145], 5.5, 0.35);
+        this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [60, 145], 5.5, 0.35);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+        this.triggerZoomPunch(0.014);
       } else if (ev.sourceDefId === 'viktor') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 26) * 1.3, 0xc084fc, 0.32);
         this.spawnSmoke(ev.x, ev.y, 14, 0x312e81, 0, -18, 0.65, 1.4, 0.72, 0.42);
-        this.spawnParticles(ev.x, ev.y, 9, 0xc084fc, [45, 110], 4.4, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y, 9, motif, accent, secondary, [45, 110], 4.8, 0.32);
       } else if (ev.sourceDefId === 'aleix') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 36) * 1.4, 0x4ade80, 0.36);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 36) * 1.05, 0xc8aa6e, 0.28);
-        this.spawnParticles(ev.x, ev.y, 12, 0x5eead4, [55, 130], 5.2, 0.34);
-        this.shakeIntensity = Math.max(this.shakeIntensity, 3.5);
+        this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [55, 130], 5.4, 0.34);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.8);
+        this.triggerZoomPunch(0.016);
       } else if (ev.sourceDefId === 'drogon') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 38) * 1.9, 0xf97316, 0.42);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 38) * 1.35, 0xfacc15, 0.32);
@@ -551,40 +871,48 @@ export class VfxLayer {
             0.34
           );
         }
-        this.spawnParticles(ev.x, ev.y, 14, 0xfef08a, [70, 165], 5.5, 0.38);
+        this.spawnShapedParticles(ev.x, ev.y, 14, motif, accent, secondary, [70, 165], 5.8, 0.38);
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+        this.triggerZoomPunch(0.018);
+        if (fb?.hitstopSec) this.triggerHitstop(fb.hitstopSec);
       } else if (ev.sourceDefId === 'leoy') {
         this.spawnShockwave(ev.x, ev.y, 420, 0xa855f7, 0.58);
         this.spawnShockwave(ev.x, ev.y, 320, 0xe0e7ff, 0.46);
         this.spawnShockwave(ev.x, ev.y, 210, 0xfacc15, 0.36);
-        this.spawnParticles(ev.x, ev.y, 18, 0xc084fc, [90, 210], 5.8, 0.46);
-        this.spawnParticles(ev.x, ev.y, 10, 0xfef08a, [65, 160], 4.8, 0.38);
+        this.spawnShapedParticles(ev.x, ev.y, 18, motif, 0xc084fc, 0xfacc15, [90, 210], 6.0, 0.46);
+        this.spawnShapedParticles(ev.x, ev.y, 10, 'spark_diamond', 0xfef08a, 0xe0e7ff, [65, 160], 5.0, 0.38);
         this.shakeIntensity = Math.max(this.shakeIntensity, 8);
+        this.triggerZoomPunch(0.026);
+        this.triggerHitstop(fb?.hitstopSec ?? 0.04);
       } else if (ev.sourceDefId === 'saasha') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 24) * 1.6, 0x22c55e, 0.36);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 24) * 1.15, 0x84cc16, 0.28);
-        this.spawnParticles(ev.x, ev.y, 10, 0x86efac, [55, 130], 4.8, 0.34);
+        this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [55, 130], 5.0, 0.34);
         this.shakeIntensity = Math.max(this.shakeIntensity, 3);
       } else if (ev.sourceDefId === 'antonn') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.7, 0x38bdf8, 0.38);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.2, 0xfacc15, 0.3);
-        this.spawnParticles(ev.x, ev.y, 10, 0x38bdf8, [60, 145], 5.0, 0.35);
+        this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [60, 145], 5.2, 0.35);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4);
       } else if (ev.sourceDefId === 'lantoin') {
         this.spawnShockwave(ev.x, ev.y, 44, 0x10b981, 0.34);
         this.spawnShockwave(ev.x, ev.y, 30, 0xfef08a, 0.26);
-        this.spawnParticles(ev.x, ev.y, 10, 0x34d399, [45, 115], 4.6, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [45, 115], 4.8, 0.32);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'elza') {
         this.spawnShockwave(ev.x, ev.y, 44, 0x7dd3fc, 0.34);
         this.spawnShockwave(ev.x, ev.y, 30, 0xe0f2fe, 0.26);
-        this.spawnParticles(ev.x, ev.y, 10, 0x7dd3fc, [45, 115], 4.6, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [45, 115], 5.0, 0.32);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'yso') {
         this.spawnShockwave(ev.x, ev.y, 52, 0xf59e0b, 0.38);
         this.spawnShockwave(ev.x, ev.y, 36, 0x38bdf8, 0.3);
-        this.spawnParticles(ev.x, ev.y, 14, 0xfacc15, [65, 165], 5.2, 0.36);
+        this.spawnShapedParticles(ev.x, ev.y, 14, motif, accent, secondary, [65, 165], 5.5, 0.36);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+        this.triggerZoomPunch(0.016);
+      } else {
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 32) * 1.5, accent, 0.36);
+        this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [55, 140], 5.0, 0.34);
       }
       return;
     }
@@ -596,9 +924,14 @@ export class VfxLayer {
       this.spawnShockwave(ev.x, ev.y, slamR * 0.7, 0xfef08a, 0.28);
       this.spawnShockwave(ev.x, ev.y, tauntR, 0xf97316, 0.52);
       this.spawnDebris(ev.x, ev.y, 12, ev.team, 0.85, 0.85);
-      this.spawnParticles(ev.x, ev.y, 14, 0xf59e0b, [80, 195], 6.0, 0.38);
-      this.spawnParticles(ev.x, ev.y, 8, 0x94a3b8, [60, 145], 5.2, 0.32);
+      this.spawnShapedParticles(ev.x, ev.y, 14, 'stone_chunk', 0xf59e0b, 0xfef08a, [80, 195], 6.0, 0.38);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0x94a3b8, 0xfef08a, [60, 145], 5.2, 0.32);
+      this.spawnDecal(ev.x, ev.y + 4, 'crater', 56, ev.team);
       this.shakeIntensity = Math.max(this.shakeIntensity, 9.5);
+      this.addDirectionalKick(0, 1, 7.5);
+      this.triggerZoomPunch(0.026);
+      this.triggerHitstop(0.05);
+      audioEngine.playGroundSlam(ev.x);
       return;
     }
 
@@ -606,8 +939,8 @@ export class VfxLayer {
       const r = ev.radius ?? 125;
       this.spawnShockwave(ev.x, ev.y, r, 0x7dd3fc, 0.44);
       this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xe0f2fe, 0.34);
-      this.spawnParticles(ev.x, ev.y, 16, 0xe0f2fe, [60, 165], 4.8, 0.42);
-      this.spawnParticles(ev.x, ev.y, 10, 0x7dd3fc, [45, 130], 4.0, 0.36);
+      this.spawnShapedParticles(ev.x, ev.y, 16, 'frost_crystal', 0xe0f2fe, 0x7dd3fc, [60, 165], 5.2, 0.42);
+      this.spawnDecal(ev.x, ev.y, 'frost', Math.min(78, r * 0.6), ev.team);
       this.shakeIntensity = Math.max(this.shakeIntensity, 3);
       return;
     }
@@ -617,25 +950,28 @@ export class VfxLayer {
       this.spawnShockwave(ev.x, ev.y, r, ev.isUltimate ? 0xfacc15 : 0xf59e0b, 0.32);
       if (ev.isUltimate) {
         this.spawnShockwave(ev.x, ev.y, r * 0.72, 0x38bdf8, 0.24);
+        this.triggerHitstop(0.025);
+        this.triggerZoomPunch(0.014);
       }
       this.spawnDebris(ev.x, ev.y, 6, ev.team, 0.6, 0.6);
-      this.spawnParticles(ev.x, ev.y, 10, 0xfacc15, [60, 145], 5.0, 0.32);
+      this.spawnShapedParticles(ev.x, ev.y, 10, 'slash_shard', 0xfacc15, 0xf59e0b, [60, 145], 5.2, 0.32);
+      this.spawnDecal(ev.x, ev.y + 3, 'claw', 28, ev.team);
       this.shakeIntensity = Math.max(this.shakeIntensity, ev.isUltimate ? 4.5 : 3);
+      audioEngine.playPounceImpact(ev.x, Boolean(ev.isUltimate));
       return;
     }
 
     if (ev.type === 'yso_toss') {
       const r = ev.radius ?? 28;
       this.spawnShockwave(ev.x, ev.y, r, 0xfacc15, 0.26);
-      this.spawnParticles(ev.x, ev.y, 8, 0xfef08a, [55, 135], 4.4, 0.28);
-      this.spawnParticles(ev.x, ev.y, 5, 0x38bdf8, [40, 100], 3.4, 0.24);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'slash_shard', 0xfef08a, 0x38bdf8, [55, 135], 4.6, 0.28);
       return;
     }
 
     if (ev.type === 'heal') {
       this.spawnShockwave(ev.x, ev.y, 24, 0x10b981, 0.28);
-      this.spawnParticles(ev.x, ev.y, 6, 0x4ade80, [35, 90], 4.2, 0.3);
-      this.spawnParticles(ev.x, ev.y, 3, 0xfef08a, [25, 65], 3.2, 0.26);
+      this.spawnShapedParticles(ev.x, ev.y, 6, 'sanctuary_petal', 0x4ade80, 0xfef08a, [35, 90], 4.6, 0.3);
+      audioEngine.playHeal(ev.x);
       if (ev.value) {
         this.spawnDamageNumber(ev.x, ev.y, ev.value, false, false, false, false, true);
       }
@@ -643,7 +979,7 @@ export class VfxLayer {
     }
 
     if (ev.type === 'lightning_strike') {
-      this.spawnLightningBolt(ev.x, ev.y, ev.radius ?? 72);
+      this.spawnLightningBolt(ev.x, ev.y, ev.radius ?? 72, ev.team);
       return;
     }
 
@@ -666,73 +1002,93 @@ export class VfxLayer {
           0.32
         );
       }
-      this.spawnParticles(ev.x, ev.y, 8, 0xfef08a, [45, 120], 4.6, 0.34);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'ember_tongue', 0xfef08a, 0xf97316, [45, 120], 4.8, 0.34);
+      if (Math.random() < 0.45) {
+        this.spawnDecal(ev.x, ev.y, 'scorch', 32, ev.team);
+      }
       return;
     }
 
     if (ev.type === 'deploy') {
-      this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 28) * 1.25, 0x0ac8b9, 0.34);
-      this.spawnShockwave(ev.x, ev.y, ev.radius ?? 24, 0xc8aa6e, 0.26);
-      this.spawnParticles(ev.x, ev.y, 9, 0x0ac8b9, [45, 105], 5.0, 0.3);
+      const weight = fb?.weight ?? 'medium';
+      const weightScale =
+        weight === 'colossus' ? 1.45 : weight === 'heavy' ? 1.25 : weight === 'light' ? 0.8 : 1.0;
+      const baseR = (ev.radius ?? 26) * weightScale;
+      this.spawnShockwave(ev.x, ev.y, baseR * 1.3, teamColor, 0.34);
+      this.spawnShockwave(ev.x, ev.y, baseR * 0.9, 0xc8aa6e, 0.26);
+      this.spawnShapedParticles(ev.x, ev.y, 8, motif, teamColor, 0xfef08a, [45, 110], 4.8, 0.3);
+
+      const dustCount = weight === 'colossus' ? 5 : weight === 'heavy' ? 4 : weight === 'medium' ? 2 : 1;
+      for (let i = 0; i < dustCount; i++) {
+        const a = (Math.PI * 2 * i) / Math.max(1, dustCount) + Math.random() * 0.4;
+        this.spawnSmoke(
+          ev.x + Math.cos(a) * 8,
+          ev.y + 4 + Math.sin(a) * 4,
+          (weight === 'colossus' ? 9 : 6.5) * weightScale,
+          weight === 'light' && ev.sourceDefId === 'elza' ? 0xe0f2fe : 0xa89f91,
+          Math.cos(a) * 28 * weightScale,
+          Math.sin(a) * 14 - 8,
+          0.45,
+          1.25,
+          0.55,
+          0.32
+        );
+      }
+      if (weight === 'colossus' || weight === 'heavy') {
+        this.shakeIntensity = Math.max(this.shakeIntensity, weight === 'colossus' ? 3.5 : 2.0);
+        this.addDirectionalKick(0, 1, weight === 'colossus' ? 3.2 : 1.6);
+      }
+      audioEngine.playDeployLand(ev.x, weight);
       return;
     }
 
     if (ev.type === 'hit') {
       if (ev.isPoison) {
-        this.spawnParticles(ev.x, ev.y, 5, 0x22c55e, [35, 85], 4.4, 0.34);
-        this.spawnParticles(ev.x, ev.y, 3, 0x86efac, [25, 65], 3.2, 0.28);
+        this.spawnShapedParticles(ev.x, ev.y, 5, 'venom_drop', 0x22c55e, 0x86efac, [35, 85], 4.6, 0.34);
+        audioEngine.playPoisonTick(ev.x);
         if (ev.value) {
           this.spawnDamageNumber(ev.x, ev.y, ev.value, false, false, false, true);
         }
         return;
       }
+
+      const heavyHit = (ev.value ?? 0) >= 150;
+      audioEngine.playImpact(ev.x, fb?.impactSound ?? 'steel_slash', {
+        heavy: heavyHit,
+        shielded: ev.shielded,
+        isUltimate: ev.isUltimate,
+      });
+
       if (ev.sourceDefId === 'leoy') {
         this.spawnSlash(ev.x, ev.y, ev.isUltimate ? 'leoy_ult' : 'leoy');
-        this.spawnParticles(
+        this.spawnShapedParticles(
           ev.x,
           ev.y,
           ev.isUltimate ? 9 : 6,
+          motif,
           ev.isUltimate ? 0xc084fc : 0x0ac8b9,
+          0xfef08a,
           [60, 145],
-          ev.isUltimate ? 5.2 : 4.5,
+          ev.isUltimate ? 5.4 : 4.6,
           0.26
         );
       } else if (ev.sourceDefId === 'viktor') {
         this.spawnSlash(ev.x, ev.y, 'viktor');
-        this.spawnParticles(ev.x, ev.y, 5, 0xc084fc, [65, 130], 3.8, 0.2);
-      } else if (ev.sourceDefId === 'aleix') {
-        this.spawnShockwave(ev.x, ev.y, 26, 0x4ade80, 0.24);
-        this.spawnParticles(ev.x, ev.y, 8, 0x4ade80, [70, 150], 5.5, 0.3);
-        this.shakeIntensity = Math.max(this.shakeIntensity, 1.8);
-      } else if (ev.sourceDefId === 'drogon') {
-        this.spawnParticles(ev.x, ev.y, 7, 0xf97316, [65, 135], 5.2, 0.28);
-        this.spawnParticles(ev.x, ev.y, 4, 0xfef08a, [45, 100], 3.6, 0.22);
+        this.spawnShapedParticles(ev.x, ev.y, 5, motif, accent, secondary, [65, 130], 4.2, 0.22);
+      } else if (ev.sourceDefId === 'yso') {
+        this.spawnSlash(ev.x, ev.y, 'yso');
+        this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [60, 135], 4.8, 0.26);
+      } else if (ev.sourceDefId === 'aleix' || ev.sourceDefId === 'al') {
+        this.spawnShockwave(ev.x, ev.y, 26, accent, 0.24);
+        this.spawnShapedParticles(ev.x, ev.y, 8, motif, accent, secondary, [70, 150], 5.5, 0.3);
+        this.shakeIntensity = Math.max(this.shakeIntensity, ev.sourceDefId === 'al' ? 2.4 : 1.9);
       } else if (ev.sourceDefId === 'tagi') {
         this.spawnShockwave(ev.x, ev.y, 22, 0x0ac8b9, 0.24);
-        this.spawnParticles(ev.x, ev.y, 6, 0xfef08a, [55, 120], 4.6, 0.25);
-      } else if (ev.sourceDefId === 'saasha') {
-        this.spawnParticles(ev.x, ev.y, 5, ev.isUltimate ? 0x22c55e : 0x4ade80, [55, 115], 4.0, 0.24);
-        this.spawnParticles(ev.x, ev.y, 3, 0xe2e8f0, [40, 95], 3.0, 0.2);
-      } else if (ev.sourceDefId === 'antonn') {
-        this.spawnParticles(ev.x, ev.y, 7, 0x38bdf8, [65, 145], 4.8, 0.28);
-        this.spawnParticles(ev.x, ev.y, 4, 0xfacc15, [50, 115], 4.0, 0.24);
-      } else if (ev.sourceDefId === 'al') {
-        this.spawnShockwave(ev.x, ev.y, 24, 0xf59e0b, 0.24);
-        this.spawnParticles(ev.x, ev.y, 7, 0xf59e0b, [65, 135], 5.2, 0.28);
-        this.spawnParticles(ev.x, ev.y, 4, 0x94a3b8, [45, 100], 4.0, 0.24);
-        this.shakeIntensity = Math.max(this.shakeIntensity, 2.2);
-      } else if (ev.sourceDefId === 'lantoin') {
-        this.spawnParticles(ev.x, ev.y, 6, 0x34d399, [50, 115], 4.4, 0.25);
-        this.spawnParticles(ev.x, ev.y, 3, 0xfef08a, [40, 90], 3.4, 0.22);
-      } else if (ev.sourceDefId === 'elza') {
-        this.spawnParticles(ev.x, ev.y, 6, 0x7dd3fc, [50, 115], 4.2, 0.26);
-        this.spawnParticles(ev.x, ev.y, 4, 0xe0f2fe, [35, 90], 3.2, 0.22);
-      } else if (ev.sourceDefId === 'yso') {
-        this.spawnSlash(ev.x, ev.y, 'leoy');
-        this.spawnParticles(ev.x, ev.y, 7, 0xf59e0b, [60, 135], 4.8, 0.26);
+        this.spawnShapedParticles(ev.x, ev.y, 6, motif, accent, secondary, [55, 125], 4.8, 0.25);
       } else {
-        this.spawnParticles(ev.x, ev.y, 6, 0xfde047, [55, 115], 4.8, 0.24);
+        this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [55, 135], 4.8, 0.26);
       }
+
       if (ev.isUltimate) {
         const ultRing =
           ev.sourceDefId === 'saasha'
@@ -740,19 +1096,15 @@ export class VfxLayer {
             : ev.sourceDefId === 'antonn'
               ? 0x38bdf8
               : 0xfacc15;
-        const ultSpark =
-          ev.sourceDefId === 'saasha'
-            ? 0x86efac
-            : ev.sourceDefId === 'antonn'
-              ? 0x38bdf8
-              : 0xfef08a;
         this.spawnShockwave(ev.x, ev.y, 44, ultRing, 0.3);
-        this.spawnParticles(ev.x, ev.y, 10, ultSpark, [80, 175], 6.0, 0.32);
+        this.spawnShapedParticles(ev.x, ev.y, 10, motif, ultRing, 0xfef9c3, [80, 175], 6.0, 0.32);
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+        this.triggerZoomPunch(0.016);
+        this.triggerHitstop(0.03);
       }
       if (ev.shielded) {
         this.spawnShockwave(ev.x, ev.y, 26, 0xcbd5e1, 0.22);
-        this.spawnParticles(ev.x, ev.y, 5, 0xe2e8f0, [50, 105], 3.8, 0.22);
+        this.spawnShapedParticles(ev.x, ev.y, 5, 'spark_diamond', 0xe2e8f0, 0x94a3b8, [50, 105], 4.0, 0.22);
       }
       if (ev.value) {
         this.spawnDamageNumber(ev.x, ev.y, ev.value, false, ev.shielded, ev.isUltimate);
@@ -762,34 +1114,23 @@ export class VfxLayer {
 
     if (ev.type === 'tower_hit') {
       if (ev.isPoison) {
-        this.spawnParticles(ev.x, ev.y, 5, 0x22c55e, [35, 90], 4.8, 0.34);
-        this.spawnParticles(ev.x, ev.y, 3, 0x86efac, [25, 65], 3.5, 0.28);
+        this.spawnShapedParticles(ev.x, ev.y, 5, 'venom_drop', 0x22c55e, 0x86efac, [35, 90], 4.8, 0.34);
+        audioEngine.playPoisonTick(ev.x);
         if (ev.value) {
           this.spawnDamageNumber(ev.x, ev.y, ev.value, true, false, false, true);
         }
         return;
       }
-      const sparkColor =
-        ev.sourceDefId === 'aleix'
-          ? 0x4ade80
-          : ev.sourceDefId === 'leoy'
-            ? 0x0ac8b9
-            : ev.sourceDefId === 'drogon'
-              ? 0xf97316
-              : ev.sourceDefId === 'saasha'
-                ? 0x22c55e
-                : ev.sourceDefId === 'antonn'
-                  ? 0x38bdf8
-                  : ev.sourceDefId === 'al'
-                    ? 0xf59e0b
-                    : ev.sourceDefId === 'lantoin'
-                      ? 0x34d399
-                      : ev.sourceDefId === 'elza'
-                        ? 0x7dd3fc
-                        : ev.sourceDefId === 'yso'
-                          ? 0xf59e0b
-                          : 0xc8aa6e;
-      this.spawnParticles(ev.x, ev.y, 8, sparkColor, [65, 135], 5.5, 0.3);
+
+      audioEngine.playImpact(ev.x, fb?.impactSound ?? 'heavy_crush', {
+        heavy: true,
+        isUltimate: ev.isUltimate,
+        isTower: true,
+      });
+
+      this.spawnShapedParticles(ev.x, ev.y, 8, motif, accent, secondary, [65, 135], 5.5, 0.3);
+      this.addDirectionalKick(0, ev.team === 0 ? -1 : 1, ev.isUltimate ? 4.5 : 2.2);
+
       if (ev.isUltimate) {
         this.spawnShockwave(
           ev.x,
@@ -798,6 +1139,7 @@ export class VfxLayer {
           ev.sourceDefId === 'antonn' ? 0x38bdf8 : 0xfacc15,
           0.34
         );
+        this.triggerZoomPunch(0.015);
       }
       if (ev.value) {
         this.spawnDamageNumber(ev.x, ev.y, ev.value, true, false, ev.isUltimate);
@@ -818,71 +1160,78 @@ export class VfxLayer {
     }
 
     if (ev.type === 'splash') {
-      const isAleix = ev.sourceDefId === 'aleix';
-      const isDrogon = ev.sourceDefId === 'drogon';
-      const isAntonn = ev.sourceDefId === 'antonn';
-      const isLantoin = ev.sourceDefId === 'lantoin';
-      this.spawnShockwave(
-        ev.x,
-        ev.y,
-        ev.radius ?? 36,
-        isAleix
-          ? 0x4ade80
-          : isDrogon
-            ? 0xf97316
-            : isAntonn
-              ? 0x38bdf8
-              : isLantoin
-                ? 0x10b981
-                : 0x0ac8b9,
-        isLantoin ? 0.48 : 0.34
-      );
-      if (isDrogon || isAleix || isAntonn || isLantoin) {
-        this.spawnShockwave(
-          ev.x,
-          ev.y,
-          (ev.radius ?? 36) * 0.65,
-          isAleix ? 0xfef08a : isAntonn ? 0xfef08a : isLantoin ? 0x5eead4 : 0xfacc15,
-          0.28
-        );
+      this.spawnShockwave(ev.x, ev.y, ev.radius ?? 36, accent, ev.sourceDefId === 'lantoin' ? 0.48 : 0.34);
+      if (fb) {
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 36) * 0.65, secondary, 0.28);
       }
-      this.spawnParticles(
+      this.spawnShapedParticles(
         ev.x,
         ev.y,
-        isLantoin ? 14 : 8,
-        isAleix
-          ? 0x86efac
-          : isDrogon
-            ? 0xfef08a
-            : isAntonn
-              ? 0x38bdf8
-              : isLantoin
-                ? 0x34d399
-                : 0x5eead4,
-        isLantoin ? [75, 195] : [55, 130],
-        isLantoin ? 5.8 : 4.5,
-        isLantoin ? 0.38 : 0.28
+        ev.sourceDefId === 'lantoin' ? 14 : 9,
+        motif,
+        accent,
+        secondary,
+        ev.sourceDefId === 'lantoin' ? [75, 195] : [55, 135],
+        ev.sourceDefId === 'lantoin' ? 5.8 : 4.8,
+        ev.sourceDefId === 'lantoin' ? 0.38 : 0.28
       );
-      if (isLantoin) {
+      if (ev.sourceDefId === 'lantoin') {
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+        this.triggerZoomPunch(0.015);
+      } else if (ev.sourceDefId === 'drogon' && Math.random() < 0.3) {
+        this.spawnDecal(ev.x, ev.y, 'scorch', 24, ev.team);
       }
       return;
     }
 
     if (ev.type === 'death') {
-      this.spawnParticles(ev.x, ev.y, 11, teamColor, [50, 140], 6, 0.42);
-      this.spawnParticles(ev.x, ev.y, 5, 0xc8aa6e, [30, 85], 4.5, 0.34);
+      audioEngine.playDeath(ev.x, fb?.weight ?? 'medium');
+      this.spawnShapedParticles(ev.x, ev.y, 11, motif, teamColor, accent, [50, 140], 6.0, 0.42);
+      this.spawnShapedParticles(ev.x, ev.y, 5, 'spark_diamond', 0xc8aa6e, 0xfef08a, [30, 85], 4.5, 0.34);
       this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 14) * 1.8, teamColor, 0.28);
+      if (fb?.groundDecal === 'venom') {
+        this.spawnDecal(ev.x, ev.y, 'venom', 22, ev.team);
+      }
       return;
     }
 
     if (ev.type === 'tower_destroy') {
-      // Orchestré en plusieurs phases par ArenaRenderer pour éviter une détonation prématurée à t=0.
       return;
     }
   }
 
-  update(state: GameState, dt: number): { shakeX: number; shakeY: number } {
+  private drawTauntTethers(state: GameState): void {
+    this.tauntTethersGfx.clear();
+    let unitMap: Map<string, (typeof state.units)[number]> | null = null;
+
+    for (const unit of state.units) {
+      if (unit.tauntTimer <= 0 || !unit.tauntTargetId) continue;
+      if (!unitMap) {
+        unitMap = new Map();
+        for (const u of state.units) unitMap.set(u.id, u);
+      }
+      const target = unitMap.get(unit.tauntTargetId);
+      if (!target || target.hp <= 0) continue;
+
+      const x1 = unit.x;
+      const y1 = unit.y - 12;
+      const x2 = target.x;
+      const y2 = target.y - 16;
+      const pulse = 0.45 + 0.35 * Math.sin(state.elapsed * 14);
+      const mx = (x1 + x2) * 0.5;
+      const my = (y1 + y2) * 0.5 - 10;
+
+      this.tauntTethersGfx
+        .moveTo(x1, y1)
+        .quadraticCurveTo(mx, my, x2, y2)
+        .stroke({ color: 0xf97316, width: 3.2, alpha: pulse * 0.55 })
+        .moveTo(x1, y1)
+        .quadraticCurveTo(mx, my, x2, y2)
+        .stroke({ color: 0xfef08a, width: 1.3, alpha: pulse * 0.85 });
+    }
+  }
+
+  update(state: GameState, dt: number, frozenByHitstop = false): VfxUpdateResult {
     this.projectilesGfx.clear();
     for (const proj of state.projectiles) {
       const angle = Math.atan2(proj.targetY - proj.y, proj.targetX - proj.x);
@@ -898,11 +1247,8 @@ export class VfxLayer {
           .circle(proj.x, proj.y, 6.5)
           .fill({ color: proj.team === 0 ? 0xfacc15 : 0xf87171 })
           .stroke({ color: INK, width: 2 });
-        this.projectilesGfx
-          .circle(proj.x - 1, proj.y - 1, 2.6)
-          .fill({ color: 0xfef9c3 });
+        this.projectilesGfx.circle(proj.x - 1, proj.y - 1, 2.6).fill({ color: 0xfef9c3 });
       } else if (proj.style === 'drogon_flame_jet') {
-        // Jet de flammes rugissant et allongé de Drogon (Ultime)
         const nx = -dy;
         const ny = dx;
         const flicker = 1 + 0.16 * Math.sin(state.elapsed * 32 + proj.x * 0.2);
@@ -953,7 +1299,6 @@ export class VfxLayer {
           ])
           .fill({ color: 0xfef9c3 });
       } else if (proj.style === 'drogon_fireball') {
-        // Boule de feu draconique de Drogon
         this.projectilesGfx
           .moveTo(proj.x - dx * 20, proj.y - dy * 20)
           .lineTo(proj.x, proj.y)
@@ -962,16 +1307,13 @@ export class VfxLayer {
           .moveTo(proj.x - dx * 12, proj.y - dy * 12)
           .lineTo(proj.x, proj.y)
           .stroke({ color: 0xf97316, width: 4, alpha: 0.85 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 9.5)
-          .stroke({ color: 0xf97316, width: 2.2 });
+        this.projectilesGfx.circle(proj.x, proj.y, 9.5).stroke({ color: 0xf97316, width: 2.2 });
         this.projectilesGfx
           .circle(proj.x, proj.y, 6.2)
           .fill({ color: 0xdc2626 })
           .stroke({ color: INK, width: 1.6 });
         this.projectilesGfx.circle(proj.x, proj.y, 3.0).fill({ color: 0xfef9c3 });
       } else if (proj.style === 'tagi_ult_orb') {
-        // Méga-orbe solaire perforante de Tagi (Ultime)
         const pulse = 1 + 0.1 * Math.sin(state.elapsed * 22);
         this.projectilesGfx
           .moveTo(proj.x - dx * 42, proj.y - dy * 42)
@@ -989,9 +1331,7 @@ export class VfxLayer {
           .circle(proj.x, proj.y, 18 * pulse)
           .fill({ color: 0xf59e0b })
           .stroke({ color: INK, width: 2.5 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 9.5 * pulse)
-          .fill({ color: 0xfef9c3 });
+        this.projectilesGfx.circle(proj.x, proj.y, 9.5 * pulse).fill({ color: 0xfef9c3 });
       } else if (proj.style === 'saasha_arrow' || proj.style === 'saasha_poison_arrow') {
         const isPoisonArrow = proj.style === 'saasha_poison_arrow';
         const nx = -dy;
@@ -1013,7 +1353,6 @@ export class VfxLayer {
             .stroke({ color: 0xa7f3d0, width: 2.5, alpha: 0.45 });
         }
 
-        // Empennage + fût
         this.projectilesGfx
           .moveTo(proj.x - dx * 14, proj.y - dy * 14)
           .lineTo(proj.x, proj.y)
@@ -1024,7 +1363,6 @@ export class VfxLayer {
           .lineTo(proj.x - dx * 14 - nx * 3.5, proj.y - dy * 14 - ny * 3.5)
           .stroke({ color: isPoisonArrow ? 0x4ade80 : 0x34d399, width: 2 });
 
-        // Pointe de flèche
         this.projectilesGfx
           .poly([
             proj.x + dx * 6,
@@ -1037,7 +1375,6 @@ export class VfxLayer {
           .fill({ color: isPoisonArrow ? 0xd9f99d : 0xe2e8f0 })
           .stroke({ color: isPoisonArrow ? 0x15803d : INK, width: 1.5 });
       } else if (proj.style === 'antonn_spear') {
-        // Lance dorée héroïque d'Antonn + traînée électrique
         const nx = -dy;
         const ny = dx;
 
@@ -1050,7 +1387,6 @@ export class VfxLayer {
           .lineTo(proj.x, proj.y)
           .stroke({ color: 0xe0f2fe, width: 2.2, alpha: 0.8 });
 
-        // Hampe en bronze/or
         this.projectilesGfx
           .moveTo(proj.x - dx * 32, proj.y - dy * 32)
           .lineTo(proj.x - dx * 2, proj.y - dy * 2)
@@ -1059,7 +1395,6 @@ export class VfxLayer {
           .lineTo(proj.x - dx * 2, proj.y - dy * 2)
           .stroke({ color: 0xd4af37, width: 3.4 });
 
-        // Fer de lance doré/acier tranchant
         this.projectilesGfx
           .poly([
             proj.x + dx * 10,
@@ -1074,7 +1409,6 @@ export class VfxLayer {
           .fill({ color: 0xfef08a })
           .stroke({ color: INK, width: 1.8 });
       } else if (proj.style === 'lantoin_vortex_orb') {
-        // Grande orbe vortex lancée de Lantoin (Ultime)
         const pulse = 1 + 0.12 * Math.sin(state.elapsed * 24);
         this.projectilesGfx
           .moveTo(proj.x - dx * 34, proj.y - dy * 34)
@@ -1092,11 +1426,8 @@ export class VfxLayer {
           .circle(proj.x, proj.y, 12 * pulse)
           .fill({ color: 0x0ac8b9 })
           .stroke({ color: INK, width: 2.2 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 5.5 * pulse)
-          .fill({ color: 0xfef9c3 });
+        this.projectilesGfx.circle(proj.x, proj.y, 5.5 * pulse).fill({ color: 0xfef9c3 });
       } else if (proj.style === 'lantoin_heal') {
-        // Orbe lumineuse de soin de Lantoin (émeraude & or)
         this.projectilesGfx
           .moveTo(proj.x - dx * 18, proj.y - dy * 18)
           .lineTo(proj.x, proj.y)
@@ -1111,20 +1442,16 @@ export class VfxLayer {
           .stroke({ color: INK, width: 1.5 });
         this.projectilesGfx.circle(proj.x, proj.y, 2.2).fill({ color: 0xffffff });
       } else if (proj.style === 'lantoin_bolt') {
-        // Trait sacré émeraude-or de Lantoin
         this.projectilesGfx
           .moveTo(proj.x - dx * 16, proj.y - dy * 16)
           .lineTo(proj.x, proj.y)
           .stroke({ color: 0x10b981, width: 5, alpha: 0.6 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 7.5)
-          .stroke({ color: 0xfef08a, width: 1.8 });
+        this.projectilesGfx.circle(proj.x, proj.y, 7.5).stroke({ color: 0xfef08a, width: 1.8 });
         this.projectilesGfx
           .circle(proj.x, proj.y, 4.6)
           .fill({ color: 0x0ac8b9 })
           .stroke({ color: INK, width: 1.4 });
       } else if (proj.style === 'elza_frost') {
-        // Éclat de givre d'Elza
         const nx = -dy;
         const ny = dx;
         this.projectilesGfx
@@ -1146,14 +1473,11 @@ export class VfxLayer {
           .stroke({ color: INK, width: 1.5 });
         this.projectilesGfx.circle(proj.x, proj.y, 2.5).fill({ color: 0x7dd3fc });
       } else {
-        // Orbe dorée arcanique de Tagi
         this.projectilesGfx
           .moveTo(proj.x - dx * 15, proj.y - dy * 15)
           .lineTo(proj.x, proj.y)
           .stroke({ color: 0xfacc15, width: 5, alpha: 0.6 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 8.5)
-          .stroke({ color: 0xfef08a, width: 2 });
+        this.projectilesGfx.circle(proj.x, proj.y, 8.5).stroke({ color: 0xfef08a, width: 2 });
         this.projectilesGfx
           .circle(proj.x, proj.y, 5.2)
           .fill({ color: 0xf59e0b })
@@ -1162,6 +1486,8 @@ export class VfxLayer {
       }
     }
 
+    this.drawTauntTethers(state);
+
     for (const ev of state.fxEvents) {
       if (ev.id > this.lastFxId) {
         this.lastFxId = ev.id;
@@ -1169,155 +1495,196 @@ export class VfxLayer {
       }
     }
 
-    const nextParticles: Particle[] = [];
-    for (const p of this.particles) {
-      p.age += dt;
-      if (p.age >= p.ttl) {
-        p.gfx.destroy();
-        continue;
+    if (!frozenByHitstop) {
+      const nextParticles: Particle[] = [];
+      for (const p of this.particles) {
+        p.age += dt;
+        if (p.age >= p.ttl) {
+          p.gfx.destroy();
+          continue;
+        }
+        const life = 1 - p.age / p.ttl;
+        p.gfx.x += p.vx * dt;
+        p.gfx.y += p.vy * dt;
+        p.vx *= 0.91;
+        p.vy *= 0.91;
+        p.gfx.rotation += p.spin * dt;
+        p.gfx.scale.set(0.35 + life * 0.65);
+        p.gfx.alpha = life;
+        nextParticles.push(p);
       }
-      const life = 1 - p.age / p.ttl;
-      p.gfx.x += p.vx * dt;
-      p.gfx.y += p.vy * dt;
-      p.vx *= 0.91;
-      p.vy *= 0.91;
-      p.gfx.rotation += p.spin * dt;
-      p.gfx.scale.set(0.35 + life * 0.65);
-      p.gfx.alpha = life;
-      nextParticles.push(p);
-    }
-    this.particles = nextParticles;
+      this.particles = nextParticles;
 
-    const nextShockwaves: Shockwave[] = [];
-    for (const s of this.shockwaves) {
-      s.age += dt;
-      if (s.age >= s.ttl) {
-        s.gfx.destroy();
-        continue;
+      const nextShockwaves: Shockwave[] = [];
+      for (const s of this.shockwaves) {
+        s.age += dt;
+        if (s.age >= s.ttl) {
+          s.gfx.destroy();
+          continue;
+        }
+        const t = s.age / s.ttl;
+        const eased = easeOutCubic(t);
+        const r = 6 + (s.maxRadius - 6) * eased;
+        s.gfx.clear();
+        s.gfx
+          .circle(s.x, s.y, r)
+          .stroke({ color: s.color, width: Math.max(1.4, 4.2 * (1 - t)), alpha: 1 - t });
+        nextShockwaves.push(s);
       }
-      const t = s.age / s.ttl;
-      const r = 6 + (s.maxRadius - 6) * t;
-      s.gfx.clear();
-      s.gfx
-        .circle(s.x, s.y, r)
-        .stroke({ color: s.color, width: Math.max(1.5, 4 * (1 - t)), alpha: 1 - t });
-      nextShockwaves.push(s);
-    }
-    this.shockwaves = nextShockwaves;
+      this.shockwaves = nextShockwaves;
 
-    const nextSlashes: SlashEffect[] = [];
-    for (const sl of this.slashes) {
-      sl.age += dt;
-      if (sl.age >= sl.ttl) {
-        sl.gfx.destroy();
-        continue;
+      const nextSlashes: SlashEffect[] = [];
+      for (const sl of this.slashes) {
+        sl.age += dt;
+        if (sl.age >= sl.ttl) {
+          sl.gfx.destroy();
+          continue;
+        }
+        const life = 1 - sl.age / sl.ttl;
+        sl.gfx.alpha = life;
+        sl.gfx.scale.set(0.9 + (1 - life) * 0.35);
+        nextSlashes.push(sl);
       }
-      const life = 1 - sl.age / sl.ttl;
-      sl.gfx.alpha = life;
-      sl.gfx.scale.set(0.9 + (1 - life) * 0.35);
-      nextSlashes.push(sl);
-    }
-    this.slashes = nextSlashes;
+      this.slashes = nextSlashes;
 
-    const nextNumbers: FloatingNumber[] = [];
-    for (const f of this.floatingNumbers) {
-      f.age += dt;
-      if (f.age >= f.ttl) {
-        f.text.destroy();
-        continue;
+      const nextNumbers: FloatingNumber[] = [];
+      for (const f of this.floatingNumbers) {
+        f.age += dt;
+        if (f.age >= f.ttl) {
+          f.text.destroy();
+          continue;
+        }
+        const t = f.age / f.ttl;
+        f.text.x += f.vx * dt;
+        f.text.y += f.vy * dt;
+        f.vy *= 0.94;
+        const pop =
+          f.age < 0.08
+            ? 1.55 - 0.35 * (f.age / 0.08)
+            : f.age < 0.16
+              ? 1.2 - 0.2 * ((f.age - 0.08) / 0.08)
+              : 1.0;
+        f.text.scale.set(pop);
+        f.text.alpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+        nextNumbers.push(f);
       }
-      const t = f.age / f.ttl;
-      f.text.x += f.vx * dt;
-      f.text.y += f.vy * dt;
-      f.vy *= 0.94;
-      const pop = f.age < 0.12 ? 1.45 - 0.45 * (f.age / 0.12) : 1.0;
-      f.text.scale.set(pop);
-      f.text.alpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
-      nextNumbers.push(f);
-    }
-    this.floatingNumbers = nextNumbers;
+      this.floatingNumbers = nextNumbers;
 
-    const nextDebris: DebrisPiece[] = [];
-    for (const d of this.debris) {
-      d.age += dt;
-      if (d.age >= d.ttl) {
-        d.gfx.destroy();
-        continue;
+      const nextDebris: DebrisPiece[] = [];
+      for (const d of this.debris) {
+        d.age += dt;
+        if (d.age >= d.ttl) {
+          d.gfx.destroy();
+          continue;
+        }
+        d.vy += d.gravity * dt;
+        d.gfx.x += d.vx * dt;
+        d.gfx.y += d.vy * dt;
+        if (!d.bounced && d.gfx.y >= d.groundY && d.vy > 0) {
+          d.gfx.y = d.groundY;
+          d.vy = -d.vy * 0.42;
+          d.vx *= 0.65;
+          d.spin *= 0.6;
+          d.bounced = true;
+        }
+        d.gfx.rotation += d.spin * dt;
+        const t = d.age / d.ttl;
+        d.gfx.alpha = t < 0.72 ? 1 : 1 - (t - 0.72) / 0.28;
+        nextDebris.push(d);
       }
-      d.vy += d.gravity * dt;
-      d.gfx.x += d.vx * dt;
-      d.gfx.y += d.vy * dt;
-      if (!d.bounced && d.gfx.y >= d.groundY && d.vy > 0) {
-        d.gfx.y = d.groundY;
-        d.vy = -d.vy * 0.42;
-        d.vx *= 0.65;
-        d.spin *= 0.6;
-        d.bounced = true;
-      }
-      d.gfx.rotation += d.spin * dt;
-      const t = d.age / d.ttl;
-      d.gfx.alpha = t < 0.72 ? 1 : 1 - (t - 0.72) / 0.28;
-      nextDebris.push(d);
-    }
-    this.debris = nextDebris;
+      this.debris = nextDebris;
 
-    const nextBursts: FireBurst[] = [];
-    for (const b of this.bursts) {
-      b.age += dt;
-      if (b.age >= b.ttl) {
-        b.gfx.destroy();
-        continue;
+      const nextBursts: FireBurst[] = [];
+      for (const b of this.bursts) {
+        b.age += dt;
+        if (b.age >= b.ttl) {
+          b.gfx.destroy();
+          continue;
+        }
+        const t = b.age / b.ttl;
+        const easeOut = 1 - (1 - t) * (1 - t);
+        b.gfx.x += b.vx * dt;
+        b.gfx.y += b.vy * dt;
+        b.gfx.scale.set(b.startScale + (b.endScale - b.startScale) * easeOut);
+        b.gfx.alpha = t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65;
+        nextBursts.push(b);
       }
-      const t = b.age / b.ttl;
-      const easeOut = 1 - (1 - t) * (1 - t);
-      b.gfx.x += b.vx * dt;
-      b.gfx.y += b.vy * dt;
-      b.gfx.scale.set(b.startScale + (b.endScale - b.startScale) * easeOut);
-      b.gfx.alpha = t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65;
-      nextBursts.push(b);
-    }
-    this.bursts = nextBursts;
+      this.bursts = nextBursts;
 
-    const nextSmokes: SmokePuff[] = [];
-    for (const sm of this.smokes) {
-      sm.age += dt;
-      if (sm.age >= sm.ttl) {
-        sm.gfx.destroy();
-        continue;
+      const nextSmokes: SmokePuff[] = [];
+      for (const sm of this.smokes) {
+        sm.age += dt;
+        if (sm.age >= sm.ttl) {
+          sm.gfx.destroy();
+          continue;
+        }
+        const t = sm.age / sm.ttl;
+        const easeOut = 1 - (1 - t) * (1 - t);
+        sm.gfx.x += sm.vx * dt;
+        sm.gfx.y += sm.vy * dt;
+        sm.gfx.scale.set(sm.startScale + (sm.endScale - sm.startScale) * easeOut);
+        sm.gfx.alpha = sm.maxAlpha * (1 - t);
+        nextSmokes.push(sm);
       }
-      const t = sm.age / sm.ttl;
-      const easeOut = 1 - (1 - t) * (1 - t);
-      sm.gfx.x += sm.vx * dt;
-      sm.gfx.y += sm.vy * dt;
-      sm.gfx.scale.set(sm.startScale + (sm.endScale - sm.startScale) * easeOut);
-      sm.gfx.alpha = sm.maxAlpha * (1 - t);
-      nextSmokes.push(sm);
-    }
-    this.smokes = nextSmokes;
+      this.smokes = nextSmokes;
 
-    const nextBolts: LightningBolt[] = [];
-    for (const lb of this.lightningBolts) {
-      lb.age += dt;
-      if (lb.age >= lb.ttl) {
-        lb.gfx.destroy();
-        continue;
+      const nextBolts: LightningBolt[] = [];
+      for (const lb of this.lightningBolts) {
+        lb.age += dt;
+        if (lb.age >= lb.ttl) {
+          lb.gfx.destroy();
+          continue;
+        }
+        const life = 1 - lb.age / lb.ttl;
+        lb.gfx.alpha = life * (lb.age < 0.08 ? 1 : 0.8 + 0.2 * Math.sin(lb.age * 90));
+        nextBolts.push(lb);
       }
-      const life = 1 - lb.age / lb.ttl;
-      lb.gfx.alpha = life * (lb.age < 0.08 ? 1 : 0.8 + 0.2 * Math.sin(lb.age * 90));
-      nextBolts.push(lb);
-    }
-    this.lightningBolts = nextBolts;
+      this.lightningBolts = nextBolts;
 
-    let shakeX = 0;
-    let shakeY = 0;
+      const nextDecals: GroundDecal[] = [];
+      for (const dc of this.decals) {
+        dc.age += dt;
+        if (dc.age >= dc.ttl) {
+          dc.gfx.destroy();
+          continue;
+        }
+        const rem = dc.ttl - dc.age;
+        dc.gfx.alpha = rem < 2 ? dc.maxAlpha * (rem / 2) : dc.maxAlpha;
+        nextDecals.push(dc);
+      }
+      this.decals = nextDecals;
+    }
+
+    let shakeX = this.kickX;
+    let shakeY = this.kickY;
+    this.kickX *= Math.max(0, 1 - dt * 16);
+    this.kickY *= Math.max(0, 1 - dt * 16);
+
     if (this.shakeIntensity > 0.1) {
-      shakeX = (Math.random() - 0.5) * 2 * this.shakeIntensity;
-      shakeY = (Math.random() - 0.5) * 2 * this.shakeIntensity;
+      shakeX += (Math.random() - 0.5) * 2 * this.shakeIntensity;
+      shakeY += (Math.random() - 0.5) * 2 * this.shakeIntensity;
       this.shakeIntensity *= Math.max(0, 1 - dt * 7.5);
     } else {
       this.shakeIntensity = 0;
     }
 
-    return { shakeX, shakeY };
+    const currentZoom = this.zoomPunch;
+    this.zoomPunch *= Math.max(0, 1 - dt * 11);
+    if (this.zoomPunch < 0.0005) this.zoomPunch = 0;
+
+    const currentSkyFlash = this.skyFlashAlpha;
+    this.skyFlashAlpha *= Math.max(0, 1 - dt * 9.5);
+    if (this.skyFlashAlpha < 0.01) this.skyFlashAlpha = 0;
+
+    const hitstopSec = this.pendingHitstop;
+    this.pendingHitstop = 0;
+
+    return {
+      shakeX,
+      shakeY,
+      zoomPunch: currentZoom,
+      hitstopSec,
+      skyFlashAlpha: currentSkyFlash,
+    };
   }
 }

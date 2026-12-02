@@ -35,6 +35,8 @@ export interface UnitVisualHandle {
   trailRatio: number;
   wasWindingUp: boolean;
   attackPulse: number;
+  afterimageCooldown: number;
+  stepDustCooldown: number;
   def: CharacterDef;
 }
 
@@ -679,6 +681,8 @@ export class UnitSpriteFactory {
       trailRatio: 1,
       wasWindingUp: false,
       attackPulse: 0,
+      afterimageCooldown: 0,
+      stepDustCooldown: 0,
       def,
     };
   }
@@ -692,8 +696,29 @@ export class UnitSpriteFactory {
   ): void {
     handle.container.position.set(unit.x, unit.y);
 
-    const spawnPop = Math.min(1, unit.spawnAge / 0.22);
-    const popScale = 0.45 + 0.55 * spawnPop;
+    const weight = handle.def.feedback?.weight ?? 'medium';
+    const dropHeight =
+      weight === 'colossus' ? 28 : weight === 'heavy' ? 22 : weight === 'medium' ? 16 : 12;
+    const squashAmp =
+      weight === 'colossus' ? 0.22 : weight === 'heavy' ? 0.17 : weight === 'medium' ? 0.12 : 0.08;
+
+    let dropOffsetY = 0;
+    let spawnScaleX = 1;
+    let spawnScaleY = 1;
+    if (unit.spawnAge < 0.28) {
+      if (unit.spawnAge < 0.12) {
+        const t = unit.spawnAge / 0.12;
+        dropOffsetY = -dropHeight * (1 - t * t);
+        spawnScaleX = 0.86 + 0.06 * t;
+        spawnScaleY = 1.18 - 0.08 * t;
+      } else {
+        const landT = (unit.spawnAge - 0.12) / 0.16;
+        const bounce = Math.sin(landT * Math.PI) * (1 - landT * 0.35);
+        spawnScaleX = 1 + squashAmp * bounce;
+        spawnScaleY = 1 - squashAmp * 0.85 * bounce;
+      }
+    }
+
     const isFlying = handle.def.targeting.layer === 'air';
     handle.container.zIndex = (isFlying ? 10000 : 0) + unit.y;
     const wingBeat = !isFrozen && isFlying ? Math.sin(elapsed * 8.5 + unit.x * 0.04) : 0;
@@ -704,6 +729,8 @@ export class UnitSpriteFactory {
 
     // Détection exacte du déclenchement d'attaque (fin du windup)
     if (!isFrozen) {
+      handle.afterimageCooldown = Math.max(0, handle.afterimageCooldown - dt);
+      handle.stepDustCooldown = Math.max(0, handle.stepDustCooldown - dt);
       if (handle.wasWindingUp && !unit.isWindingUp && unit.attackCooldown > 0.04) {
         handle.attackPulse = 1;
       }
@@ -754,10 +781,10 @@ export class UnitSpriteFactory {
     handle.weaponPivot.rotation = unit.attackAngle;
 
     let offsetX = 0;
-    let offsetY = baseY;
+    let offsetY = baseY + dropOffsetY;
     let rot = 0;
-    let scaleX = flipX * popScale * (isFlying ? 1 + wingBeat * 0.04 : 1);
-    let scaleY = popScale * (isFlying ? 1 - wingBeat * 0.03 : 1);
+    let scaleX = flipX * spawnScaleX * (isFlying ? 1 + wingBeat * 0.04 : 1);
+    let scaleY = spawnScaleY * (isFlying ? 1 - wingBeat * 0.03 : 1);
 
     // Aura arcanique de préparation d'attaque
     handle.castAura.clear();

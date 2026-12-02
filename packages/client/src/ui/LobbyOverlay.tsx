@@ -10,6 +10,7 @@ import { InstallBanner } from '../pwa/InstallBanner';
 import { extractRoomCode } from '../utils/clipboard';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
+import { AudioToggleButton } from './AudioToggleButton';
 
 export type OnlineAction =
   | { kind: 'creating' }
@@ -151,7 +152,8 @@ export function LobbyOverlay({
 
       <div className="relative z-10 w-full max-w-sm flex flex-col gap-3.5">
         {/* Blason & Titre Hextech */}
-        <div className="text-center space-y-2">
+        <div className="relative text-center space-y-2">
+          <AudioToggleButton className="absolute right-0 top-0" />
           <div className="inline-flex items-center gap-2 royal-stone-bar px-3 py-1 rounded-full">
             <span className="w-1.5 h-1.5 rounded-full bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]" />
             <span className="font-royal font-bold text-[10px] uppercase tracking-[0.16em] text-[#C8AA6E]">

@@ -21,11 +21,19 @@ Avant de considérer une refonte graphique ou un nouvel asset comme terminé, v�
 
 4. **Lisibilité Instantanée à 375px (Mobile)** :
    - Les unités Bleu Royal et Pourpre Royal se distinguent-elles en moins de 0.3s sur la pelouse ?
-   - Les coûts en `€`, les PV des tours et le chrono sont-ils lisibles d'un coup d'œil ?
+   - Les coûts en **Pièces de Bronze** (jamais `€`), les PV des tours et le chrono sont-ils lisibles d'un coup d'œil ?
+   - Les boutons d'en-tête (Menu, Son/Mute, Chrono, Badge) tiennent-ils sur une ligne à `375px` sans débordement ?
 
 5. **Inspection Visuelle Réelle des Assets (`read_file`)** :
    - Ouvrir chaque asset généré/détouré clé avec `read_file`.
    - Vérifier : zéro texte parasite généré dans l'image, zéro frange magenta/blanche autour des silhouettes, cadrage centré, lumière cohérente haut-gauche.
 
-6. **Juice & Retours Physiques** :
-   - Impact avec flash lumineux, particules chaudes, chiffres de dégâts lisibles, recul des donjons et micro *screen-shake* sur les gros coups.
+6. **Juice & Retours Physiques (`slop-royale-game-feel`)** :
+   - Impact avec flash lumineux, particules cel-shadées encrées (pas uniquement des ronds uniformes), chiffres de dégâts lisibles, courbes `easeOut`, recul des donjons et dégradation progressive (`<60 %` / `<25 % PV`).
+   - Hitstop visuel (`30–65 ms`) et micro-zoom sur les gros coups sans jamais désynchroniser la simulation.
+   - Marques au sol (`MAX_DECALS = 16`) et afterimages plafonnées, détruites proprement au reset.
+
+7. **Audit Audio, Tactilité & Lisibilité ×3 (`slop-royale-audio-craft`)** :
+   - Zéro bip synthétique brut ; tous les effets passent par `AudioEngine` avec panoramique stéréo, variation de pitch et voice-budget (zéro saturation en Mort Subite ×3).
+   - Bouton Mute accessible et persistant (`AudioToggleButton`), haptiques légères synchronisées avec l'état muet.
+   - Tout personnage du `CHARACTER_REGISTRY` possède son bloc `feedback` complet (`weight`, `impactSound`, `particleMotif`, `accentColor`).

@@ -12,9 +12,13 @@ import {
   isInsideDeployZone,
   isTowerPoisoned,
   isUnitFrozenByTimeStop,
+  isUnitLeoyTimeStop,
+  isUnitStealthed,
   type ArenaMode,
+  type FxEvent,
   type GameState,
 } from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
 import { VfxLayer } from './VfxLayer';
 
@@ -109,8 +113,39 @@ interface TowerVisual {
   trailRatio: number;
   baseScale: number;
   team: 0 | 1;
+  damageSmokeCooldown: number;
   explosion: TowerExplosionState;
 }
+
+interface AfterimageItem {
+  sprite: PIXI.Sprite;
+  age: number;
+  ttl: number;
+  maxAlpha: number;
+}
+
+interface AmbientMote {
+  gfx: PIXI.Graphics;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  phase: number;
+  baseAlpha: number;
+}
+
+interface GroundRipple {
+  x: number;
+  y: number;
+  r: number;
+  color: number;
+  age: number;
+  ttl: number;
+  maxAlpha: number;
+}
+
+const MAX_AFTERIMAGES = 24;
+const MAX_RIPPLES = 28;
 
 export class ArenaRenderer {
   private readonly arenaMode: ArenaMode;
@@ -120,7 +155,10 @@ export class ArenaRenderer {
   private riverFoam = new PIXI.Graphics();
   private deployOverlay = new PIXI.Graphics();
   private ghostContainer = new PIXI.Container();
+  private ghostRangeRing = new PIXI.Graphics();
   private ghostRing = new PIXI.Graphics();
+  private ghostSprite: PIXI.Sprite | null = null;
+  private ghostSpriteDefId: string | null = null;
   private ghostLabel = new PIXI.Text({
     text: '',
     style: {
@@ -132,13 +170,28 @@ export class ArenaRenderer {
     },
   });
   private zonesLayer = new PIXI.Graphics();
+  private envRipplesGfx = new PIXI.Graphics();
   private pendingLayer = new PIXI.Graphics();
+  private afterimageLayer = new PIXI.Container();
   private unitsLayer = new PIXI.Container();
   private towerHudLayer = new PIXI.Container();
+  private ambientLayer = new PIXI.Container();
   private timeStopOverlay = new PIXI.Graphics();
+  private skyFlashOverlay = new PIXI.Graphics();
   private vfxLayer = new VfxLayer();
   private frozenEnvTime = 0;
   private visualTime = 0;
+  private hitstopTimer = 0;
+  private wasTimeStopped = false;
+  private timeStopExpand = 0;
+  private timeStopOrigin = { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2 };
+  private timeStopTickTimer = 0;
+
+  private seenProjectileIds = new Set<string>();
+  private seenPendingDeployIds = new Set<string>();
+  private afterimages: AfterimageItem[] = [];
+  private ambientMotes: AmbientMote[] = [];
+  private groundRipples: GroundRipple[] = [];
 
   private towerVisuals: [TowerVisual | null, TowerVisual | null] = [null, null];
   private unitHandles = new Map<string, UnitVisualHandle>();
@@ -152,6 +205,14 @@ export class ArenaRenderer {
 
   constructor(arenaMode: ArenaMode = 'standard') {
     this.arenaMode = arenaMode;
+  }
+
+  setOnUltimateActivated(cb: ((ev: FxEvent) => void) | undefined): void {
+    this.vfxLayer.onUltimateActivated = cb;
+  }
+
+  triggerInvalidPlacementFeedback(x: number, y: number): void {
+    this.vfxLayer.spawnInvalidDrop(x, y);
   }
 
   private async preloadAssets(): Promise<void> {
@@ -359,22 +420,56 @@ export class ArenaRenderer {
       .stroke({ color: isTraining ? 0xd97706 : 0xc8aa6e, width: 2, alpha: 0.85 });
     this.world.addChild(border);
 
-    // 6. Zones d'effet, Déploiements, Unités + Donjons Royaux (triés en Y), Barres de vie des tours, VFX et Fantôme
+    // 6. Marques au sol, Zones d'effet, Ondes d'eau/pas, Déploiements, Afterimages, Unités + Donjons Royaux (triés en Y), Barres de vie des tours, Ambiance, VFX et Fantôme
+    this.world.addChild(this.vfxLayer.decalsContainer);
     this.world.addChild(this.zonesLayer);
+    this.world.addChild(this.envRipplesGfx);
     this.world.addChild(this.pendingLayer);
+    this.world.addChild(this.afterimageLayer);
     this.unitsLayer.sortableChildren = true;
     this.world.addChild(this.unitsLayer);
     this.world.addChild(this.towerHudLayer);
     this.towerVisuals[1] = this.createTowerVisual(1);
     this.towerVisuals[0] = isTraining ? null : this.createTowerVisual(0);
+    this.initAmbientMotes(isTraining);
+    this.world.addChild(this.ambientLayer);
     this.timeStopOverlay.visible = false;
     this.world.addChild(this.timeStopOverlay);
+    this.skyFlashOverlay.visible = false;
+    this.world.addChild(this.skyFlashOverlay);
     this.world.addChild(this.vfxLayer.container);
 
     this.ghostLabel.anchor.set(0.5);
-    this.ghostContainer.addChild(this.ghostRing, this.ghostLabel);
+    this.ghostContainer.addChild(this.ghostRangeRing, this.ghostRing, this.ghostLabel);
     this.ghostContainer.visible = false;
     this.world.addChild(this.ghostContainer);
+  }
+
+  private initAmbientMotes(isTraining: boolean): void {
+    for (const m of this.ambientMotes) m.gfx.destroy();
+    this.ambientMotes = [];
+    const count = 16;
+    for (let i = 0; i < count; i++) {
+      const gfx = new PIXI.Graphics();
+      const r = 1.4 + (i % 3) * 0.7;
+      const color = isTraining ? (i % 2 === 0 ? 0xfb923c : 0xfef08a) : i % 3 === 0 ? 0xfef9c3 : 0xfde68a;
+      gfx.circle(0, 0, r).fill({ color, alpha: 0.75 });
+      const x = Math.random() * ARENA_WIDTH;
+      const y = Math.random() * ARENA_HEIGHT;
+      const baseAlpha = 0.2 + (i % 4) * 0.08;
+      gfx.position.set(x, y);
+      gfx.alpha = baseAlpha;
+      this.ambientLayer.addChild(gfx);
+      this.ambientMotes.push({
+        gfx,
+        x,
+        y,
+        vx: (isTraining ? 10 : 7) + (i % 4) * 3,
+        vy: (isTraining ? -14 : 6) + ((i % 3) - 1) * 4,
+        phase: Math.random() * Math.PI * 2,
+        baseAlpha,
+      });
+    }
   }
 
   private drawDeployOverlay(): void {
@@ -608,6 +703,7 @@ export class ArenaRenderer {
       trailRatio: 1,
       baseScale,
       team,
+      damageSmokeCooldown: 0.5,
       explosion: createInitialExplosionState(),
     };
   }
@@ -646,32 +742,99 @@ export class ArenaRenderer {
 
     if (!active || !cardId || !cursorPos) {
       this.ghostContainer.visible = false;
+      this.ghostRangeRing.clear();
       return;
     }
 
     const def = getCharacterDef(cardId);
     const valid = isInsideDeployZone(0, cursorPos.x, cursorPos.y);
-    const color = valid ? 0xfacc15 : 0xef4444;
+    const color = valid ? 0x0ac8b9 : 0xef4444;
+    const goldColor = valid ? 0xfacc15 : 0xfca5a5;
     const radius = def.stats.hitRadius * def.visuals.scale + 10;
 
     this.ghostContainer.visible = true;
     this.ghostContainer.position.set(cursorPos.x, cursorPos.y);
+
+    // Cercles de portée d'attaque et zone de splash/soin
+    this.ghostRangeRing.clear();
+    const rangeR = def.stats.range;
+    if (rangeR > 0) {
+      this.ghostRangeRing
+        .circle(0, 0, rangeR)
+        .fill({ color, alpha: valid ? 0.05 : 0.03 })
+        .stroke({ color, width: 1.5, alpha: valid ? 0.36 : 0.25 });
+    }
+    const subRange = def.behaviors?.healRange ?? def.behaviors?.splashRadius;
+    if (subRange && subRange > 0 && Math.abs(subRange - rangeR) > 10) {
+      this.ghostRangeRing
+        .circle(0, 0, subRange)
+        .stroke({ color: goldColor, width: 1.2, alpha: 0.38 });
+    }
+
+    // Anneau au sol
     this.ghostRing.clear();
     this.ghostRing
-      .circle(0, 0, radius)
-      .fill({ color, alpha: 0.25 })
+      .ellipse(0, 4, radius, radius * 0.54)
+      .fill({ color, alpha: 0.24 })
       .stroke({ color: INK, width: 3 })
-      .circle(0, 0, radius - 2.5)
-      .stroke({ color, width: 2 });
-    this.ghostLabel.text = def.name.slice(0, 3).toUpperCase();
+      .ellipse(0, 4, radius - 2, (radius - 2) * 0.54)
+      .stroke({ color: goldColor, width: 2 });
+
+    // Vrai sprite fantôme du héros
+    if (this.ghostSpriteDefId !== cardId) {
+      if (this.ghostSprite) {
+        this.ghostContainer.removeChild(this.ghostSprite);
+        this.ghostSprite.destroy();
+        this.ghostSprite = null;
+      }
+      this.ghostSpriteDefId = cardId;
+      const texPath =
+        def.visuals.spriteBackUrl ?? def.visuals.spriteFrontUrl ?? def.visuals.spriteUrl;
+      const tex = texPath ? PIXI.Assets.get<PIXI.Texture>(texPath) : null;
+      if (tex && tex.width > 0) {
+        const sprite = new PIXI.Sprite(tex);
+        const targetSize = def.stats.hitRadius * def.visuals.scale * 3.15;
+        const s = targetSize / Math.max(tex.width, tex.height);
+        sprite.anchor.set(0.5, 0.84);
+        sprite.scale.set(s);
+        this.ghostSprite = sprite;
+        this.ghostContainer.addChild(sprite);
+      }
+    }
+
+    if (this.ghostSprite) {
+      const bob = Math.sin(this.visualTime * 6) * 2.5;
+      this.ghostSprite.position.set(0, 2 + bob - (def.targeting.layer === 'air' ? 14 : 0));
+      this.ghostSprite.alpha = valid ? 0.78 : 0.52;
+      this.ghostSprite.tint = valid ? 0xffffff : 0xf87171;
+      this.ghostLabel.visible = false;
+    } else {
+      this.ghostLabel.visible = true;
+      this.ghostLabel.text = def.name.slice(0, 3).toUpperCase();
+    }
   }
 
   resetVisuals(): void {
     this.frozenEnvTime = 0;
     this.visualTime = 0;
+    this.hitstopTimer = 0;
+    this.wasTimeStopped = false;
+    this.timeStopExpand = 0;
+    this.timeStopTickTimer = 0;
+    this.seenProjectileIds.clear();
+    this.seenPendingDeployIds.clear();
+    this.groundRipples = [];
+    this.envRipplesGfx.clear();
+    audioEngine.setTimeStop(false);
+
+    for (const af of this.afterimages) af.sprite.destroy();
+    this.afterimages = [];
+
     this.zonesLayer.clear();
     this.timeStopOverlay.clear();
     this.timeStopOverlay.visible = false;
+    this.skyFlashOverlay.clear();
+    this.skyFlashOverlay.visible = false;
     this.vfxLayer.reset();
     for (const handle of this.unitHandles.values()) {
       this.unitsLayer.removeChild(handle.container);
@@ -682,6 +845,7 @@ export class ArenaRenderer {
     for (const visual of this.towerVisuals) {
       if (!visual) continue;
       visual.container.zIndex = TOWERS[visual.team].y;
+      visual.damageSmokeCooldown = 0.5;
       visual.explosion = createInitialExplosionState();
       visual.intactGroup.visible = true;
       visual.intactGroup.position.set(0, 0);
@@ -705,16 +869,66 @@ export class ArenaRenderer {
   }
 
   sync(state: GameState, dt: number): void {
-    this.visualTime += dt;
+    const frozenByHitstop = this.hitstopTimer > 0;
+    if (frozenByHitstop) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+    }
+    const visualDt = frozenByHitstop ? 0 : dt;
+    this.visualTime += visualDt;
+
     const isTimeStopped = state.timeStop !== null && state.timeStop.remaining > 0;
+    if (isTimeStopped && !this.wasTimeStopped) {
+      const caster = state.units.find(
+        (u) => u.defId === 'leoy' && isUnitLeoyTimeStop(u) && u.hp > 0
+      );
+      this.timeStopOrigin = caster
+        ? { x: caster.x, y: caster.y }
+        : { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2 };
+      this.timeStopExpand = 0;
+      this.timeStopTickTimer = 0.55;
+      audioEngine.setTimeStop(true);
+    } else if (!isTimeStopped && this.wasTimeStopped) {
+      audioEngine.setTimeStop(false);
+    }
+    this.wasTimeStopped = isTimeStopped;
+
+    if (isTimeStopped) {
+      this.timeStopExpand = Math.min(1, this.timeStopExpand + dt * 3.8);
+      this.timeStopTickTimer -= dt;
+      if (this.timeStopTickTimer <= 0) {
+        this.timeStopTickTimer = 0.72;
+        audioEngine.playTimeStopTick();
+      }
+    }
+
     if (!isTimeStopped) {
       this.frozenEnvTime = state.elapsed;
     }
     const envTime = isTimeStopped ? this.frozenEnvTime : state.elapsed;
 
-    // Courant doux des douves (figé pendant l'arrêt du temps)
-    if (this.waterTiling && !isTimeStopped) {
-      this.waterTiling.tilePosition.x += dt * 16;
+    // Audio diffing : lancement de projectiles & début d'invocation
+    const activeProjIds = new Set<string>();
+    for (const proj of state.projectiles) {
+      activeProjIds.add(proj.id);
+      if (!this.seenProjectileIds.has(proj.id)) {
+        audioEngine.playProjectileLaunch(proj.x, proj.style);
+      }
+    }
+    this.seenProjectileIds = activeProjIds;
+
+    const activePendingIds = new Set<string>();
+    for (const dep of state.pendingDeploys) {
+      activePendingIds.add(dep.id);
+      if (!this.seenPendingDeployIds.has(dep.id)) {
+        const def = getCharacterDef(dep.defId);
+        audioEngine.playDeployStart(dep.x, def.feedback?.weight ?? 'medium');
+      }
+    }
+    this.seenPendingDeployIds = activePendingIds;
+
+    // Courant doux des douves (figé pendant l'arrêt du temps ou hitstop)
+    if (this.waterTiling && !isTimeStopped && !frozenByHitstop) {
+      this.waterTiling.tilePosition.x += visualDt * 16;
     }
 
     this.riverFoam.clear();
@@ -766,15 +980,15 @@ export class ArenaRenderer {
 
           if (!exp.burst1Done && t >= 0.08) {
             exp.burst1Done = true;
-            this.vfxLayer.spawnTowerPreBlast(tower.x - 16, tower.y - 12, teamId);
+            this.vfxLayer.spawnTowerPreBlast(tower.x - 16, tower.y - 12, teamId, 1);
           }
           if (!exp.burst2Done && t >= 0.2) {
             exp.burst2Done = true;
-            this.vfxLayer.spawnTowerPreBlast(tower.x + 18, tower.y - 4, teamId);
+            this.vfxLayer.spawnTowerPreBlast(tower.x + 18, tower.y - 4, teamId, 2);
           }
           if (!exp.burst3Done && t >= 0.32) {
             exp.burst3Done = true;
-            this.vfxLayer.spawnTowerPreBlast(tower.x - 6, tower.y + 12, teamId);
+            this.vfxLayer.spawnTowerPreBlast(tower.x - 6, tower.y + 12, teamId, 3);
           }
         } else {
           // Phase 2 : détonation principale (une seule fois)
@@ -830,7 +1044,23 @@ export class ArenaRenderer {
         visual.rubbleGroup.visible = false;
         visual.intactGroup.y = 0;
         visual.intactGroup.rotation = 0;
-        visual.cracksGfx.clear();
+
+        // Dégradation progressive du donjon (<60% fissures, <25% fissures incandescentes + fumée)
+        const towerHpRatio = tower.maxHp > 0 ? tower.hp / tower.maxHp : 1;
+        if (towerHpRatio < 0.6) {
+          const dmgProgress = Math.min(1, (0.6 - towerHpRatio) / 0.55);
+          drawTowerCracks(visual.cracksGfx, dmgProgress, tower.radius);
+          if (towerHpRatio < 0.25 && !frozenByHitstop) {
+            visual.damageSmokeCooldown -= dt;
+            if (visual.damageSmokeCooldown <= 0) {
+              this.vfxLayer.spawnTowerSmokePuff(tower.x, tower.y);
+              visual.damageSmokeCooldown = 0.75 + Math.random() * 0.4;
+            }
+          }
+        } else {
+          visual.cracksGfx.clear();
+        }
+
         visual.hpFrame.alpha = 1;
         visual.hpFill.alpha = 1;
         visual.hpTrailFill.alpha = 1;
@@ -852,8 +1082,9 @@ export class ArenaRenderer {
         }
       }
 
-      // Animation du fanion royal au vent (figée pendant l'arrêt du temps)
-      const wave = Math.sin(envTime * 4.5 + i * 2) * 3.5;
+      // Animation du fanion royal au vent (accélérée sous 25% PV, figée pendant l'arrêt du temps)
+      const dangerSpeed = tower.hp > 0 && tower.hp / tower.maxHp < 0.25 ? 7.5 : 4.5;
+      const wave = Math.sin(envTime * dangerSpeed + i * 2) * 3.5;
       visual.pennant.clear();
       visual.pennant
         .moveTo(0, 0)
@@ -1027,7 +1258,7 @@ export class ArenaRenderer {
         .stroke({ color, width: 3.5, alpha: 0.35 + progress * 0.5 });
     }
 
-    // Synchronisation des unités
+    // Synchronisation des unités, afterimages & micro-ondulations au sol
     const activeIds = new Set<string>();
     for (const unit of state.units) {
       activeIds.add(unit.id);
@@ -1037,16 +1268,117 @@ export class ArenaRenderer {
         this.unitHandles.set(unit.id, handle);
         this.unitsLayer.addChild(handle.container);
       }
+      const unitFrozen = isUnitFrozenByTimeStop(state, unit);
       this.spriteFactory.updateUnitVisual(
         handle,
         unit,
         this.visualTime,
-        dt,
-        isUnitFrozenByTimeStop(state, unit)
+        visualDt,
+        unitFrozen
       );
+
+      if (!frozenByHitstop && !unitFrozen) {
+        const isAfterimageActive =
+          (unit.defId === 'leoy' && isUnitLeoyTimeStop(unit)) ||
+          (unit.defId === 'yso' && unit.pounceTimer > 0);
+        if (
+          isAfterimageActive &&
+          handle.afterimageCooldown <= 0 &&
+          handle.mainSprite &&
+          handle.mainSprite.texture
+        ) {
+          handle.afterimageCooldown = 0.065;
+          while (this.afterimages.length >= MAX_AFTERIMAGES) {
+            const old = this.afterimages.shift();
+            old?.sprite.destroy();
+          }
+          const ghost = new PIXI.Sprite(handle.mainSprite.texture);
+          ghost.anchor.copyFrom(handle.mainSprite.anchor);
+          ghost.position.set(
+            unit.x + handle.body.x,
+            unit.y + handle.body.y
+          );
+          ghost.scale.set(handle.body.scale.x * handle.mainSprite.scale.x, handle.body.scale.y * handle.mainSprite.scale.y);
+          ghost.rotation = handle.body.rotation;
+          ghost.tint = unit.defId === 'leoy' ? 0xc084fc : 0xfacc15;
+          const maxAlpha = 0.45;
+          ghost.alpha = maxAlpha;
+          this.afterimageLayer.addChild(ghost);
+          this.afterimages.push({ sprite: ghost, age: 0, ttl: 0.24, maxAlpha });
+        }
+
+        if (unit.animState === 'walk' && handle.stepDustCooldown <= 0) {
+          handle.stepDustCooldown = 0.22 + Math.random() * 0.1;
+          if (unit.team === 0 && isUnitStealthed(unit)) {
+            this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
+          } else if (handle.def.targeting.layer === 'ground') {
+            if (unit.y >= RIVER_Y_MIN && unit.y <= RIVER_Y_MAX) {
+              this.pushGroundRipple(
+                unit.x + (Math.random() - 0.5) * 18,
+                unit.y + 4,
+                9,
+                0x5eead4,
+                0.42,
+                0.45
+              );
+            } else if (
+              handle.def.feedback?.weight === 'heavy' ||
+              handle.def.feedback?.weight === 'colossus' ||
+              unit.defId === 'viktor' ||
+              unit.defId === 'yso'
+            ) {
+              this.pushGroundRipple(unit.x, unit.y + 4, 7, 0xd6d3d1, 0.3, 0.32);
+            }
+          }
+        }
+      }
     }
 
-    // Voile Vide Statique (arrêt du temps de Léoy)
+    // Mise à jour des afterimages
+    if (!frozenByHitstop) {
+      const nextAfter: AfterimageItem[] = [];
+      for (const af of this.afterimages) {
+        af.age += dt;
+        if (af.age >= af.ttl) {
+          af.sprite.destroy();
+          continue;
+        }
+        af.sprite.alpha = af.maxAlpha * (1 - af.age / af.ttl);
+        nextAfter.push(af);
+      }
+      this.afterimages = nextAfter;
+
+      // Mise à jour des ondulations au sol (pas / pont / furtivité)
+      this.envRipplesGfx.clear();
+      const nextRipples: GroundRipple[] = [];
+      for (const rp of this.groundRipples) {
+        rp.age += dt;
+        if (rp.age >= rp.ttl) continue;
+        const t = rp.age / rp.ttl;
+        const rad = rp.r * (0.6 + 0.9 * t);
+        this.envRipplesGfx
+          .ellipse(rp.x, rp.y, rad, rad * 0.52)
+          .stroke({ color: rp.color, width: 1.4, alpha: rp.maxAlpha * (1 - t) });
+        nextRipples.push(rp);
+      }
+      this.groundRipples = nextRipples;
+    }
+
+    // Mise à jour des particules ambiantes d'arène
+    if (!isTimeStopped && !frozenByHitstop) {
+      for (const m of this.ambientMotes) {
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        if (m.x > ARENA_WIDTH + 10) m.x = -10;
+        if (m.x < -10) m.x = ARENA_WIDTH + 10;
+        if (m.y > ARENA_HEIGHT + 10) m.y = -10;
+        if (m.y < -10) m.y = ARENA_HEIGHT + 10;
+        m.gfx.position.set(m.x, m.y);
+        m.gfx.alpha = m.baseAlpha * (0.65 + 0.35 * Math.sin(this.visualTime * 2.2 + m.phase));
+      }
+    }
+
+    // Voile Vide Statique + onde radiale (arrêt du temps de Léoy)
     this.timeStopOverlay.clear();
     if (isTimeStopped && state.timeStop) {
       const pulse = 0.85 + 0.15 * Math.sin(this.visualTime * 7);
@@ -1059,6 +1391,16 @@ export class ArenaRenderer {
         .stroke({ color: borderColor, width: 4, alpha: 0.72 * pulse })
         .roundRect(10, 10, ARENA_WIDTH - 20, ARENA_HEIGHT - 20, 10)
         .stroke({ color: 0xfacc15, width: 1.5, alpha: 0.45 * pulse });
+
+      if (this.timeStopExpand < 1) {
+        const waveR = this.timeStopExpand * 720;
+        const waveAlpha = (1 - this.timeStopExpand) * 0.85;
+        this.timeStopOverlay
+          .circle(this.timeStopOrigin.x, this.timeStopOrigin.y, waveR)
+          .stroke({ color: 0xc084fc, width: 8, alpha: waveAlpha })
+          .circle(this.timeStopOrigin.x, this.timeStopOrigin.y, waveR * 0.86)
+          .stroke({ color: 0xfacc15, width: 3.5, alpha: waveAlpha * 0.9 });
+      }
     } else {
       this.timeStopOverlay.visible = false;
     }
@@ -1071,18 +1413,56 @@ export class ArenaRenderer {
       }
     }
 
-    // VFX + micro screen-shake
-    const { shakeX, shakeY } = this.vfxLayer.update(state, dt);
+    // VFX + hitstop + micro screen-shake + micro-zoom + flash ciel
+    const vfxRes = this.vfxLayer.update(state, dt, frozenByHitstop);
+    if (vfxRes.hitstopSec > 0) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, vfxRes.hitstopSec);
+    }
+
+    this.skyFlashOverlay.clear();
+    if (vfxRes.skyFlashAlpha > 0.01) {
+      this.skyFlashOverlay.visible = true;
+      this.skyFlashOverlay
+        .rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT)
+        .fill({ color: 0xe0f2fe, alpha: vfxRes.skyFlashAlpha * 0.55 });
+    } else {
+      this.skyFlashOverlay.visible = false;
+    }
+
+    const effectiveScale = this.worldScale * (1 + vfxRes.zoomPunch);
+    const zoomShiftX = (ARENA_WIDTH * (effectiveScale - this.worldScale)) * 0.5;
+    const zoomShiftY = (ARENA_HEIGHT * (effectiveScale - this.worldScale)) * 0.5;
+    this.world.scale.set(effectiveScale);
     this.world.position.set(
-      this.worldOffsetX + shakeX * this.worldScale,
-      this.worldOffsetY + shakeY * this.worldScale
+      this.worldOffsetX - zoomShiftX + vfxRes.shakeX * effectiveScale,
+      this.worldOffsetY - zoomShiftY + vfxRes.shakeY * effectiveScale
     );
+  }
+
+  private pushGroundRipple(
+    x: number,
+    y: number,
+    r: number,
+    color: number,
+    ttl: number,
+    maxAlpha: number
+  ): void {
+    while (this.groundRipples.length >= MAX_RIPPLES) {
+      this.groundRipples.shift();
+    }
+    this.groundRipples.push({ x, y, r, color, age: 0, ttl, maxAlpha });
   }
 
   destroy(): void {
     this.destroyed = true;
+    audioEngine.setTimeStop(false);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    for (const af of this.afterimages) af.sprite.destroy();
+    this.afterimages = [];
+    for (const m of this.ambientMotes) m.gfx.destroy();
+    this.ambientMotes = [];
+    this.vfxLayer.reset();
     if (this.app) {
       this.app.destroy(true, { children: true });
       this.app = null;

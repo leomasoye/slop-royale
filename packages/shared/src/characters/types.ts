@@ -2,6 +2,58 @@ export type CharacterKind = 'troop' | 'spell' | 'building';
 export type TargetLayer = 'ground' | 'air';
 export type TargetFilter = 'ground' | 'air' | 'all' | 'buildings';
 export type PlaceholderShape = 'circle' | 'square' | 'diamond' | 'hex';
+
+export type UnitWeightClass = 'light' | 'medium' | 'heavy' | 'colossus';
+export type ImpactMaterial =
+  | 'steel_slash'
+  | 'dagger_slice'
+  | 'heavy_crush'
+  | 'arcane_orb'
+  | 'flame_burst'
+  | 'arrow_twang'
+  | 'lightning_spear'
+  | 'sanctuary_chime'
+  | 'frost_crystal'
+  | 'feral_claw';
+
+export type UltimateAudioKind =
+  | 'solar_orb'
+  | 'time_stop'
+  | 'shield_aegis'
+  | 'stealth_cloak'
+  | 'dragon_inferno'
+  | 'venom_arrow'
+  | 'olympus_lightning'
+  | 'seismic_slam'
+  | 'vortex_pull'
+  | 'blizzard_storm'
+  | 'feral_roar';
+
+export type ParticleMotif =
+  | 'spark_diamond'
+  | 'slash_shard'
+  | 'stone_chunk'
+  | 'ember_tongue'
+  | 'frost_crystal'
+  | 'venom_drop'
+  | 'lightning_arc'
+  | 'sanctuary_petal'
+  | 'shadow_wisp';
+
+export type GroundDecalKind = 'none' | 'scorch' | 'crater' | 'frost' | 'venom' | 'claw';
+export type CalloutTone = 'gold' | 'cyan' | 'violet' | 'crimson' | 'emerald' | 'frost' | 'amber';
+
+export interface CharacterFeedbackDef {
+  weight: UnitWeightClass;
+  impactSound: ImpactMaterial;
+  ultimateSound?: UltimateAudioKind;
+  particleMotif: ParticleMotif;
+  accentColor: number;
+  secondaryColor?: number;
+  groundDecal?: GroundDecalKind;
+  ultimateCalloutTone?: CalloutTone;
+  hitstopSec?: number;
+}
 export type UltimateKind =
   | 'tagi_piercing_orb'
   | 'viktor_stealth'
@@ -115,4 +167,5 @@ export interface CharacterDef {
   behaviors?: CharacterBehaviors;
   ultimate?: CharacterUltimateDef;
   visuals: CharacterVisuals;
+  feedback?: CharacterFeedbackDef;
 }

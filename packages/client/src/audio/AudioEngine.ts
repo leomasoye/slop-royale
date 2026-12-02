@@ -1,0 +1,1542 @@
+import {
+  ARENA_WIDTH,
+  type ImpactMaterial,
+  type ProjectileState,
+  type UltimateAudioKind,
+  type UnitWeightClass,
+} from '@slop-royale/shared';
+
+const STORAGE_KEY = 'slop-royale-audio-v1';
+
+interface StoredAudioPrefs {
+  muted: boolean;
+}
+
+export interface ImpactAudioOptions {
+  heavy?: boolean;
+  shielded?: boolean;
+  isUltimate?: boolean;
+  isTower?: boolean;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function jitter(base: number, pct = 0.07): number {
+  return base * (1 + (Math.random() * 2 - 1) * pct);
+}
+
+class SlopAudioEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private heroBus: GainNode | null = null;
+  private duckGain: GainNode | null = null;
+  private timeStopFilter: BiquadFilterNode | null = null;
+
+  private whiteBuffer: AudioBuffer | null = null;
+  private pinkBuffer: AudioBuffer | null = null;
+  private brownBuffer: AudioBuffer | null = null;
+
+  private muted = false;
+  private timeStopActive = false;
+  private lastPlayed = new Map<string, number>();
+  private listeners = new Set<() => void>();
+
+  constructor() {
+    this.muted = this.loadMutedPref();
+  }
+
+  private loadMutedPref(): boolean {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return false;
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as Partial<StoredAudioPrefs>;
+      return Boolean(parsed.muted);
+    } catch {
+      return false;
+    }
+  }
+
+  private saveMutedPref(): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      const payload: StoredAudioPrefs = { muted: this.muted };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors (private browsing, quota)
+    }
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    for (const cb of this.listeners) {
+      cb();
+    }
+  }
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
+  setMuted(next: boolean): void {
+    if (this.muted === next) return;
+    this.muted = next;
+    this.saveMutedPref();
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.85, now, 0.02);
+    }
+    this.notify();
+  }
+
+  toggleMute(): boolean {
+    this.unlock();
+    this.setMuted(!this.muted);
+    if (!this.muted) {
+      this.playUiClick();
+    }
+    return this.muted;
+  }
+
+  unlock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (this.ctx) return this.ctx;
+
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+
+    try {
+      const ctx = new Ctor();
+      const masterGain = ctx.createGain();
+      masterGain.gain.value = this.muted ? 0 : 0.85;
+
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -14;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 4.5;
+      compressor.attack.value = 0.004;
+      compressor.release.value = 0.16;
+
+      const sfxBus = ctx.createGain();
+      sfxBus.gain.value = 0.92;
+
+      const timeStopFilter = ctx.createBiquadFilter();
+      timeStopFilter.type = 'lowpass';
+      timeStopFilter.frequency.value = 22000;
+      timeStopFilter.Q.value = 0.85;
+
+      const duckGain = ctx.createGain();
+      duckGain.gain.value = 1;
+
+      const heroBus = ctx.createGain();
+      heroBus.gain.value = 1.05;
+
+      sfxBus.connect(timeStopFilter);
+      timeStopFilter.connect(duckGain);
+      duckGain.connect(compressor);
+
+      heroBus.connect(compressor);
+      compressor.connect(masterGain);
+      masterGain.connect(ctx.destination);
+
+      this.ctx = ctx;
+      this.masterGain = masterGain;
+      this.compressor = compressor;
+      this.sfxBus = sfxBus;
+      this.heroBus = heroBus;
+      this.duckGain = duckGain;
+      this.timeStopFilter = timeStopFilter;
+
+      this.createNoiseBuffers(ctx);
+      return ctx;
+    } catch {
+      return null;
+    }
+  }
+
+  private createNoiseBuffers(ctx: AudioContext): void {
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * 1.5);
+
+    const white = ctx.createBuffer(1, len, sr);
+    const pink = ctx.createBuffer(1, len, sr);
+    const brown = ctx.createBuffer(1, len, sr);
+
+    const wData = white.getChannelData(0);
+    const pData = pink.getChannelData(0);
+    const bData = brown.getChannelData(0);
+
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    let b3 = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
+    let lastBrown = 0;
+
+    for (let i = 0; i < len; i++) {
+      const rnd = Math.random() * 2 - 1;
+      wData[i] = rnd;
+
+      b0 = 0.99886 * b0 + rnd * 0.0555179;
+      b1 = 0.99332 * b1 + rnd * 0.0750759;
+      b2 = 0.96900 * b2 + rnd * 0.1538520;
+      b3 = 0.86650 * b3 + rnd * 0.3104856;
+      b4 = 0.55000 * b4 + rnd * 0.5329522;
+      b5 = -0.7616 * b5 - rnd * 0.0168980;
+      pData[i] = clamp((b0 + b1 + b2 + b3 + b4 + b5 + b6 + rnd * 0.5362) * 0.11, -1, 1);
+      b6 = rnd * 0.115926;
+
+      lastBrown = (lastBrown + 0.035 * rnd) / 1.035;
+      bData[i] = clamp(lastBrown * 3.2, -1, 1);
+    }
+
+    this.whiteBuffer = white;
+    this.pinkBuffer = pink;
+    this.brownBuffer = brown;
+  }
+
+  private panFromArenaX(x?: number): number {
+    if (x === undefined || Number.isNaN(x)) return 0;
+    const norm = (x / ARENA_WIDTH) * 2 - 1;
+    return clamp(norm * 0.65, -0.65, 0.65);
+  }
+
+  private canPlay(category: string, minGapMs: number): boolean {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const prev = this.lastPlayed.get(category) ?? -Infinity;
+    if (now - prev < minGapMs) return false;
+    this.lastPlayed.set(category, now);
+    return true;
+  }
+
+  private ready(busKind: 'sfx' | 'hero' = 'sfx'): {
+    ctx: AudioContext;
+    bus: GainNode;
+    now: number;
+  } | null {
+    if (this.muted) return null;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return null;
+    const bus = busKind === 'hero' ? this.heroBus : this.sfxBus;
+    if (!bus) return null;
+    return { ctx, bus, now: ctx.currentTime };
+  }
+
+  private connectPanned(
+    ctx: AudioContext,
+    node: AudioNode,
+    bus: GainNode,
+    pan: number
+  ): void {
+    if (typeof ctx.createStereoPanner === 'function' && Math.abs(pan) > 0.01) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = clamp(pan, -0.8, 0.8);
+      node.connect(panner);
+      panner.connect(bus);
+    } else {
+      node.connect(bus);
+    }
+  }
+
+  private playNoiseBurst(opts: {
+    busKind?: 'sfx' | 'hero';
+    noise?: 'white' | 'pink' | 'brown';
+    filterType?: BiquadFilterType;
+    freqStart: number;
+    freqEnd?: number;
+    q?: number;
+    duration: number;
+    attack?: number;
+    gain: number;
+    pan?: number;
+    delay?: number;
+  }): void {
+    const env = this.ready(opts.busKind ?? 'sfx');
+    if (!env) return;
+    const { ctx, bus, now } = env;
+    const buf =
+      opts.noise === 'brown'
+        ? this.brownBuffer
+        : opts.noise === 'pink'
+          ? this.pinkBuffer
+          : this.whiteBuffer;
+    if (!buf) return;
+
+    const t0 = now + (opts.delay ?? 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const maxOffset = Math.max(0, buf.duration - opts.duration - 0.05);
+    const offset = Math.random() * maxOffset;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = opts.filterType ?? 'bandpass';
+    filter.frequency.setValueAtTime(clamp(opts.freqStart, 40, 18000), t0);
+    if (opts.freqEnd !== undefined) {
+      filter.frequency.exponentialRampToValueAtTime(
+        clamp(opts.freqEnd, 40, 18000),
+        t0 + opts.duration
+      );
+    }
+    filter.Q.value = opts.q ?? 1.2;
+
+    const g = ctx.createGain();
+    const atk = Math.min(opts.attack ?? 0.005, opts.duration * 0.4);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(opts.gain, t0 + atk);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + opts.duration);
+
+    src.connect(filter);
+    filter.connect(g);
+    this.connectPanned(ctx, g, bus, opts.pan ?? 0);
+
+    src.start(t0, offset, opts.duration + 0.02);
+    src.stop(t0 + opts.duration + 0.03);
+  }
+
+  private playThump(opts: {
+    busKind?: 'sfx' | 'hero';
+    freqStart: number;
+    freqEnd: number;
+    duration: number;
+    gain: number;
+    pan?: number;
+    delay?: number;
+    type?: OscillatorType;
+  }): void {
+    const env = this.ready(opts.busKind ?? 'sfx');
+    if (!env) return;
+    const { ctx, bus, now } = env;
+    const t0 = now + (opts.delay ?? 0);
+
+    const osc = ctx.createOscillator();
+    osc.type = opts.type ?? 'triangle';
+    osc.frequency.setValueAtTime(clamp(opts.freqStart, 24, 6000), t0);
+    osc.frequency.exponentialRampToValueAtTime(
+      clamp(opts.freqEnd, 24, 6000),
+      t0 + opts.duration
+    );
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(clamp(opts.freqStart * 2.2, 120, 6000), t0);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(opts.gain, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + opts.duration);
+
+    osc.connect(lp);
+    lp.connect(g);
+    this.connectPanned(ctx, g, bus, opts.pan ?? 0);
+
+    osc.start(t0);
+    osc.stop(t0 + opts.duration + 0.02);
+  }
+
+  private playMetallicPartials(opts: {
+    busKind?: 'sfx' | 'hero';
+    fundamental: number;
+    ratios?: number[];
+    duration: number;
+    gain: number;
+    pan?: number;
+    delay?: number;
+  }): void {
+    const env = this.ready(opts.busKind ?? 'sfx');
+    if (!env) return;
+    const { ctx, bus, now } = env;
+    const t0 = now + (opts.delay ?? 0);
+    const ratios = opts.ratios ?? [1, 1.48, 2.13];
+
+    const sum = ctx.createGain();
+    sum.gain.value = 1;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(clamp(opts.fundamental * 1.4, 150, 12000), t0);
+    bp.Q.value = 1.6;
+    sum.connect(bp);
+    this.connectPanned(ctx, bp, bus, opts.pan ?? 0);
+
+    ratios.forEach((ratio, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(
+        clamp(opts.fundamental * ratio * jitter(1, 0.015), 60, 14000),
+        t0
+      );
+
+      const g = ctx.createGain();
+      const partialGain = opts.gain / (1 + idx * 0.85);
+      const decay = opts.duration * Math.pow(0.76, idx);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(partialGain, t0 + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+
+      osc.connect(g);
+      g.connect(sum);
+      osc.start(t0);
+      osc.stop(t0 + decay + 0.02);
+    });
+  }
+
+  private duck(level = 0.42, holdSec = 0.22, releaseSec = 0.42): void {
+    if (!this.ctx || !this.duckGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    this.duckGain.gain.cancelScheduledValues(now);
+    this.duckGain.gain.setValueAtTime(this.duckGain.gain.value, now);
+    this.duckGain.gain.linearRampToValueAtTime(level, now + 0.02);
+    this.duckGain.gain.setValueAtTime(level, now + holdSec);
+    this.duckGain.gain.linearRampToValueAtTime(1, now + holdSec + releaseSec);
+  }
+
+  vibrate(pattern: number | number[]): void {
+    if (this.muted) return;
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Ignore environments blocking vibration
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Time Stop DSP (Léoy - Vide Statique)
+  // ---------------------------------------------------------------------------
+
+  setTimeStop(active: boolean): void {
+    if (this.timeStopActive === active) return;
+    this.timeStopActive = active;
+    const ctx = this.ctx;
+    const filter = this.timeStopFilter;
+    if (!ctx || !filter) return;
+
+    const now = ctx.currentTime;
+    filter.frequency.cancelScheduledValues(now);
+    filter.Q.cancelScheduledValues(now);
+    if (active) {
+      filter.frequency.setValueAtTime(filter.frequency.value, now);
+      filter.frequency.exponentialRampToValueAtTime(480, now + 0.16);
+      filter.Q.setTargetAtTime(2.6, now, 0.05);
+    } else {
+      filter.frequency.setValueAtTime(Math.max(300, filter.frequency.value), now);
+      filter.frequency.exponentialRampToValueAtTime(22000, now + 0.24);
+      filter.Q.setTargetAtTime(0.85, now, 0.08);
+      if (!this.muted) {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 320,
+          freqEnd: 2400,
+          q: 2.2,
+          duration: 0.22,
+          gain: 0.14,
+        });
+      }
+    }
+  }
+
+  playTimeStopTick(): void {
+    if (!this.canPlay('time_stop_tick', 550)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(1450, 0.04),
+      q: 6,
+      duration: 0.032,
+      gain: 0.075,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 240,
+      freqEnd: 95,
+      duration: 0.035,
+      gain: 0.05,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // UI & HUD Foley
+  // ---------------------------------------------------------------------------
+
+  playUiClick(): void {
+    this.unlock();
+    if (!this.canPlay('ui_click', 45)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(1900, 0.08),
+      q: 2.4,
+      duration: 0.024,
+      gain: 0.08,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 260,
+      freqEnd: 110,
+      duration: 0.025,
+      gain: 0.06,
+    });
+  }
+
+  playCardPick(): void {
+    this.unlock();
+    if (!this.canPlay('card_pick', 55)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: jitter(850, 0.08),
+      freqEnd: jitter(2350, 0.08),
+      q: 1.8,
+      duration: 0.055,
+      gain: 0.11,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 195,
+      freqEnd: 92,
+      duration: 0.03,
+      gain: 0.05,
+    });
+    this.vibrate(8);
+  }
+
+  playCardUnlocked(): void {
+    if (!this.canPlay('card_unlock', 150)) return;
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(1360, 0.04),
+      ratios: [1, 1.51, 2.27],
+      duration: 0.14,
+      gain: 0.045,
+    });
+  }
+
+  playInvalidDrop(): void {
+    if (!this.canPlay('invalid_drop', 120)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 420,
+      freqEnd: 160,
+      duration: 0.09,
+      gain: 0.14,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 135,
+      freqEnd: 68,
+      duration: 0.095,
+      gain: 0.12,
+    });
+    this.vibrate([10, 22, 10]);
+  }
+
+  playUltimateReady(): void {
+    if (!this.canPlay('ult_ready', 280)) return;
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: 980,
+      ratios: [1, 1.5, 2.02],
+      duration: 0.24,
+      gain: 0.065,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: 1310,
+      ratios: [1, 1.5, 2.04],
+      duration: 0.26,
+      gain: 0.055,
+      delay: 0.065,
+    });
+  }
+
+  playPhaseBanner(tone: 'cyan' | 'bronze' | 'gold' | 'crimson'): void {
+    if (!this.canPlay('phase_banner', 250)) return;
+    const base =
+      tone === 'crimson' ? 145 : tone === 'gold' ? 220 : tone === 'cyan' ? 196 : 168;
+    this.playThump({
+      busKind: 'hero',
+      freqStart: base,
+      freqEnd: base * 0.48,
+      duration: 0.22,
+      gain: 0.16,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: 420,
+      freqEnd: 1650,
+      q: 1.5,
+      duration: 0.24,
+      gain: 0.11,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: base * 2.5,
+      ratios: [1, 1.49, 2.0],
+      duration: 0.36,
+      gain: 0.08,
+      delay: 0.03,
+    });
+  }
+
+  playCountdownTick(sec: number): void {
+    if (!this.canPlay(`countdown_${sec}`, 400)) return;
+    const urgent = sec <= 3;
+    this.playThump({
+      busKind: 'hero',
+      freqStart: urgent ? 185 : 140,
+      freqEnd: urgent ? 58 : 52,
+      duration: urgent ? 0.16 : 0.12,
+      gain: urgent ? 0.18 : 0.11,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: urgent ? 1900 : 1250,
+      q: 3.5,
+      duration: 0.035,
+      gain: urgent ? 0.09 : 0.055,
+    });
+  }
+
+  playStatTick(): void {
+    if (!this.canPlay('stat_tick', 50)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(2400, 0.12),
+      q: 4.5,
+      duration: 0.016,
+      gain: 0.032,
+    });
+  }
+
+  playMvpReveal(): void {
+    if (!this.canPlay('mvp_reveal', 400)) return;
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 175,
+      freqEnd: 64,
+      duration: 0.18,
+      gain: 0.15,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: 740,
+      ratios: [1, 1.5, 2.01, 2.98],
+      duration: 0.42,
+      gain: 0.09,
+      delay: 0.02,
+    });
+  }
+
+  playMatchEnd(result: 'victory' | 'defeat' | 'draw'): void {
+    if (!this.canPlay('match_end', 600)) return;
+    this.duck(0.35, 0.35, 0.6);
+
+    if (result === 'victory') {
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 155,
+        freqEnd: 52,
+        duration: 0.28,
+        gain: 0.2,
+      });
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: freq,
+          ratios: [1, 1.5, 2.01],
+          duration: i === notes.length - 1 ? 0.72 : 0.32,
+          gain: 0.085,
+          delay: i * 0.09,
+        });
+      });
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 1200,
+        freqEnd: 3800,
+        duration: 0.45,
+        gain: 0.07,
+        delay: 0.26,
+      });
+    } else if (result === 'defeat') {
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 125,
+        freqEnd: 38,
+        duration: 0.42,
+        gain: 0.22,
+      });
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'brown',
+        filterType: 'lowpass',
+        freqStart: 560,
+        freqEnd: 130,
+        duration: 0.48,
+        gain: 0.16,
+      });
+      this.playMetallicPartials({
+        busKind: 'hero',
+        fundamental: 311,
+        ratios: [1, 1.41, 1.92],
+        duration: 0.42,
+        gain: 0.075,
+        delay: 0.06,
+      });
+      this.playMetallicPartials({
+        busKind: 'hero',
+        fundamental: 233,
+        ratios: [1, 1.41, 1.89],
+        duration: 0.58,
+        gain: 0.08,
+        delay: 0.22,
+      });
+    } else {
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 145,
+        freqEnd: 56,
+        duration: 0.24,
+        gain: 0.16,
+      });
+      this.playMetallicPartials({
+        busKind: 'hero',
+        fundamental: 440,
+        ratios: [1, 1.5, 2],
+        duration: 0.46,
+        gain: 0.08,
+        delay: 0.05,
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Combat Foley
+  // ---------------------------------------------------------------------------
+
+  playDeployStart(x: number, weight: UnitWeightClass = 'medium'): void {
+    if (!this.canPlay('deploy_start', 60)) return;
+    const pan = this.panFromArenaX(x);
+    const pitchBoost = weight === 'colossus' ? 0.72 : weight === 'heavy' ? 0.86 : 1.05;
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: 280 * pitchBoost,
+      freqEnd: 1250 * pitchBoost,
+      q: 1.9,
+      duration: 0.22,
+      gain: 0.11,
+      pan,
+    });
+  }
+
+  playDeployLand(x: number, weight: UnitWeightClass = 'medium'): void {
+    if (!this.canPlay(`deploy_land_${weight}`, 45)) return;
+    const pan = this.panFromArenaX(x);
+    const cfg =
+      weight === 'colossus'
+        ? { f0: 118, f1: 36, dur: 0.22, gain: 0.22, dustFreq: 420, dustGain: 0.16, vib: 22 }
+        : weight === 'heavy'
+          ? { f0: 145, f1: 45, dur: 0.16, gain: 0.17, dustFreq: 600, dustGain: 0.12, vib: 15 }
+          : weight === 'medium'
+            ? { f0: 185, f1: 62, dur: 0.11, gain: 0.12, dustFreq: 950, dustGain: 0.085, vib: 10 }
+            : { f0: 240, f1: 92, dur: 0.08, gain: 0.085, dustFreq: 1400, dustGain: 0.06, vib: 0 };
+
+    this.playThump({
+      freqStart: jitter(cfg.f0, 0.06),
+      freqEnd: cfg.f1,
+      duration: cfg.dur,
+      gain: cfg.gain,
+      pan,
+    });
+    this.playNoiseBurst({
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: jitter(cfg.dustFreq, 0.08),
+      freqEnd: 140,
+      duration: cfg.dur * 0.85,
+      gain: cfg.dustGain,
+      pan,
+    });
+    if (cfg.vib > 0) this.vibrate(cfg.vib);
+  }
+
+  playProjectileLaunch(x: number, style: ProjectileState['style']): void {
+    if (!this.canPlay(`proj_${style}`, 55)) return;
+    const pan = this.panFromArenaX(x);
+
+    if (style === 'saasha_arrow' || style === 'saasha_poison_arrow') {
+      this.playNoiseBurst({
+        noise: 'white',
+        filterType: 'bandpass',
+        freqStart: jitter(2200, 0.08),
+        freqEnd: 950,
+        q: 2.2,
+        duration: 0.075,
+        gain: 0.085,
+        pan,
+      });
+      this.playThump({
+        freqStart: jitter(340, 0.07),
+        freqEnd: 140,
+        duration: 0.045,
+        gain: 0.055,
+        pan,
+      });
+    } else if (style === 'drogon_fireball' || style === 'drogon_flame_jet') {
+      this.playNoiseBurst({
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: jitter(520, 0.08),
+        freqEnd: 240,
+        q: 1.1,
+        duration: style === 'drogon_flame_jet' ? 0.16 : 0.12,
+        gain: 0.11,
+        pan,
+      });
+    } else if (style === 'antonn_spear') {
+      this.playNoiseBurst({
+        noise: 'white',
+        filterType: 'bandpass',
+        freqStart: jitter(1800, 0.07),
+        freqEnd: 620,
+        q: 2.4,
+        duration: 0.11,
+        gain: 0.1,
+        pan,
+      });
+      this.playThump({
+        freqStart: 220,
+        freqEnd: 88,
+        duration: 0.07,
+        gain: 0.075,
+        pan,
+      });
+    } else if (style === 'elza_frost') {
+      this.playMetallicPartials({
+        fundamental: jitter(1850, 0.07),
+        ratios: [1, 1.72, 2.54],
+        duration: 0.08,
+        gain: 0.045,
+        pan,
+      });
+      this.playNoiseBurst({
+        noise: 'white',
+        filterType: 'highpass',
+        freqStart: 2800,
+        duration: 0.055,
+        gain: 0.045,
+        pan,
+      });
+    } else if (style === 'tower_shell') {
+      this.playThump({
+        freqStart: jitter(155, 0.06),
+        freqEnd: 54,
+        duration: 0.11,
+        gain: 0.12,
+        pan,
+      });
+      this.playNoiseBurst({
+        noise: 'brown',
+        filterType: 'lowpass',
+        freqStart: 620,
+        freqEnd: 160,
+        duration: 0.09,
+        gain: 0.09,
+        pan,
+      });
+    } else {
+      // tagi_orb / tagi_ult_orb / lantoin_bolt / lantoin_heal / lantoin_vortex_orb
+      const isUlt = style === 'tagi_ult_orb' || style === 'lantoin_vortex_orb';
+      this.playNoiseBurst({
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: jitter(isUlt ? 760 : 1080, 0.08),
+        freqEnd: isUlt ? 280 : 520,
+        q: 2.0,
+        duration: isUlt ? 0.18 : 0.09,
+        gain: isUlt ? 0.13 : 0.07,
+        pan,
+      });
+    }
+  }
+
+  playImpact(x: number, material: ImpactMaterial, opts: ImpactAudioOptions = {}): void {
+    const gap = opts.isUltimate ? 25 : material === 'dagger_slice' ? 42 : 50;
+    if (!this.canPlay(`hit_${material}`, gap)) return;
+
+    const pan = this.panFromArenaX(x);
+    const boost = opts.isUltimate ? 1.35 : opts.heavy || opts.isTower ? 1.15 : 1;
+
+    switch (material) {
+      case 'steel_slash':
+      case 'feral_claw': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(2500, 0.08),
+          freqEnd: 920,
+          q: 2.1,
+          duration: 0.065,
+          gain: 0.095 * boost,
+          pan,
+        });
+        this.playMetallicPartials({
+          fundamental: jitter(material === 'feral_claw' ? 680 : 940, 0.08),
+          ratios: [1, 1.56, 2.34],
+          duration: 0.09,
+          gain: 0.05 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(190, 0.07),
+          freqEnd: 68,
+          duration: 0.065,
+          gain: 0.085 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'dagger_slice': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'highpass',
+          freqStart: jitter(2800, 0.09),
+          duration: 0.036,
+          gain: 0.075 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(260, 0.08),
+          freqEnd: 110,
+          duration: 0.035,
+          gain: 0.055 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'heavy_crush': {
+        this.playThump({
+          freqStart: jitter(135, 0.06),
+          freqEnd: 38,
+          duration: 0.16,
+          gain: 0.18 * boost,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: jitter(540, 0.08),
+          freqEnd: 120,
+          duration: 0.13,
+          gain: 0.14 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'arcane_orb': {
+        this.playThump({
+          freqStart: jitter(220, 0.07),
+          freqEnd: 74,
+          duration: 0.1,
+          gain: 0.1 * boost,
+          pan,
+        });
+        this.playMetallicPartials({
+          fundamental: jitter(780, 0.08),
+          ratios: [1, 1.5, 2.25],
+          duration: 0.14,
+          gain: 0.06 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'flame_burst': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'lowpass',
+          freqStart: jitter(1100, 0.08),
+          freqEnd: 180,
+          duration: 0.16,
+          gain: 0.14 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(155, 0.07),
+          freqEnd: 52,
+          duration: 0.12,
+          gain: 0.11 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'arrow_twang': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(2100, 0.08),
+          q: 3.0,
+          duration: 0.03,
+          gain: 0.08 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(290, 0.08),
+          freqEnd: 115,
+          duration: 0.04,
+          gain: 0.06 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'lightning_spear': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(3200, 0.08),
+          freqEnd: 780,
+          q: 1.8,
+          duration: 0.11,
+          gain: 0.13 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(195, 0.06),
+          freqEnd: 54,
+          duration: 0.13,
+          gain: 0.13 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'sanctuary_chime': {
+        this.playMetallicPartials({
+          fundamental: jitter(960, 0.06),
+          ratios: [1, 1.5, 2.02],
+          duration: 0.13,
+          gain: 0.055 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: 220,
+          freqEnd: 92,
+          duration: 0.06,
+          gain: 0.065 * boost,
+          pan,
+        });
+        break;
+      }
+      case 'frost_crystal': {
+        this.playMetallicPartials({
+          fundamental: jitter(1950, 0.07),
+          ratios: [1, 1.73, 2.61],
+          duration: 0.11,
+          gain: 0.055 * boost,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'highpass',
+          freqStart: 3100,
+          duration: 0.05,
+          gain: 0.055 * boost,
+          pan,
+        });
+        break;
+      }
+    }
+
+    if (opts.shielded) {
+      this.playMetallicPartials({
+        fundamental: jitter(640, 0.06),
+        ratios: [1, 1.38, 2.11],
+        duration: 0.11,
+        gain: 0.07,
+        pan,
+      });
+    }
+
+    if (opts.isTower) {
+      this.playNoiseBurst({
+        noise: 'brown',
+        filterType: 'lowpass',
+        freqStart: 420,
+        freqEnd: 110,
+        duration: 0.08,
+        gain: 0.075,
+        pan,
+      });
+    }
+  }
+
+  playPoisonTick(x: number): void {
+    if (!this.canPlay('poison_tick', 140)) return;
+    this.playNoiseBurst({
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(1350, 0.1),
+      freqEnd: jitter(2200, 0.1),
+      q: 5.5,
+      duration: 0.065,
+      gain: 0.045,
+      pan: this.panFromArenaX(x),
+    });
+  }
+
+  playHeal(x: number): void {
+    if (!this.canPlay('heal_chime', 100)) return;
+    const pan = this.panFromArenaX(x);
+    this.playMetallicPartials({
+      fundamental: jitter(880, 0.05),
+      ratios: [1, 1.5, 2.0],
+      duration: 0.18,
+      gain: 0.055,
+      pan,
+    });
+    this.playMetallicPartials({
+      fundamental: jitter(1320, 0.05),
+      ratios: [1, 1.5],
+      duration: 0.16,
+      gain: 0.04,
+      pan,
+      delay: 0.045,
+    });
+  }
+
+  playDeath(x: number, weight: UnitWeightClass = 'medium'): void {
+    if (!this.canPlay('unit_death', 65)) return;
+    const pan = this.panFromArenaX(x);
+    const heavy = weight === 'heavy' || weight === 'colossus';
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: heavy ? 520 : 880,
+      freqEnd: 190,
+      q: 1.5,
+      duration: heavy ? 0.18 : 0.12,
+      gain: heavy ? 0.13 : 0.09,
+      pan,
+    });
+    this.playThump({
+      freqStart: heavy ? 130 : 185,
+      freqEnd: 46,
+      duration: heavy ? 0.15 : 0.09,
+      gain: heavy ? 0.12 : 0.08,
+      pan,
+    });
+  }
+
+  playUltimate(x: number, kind: UltimateAudioKind): void {
+    if (!this.canPlay(`ult_${kind}`, 90)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.42, 0.25, 0.45);
+    this.vibrate(24);
+
+    switch (kind) {
+      case 'time_stop': {
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 220,
+          freqEnd: 34,
+          duration: 0.42,
+          gain: 0.24,
+          pan,
+        });
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 520,
+          ratios: [1, 1.41, 2.18, 3.05],
+          duration: 0.48,
+          gain: 0.09,
+          pan,
+        });
+        break;
+      }
+      case 'dragon_inferno': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'brown',
+          filterType: 'bandpass',
+          freqStart: 240,
+          freqEnd: 920,
+          q: 1.2,
+          duration: 0.44,
+          gain: 0.22,
+          pan,
+        });
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 140,
+          freqEnd: 42,
+          duration: 0.34,
+          gain: 0.2,
+          pan,
+        });
+        break;
+      }
+      case 'shield_aegis': {
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 420,
+          ratios: [1, 1.48, 2.08, 2.84],
+          duration: 0.45,
+          gain: 0.11,
+          pan,
+        });
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 165,
+          freqEnd: 56,
+          duration: 0.2,
+          gain: 0.15,
+          pan,
+        });
+        break;
+      }
+      case 'stealth_cloak': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 1650,
+          freqEnd: 320,
+          q: 2.8,
+          duration: 0.28,
+          gain: 0.13,
+          pan,
+        });
+        break;
+      }
+      case 'olympus_lightning':
+      case 'solar_orb': {
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 680,
+          ratios: [1, 1.5, 2.02],
+          duration: 0.32,
+          gain: 0.095,
+          pan,
+        });
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: 1100,
+          freqEnd: 3200,
+          q: 2.0,
+          duration: 0.2,
+          gain: 0.09,
+          pan,
+        });
+        break;
+      }
+      case 'seismic_slam': {
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 140,
+          freqEnd: 36,
+          duration: 0.28,
+          gain: 0.2,
+          pan,
+        });
+        break;
+      }
+      case 'vortex_pull': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 340,
+          freqEnd: 1550,
+          q: 3.2,
+          duration: 0.34,
+          gain: 0.12,
+          pan,
+        });
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 720,
+          ratios: [1, 1.5, 2.25],
+          duration: 0.32,
+          gain: 0.075,
+          pan,
+        });
+        break;
+      }
+      case 'blizzard_storm': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: 1400,
+          freqEnd: 2900,
+          q: 2.2,
+          duration: 0.38,
+          gain: 0.12,
+          pan,
+        });
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 1480,
+          ratios: [1, 1.62, 2.41],
+          duration: 0.3,
+          gain: 0.065,
+          pan,
+        });
+        break;
+      }
+      case 'venom_arrow': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: 1200,
+          freqEnd: 2800,
+          q: 4.0,
+          duration: 0.2,
+          gain: 0.1,
+          pan,
+        });
+        break;
+      }
+      case 'feral_roar': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'brown',
+          filterType: 'bandpass',
+          freqStart: 280,
+          freqEnd: 680,
+          q: 1.6,
+          duration: 0.34,
+          gain: 0.18,
+          pan,
+        });
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 180,
+          freqEnd: 58,
+          duration: 0.24,
+          gain: 0.16,
+          pan,
+        });
+        break;
+      }
+    }
+  }
+
+  playLightningStrike(x: number): void {
+    if (!this.canPlay('lightning_strike', 60)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.36, 0.32, 0.55);
+
+    // Craquement sec immédiat
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'highpass',
+      freqStart: 1600,
+      duration: 0.14,
+      gain: 0.24,
+      pan,
+    });
+    // Sub-tonnerre roulant
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 190,
+      freqEnd: 34,
+      duration: 0.38,
+      gain: 0.26,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 680,
+      freqEnd: 95,
+      duration: 0.52,
+      gain: 0.22,
+      pan,
+      delay: 0.05,
+    });
+    this.vibrate(28);
+  }
+
+  playGroundSlam(x: number): void {
+    if (!this.canPlay('ground_slam', 60)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.4, 0.28, 0.48);
+
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 145,
+      freqEnd: 32,
+      duration: 0.34,
+      gain: 0.26,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 640,
+      freqEnd: 90,
+      duration: 0.32,
+      gain: 0.22,
+      pan,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: 320,
+      ratios: [1, 1.44, 2.06],
+      duration: 0.35,
+      gain: 0.08,
+      pan,
+    });
+    this.vibrate(26);
+  }
+
+  playPounceImpact(x: number, isUltimate = false): void {
+    if (!this.canPlay('pounce_impact', 55)) return;
+    const pan = this.panFromArenaX(x);
+    this.playThump({
+      freqStart: isUltimate ? 195 : 165,
+      freqEnd: 46,
+      duration: 0.16,
+      gain: isUltimate ? 0.18 : 0.13,
+      pan,
+    });
+    this.playNoiseBurst({
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: 2200,
+      freqEnd: 650,
+      q: 1.8,
+      duration: 0.085,
+      gain: isUltimate ? 0.13 : 0.09,
+      pan,
+    });
+  }
+
+  playTowerPreBlast(x: number, step: number): void {
+    if (!this.canPlay(`tower_pre_${step}`, 50)) return;
+    const pan = this.panFromArenaX(x);
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 140 + step * 18,
+      freqEnd: 44,
+      duration: 0.15,
+      gain: 0.16,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: 900 + step * 250,
+      freqEnd: 240,
+      duration: 0.14,
+      gain: 0.13,
+      pan,
+    });
+  }
+
+  playTowerMainExplosion(x: number): void {
+    if (!this.canPlay('tower_main_explosion', 200)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.3, 0.45, 0.75);
+
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 135,
+      freqEnd: 28,
+      duration: 0.58,
+      gain: 0.3,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 1200,
+      freqEnd: 110,
+      duration: 0.75,
+      gain: 0.28,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: 2400,
+      freqEnd: 420,
+      q: 1.1,
+      duration: 0.26,
+      gain: 0.18,
+      pan,
+    });
+    this.vibrate([30, 35, 55]);
+  }
+
+  playTowerAfterPop(x: number): void {
+    if (!this.canPlay('tower_after_pop', 70)) return;
+    const pan = this.panFromArenaX(x);
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 155,
+      freqEnd: 48,
+      duration: 0.14,
+      gain: 0.13,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 780,
+      freqEnd: 160,
+      duration: 0.16,
+      gain: 0.12,
+      pan,
+    });
+  }
+}
+
+export const audioEngine = new SlopAudioEngine();

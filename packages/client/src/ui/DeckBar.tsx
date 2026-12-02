@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { getCharacterDef } from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
 
@@ -7,6 +9,7 @@ interface DeckBarProps {
   nextCard: string | null;
   cash: number;
   selectedCardId: string | null;
+  invalidPulseCardId?: string | null;
   onSelectCard: (cardId: string | null) => void;
   onStartDrag: (cardId: string, clientX: number, clientY: number) => void;
 }
@@ -16,10 +19,51 @@ export function DeckBar({
   nextCard,
   cash,
   selectedCardId,
+  invalidPulseCardId = null,
   onSelectCard,
   onStartDrag,
 }: DeckBarProps) {
   const nextDef = nextCard ? getCharacterDef(nextCard) : null;
+  const prevAffordableRef = useRef<Record<string, boolean>>({});
+  const initializedRef = useRef(false);
+  const [unlockedCards, setUnlockedCards] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const nextMap: Record<string, boolean> = {};
+    const newlyUnlocked: string[] = [];
+
+    for (const cardId of hand) {
+      const def = getCharacterDef(cardId);
+      const affordable = cash >= def.cost;
+      nextMap[cardId] = affordable;
+      if (initializedRef.current && affordable && prevAffordableRef.current[cardId] === false) {
+        newlyUnlocked.push(cardId);
+      }
+    }
+
+    prevAffordableRef.current = nextMap;
+    initializedRef.current = true;
+
+    if (newlyUnlocked.length > 0) {
+      audioEngine.playCardUnlocked();
+      const stamp = Date.now();
+      setUnlockedCards((prev) => {
+        const copy = { ...prev };
+        for (const id of newlyUnlocked) copy[id] = stamp;
+        return copy;
+      });
+      const timer = window.setTimeout(() => {
+        setUnlockedCards((prev) => {
+          const copy = { ...prev };
+          for (const id of newlyUnlocked) {
+            if (copy[id] === stamp) delete copy[id];
+          }
+          return copy;
+        });
+      }, 380);
+      return () => window.clearTimeout(timer);
+    }
+  }, [hand, cash]);
 
   return (
     <div className="w-full max-w-[440px] mx-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -30,6 +74,8 @@ export function DeckBar({
             const def = getCharacterDef(cardId);
             const affordable = cash >= def.cost;
             const isSelected = selectedCardId === cardId;
+            const isJustUnlocked = unlockedCards[cardId] !== undefined;
+            const isInvalid = invalidPulseCardId === cardId;
             const missingRatio = affordable ? 0 : Math.max(0, Math.min(1, 1 - cash / def.cost));
 
             return (
@@ -38,31 +84,40 @@ export function DeckBar({
                   key={cardId}
                   type="button"
                   onPointerDown={(e) => {
-                    if (!affordable) return;
+                    if (!affordable) {
+                      audioEngine.playInvalidDrop();
+                      return;
+                    }
                     e.preventDefault();
+                    audioEngine.playCardPick();
                     onStartDrag(cardId, e.clientX, e.clientY);
                   }}
                   onClick={(e) => {
                     if (e.detail !== 0 || !affordable) return;
+                    audioEngine.playCardPick();
                     onSelectCard(isSelected ? null : cardId);
                   }}
                   className={[
                     'relative w-full flex flex-col justify-between rounded-lg p-1 transition-transform touch-none select-none overflow-visible royal-card-enter',
                     'h-[104px]',
-                    isSelected
-                      ? 'royal-card-frame-selected -translate-y-2'
-                      : affordable
-                        ? 'royal-card-frame active:translate-y-0.5 cursor-pointer'
-                        : 'royal-card-frame opacity-80 cursor-not-allowed',
+                    isInvalid
+                      ? 'royal-card-frame royal-card-reject border-[#EF4444]'
+                      : isSelected
+                        ? 'royal-card-frame-selected -translate-y-2 scale-[1.03]'
+                        : affordable
+                          ? 'royal-card-frame active:translate-y-0.5 cursor-pointer'
+                          : 'royal-card-frame opacity-80 cursor-not-allowed',
+                    isJustUnlocked ? 'royal-card-unlock' : '',
                   ].join(' ')}
                 >
                   {/* Sceau pièce de bronze (coût) */}
                   <span
                     className={[
-                      'absolute -top-2 right-0.5 z-20 px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[11px] leading-none',
+                      'absolute -top-2 right-0.5 z-20 px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[11px] leading-none transition-transform',
                       affordable
                         ? 'royal-bronze-seal'
                         : 'bg-[#101C30] border border-[#475569] text-[#94A3B8]',
+                      isJustUnlocked ? 'scale-115' : '',
                     ].join(' ')}
                   >
                     <span>{def.cost}</span>

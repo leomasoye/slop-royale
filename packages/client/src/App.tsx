@@ -28,6 +28,7 @@ import {
   type TimeStopState,
 } from '@slop-royale/shared';
 import { ArenaRenderer } from './game/ArenaRenderer';
+import { audioEngine } from './audio/AudioEngine';
 import {
   MultiplayerClient,
   checkServerHealth,
@@ -39,12 +40,17 @@ import {
 } from './net/MultiplayerClient';
 import { StateInterpolator } from './net/StateInterpolator';
 import { loadDeckStore, saveDeckStore, type DeckStore } from './storage/deckStorage';
+import { AudioToggleButton } from './ui/AudioToggleButton';
 import { CashBar } from './ui/CashBar';
 import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
 import { LobbyOverlay, type OnlineAction } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
-import { MatchPhaseOverlay, useMatchPhaseAlerts } from './ui/MatchPhaseOverlay';
+import {
+  MatchPhaseOverlay,
+  useMatchPhaseAlerts,
+  type UltimateCallout,
+} from './ui/MatchPhaseOverlay';
 import { OnlineRoomModal } from './ui/OnlineRoomModal';
 import { UltimateBar, type UltimateHudItem } from './ui/UltimateBar';
 import { extractRoomCode } from './utils/clipboard';
@@ -223,6 +229,35 @@ export default function App() {
   );
   const [showEndModal, setShowEndModal] = useState(false);
   const [matchKey, setMatchKey] = useState(0);
+  const [ultimateCallout, setUltimateCallout] = useState<UltimateCallout | null>(null);
+  const [invalidPulseCardId, setInvalidPulseCardId] = useState<string | null>(null);
+  const ultCalloutTimerRef = useRef<number | null>(null);
+  const ultCalloutIdRef = useRef(1);
+  const invalidPulseTimerRef = useRef<number | null>(null);
+
+  // Déverrouillage AudioContext dès la première interaction utilisateur
+  useEffect(() => {
+    const unlock = () => audioEngine.unlock();
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  const clearTransientFeedback = useCallback(() => {
+    if (ultCalloutTimerRef.current !== null) {
+      window.clearTimeout(ultCalloutTimerRef.current);
+      ultCalloutTimerRef.current = null;
+    }
+    if (invalidPulseTimerRef.current !== null) {
+      window.clearTimeout(invalidPulseTimerRef.current);
+      invalidPulseTimerRef.current = null;
+    }
+    setUltimateCallout(null);
+    setInvalidPulseCardId(null);
+  }, []);
 
   useEffect(() => {
     selectedCardRef.current = selectedCardId;
@@ -250,13 +285,14 @@ export default function App() {
     );
     botStateRef.current = createBotState();
     rendererRef.current?.resetVisuals();
+    clearTransientFeedback();
     setShowEndModal(false);
     setSelectedCardId(null);
     draggingCardRef.current = null;
     pointerPosRef.current = null;
     setMatchKey((k) => k + 1);
     setHudState(extractHud(gameStateRef.current));
-  }, []);
+  }, [clearTransientFeedback]);
 
   const resetTrainingMatch = useCallback(() => {
     gameStateRef.current = createInitialGameState([activeDeckRef.current, undefined], {
@@ -264,13 +300,14 @@ export default function App() {
       towerMaxHp: [undefined, TRAINING_TOWER_MAX_HP],
     });
     rendererRef.current?.resetVisuals();
+    clearTransientFeedback();
     setShowEndModal(false);
     setSelectedCardId(null);
     draggingCardRef.current = null;
     pointerPosRef.current = null;
     setMatchKey((k) => k + 1);
     setHudState(extractHud(gameStateRef.current));
-  }, []);
+  }, [clearTransientFeedback]);
 
   const refreshServerHealth = useCallback(async () => {
     setServerStatus((prev) => (prev === 'online' ? prev : 'checking'));
@@ -371,6 +408,7 @@ export default function App() {
         interpolatorRef.current.pushSnapshot(display, performance.now());
         gameStateRef.current = display;
         rendererRef.current?.resetVisuals();
+        clearTransientFeedback();
         clearRoomQueryParam();
         setShowEndModal(false);
         setSelectedCardId(null);
@@ -488,6 +526,9 @@ export default function App() {
   }, []);
 
   const exitToMenu = useCallback(() => {
+    audioEngine.playUiClick();
+    audioEngine.setTimeStop(false);
+    clearTransientFeedback();
     if (modeRef.current === 'online' || waitingRoomCode || onlineAction) {
       mpClientRef.current?.leaveRoom();
     }
@@ -549,6 +590,19 @@ export default function App() {
     };
   }, [handleJoinOnlineRoom]);
 
+  const triggerInvalidCardFeedback = useCallback((cardId: string, arenaX: number, arenaY: number) => {
+    audioEngine.playInvalidDrop();
+    rendererRef.current?.triggerInvalidPlacementFeedback(arenaX, arenaY);
+    if (invalidPulseTimerRef.current !== null) {
+      window.clearTimeout(invalidPulseTimerRef.current);
+    }
+    setInvalidPulseCardId(cardId);
+    invalidPulseTimerRef.current = window.setTimeout(() => {
+      invalidPulseTimerRef.current = null;
+      setInvalidPulseCardId(null);
+    }, 280);
+  }, []);
+
   const tryPlaceCardAtClientPoint = useCallback((cardId: string, clientX: number, clientY: number) => {
     const renderer = rendererRef.current;
     if (!renderer) return false;
@@ -558,6 +612,7 @@ export default function App() {
     if (modeRef.current === 'online') {
       const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
       if (!canPlayCard(current, 0, cardId, arenaPos.x, arenaPos.y)) {
+        triggerInvalidCardFeedback(cardId, arenaPos.x, arenaPos.y);
         return false;
       }
       const canonical = toCanonicalPoint(localTeamRef.current, arenaPos.x, arenaPos.y);
@@ -569,9 +624,11 @@ export default function App() {
     const placed = playCard(gameStateRef.current, 0, cardId, arenaPos.x, arenaPos.y);
     if (placed) {
       setSelectedCardId(null);
+    } else {
+      triggerInvalidCardFeedback(cardId, arenaPos.x, arenaPos.y);
     }
     return placed;
-  }, []);
+  }, [triggerInvalidCardFeedback]);
 
   const handleActivateUltimate = useCallback((defId: string) => {
     if (modeRef.current === 'online') {
@@ -591,6 +648,18 @@ export default function App() {
 
     const arenaMode: ArenaMode = mode === 'training' ? 'training' : 'standard';
     const renderer = new ArenaRenderer(arenaMode);
+    renderer.setOnUltimateActivated((ev) => {
+      if (!ev.sourceDefId) return;
+      const calloutId = ultCalloutIdRef.current++;
+      setUltimateCallout({ id: calloutId, defId: ev.sourceDefId, team: ev.team });
+      if (ultCalloutTimerRef.current !== null) {
+        window.clearTimeout(ultCalloutTimerRef.current);
+      }
+      ultCalloutTimerRef.current = window.setTimeout(() => {
+        ultCalloutTimerRef.current = null;
+        setUltimateCallout((curr) => (curr?.id === calloutId ? null : curr));
+      }, 900);
+    });
     rendererRef.current = renderer;
     let mounted = true;
 
@@ -645,10 +714,11 @@ export default function App() {
     return () => {
       mounted = false;
       cancelAnimationFrame(rafId);
+      clearTransientFeedback();
       renderer.destroy();
       rendererRef.current = null;
     };
-  }, [screen, mode]);
+  }, [screen, mode, clearTransientFeedback]);
 
   useEffect(() => {
     if (screen !== 'arena') return;
@@ -719,14 +789,19 @@ export default function App() {
           onChangeDifficulty={setDifficulty}
           activeDeck={activeDeck}
           activeDeckSlot={deckStore.activeIndex}
-          onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
+          onOpenDeckBuilder={() => {
+            audioEngine.playUiClick();
+            setDeckBuilderOpen(true);
+          }}
           onStartSolo={() => {
+            audioEngine.playUiClick();
             setMode('solo');
             modeRef.current = 'solo';
             resetSoloMatch(difficulty);
             setScreen('arena');
           }}
           onStartTraining={() => {
+            audioEngine.playUiClick();
             setMode('training');
             modeRef.current = 'training';
             resetTrainingMatch();
@@ -809,14 +884,17 @@ export default function App() {
   return (
     <div className="relative h-full w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
       {/* HUD Supérieur Hextech */}
-      <header className="w-full max-w-[440px] mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={exitToMenu}
-          className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
-        >
-          ← Menu
-        </button>
+      <header className="w-full max-w-[440px] mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={exitToMenu}
+            className="px-2 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
+          >
+            ← Menu
+          </button>
+          <AudioToggleButton compact />
+        </div>
 
         <div
           className={[
@@ -904,7 +982,10 @@ export default function App() {
         ) : mode === 'training' ? (
           <button
             type="button"
-            onClick={resetTrainingMatch}
+            onClick={() => {
+              audioEngine.playUiClick();
+              resetTrainingMatch();
+            }}
             className="px-2.5 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
           >
             Reset
@@ -990,6 +1071,7 @@ export default function App() {
         <MatchPhaseOverlay
           announcement={announcement}
           finalCountdown={finalCountdown}
+          ultimateCallout={ultimateCallout}
           isOvertime={hudState.isOvertime}
           isFrozen={hudState.timeStop !== null}
         />
@@ -1012,6 +1094,7 @@ export default function App() {
           nextCard={hudState.nextCard}
           cash={hudState.cash}
           selectedCardId={selectedCardId}
+          invalidPulseCardId={invalidPulseCardId}
           onSelectCard={setSelectedCardId}
           onStartDrag={(cardId, clientX, clientY) => {
             wasSelectedBeforeDragRef.current = selectedCardRef.current === cardId;

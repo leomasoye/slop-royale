@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { MAX_CASH } from '@slop-royale/shared';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 
@@ -10,6 +11,15 @@ interface CashBarProps {
 export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps) {
   const wholeCash = Math.floor(cash);
   const progressPct = Math.min(100, Math.max(0, (cash / MAX_CASH) * 100));
+  const prevWholeRef = useRef(wholeCash);
+  const [coinPopKey, setCoinPopKey] = useState(0);
+
+  useEffect(() => {
+    if (wholeCash > prevWholeRef.current) {
+      setCoinPopKey((k) => k + 1);
+    }
+    prevWholeRef.current = wholeCash;
+  }, [wholeCash]);
 
   return (
     <div className="w-full max-w-[440px] mx-auto px-3 pb-2">
@@ -24,7 +34,13 @@ export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps
         ].join(' ')}
       >
         {/* Médaillon Pièces de Bronze */}
-        <div className="royal-bronze-seal flex items-center justify-center gap-1 min-w-[58px] h-8 rounded-full px-2">
+        <div
+          key={coinPopKey}
+          className={[
+            'royal-bronze-seal flex items-center justify-center gap-1 min-w-[58px] h-8 rounded-full px-2',
+            coinPopKey > 0 ? 'royal-coin-pop' : '',
+          ].join(' ')}
+        >
           <BronzeCoinIcon className="w-4 h-4 shrink-0" />
           <span className="font-royal font-black text-sm tabular-nums">{wholeCash}</span>
         </div>

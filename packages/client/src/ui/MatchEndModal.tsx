@@ -4,7 +4,65 @@ import {
   type PlayerMatchStats,
   type TeamId,
 } from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
 import { CardPortrait } from './CardPortrait';
+
+function useCountUp(
+  target: number,
+  durationMs = 650,
+  delayMs = 60,
+  playTick = false
+): number {
+  const [value, setValue] = useState(0);
+
+  useEffect(() => {
+    const cleanTarget = Math.max(0, Math.round(target));
+    if (cleanTarget === 0) {
+      setValue(0);
+      return;
+    }
+
+    let rafId = 0;
+    let lastTicked = -1;
+    const startAt = performance.now() + delayMs;
+
+    const step = (now: number) => {
+      if (now < startAt) {
+        rafId = requestAnimationFrame(step);
+        return;
+      }
+      const t = Math.min(1, (now - startAt) / Math.max(1, durationMs));
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.round(cleanTarget * eased);
+      if (playTick && next !== lastTicked && t < 1) {
+        lastTicked = next;
+        audioEngine.playStatTick();
+      }
+      setValue(next);
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, durationMs, delayMs, playTick]);
+
+  return value;
+}
+
+function CountUpStat({
+  value,
+  delayMs = 120,
+  playTick = false,
+}: {
+  value: number;
+  delayMs?: number;
+  playTick?: boolean;
+}) {
+  const animated = useCountUp(value, 650, delayMs, playTick);
+  return <>{animated.toLocaleString('fr-FR')}</>;
+}
 
 interface MatchEndModalProps {
   winner: TeamId | 'draw';
@@ -64,12 +122,14 @@ export function MatchEndModal({
   const isVictory = winner === 0;
   const isDraw = winner === 'draw';
   const [barsReady, setBarsReady] = useState(false);
+  const [mvpRevealed, setMvpRevealed] = useState(false);
   const [unitMetric, setUnitMetric] = useState<'damage' | 'tanked' | 'heal'>('damage');
 
   useEffect(() => {
+    audioEngine.playMatchEnd(isVictory ? 'victory' : isDraw ? 'draw' : 'defeat');
     const id = window.requestAnimationFrame(() => setBarsReady(true));
     return () => window.cancelAnimationFrame(id);
-  }, []);
+  }, [isVictory, isDraw]);
 
   const endedByTimeout = !isTraining && myHp > 0 && enemyHp > 0;
   const title = isTraining
@@ -124,6 +184,16 @@ export function MatchEndModal({
         b.damageDealt - a.damageDealt ||
         b.cardsPlayed - a.cardsPlayed
     )[0] ?? null;
+
+  const hasMvp = mvpEntry !== null;
+  useEffect(() => {
+    if (!hasMvp) return;
+    const timer = window.setTimeout(() => {
+      setMvpRevealed(true);
+      audioEngine.playMvpReveal();
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [hasMvp]);
 
   const getMetricValue = (entry: (typeof unitEntries)[number]) => {
     if (unitMetric === 'tanked') return entry.damageTanked;
@@ -367,7 +437,7 @@ export function MatchEndModal({
                 <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#0AC8B9]">
                   <span>Ton Donjon</span>
                   <span className="tabular-nums text-[#F0E6D2]">
-                    {Math.ceil(myHp)} / {myMaxHp}
+                    <CountUpStat value={Math.ceil(myHp)} delayMs={80} /> / {myMaxHp}
                   </span>
                 </div>
                 <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
@@ -389,7 +459,7 @@ export function MatchEndModal({
                       : 'Donjon Ennemi'}
                 </span>
                 <span className="tabular-nums text-[#F0E6D2]">
-                  {Math.ceil(enemyHp).toLocaleString('fr-FR')} / {enemyMaxHp.toLocaleString('fr-FR')}
+                  <CountUpStat value={Math.ceil(enemyHp)} delayMs={80} /> / {enemyMaxHp.toLocaleString('fr-FR')}
                 </span>
               </div>
               <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
@@ -403,7 +473,12 @@ export function MatchEndModal({
 
           {/* Troupe MVP (score pondéré : dégâts + 0.8× tankés + 0.6× soins) */}
           {mvpEntry && (
-            <div className="royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 border-[#C8AA6E]/60">
+            <div
+              className={[
+                'royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 border-[#C8AA6E]/60 transition-opacity',
+                mvpRevealed ? 'hex-mvp-pop opacity-100' : 'opacity-0',
+              ].join(' ')}
+            >
               <div className="w-14 h-14 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E] bg-[#060D1A]">
                 <CardPortrait
                   cardArt={mvpEntry.def.visuals.cardArt}
@@ -460,17 +535,17 @@ export function MatchEndModal({
                 <div className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]">
                   <span className="text-[#E2D9C5] font-medium truncate">DPS moyen</span>
                   <span className="font-royal font-black text-[#FACC15] text-right tabular-nums min-w-[54px]">
-                    {avgDps} /s
+                    <CountUpStat value={avgDps} delayMs={160} playTick /> /s
                   </span>
                 </div>
-                {comparisonRows.map((row) => (
+                {comparisonRows.map((row, idx) => (
                   <div
                     key={row.label}
                     className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]"
                   >
                     <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
                     <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[54px]">
-                      {row.mine}
+                      <CountUpStat value={row.mine} delayMs={180 + idx * 35} />
                     </span>
                   </div>
                 ))}
@@ -482,17 +557,17 @@ export function MatchEndModal({
                   <span className="text-[#0AC8B9] text-right min-w-[44px]">Toi</span>
                   <span className="text-[#FB7185] text-right min-w-[44px]">Adv.</span>
                 </div>
-                {comparisonRows.map((row) => (
+                {comparisonRows.map((row, idx) => (
                   <div
                     key={row.label}
                     className="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center text-[11px]"
                   >
                     <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
                     <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[44px]">
-                      {row.mine}
+                      <CountUpStat value={row.mine} delayMs={160 + idx * 35} playTick={idx === 1} />
                     </span>
                     <span className="font-royal font-bold text-[#A09B8C] text-right tabular-nums min-w-[44px]">
-                      {row.theirs}
+                      <CountUpStat value={row.theirs} delayMs={160 + idx * 35} />
                     </span>
                   </div>
                 ))}
@@ -520,7 +595,10 @@ export function MatchEndModal({
                       <button
                         key={tab.key}
                         type="button"
-                        onClick={() => setUnitMetric(tab.key)}
+                        onClick={() => {
+                          audioEngine.playUiClick();
+                          setUnitMetric(tab.key);
+                        }}
                         className={[
                           'px-1.5 py-0.5 rounded font-royal font-bold text-[8.5px] uppercase border transition-colors cursor-pointer',
                           active
@@ -612,7 +690,10 @@ export function MatchEndModal({
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={onMenu}
+            onClick={() => {
+              audioEngine.playUiClick();
+              onMenu();
+            }}
             className="py-2.5 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase cursor-pointer"
           >
             Menu
@@ -620,7 +701,10 @@ export function MatchEndModal({
           <button
             type="button"
             disabled={isOnline && (myRematchVoted || !opponentConnected)}
-            onClick={onRematch}
+            onClick={() => {
+              audioEngine.playUiClick();
+              onRematch();
+            }}
             className="py-2.5 px-3 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {rematchLabel}

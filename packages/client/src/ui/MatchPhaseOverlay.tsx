@@ -2,8 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import {
   DOUBLE_CASH_TIME_REMAINING,
   TRIPLE_CASH_TIME_REMAINING,
+  getCharacterDef,
+  type CalloutTone,
+  type TeamId,
 } from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
+import { CardPortrait } from './CardPortrait';
+
+export interface UltimateCallout {
+  id: number;
+  defId: string;
+  team: TeamId;
+}
 
 export interface MatchAnnouncement {
   id: number;
@@ -156,6 +167,7 @@ export function useMatchPhaseAlerts({
       clearPending();
       const id = nextIdRef.current++;
       setAnnouncement({ id, ...nextBanner });
+      audioEngine.playPhaseBanner(nextBanner.tone);
       clearTimerRef.current = window.setTimeout(() => {
         clearTimerRef.current = null;
         setAnnouncement((curr) => (curr?.id === id ? null : curr));
@@ -168,12 +180,21 @@ export function useMatchPhaseAlerts({
   const finalCountdown =
     active && activeRemaining > 0 && ceilSec >= 1 && ceilSec <= 10 ? ceilSec : null;
 
+  const prevCountdownRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (finalCountdown !== null && finalCountdown !== prevCountdownRef.current) {
+      audioEngine.playCountdownTick(finalCountdown);
+    }
+    prevCountdownRef.current = finalCountdown;
+  }, [finalCountdown]);
+
   return { announcement, finalCountdown };
 }
 
 interface MatchPhaseOverlayProps {
   announcement: MatchAnnouncement | null;
   finalCountdown: number | null;
+  ultimateCallout?: UltimateCallout | null;
   isOvertime: boolean;
   isFrozen?: boolean;
 }
@@ -222,14 +243,128 @@ const TONE_CLASSES: Record<
   },
 };
 
+const CALLOUT_TONE_CLASSES: Record<
+  CalloutTone,
+  { border: string; bg: string; label: string }
+> = {
+  gold: {
+    border: 'border-[#FACC15]/90 shadow-[0_0_20px_rgba(250,204,21,0.4)]',
+    bg: 'bg-gradient-to-r from-[#2D1A06]/95 via-[#1A1308]/95 to-[#091428]/95',
+    label: 'text-[#FEF08A]',
+  },
+  cyan: {
+    border: 'border-[#0AC8B9]/90 shadow-[0_0_20px_rgba(10,200,185,0.4)]',
+    bg: 'bg-gradient-to-r from-[#062C38]/95 via-[#091C2A]/95 to-[#091428]/95',
+    label: 'text-[#A5F3FC]',
+  },
+  violet: {
+    border: 'border-[#C084FC]/90 shadow-[0_0_20px_rgba(168,85,247,0.45)]',
+    bg: 'bg-gradient-to-r from-[#2E1065]/95 via-[#1E1B4B]/95 to-[#091428]/95',
+    label: 'text-[#E9D5FF]',
+  },
+  crimson: {
+    border: 'border-[#FB7185]/90 shadow-[0_0_20px_rgba(225,29,72,0.45)]',
+    bg: 'bg-gradient-to-r from-[#4C0519]/95 via-[#2B0816]/95 to-[#091428]/95',
+    label: 'text-[#FECDD3]',
+  },
+  emerald: {
+    border: 'border-[#34D399]/90 shadow-[0_0_20px_rgba(16,185,129,0.4)]',
+    bg: 'bg-gradient-to-r from-[#064E3B]/95 via-[#0A2924]/95 to-[#091428]/95',
+    label: 'text-[#A7F3D0]',
+  },
+  frost: {
+    border: 'border-[#7DD3FC]/90 shadow-[0_0_20px_rgba(125,211,252,0.4)]',
+    bg: 'bg-gradient-to-r from-[#0C4A6E]/95 via-[#0B253A]/95 to-[#091428]/95',
+    label: 'text-[#E0F2FE]',
+  },
+  amber: {
+    border: 'border-[#F59E0B]/90 shadow-[0_0_20px_rgba(245,158,11,0.4)]',
+    bg: 'bg-gradient-to-r from-[#451A03]/95 via-[#241207]/95 to-[#091428]/95',
+    label: 'text-[#FDE68A]',
+  },
+};
+
 export function MatchPhaseOverlay({
   announcement,
   finalCountdown,
+  ultimateCallout = null,
   isOvertime,
   isFrozen = false,
 }: MatchPhaseOverlayProps) {
+  const ultDef = ultimateCallout ? getCharacterDef(ultimateCallout.defId) : null;
+  const ultTone: CalloutTone =
+    ultimateCallout?.team === 1
+      ? 'crimson'
+      : ultDef?.feedback?.ultimateCalloutTone ?? 'gold';
+  const ultStyle = CALLOUT_TONE_CLASSES[ultTone];
+
   return (
     <>
+      {/* Vignettage discret de tension (Mort Subite / Compte à rebours) */}
+      {(isOvertime || finalCountdown !== null) && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-300"
+          style={{
+            boxShadow:
+              finalCountdown !== null && finalCountdown <= 3
+                ? 'inset 0 0 64px rgba(225, 29, 72, 0.34)'
+                : isOvertime
+                  ? 'inset 0 0 48px rgba(225, 29, 72, 0.2)'
+                  : 'inset 0 0 42px rgba(250, 204, 21, 0.16)',
+          }}
+        />
+      )}
+
+      {/* Bandeau-éclair d'activation Ultime */}
+      {ultimateCallout && ultDef?.ultimate && (
+        <div
+          key={ultimateCallout.id}
+          aria-live="polite"
+          className="pointer-events-none select-none absolute inset-x-0 top-[7%] z-20 flex justify-center px-4"
+        >
+          <div
+            className={[
+              'royal-ult-callout flex items-center gap-2 rounded-xl border px-2.5 py-1.5 backdrop-blur-xs',
+              ultStyle.bg,
+              ultStyle.border,
+            ].join(' ')}
+          >
+            <div className="w-8 h-8 rounded-md overflow-hidden border border-[#F0E6D2]/60 bg-[#060D1A] shrink-0">
+              <CardPortrait
+                cardArt={ultDef.visuals.cardArt}
+                alt={ultDef.name}
+                badge={ultDef.visuals.placeholder.badge}
+                sizes="32px"
+                fallbackClassName="text-[9px]"
+              />
+            </div>
+            <div className="min-w-0 pr-1">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={[
+                    'font-royal font-black text-[9px] uppercase tracking-wider leading-none',
+                    ultimateCallout.team === 0 ? 'text-[#0AC8B9]' : 'text-[#FB7185]',
+                  ].join(' ')}
+                >
+                  {ultDef.name}
+                </span>
+                <span className="text-[8px] font-bold uppercase text-[#C8AA6E] leading-none">
+                  {ultimateCallout.team === 0 ? '· Allié' : '· Ennemi'}
+                </span>
+              </div>
+              <div
+                className={[
+                  'font-royal font-black text-xs uppercase tracking-wide leading-tight truncate',
+                  ultStyle.label,
+                ].join(' ')}
+              >
+                {ultDef.ultimate.name}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {announcement && finalCountdown === null && (
         <div
           key={announcement.id}
