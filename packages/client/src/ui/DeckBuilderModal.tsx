@@ -146,7 +146,7 @@ export function DeckBuilderModal({
   const missingCount = Math.max(0, DECK_SIZE - currentDeck.length);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040914]/90 backdrop-blur-sm p-0 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/90 backdrop-blur-sm p-0 sm:p-4">
       <div className="w-full max-w-md h-full sm:h-auto sm:max-h-[92vh] royal-wood-panel sm:rounded-2xl flex flex-col overflow-hidden hex-modal-in">
         {/* En-tête Hextech */}
         <header className="shrink-0 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 border-b border-[#785A28]/60 bg-[#060D1A]/90 flex items-center justify-between gap-2">

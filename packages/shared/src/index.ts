@@ -7,3 +7,4 @@ export * from './engine/simulation.js';
 export * from './engine/perspective.js';
 export * from './engine/bot.js';
 export * from './protocol.js';
+export * from './net/GameRoomCore.js';

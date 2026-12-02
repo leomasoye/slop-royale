@@ -22,6 +22,8 @@ import {
   type GameState,
   type MatchStatus,
   type PlayerMatchStats,
+  type RoomMode,
+  type RoomPhase,
   type TeamId,
   type TimeStopState,
 } from '@slop-royale/shared';
@@ -30,6 +32,7 @@ import {
   MultiplayerClient,
   checkServerHealth,
   clearStoredSession,
+  fetchRoomInfo,
   getStoredSession,
   type ConnectionStatus,
   type StoredSession,
@@ -167,10 +170,20 @@ export default function App() {
 
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [lanIps, setLanIps] = useState<string[]>([]);
+  const [queueSize, setQueueSize] = useState(0);
+  const [queueWaitingCount, setQueueWaitingCount] = useState(0);
+  const [queueStartedAt, setQueueStartedAt] = useState<number | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('idle');
+  const [pingMs, setPingMs] = useState<number | null>(null);
   const [onlineAction, setOnlineAction] = useState<OnlineAction | null>(null);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
+  const [roomMode, setRoomMode] = useState<RoomMode>('private');
+  const [roomPhase, setRoomPhase] = useState<RoomPhase>('waiting');
+  const [roomPlayerCount, setRoomPlayerCount] = useState(1);
+  const [readyTeams, setReadyTeams] = useState<TeamId[]>([]);
+  const [countdownSec, setCountdownSec] = useState<number | null>(null);
+  const [opponentLeftInRoom, setOpponentLeftInRoom] = useState(false);
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
   const [opponentDisconnectSec, setOpponentDisconnectSec] = useState<number | null>(null);
   const [rematchVotes, setRematchVotes] = useState<TeamId[]>([]);
@@ -266,6 +279,7 @@ export default function App() {
     if (res.lanIps) {
       setLanIps(res.lanIps);
     }
+    setQueueSize(res.queueSize ?? 0);
   }, []);
 
   useEffect(() => {
@@ -278,6 +292,7 @@ export default function App() {
       if (res.lanIps) {
         setLanIps(res.lanIps);
       }
+      setQueueSize(res.queueSize ?? 0);
     });
     return () => {
       active = false;
@@ -291,33 +306,64 @@ export default function App() {
       onStatusChange: (status) => {
         setConnectionStatus(status);
       },
-      onRoomCreated: (code, team) => {
+      onPingUpdate: (rtt) => {
+        setPingMs(rtt);
+      },
+      onQueueStatus: (_position, waitingCount) => {
+        setQueueWaitingCount(waitingCount);
+      },
+      onMatchFound: (code) => {
+        setQueueStartedAt(null);
+        setOnlineAction({ kind: 'joining', code });
+      },
+      onRoomCreated: (code, team, _token, modeCreated, phaseCreated) => {
         localTeamRef.current = team;
         setOnlineAction(null);
         setOnlineError(null);
+        setQueueStartedAt(null);
         setActiveRoomCode(code);
         setWaitingRoomCode(code);
+        setRoomMode(modeCreated);
+        setRoomPhase(phaseCreated);
+        setRoomPlayerCount(1);
+        setReadyTeams([]);
+        setCountdownSec(null);
+        setOpponentLeftInRoom(false);
         setOpponentDisconnectSec(null);
         setRematchVotes([]);
         setOpponentConnected(true);
         setStoredSession(getStoredSession());
       },
-      onRoomJoined: (code, team, _token, playerCount) => {
+      onRoomJoined: (code, team, _token, playerCount, modeJoined, phaseJoined) => {
         localTeamRef.current = team;
         setOnlineAction(null);
         setOnlineError(null);
+        setQueueStartedAt(null);
         setActiveRoomCode(code);
+        setWaitingRoomCode(code);
+        setRoomMode(modeJoined);
+        setRoomPhase(phaseJoined);
+        setRoomPlayerCount(playerCount);
+        setReadyTeams([]);
+        setCountdownSec(null);
+        setOpponentLeftInRoom(false);
         setOpponentDisconnectSec(null);
         setStoredSession(getStoredSession());
         clearRoomQueryParam();
-        if (playerCount < 2) {
-          setWaitingRoomCode(code);
-        }
       },
       onRoomStatus: (status) => {
+        setRoomMode(status.mode);
+        setRoomPhase(status.phase);
+        setRoomPlayerCount(status.playerCount);
+        setReadyTeams(status.readyTeams);
+        setCountdownSec(status.countdownSec);
         setRematchVotes(status.rematchVotes);
         const enemyTeam: TeamId = localTeamRef.current === 0 ? 1 : 0;
-        setOpponentConnected(status.connectedTeams.includes(enemyTeam));
+        const enemyIsConnected = status.connectedTeams.includes(enemyTeam);
+        setOpponentConnected(enemyIsConnected);
+        if (status.playerCount === 2 && enemyIsConnected) {
+          setOpponentLeftInRoom(false);
+        }
       },
       onMatchStart: (canonicalState) => {
         const display = toDisplayState(canonicalState, localTeamRef.current);
@@ -332,7 +378,12 @@ export default function App() {
         pointerPosRef.current = null;
         setOnlineAction(null);
         setOnlineError(null);
+        setQueueStartedAt(null);
         setWaitingRoomCode(null);
+        setRoomPhase('playing');
+        setReadyTeams([]);
+        setCountdownSec(null);
+        setOpponentLeftInRoom(false);
         setOpponentDisconnectSec(null);
         setRematchVotes([]);
         setOpponentConnected(true);
@@ -350,13 +401,18 @@ export default function App() {
       onOpponentDisconnected: (graceSeconds) => {
         setOpponentDisconnectSec(graceSeconds);
         setOpponentConnected(false);
+        if (graceSeconds === 0) {
+          setOpponentLeftInRoom(true);
+        }
       },
       onOpponentReconnected: () => {
         setOpponentDisconnectSec(null);
         setOpponentConnected(true);
+        setOpponentLeftInRoom(false);
       },
       onError: (msg) => {
         setOnlineAction(null);
+        setQueueStartedAt(null);
         setOnlineError(msg);
         setStoredSession(getStoredSession());
         void refreshServerHealth();
@@ -367,10 +423,19 @@ export default function App() {
     return client;
   }, [refreshServerHealth]);
 
+  const handleStartQuickMatch = useCallback(() => {
+    setOnlineError(null);
+    setQueueWaitingCount(1);
+    setQueueStartedAt(Date.now());
+    setOnlineAction({ kind: 'matchmaking' });
+    ensureMpClient().startMatchmaking(activeDeckRef.current);
+  }, [ensureMpClient]);
+
   const handleCreateOnlineRoom = useCallback(() => {
     setOnlineError(null);
+    setQueueStartedAt(null);
     setOnlineAction({ kind: 'creating' });
-    ensureMpClient().createRoom(activeDeckRef.current);
+    void ensureMpClient().createRoom(activeDeckRef.current);
   }, [ensureMpClient]);
 
   const handleJoinOnlineRoom = useCallback(
@@ -378,6 +443,7 @@ export default function App() {
       const clean = extractRoomCode(code);
       if (clean.length < 4) return;
       setOnlineError(null);
+      setQueueStartedAt(null);
       setOnlineAction({ kind: 'joining', code: clean });
       const stored = getStoredSession(clean);
       ensureMpClient().joinRoom(clean, activeDeckRef.current, stored?.sessionToken);
@@ -386,17 +452,29 @@ export default function App() {
   );
 
   const handleCancelOnlineAction = useCallback(() => {
-    mpClientRef.current?.leaveRoom();
+    if (onlineAction?.kind === 'matchmaking') {
+      mpClientRef.current?.cancelMatchmaking();
+    } else {
+      mpClientRef.current?.leaveRoom();
+    }
     setOnlineAction(null);
     setOnlineError(null);
+    setQueueStartedAt(null);
+    setQueueWaitingCount(0);
     setWaitingRoomCode(null);
     setActiveRoomCode(null);
     setStoredSession(null);
+    setPingMs(null);
+  }, [onlineAction]);
+
+  const handleToggleReady = useCallback((nextReady: boolean) => {
+    mpClientRef.current?.setReady(nextReady);
   }, []);
 
   const handleReconnectStoredSession = useCallback(
     (session: StoredSession) => {
       setOnlineError(null);
+      setQueueStartedAt(null);
       setActiveRoomCode(session.code);
       setOnlineAction({ kind: 'reconnecting', code: session.code });
       ensureMpClient().reconnect(session.code, session.sessionToken);
@@ -418,8 +496,17 @@ export default function App() {
     setActiveRoomCode(null);
     setOnlineAction(null);
     setOnlineError(null);
+    setQueueStartedAt(null);
+    setQueueWaitingCount(0);
+    setRoomMode('private');
+    setRoomPhase('waiting');
+    setRoomPlayerCount(1);
+    setReadyTeams([]);
+    setCountdownSec(null);
+    setOpponentLeftInRoom(false);
     setStoredSession(null);
     setConnectionStatus('idle');
+    setPingMs(null);
     setOpponentDisconnectSec(null);
     setRematchVotes([]);
     setScreen('lobby');
@@ -427,17 +514,33 @@ export default function App() {
 
   // Détection différée d'un lien d'invitation ?room=XXXX (résistant au StrictMode)
   useEffect(() => {
+    let active = true;
     let timer: number | null = null;
     if (pendingInviteCodeRef.current) {
       timer = window.setTimeout(() => {
         const code = pendingInviteCodeRef.current;
-        if (!code) return;
+        if (!active || !code) return;
         pendingInviteCodeRef.current = null;
-        handleJoinOnlineRoom(code);
+        void fetchRoomInfo(code)
+          .then((info) => {
+            if (!active) return;
+            if (info.exists && info.joinable) {
+              handleJoinOnlineRoom(code);
+            } else {
+              clearRoomQueryParam();
+              setOnlineError(`Le salon "${code}" n’existe plus ou est déjà complet.`);
+            }
+          })
+          .catch(() => {
+            if (active) {
+              handleJoinOnlineRoom(code);
+            }
+          });
       }, 0);
     }
 
     return () => {
+      active = false;
       if (timer !== null) {
         window.clearTimeout(timer);
       }
@@ -629,9 +732,13 @@ export default function App() {
             resetTrainingMatch();
             setScreen('arena');
           }}
+          onStartQuickMatch={handleStartQuickMatch}
           onCreateOnlineRoom={handleCreateOnlineRoom}
           onJoinOnlineRoom={handleJoinOnlineRoom}
           serverStatus={serverStatus}
+          queueSize={queueSize}
+          queueWaitingCount={queueWaitingCount}
+          queueStartedAt={queueStartedAt}
           onRetryServerCheck={() => void refreshServerHealth()}
           onlineAction={onlineAction}
           onCancelOnlineAction={handleCancelOnlineAction}
@@ -642,6 +749,27 @@ export default function App() {
           onReconnectStoredSession={handleReconnectStoredSession}
           onDismissStoredSession={handleDismissStoredSession}
         />
+        {waitingRoomCode && (
+          <OnlineRoomModal
+            roomCode={waitingRoomCode}
+            roomMode={roomMode}
+            roomPhase={roomPhase}
+            playerCount={roomPlayerCount}
+            myTeam={localTeamRef.current}
+            readyTeams={readyTeams}
+            countdownSec={countdownSec}
+            pingMs={pingMs}
+            activeDeck={activeDeck}
+            connectionStatus={connectionStatus}
+            error={onlineError}
+            lanIps={lanIps}
+            opponentLeftNotice={opponentLeftInRoom}
+            onToggleReady={handleToggleReady}
+            onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
+            onCancel={exitToMenu}
+            onRetryCreate={handleCreateOnlineRoom}
+          />
+        )}
         {deckBuilderOpen && (
           <DeckBuilderModal
             decks={deckStore.decks}
@@ -653,19 +781,13 @@ export default function App() {
               };
               setDeckStore(nextStore);
               saveDeckStore(nextStore);
+              const nextActiveDeck = nextDecks[nextActiveIndex];
+              if (waitingRoomCode && nextActiveDeck) {
+                mpClientRef.current?.updateDeck(nextActiveDeck);
+              }
               setDeckBuilderOpen(false);
             }}
             onClose={() => setDeckBuilderOpen(false)}
-          />
-        )}
-        {waitingRoomCode && (
-          <OnlineRoomModal
-            roomCode={waitingRoomCode}
-            connectionStatus={connectionStatus}
-            error={onlineError}
-            lanIps={lanIps}
-            onCancel={exitToMenu}
-            onRetryCreate={handleCreateOnlineRoom}
           />
         )}
       </>
@@ -748,7 +870,10 @@ export default function App() {
         </div>
 
         {mode === 'online' ? (
-          <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center gap-1.5 font-royal font-bold text-[10px] uppercase text-[#F0E6D2]">
+          <div
+            title={`Salon ${activeRoomCode ?? ''}${pingMs !== null ? ` · ${pingMs} ms` : ''}`}
+            className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center gap-1.5 font-royal font-bold text-[10px] uppercase text-[#F0E6D2]"
+          >
             <span
               className={[
                 'w-2 h-2 rounded-full',
@@ -756,10 +881,25 @@ export default function App() {
                   ? 'bg-[#FB7185] shadow-[0_0_6px_#FB7185]'
                   : connectionStatus === 'reconnecting'
                     ? 'bg-[#FACC15] animate-pulse shadow-[0_0_6px_#FACC15]'
-                    : 'bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]',
+                    : pingMs !== null && pingMs > 160
+                      ? 'bg-[#FB7185] shadow-[0_0_6px_#FB7185]'
+                      : pingMs !== null && pingMs >= 80
+                        ? 'bg-[#FACC15] shadow-[0_0_6px_#FACC15]'
+                        : 'bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]',
               ].join(' ')}
             />
-            <span className="text-[#0AC8B9]">{activeRoomCode ?? 'LIVE'}</span>
+            <span
+              className={[
+                'tabular-nums',
+                pingMs !== null && pingMs > 160
+                  ? 'text-[#FB7185]'
+                  : pingMs !== null && pingMs >= 80
+                    ? 'text-[#FACC15]'
+                    : 'text-[#0AC8B9]',
+              ].join(' ')}
+            >
+              {pingMs !== null ? `${pingMs} ms` : activeRoomCode ?? 'LIVE'}
+            </span>
           </div>
         ) : mode === 'training' ? (
           <button

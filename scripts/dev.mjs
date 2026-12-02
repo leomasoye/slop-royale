@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
 
+const useNodeServer = process.argv.includes('--node');
+
 function launch(name, script) {
   const child = spawn('npm', ['run', script], {
     shell: true,
@@ -37,11 +39,14 @@ function launch(name, script) {
   return child;
 }
 
-const serverProc = launch('server', 'dev:server');
+const backendProc = launch(
+  useNodeServer ? 'server' : 'worker',
+  useNodeServer ? 'dev:server' : 'dev:worker'
+);
 const clientProc = launch('client', 'dev:client');
 
 function shutdown() {
-  serverProc.kill();
+  backendProc.kill();
   clientProc.kill();
   process.exit(0);
 }

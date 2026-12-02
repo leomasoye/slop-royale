@@ -1,0 +1,658 @@
+import { sanitizeDeck } from '../deck.js';
+import {
+  activateUltimate,
+  createInitialGameState,
+  playCard,
+  stepSimulation,
+} from '../engine/simulation.js';
+import type { GameState, MatchStatus, TeamId } from '../engine/types.js';
+import type {
+  RoomInfoResponse,
+  RoomMode,
+  RoomPhase,
+  ServerMessage,
+} from '../protocol.js';
+
+export const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ROOM_IDLE_TTL_MS = 15 * 60 * 1000;
+const TICK_MS = 50; // 20 Hz
+const COUNTDOWN_SECONDS = 3;
+const WAITING_DISCONNECT_GRACE_SEC = 15;
+const PLAYING_DISCONNECT_GRACE_SEC = 30;
+
+export interface RoomSocket {
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  readonly isOpen: boolean;
+}
+
+export interface SeatSnapshot {
+  team: TeamId;
+  sessionToken: string;
+  deck: string[];
+  ready: boolean;
+  rematchVoted: boolean;
+}
+
+export interface GameRoomHooks {
+  onSeatStateChange?: (socket: RoomSocket, snapshot: SeatSnapshot) => void;
+  onPhaseChange?: (phase: RoomPhase, finishedState?: GameState | null) => void;
+  onActivity?: () => void;
+}
+
+interface PlayerSeat {
+  team: TeamId;
+  sessionToken: string;
+  socket: RoomSocket | null;
+  deck: string[];
+  ready: boolean;
+  connected: boolean;
+  disconnectTimer: ReturnType<typeof setTimeout> | null;
+}
+
+function getRandomBytes(length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  const webCrypto = (
+    globalThis as { crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array } }
+  ).crypto;
+  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
+    webCrypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return bytes;
+}
+
+export function generateToken(): string {
+  const bytes = getRandomBytes(12);
+  let out = '';
+  for (const b of bytes) {
+    out += b.toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+export function generateRoomCode(length = 4): string {
+  const bytes = getRandomBytes(length);
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += ROOM_CODE_CHARS[bytes[i]! % ROOM_CODE_CHARS.length]!;
+  }
+  return code;
+}
+
+export class GameRoomCore {
+  readonly code: string;
+  readonly mode: RoomMode;
+  readonly createdAt: number;
+  lastActivityAt: number;
+
+  private phase: RoomPhase = 'waiting';
+  private countdownSec: number | null = null;
+  private seats: [PlayerSeat | null, PlayerSeat | null] = [null, null];
+  private state: GameState | null = null;
+  private tickInterval: ReturnType<typeof setInterval> | null = null;
+  private countdownInterval: ReturnType<typeof setInterval> | null = null;
+  private rematchVotes = new Set<TeamId>();
+  private disposed = false;
+  private hooks: GameRoomHooks;
+
+  constructor(
+    code: string,
+    mode: RoomMode = 'private',
+    hooks: GameRoomHooks = {},
+    createdAt = Date.now()
+  ) {
+    this.code = code.trim().toUpperCase();
+    this.mode = mode;
+    this.hooks = hooks;
+    this.createdAt = createdAt;
+    this.lastActivityAt = createdAt;
+  }
+
+  getPhase(): RoomPhase {
+    return this.phase;
+  }
+
+  getPlayerCount(): number {
+    return (this.seats[0] ? 1 : 0) + (this.seats[1] ? 1 : 0);
+  }
+
+  isEmpty(): boolean {
+    const c0 = this.seats[0]?.connected ?? false;
+    const c1 = this.seats[1]?.connected ?? false;
+    const g0 = this.seats[0]?.disconnectTimer !== null;
+    const g1 = this.seats[1]?.disconnectTimer !== null;
+    return !c0 && !c1 && !g0 && !g1;
+  }
+
+  getInfo(): RoomInfoResponse {
+    const playerCount = this.getPlayerCount();
+    const joinable =
+      !this.disposed &&
+      this.phase === 'waiting' &&
+      (this.mode === 'quick' ? playerCount < 2 : Boolean(this.seats[0]) && !this.seats[1]);
+    return {
+      exists: !this.disposed,
+      code: this.code,
+      mode: this.mode,
+      phase: this.phase,
+      playerCount,
+      joinable,
+    };
+  }
+
+  findTeamBySocket(socket: RoomSocket): TeamId | null {
+    if (this.seats[0]?.socket === socket) return 0;
+    if (this.seats[1]?.socket === socket) return 1;
+    return null;
+  }
+
+  /**
+   * Restores a hibernated room's finished state and phase before rehydrating sockets.
+   */
+  restorePersistedState(phase: RoomPhase, finishedState?: GameState | null): void {
+    this.phase = phase === 'playing' || phase === 'countdown' ? 'waiting' : phase;
+    if (this.phase === 'finished' && finishedState) {
+      this.state = finishedState;
+    }
+  }
+
+  /**
+   * Rehydrates a connected seat after Durable Object hibernation wake-up.
+   */
+  rehydrateSeat(socket: RoomSocket, snap: SeatSnapshot): void {
+    const seat: PlayerSeat = {
+      team: snap.team,
+      sessionToken: snap.sessionToken,
+      socket,
+      deck: sanitizeDeck(snap.deck),
+      ready: snap.ready,
+      connected: true,
+      disconnectTimer: null,
+    };
+    this.seats[snap.team] = seat;
+    if (snap.rematchVoted) {
+      this.rematchVotes.add(snap.team);
+    }
+    this.lastActivityAt = Date.now();
+  }
+
+  private touchActivity(): void {
+    this.lastActivityAt = Date.now();
+    this.hooks.onActivity?.();
+  }
+
+  private emitSeatState(seat: PlayerSeat): void {
+    if (!seat.socket || !seat.connected) return;
+    this.hooks.onSeatStateChange?.(seat.socket, {
+      team: seat.team,
+      sessionToken: seat.sessionToken,
+      deck: [...seat.deck],
+      ready: seat.ready,
+      rematchVoted: this.rematchVotes.has(seat.team),
+    });
+  }
+
+  private setPhase(next: RoomPhase): void {
+    if (this.phase === next) return;
+    this.phase = next;
+    this.hooks.onPhaseChange?.(next, next === 'finished' ? this.state : null);
+  }
+
+  private sendTo(seat: PlayerSeat | null, msg: ServerMessage): void {
+    if (!seat || !seat.connected || !seat.socket || !seat.socket.isOpen) return;
+    seat.socket.send(JSON.stringify(msg));
+  }
+
+  sendError(socket: RoomSocket, message: string): void {
+    if (!socket.isOpen) return;
+    const msg: ServerMessage = { type: 'ERROR', message };
+    socket.send(JSON.stringify(msg));
+  }
+
+  handlePing(socket: RoomSocket, t: number): void {
+    if (!socket.isOpen) return;
+    const msg: ServerMessage = { type: 'PONG', t };
+    socket.send(JSON.stringify(msg));
+  }
+
+  private broadcast(msg: ServerMessage): void {
+    this.sendTo(this.seats[0], msg);
+    this.sendTo(this.seats[1], msg);
+  }
+
+  private broadcastStatus(): void {
+    const connectedTeams: TeamId[] = [];
+    const readyTeams: TeamId[] = [];
+    if (this.seats[0]?.connected) {
+      connectedTeams.push(0);
+      if (this.seats[0].ready) readyTeams.push(0);
+    }
+    if (this.seats[1]?.connected) {
+      connectedTeams.push(1);
+      if (this.seats[1].ready) readyTeams.push(1);
+    }
+
+    this.broadcast({
+      type: 'ROOM_STATUS',
+      code: this.code,
+      mode: this.mode,
+      phase: this.phase,
+      playerCount: this.getPlayerCount(),
+      connectedTeams,
+      readyTeams,
+      countdownSec: this.countdownSec,
+      rematchVotes: Array.from(this.rematchVotes),
+    });
+  }
+
+  createHost(socket: RoomSocket, deck?: string[], autoReady = false): PlayerSeat {
+    this.touchActivity();
+    if (this.seats[0]?.disconnectTimer) {
+      clearTimeout(this.seats[0].disconnectTimer);
+    }
+    const seat: PlayerSeat = {
+      team: 0,
+      sessionToken: generateToken(),
+      socket,
+      deck: sanitizeDeck(deck),
+      ready: Boolean(autoReady),
+      connected: true,
+      disconnectTimer: null,
+    };
+    this.seats[0] = seat;
+    this.emitSeatState(seat);
+
+    this.sendTo(seat, {
+      type: 'ROOM_CREATED',
+      code: this.code,
+      team: 0,
+      sessionToken: seat.sessionToken,
+      playerCount: this.getPlayerCount(),
+      phase: this.phase,
+      mode: this.mode,
+    });
+    this.broadcastStatus();
+    return seat;
+  }
+
+  join(
+    socket: RoomSocket,
+    deck?: string[],
+    sessionToken?: string,
+    autoReady = false
+  ): PlayerSeat | { error: string } {
+    this.touchActivity();
+
+    if (sessionToken) {
+      const existing = this.reconnect(socket, sessionToken);
+      if (!('error' in existing)) {
+        return existing;
+      }
+    }
+
+    if (this.phase === 'playing' || this.phase === 'finished') {
+      return { error: 'Ce duel a déjà commencé.' };
+    }
+
+    let targetTeam: TeamId | null = null;
+    if (!this.seats[0]) {
+      if (this.mode === 'quick') {
+        targetTeam = 0;
+      } else {
+        return { error: `Salon "${this.code}" introuvable ou expiré.` };
+      }
+    } else if (!this.seats[1]) {
+      targetTeam = 1;
+    } else {
+      return { error: 'Ce salon est déjà complet.' };
+    }
+
+    const seat: PlayerSeat = {
+      team: targetTeam,
+      sessionToken: generateToken(),
+      socket,
+      deck: sanitizeDeck(deck),
+      ready: Boolean(autoReady),
+      connected: true,
+      disconnectTimer: null,
+    };
+    this.seats[targetTeam] = seat;
+    this.emitSeatState(seat);
+
+    this.sendTo(seat, {
+      type: 'ROOM_JOINED',
+      code: this.code,
+      team: targetTeam,
+      sessionToken: seat.sessionToken,
+      playerCount: this.getPlayerCount(),
+      phase: this.phase,
+      mode: this.mode,
+    });
+
+    this.broadcastStatus();
+    this.checkStartCountdown();
+    return seat;
+  }
+
+  reconnect(socket: RoomSocket, sessionToken: string): PlayerSeat | { error: string } {
+    this.touchActivity();
+    const seat = this.seats.find((s) => s && s.sessionToken === sessionToken);
+    if (!seat) {
+      return { error: 'Session de reconnexion invalide ou expirée.' };
+    }
+
+    if (seat.disconnectTimer) {
+      clearTimeout(seat.disconnectTimer);
+      seat.disconnectTimer = null;
+    }
+
+    if (seat.socket && seat.socket !== socket && seat.socket.isOpen) {
+      try {
+        seat.socket.close(4000, 'Replaced by reconnection');
+      } catch {
+        // ignore
+      }
+    }
+
+    seat.socket = socket;
+    seat.connected = true;
+    this.emitSeatState(seat);
+
+    this.sendTo(seat, {
+      type: 'ROOM_JOINED',
+      code: this.code,
+      team: seat.team,
+      sessionToken: seat.sessionToken,
+      playerCount: this.getPlayerCount(),
+      phase: this.phase,
+      mode: this.mode,
+    });
+
+    if (this.state && (this.phase === 'playing' || this.phase === 'finished')) {
+      this.sendTo(seat, { type: 'MATCH_START', state: this.state });
+    }
+
+    const other = this.seats[seat.team === 0 ? 1 : 0];
+    this.sendTo(other, { type: 'OPPONENT_RECONNECTED' });
+    this.broadcastStatus();
+    this.checkStartCountdown();
+
+    return seat;
+  }
+
+  setReady(team: TeamId, ready: boolean): void {
+    const seat = this.seats[team];
+    if (!seat || !seat.connected) return;
+    if (this.phase !== 'waiting' && this.phase !== 'countdown') return;
+
+    this.touchActivity();
+    seat.ready = Boolean(ready);
+    this.emitSeatState(seat);
+
+    if (!seat.ready && this.phase === 'countdown') {
+      this.cancelCountdown();
+    }
+
+    this.broadcastStatus();
+    this.checkStartCountdown();
+  }
+
+  updateDeck(team: TeamId, deck: string[]): void {
+    const seat = this.seats[team];
+    if (!seat || !seat.connected) return;
+    if (this.phase !== 'waiting' && this.phase !== 'finished') return;
+
+    this.touchActivity();
+    seat.deck = sanitizeDeck(deck);
+    this.emitSeatState(seat);
+    this.broadcastStatus();
+  }
+
+  private checkStartCountdown(): void {
+    if (this.disposed || this.phase !== 'waiting') return;
+    const s0 = this.seats[0];
+    const s1 = this.seats[1];
+    if (!s0 || !s1 || !s0.connected || !s1.connected) return;
+    if (!s0.ready || !s1.ready) return;
+
+    this.stopCountdownInterval();
+    this.countdownSec = COUNTDOWN_SECONDS;
+    this.setPhase('countdown');
+    this.broadcastStatus();
+
+    this.countdownInterval = setInterval(() => {
+      if (this.disposed || this.phase !== 'countdown') {
+        this.stopCountdownInterval();
+        return;
+      }
+      const cur0 = this.seats[0];
+      const cur1 = this.seats[1];
+      if (!cur0?.connected || !cur1?.connected || !cur0.ready || !cur1.ready) {
+        this.cancelCountdown();
+        this.broadcastStatus();
+        return;
+      }
+
+      if (this.countdownSec !== null && this.countdownSec > 1) {
+        this.countdownSec -= 1;
+        this.broadcastStatus();
+      } else {
+        this.stopCountdownInterval();
+        this.countdownSec = null;
+        this.startMatch();
+      }
+    }, 1000);
+  }
+
+  private stopCountdownInterval(): void {
+    if (this.countdownInterval) {
+      clearInterval(this.countdownInterval);
+      this.countdownInterval = null;
+    }
+  }
+
+  private cancelCountdown(): void {
+    this.stopCountdownInterval();
+    this.countdownSec = null;
+    if (this.phase === 'countdown') {
+      this.setPhase('waiting');
+    }
+  }
+
+  private startMatch(): void {
+    const s0 = this.seats[0];
+    const s1 = this.seats[1];
+    if (!s0 || !s1) return;
+
+    this.stopCountdownInterval();
+    this.countdownSec = null;
+    this.rematchVotes.clear();
+    s0.ready = false;
+    s1.ready = false;
+    this.emitSeatState(s0);
+    this.emitSeatState(s1);
+
+    this.state = createInitialGameState([s0.deck, s1.deck]);
+    this.setPhase('playing');
+    this.broadcast({ type: 'MATCH_START', state: this.state });
+    this.broadcastStatus();
+    this.startTickLoop();
+  }
+
+  private startTickLoop(): void {
+    this.stopTickLoop();
+    this.tickInterval = setInterval(() => {
+      if (this.disposed || !this.state) {
+        this.stopTickLoop();
+        return;
+      }
+
+      if (this.state.status === 'playing') {
+        stepSimulation(this.state, TICK_MS / 1000);
+        this.broadcast({ type: 'SNAPSHOT', state: this.state });
+
+        if ((this.state.status as MatchStatus) === 'finished') {
+          this.stopTickLoop();
+          this.setPhase('finished');
+          this.broadcastStatus();
+        }
+      }
+    }, TICK_MS);
+  }
+
+  private stopTickLoop(): void {
+    if (this.tickInterval) {
+      clearInterval(this.tickInterval);
+      this.tickInterval = null;
+    }
+  }
+
+  handlePlayCard(team: TeamId, cardId: string, x: number, y: number): void {
+    if (this.phase !== 'playing' || !this.state || this.state.status !== 'playing') return;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    this.touchActivity();
+    playCard(this.state, team, cardId, x, y);
+  }
+
+  handleActivateUltimate(team: TeamId, defId: string): void {
+    if (this.phase !== 'playing' || !this.state || this.state.status !== 'playing') return;
+    if (typeof defId !== 'string' || !defId) return;
+    this.touchActivity();
+    activateUltimate(this.state, team, defId);
+  }
+
+  handleRematchVote(team: TeamId): void {
+    if (this.phase !== 'finished' || !this.state || this.state.status !== 'finished') return;
+    const seat = this.seats[team];
+    if (!seat || !seat.connected) return;
+
+    this.touchActivity();
+    this.rematchVotes.add(team);
+    this.emitSeatState(seat);
+    this.broadcastStatus();
+
+    const s0 = this.seats[0];
+    const s1 = this.seats[1];
+    if (this.rematchVotes.size === 2 && s0?.connected && s1?.connected) {
+      this.startMatch();
+    }
+  }
+
+  handleDisconnect(team: TeamId, socket: RoomSocket, intentional = false): void {
+    const seat = this.seats[team];
+    if (!seat || seat.socket !== socket) return;
+
+    seat.connected = false;
+    seat.socket = null;
+    this.touchActivity();
+
+    if (seat.disconnectTimer) {
+      clearTimeout(seat.disconnectTimer);
+      seat.disconnectTimer = null;
+    }
+
+    const otherTeam: TeamId = team === 0 ? 1 : 0;
+    const other = this.seats[otherTeam];
+
+    if (this.phase === 'countdown' || this.phase === 'waiting') {
+      if (this.phase === 'countdown') {
+        this.cancelCountdown();
+      }
+      seat.ready = false;
+
+      if (intentional) {
+        this.seats[team] = null;
+        if (other?.connected) {
+          this.sendTo(other, { type: 'OPPONENT_DISCONNECTED', graceSeconds: 0 });
+          this.broadcastStatus();
+        }
+        return;
+      }
+
+      if (other?.connected) {
+        this.sendTo(other, {
+          type: 'OPPONENT_DISCONNECTED',
+          graceSeconds: WAITING_DISCONNECT_GRACE_SEC,
+        });
+      }
+      this.broadcastStatus();
+
+      seat.disconnectTimer = setTimeout(() => {
+        seat.disconnectTimer = null;
+        if (this.disposed) return;
+        if (!seat.connected && (this.phase === 'waiting' || this.phase === 'countdown')) {
+          this.seats[team] = null;
+          if (other?.connected) {
+            this.sendTo(other, { type: 'OPPONENT_DISCONNECTED', graceSeconds: 0 });
+            this.broadcastStatus();
+          }
+        }
+      }, WAITING_DISCONNECT_GRACE_SEC * 1000);
+      return;
+    }
+
+    if (intentional || !this.state || this.state.status !== 'playing') {
+      if (this.state && this.state.status === 'playing') {
+        this.state.status = 'finished';
+        this.state.winner = otherTeam;
+        this.stopTickLoop();
+        this.setPhase('finished');
+        this.sendTo(other, { type: 'SNAPSHOT', state: this.state });
+      }
+      this.rematchVotes.delete(team);
+      if (other?.connected) {
+        this.sendTo(other, {
+          type: 'OPPONENT_DISCONNECTED',
+          graceSeconds: 0,
+        });
+        this.broadcastStatus();
+      }
+      return;
+    }
+
+    this.sendTo(other, {
+      type: 'OPPONENT_DISCONNECTED',
+      graceSeconds: PLAYING_DISCONNECT_GRACE_SEC,
+    });
+    this.broadcastStatus();
+
+    seat.disconnectTimer = setTimeout(() => {
+      seat.disconnectTimer = null;
+      if (this.disposed) return;
+      if (!seat.connected && this.state && this.state.status === 'playing') {
+        this.state.status = 'finished';
+        this.state.winner = otherTeam;
+        this.stopTickLoop();
+        this.setPhase('finished');
+        this.sendTo(other, { type: 'SNAPSHOT', state: this.state });
+        this.broadcastStatus();
+      }
+    }, PLAYING_DISCONNECT_GRACE_SEC * 1000);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.stopTickLoop();
+    this.stopCountdownInterval();
+    for (const seat of this.seats) {
+      if (!seat) continue;
+      if (seat.disconnectTimer) {
+        clearTimeout(seat.disconnectTimer);
+        seat.disconnectTimer = null;
+      }
+      if (seat.socket && seat.socket.isOpen) {
+        try {
+          seat.socket.close(1000, 'Room closed');
+        } catch {
+          // ignore
+        }
+      }
+      seat.socket = null;
+      seat.connected = false;
+    }
+  }
+}

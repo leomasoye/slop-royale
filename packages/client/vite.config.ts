@@ -15,6 +15,10 @@ export default defineConfig({
         ws: true,
         changeOrigin: true,
       },
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
       '/health': {
         target: 'http://127.0.0.1:3001',
         changeOrigin: true,
@@ -26,6 +30,10 @@ export default defineConfig({
       '/ws': {
         target: 'http://127.0.0.1:3001',
         ws: true,
+        changeOrigin: true,
+      },
+      '/api': {
+        target: 'http://127.0.0.1:3001',
         changeOrigin: true,
       },
       '/health': {
@@ -70,6 +78,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,webmanifest}'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/health/],
       },
     }),
   ],

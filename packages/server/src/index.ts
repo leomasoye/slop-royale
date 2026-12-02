@@ -46,32 +46,73 @@ export async function startServer(
     return {
       ok: true,
       game: 'slop-royale',
+      runtime: 'node',
       deckSize: DECK_SIZE,
       matchDurationSec: MATCH_DURATION_SEC,
       activeRooms: roomManager.getRoomCount(),
+      queueSize: roomManager.getQueueSize(),
       lanIps: getLanAddresses(),
     };
   });
 
-  const wss = new WebSocketServer({ server: server.server, path: '/ws' });
+  server.post('/api/rooms', async (_req, reply) => {
+    void reply.header('Access-Control-Allow-Origin', '*');
+    const code = roomManager.allocateRoom('private');
+    return reply.code(201).send({ code });
+  });
 
-  wss.on('connection', (ws) => {
-    ws.on('message', (data) => {
-      roomManager.handleMessage(ws, data.toString());
-    });
-    ws.on('close', () => {
-      roomManager.handleClose(ws);
-    });
-    ws.on('error', () => {
-      roomManager.handleClose(ws);
-    });
+  server.get<{ Params: { code: string } }>('/api/rooms/:code', async (req, reply) => {
+    void reply.header('Access-Control-Allow-Origin', '*');
+    return roomManager.getRoomInfo(req.params.code);
+  });
+
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.server.on('upgrade', (request, socket, head) => {
+    const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+
+    if (pathname === '/ws/matchmaking') {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        ws.on('message', (data) => {
+          roomManager.handleMatchmakingMessage(ws, data.toString());
+        });
+        ws.on('close', () => {
+          roomManager.handleMatchmakingClose(ws);
+        });
+        ws.on('error', () => {
+          roomManager.handleMatchmakingClose(ws);
+        });
+      });
+      return;
+    }
+
+    if (pathname.startsWith('/ws/room/') || pathname === '/ws') {
+      const codeHint = pathname.startsWith('/ws/room/')
+        ? pathname.slice('/ws/room/'.length).replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+        : null;
+
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        ws.on('message', (data) => {
+          roomManager.handleRoomMessage(ws, codeHint, data.toString());
+        });
+        ws.on('close', () => {
+          roomManager.handleRoomClose(ws);
+        });
+        ws.on('error', () => {
+          roomManager.handleRoomClose(ws);
+        });
+      });
+      return;
+    }
+
+    socket.destroy();
   });
 
   const address = await server.listen({ port, host });
   const boundAddress = server.server.address();
   const actualPort =
     typeof boundAddress === 'object' && boundAddress ? boundAddress.port : port;
-  server.log.info(`Slop Royale server ready on ${address} (ws path /ws)`);
+  server.log.info(`Slop Royale server ready on ${address} (ws /ws/room/:code, /ws/matchmaking)`);
 
   return {
     port: actualPort,

@@ -1,0 +1,332 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  GameRoomCore,
+  ROOM_IDLE_TTL_MS,
+  type ClientMessage,
+  type GameState,
+  type RoomMode,
+  type RoomPhase,
+  type RoomSocket,
+  type SeatSnapshot,
+  type ServerMessage,
+} from '@slop-royale/shared';
+import type { Env } from './env.js';
+
+type RoomMetaRow = {
+  [key: string]: SqlStorageValue;
+  code: string;
+  mode: RoomMode;
+  phase: RoomPhase;
+  created_at: number;
+  finished_state: string | null;
+};
+
+export class GameRoomDO extends DurableObject<Env> {
+  private room: GameRoomCore | null = null;
+  private socketAdapters = new WeakMap<WebSocket, RoomSocket>();
+  private rawSockets = new WeakMap<RoomSocket, WebSocket>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+
+    void this.ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS room_meta (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          code TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          phase TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          finished_state TEXT
+        )
+      `);
+
+      const rows = this.ctx.storage.sql
+        .exec<RoomMetaRow>(
+          'SELECT code, mode, phase, created_at, finished_state FROM room_meta WHERE id = 1'
+        )
+        .toArray();
+
+      const meta = rows[0];
+      if (!meta) return;
+
+      const sockets = this.ctx.getWebSockets();
+      if (sockets.length === 0 && Date.now() - meta.created_at > ROOM_IDLE_TTL_MS) {
+        this.ctx.storage.sql.exec('DELETE FROM room_meta');
+        return;
+      }
+
+      this.room = this.createRoomCore(meta.code, meta.mode, meta.created_at);
+      let parsedFinished: GameState | null = null;
+      if (meta.finished_state) {
+        try {
+          parsedFinished = JSON.parse(meta.finished_state) as GameState;
+        } catch {
+          parsedFinished = null;
+        }
+      }
+      this.room.restorePersistedState(meta.phase, parsedFinished);
+
+      for (const ws of sockets) {
+        const snap = ws.deserializeAttachment() as SeatSnapshot | null;
+        if (snap && (snap.team === 0 || snap.team === 1) && snap.sessionToken) {
+          this.room.rehydrateSeat(this.wrapSocket(ws), snap);
+        }
+      }
+    });
+  }
+
+  private wrapSocket(ws: WebSocket): RoomSocket {
+    const existing = this.socketAdapters.get(ws);
+    if (existing) return existing;
+
+    const adapter: RoomSocket = {
+      send: (data: string) => {
+        try {
+          ws.send(data);
+        } catch {
+          // ignore closed socket send errors
+        }
+      },
+      close: (code?: number, reason?: string) => {
+        try {
+          ws.close(code, reason);
+        } catch {
+          // ignore
+        }
+      },
+      get isOpen() {
+        return ws.readyState === WebSocket.OPEN;
+      },
+    };
+    this.socketAdapters.set(ws, adapter);
+    this.rawSockets.set(adapter, ws);
+    return adapter;
+  }
+
+  private createRoomCore(code: string, mode: RoomMode, createdAt: number): GameRoomCore {
+    return new GameRoomCore(
+      code,
+      mode,
+      {
+        onSeatStateChange: (socket, snapshot) => {
+          const raw = this.rawSockets.get(socket);
+          if (raw) {
+            try {
+              raw.serializeAttachment(snapshot);
+            } catch {
+              // ignore if socket is closing
+            }
+          }
+        },
+        onPhaseChange: (phase, finishedState) => {
+          const serializedState =
+            phase === 'finished' && finishedState ? JSON.stringify(finishedState) : null;
+          this.ctx.storage.sql.exec(
+            'UPDATE room_meta SET phase = ?, finished_state = ? WHERE id = 1',
+            phase,
+            serializedState
+          );
+        },
+      },
+      createdAt
+    );
+  }
+
+  private sendRawError(ws: WebSocket, message: string): void {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const msg: ServerMessage = { type: 'ERROR', message };
+    ws.send(JSON.stringify(msg));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (request.method === 'POST' && url.pathname === '/init') {
+      const body = (await request.json()) as { code: string; mode?: RoomMode };
+      const code = body.code.trim().toUpperCase();
+      const mode: RoomMode = body.mode === 'quick' ? 'quick' : 'private';
+
+      const activeSockets = this.ctx.getWebSockets();
+      if (this.room && (!this.room.isEmpty() || activeSockets.length > 0)) {
+        return new Response('Room already active', { status: 409 });
+      }
+
+      if (this.room) {
+        this.room.dispose();
+        this.room = null;
+      }
+
+      const now = Date.now();
+      this.ctx.storage.sql.exec('DELETE FROM room_meta');
+      this.ctx.storage.sql.exec(
+        'INSERT INTO room_meta (id, code, mode, phase, created_at, finished_state) VALUES (1, ?, ?, ?, ?, NULL)',
+        code,
+        mode,
+        'waiting',
+        now
+      );
+
+      this.room = this.createRoomCore(code, mode, now);
+      await this.ctx.storage.setAlarm(now + ROOM_IDLE_TTL_MS);
+      return Response.json({ ok: true, code });
+    }
+
+    if (request.method === 'GET' && url.pathname === '/info') {
+      const code = url.searchParams.get('code')?.trim().toUpperCase() ?? '';
+      if (!this.room) {
+        return Response.json({
+          exists: false,
+          code,
+          playerCount: 0,
+          joinable: false,
+        });
+      }
+      return Response.json(this.room.getInfo());
+    }
+
+    if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      const pair = new WebSocketPair();
+      const [client, server] = [pair[0], pair[1]];
+      this.ctx.acceptWebSocket(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return new Response('Not found', { status: 404 });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(raw) as ClientMessage;
+    } catch {
+      this.sendRawError(ws, 'Message JSON invalide.');
+      return;
+    }
+
+    if (msg.type === 'PING') {
+      if (ws.readyState === WebSocket.OPEN) {
+        const pong: ServerMessage = { type: 'PONG', t: msg.t };
+        ws.send(JSON.stringify(pong));
+      }
+      return;
+    }
+
+    if (!this.room) {
+      if (msg.type === 'RECONNECT') {
+        this.sendRawError(ws, `Salon "${msg.code.trim().toUpperCase()}" expiré.`);
+      } else {
+        this.sendRawError(
+          ws,
+          `Salon "${'code' in msg ? msg.code.trim().toUpperCase() : ''}" introuvable ou expiré.`
+        );
+      }
+      return;
+    }
+
+    const socket = this.wrapSocket(ws);
+
+    if (msg.type === 'CREATE_ROOM') {
+      this.room.createHost(socket, msg.deck, msg.autoReady);
+      await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
+      return;
+    }
+
+    if (msg.type === 'JOIN_ROOM') {
+      const result = this.room.join(socket, msg.deck, msg.sessionToken, msg.autoReady);
+      if ('error' in result) {
+        this.room.sendError(socket, result.error);
+        return;
+      }
+      await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
+      return;
+    }
+
+    if (msg.type === 'RECONNECT') {
+      const result = this.room.reconnect(socket, msg.sessionToken);
+      if ('error' in result) {
+        this.room.sendError(socket, result.error);
+        return;
+      }
+      await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
+      return;
+    }
+
+    const team = this.room.findTeamBySocket(socket);
+    if (team === null) return;
+
+    if (msg.type === 'SET_READY') {
+      this.room.setReady(team, msg.ready);
+    } else if (msg.type === 'UPDATE_DECK') {
+      this.room.updateDeck(team, msg.deck);
+    } else if (msg.type === 'PLAY_CARD') {
+      this.room.handlePlayCard(team, msg.cardId, msg.x, msg.y);
+    } else if (msg.type === 'ACTIVATE_ULTIMATE') {
+      this.room.handleActivateUltimate(team, msg.defId);
+    } else if (msg.type === 'REMATCH_VOTE') {
+      this.room.handleRematchVote(team);
+    } else if (msg.type === 'LEAVE_ROOM') {
+      this.room.handleDisconnect(team, socket, true);
+      try {
+        ws.serializeAttachment(null);
+      } catch {
+        // ignore
+      }
+      await this.cleanupIfEmpty();
+    }
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    await this.handleSocketDrop(ws);
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.handleSocketDrop(ws);
+  }
+
+  private async handleSocketDrop(ws: WebSocket): Promise<void> {
+    if (!this.room) return;
+    const socket = this.wrapSocket(ws);
+    const team = this.room.findTeamBySocket(socket);
+    if (team !== null) {
+      this.room.handleDisconnect(team, socket, false);
+    }
+    try {
+      ws.serializeAttachment(null);
+    } catch {
+      // ignore
+    }
+    await this.cleanupIfEmpty();
+  }
+
+  private async cleanupIfEmpty(): Promise<void> {
+    if (!this.room) return;
+    if (this.room.isEmpty()) {
+      this.room.dispose();
+      this.room = null;
+      this.ctx.storage.sql.exec('DELETE FROM room_meta');
+      await this.ctx.storage.deleteAlarm();
+    } else {
+      await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
+    }
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.room) {
+      this.ctx.storage.sql.exec('DELETE FROM room_meta');
+      return;
+    }
+
+    const activeSockets = this.ctx.getWebSockets();
+    const idleMs = Date.now() - this.room.lastActivityAt;
+    if (activeSockets.length === 0 && idleMs >= ROOM_IDLE_TTL_MS) {
+      this.room.dispose();
+      this.room = null;
+      this.ctx.storage.sql.exec('DELETE FROM room_meta');
+      return;
+    }
+
+    await this.ctx.storage.setAlarm(this.room.lastActivityAt + ROOM_IDLE_TTL_MS);
+  }
+}

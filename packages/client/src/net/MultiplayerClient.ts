@@ -1,18 +1,25 @@
 import type {
   ClientMessage,
   GameState,
+  RoomInfoResponse,
+  RoomMode,
+  RoomPhase,
   ServerMessage,
   TeamId,
 } from '@slop-royale/shared';
 
 const SESSION_KEY = 'slop_royale_online_session';
-const CONNECT_TIMEOUT_MS = 6000;
+const CONNECT_TIMEOUT_MS = 6500;
+const PING_INTERVAL_MS = 5000;
+const HEARTBEAT_TIMEOUT_MS = 16000;
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 export interface ServerHealthResult {
   online: boolean;
+  runtime?: 'cloudflare' | 'node';
   activeRooms?: number;
+  queueSize?: number;
   lanIps?: string[];
 }
 
@@ -23,13 +30,29 @@ export interface StoredSession {
 }
 
 export interface MultiplayerCallbacks {
-  onRoomCreated?: (code: string, team: TeamId, sessionToken: string) => void;
-  onRoomJoined?: (code: string, team: TeamId, sessionToken: string, playerCount: number) => void;
+  onRoomCreated?: (
+    code: string,
+    team: TeamId,
+    sessionToken: string,
+    mode: RoomMode,
+    phase: RoomPhase
+  ) => void;
+  onRoomJoined?: (
+    code: string,
+    team: TeamId,
+    sessionToken: string,
+    playerCount: number,
+    mode: RoomMode,
+    phase: RoomPhase
+  ) => void;
   onRoomStatus?: (msg: Extract<ServerMessage, { type: 'ROOM_STATUS' }>) => void;
   onMatchStart?: (state: GameState) => void;
   onSnapshot?: (state: GameState) => void;
   onOpponentDisconnected?: (graceSeconds: number) => void;
   onOpponentReconnected?: () => void;
+  onPingUpdate?: (rttMs: number | null) => void;
+  onQueueStatus?: (position: number, waitingCount: number) => void;
+  onMatchFound?: (code: string, team: TeamId) => void;
   onError?: (message: string) => void;
   onConnectionChange?: (connected: boolean) => void;
   onStatusChange?: (status: ConnectionStatus) => void;
@@ -64,32 +87,39 @@ export function clearStoredSession(): void {
   saveStoredSession(null);
 }
 
-function resolveWsUrl(): string {
-  const configured = import.meta.env.VITE_WS_URL as string | undefined;
-  if (configured) return configured;
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/ws`;
-}
-
-function resolveHealthUrl(): string {
+function resolveApiBase(): string {
   const configured = import.meta.env.VITE_WS_URL as string | undefined;
   if (configured) {
     try {
       const parsed = new URL(configured);
       const httpProto = parsed.protocol === 'wss:' ? 'https:' : 'http:';
-      return `${httpProto}//${parsed.host}/health`;
+      return `${httpProto}//${parsed.host}`;
     } catch {
-      // fall back to relative /health
+      // fall back to same-origin
     }
   }
-  return '/health';
+  return '';
+}
+
+function resolveWsBase(): string {
+  const configured = import.meta.env.VITE_WS_URL as string | undefined;
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      return `${parsed.protocol}//${parsed.host}`;
+    } catch {
+      // fall back to same-origin
+    }
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}`;
 }
 
 export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthResult> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(resolveHealthUrl(), {
+    const res = await fetch(`${resolveApiBase()}/health`, {
       method: 'GET',
       cache: 'no-store',
       signal: controller.signal,
@@ -97,13 +127,17 @@ export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthR
     if (!res.ok) return { online: false };
     const data = (await res.json()) as {
       ok?: boolean;
+      runtime?: 'cloudflare' | 'node';
       activeRooms?: number;
+      queueSize?: number;
       lanIps?: string[];
     };
     if (data?.ok !== true) return { online: false };
     return {
       online: true,
+      runtime: data.runtime,
       activeRooms: typeof data.activeRooms === 'number' ? data.activeRooms : undefined,
+      queueSize: typeof data.queueSize === 'number' ? data.queueSize : undefined,
       lanIps: Array.isArray(data.lanIps) ? data.lanIps : undefined,
     };
   } catch {
@@ -113,15 +147,73 @@ export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthR
   }
 }
 
+export async function createRoomApi(timeoutMs = 5500): Promise<string> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${resolveApiBase()}/api/rooms`, {
+      method: 'POST',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error('Impossible de créer le salon pour le moment.');
+    }
+    const data = (await res.json()) as { code?: string };
+    if (!data.code) {
+      throw new Error('Réponse serveur invalide lors de la création du salon.');
+    }
+    return data.code;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Le serveur met trop de temps à répondre.');
+    }
+    throw err instanceof Error
+      ? err
+      : new Error('Impossible de joindre le serveur multijoueur.');
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function fetchRoomInfo(
+  code: string,
+  timeoutMs = 4500
+): Promise<RoomInfoResponse> {
+  const clean = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${resolveApiBase()}/api/rooms/${encodeURIComponent(clean)}`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { exists: false, code: clean, playerCount: 0, joinable: false };
+    }
+    return (await res.json()) as RoomInfoResponse;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export class MultiplayerClient {
   private ws: WebSocket | null = null;
+  private queueWs: WebSocket | null = null;
   private callbacks: MultiplayerCallbacks;
   private activeSession: StoredSession | null = null;
   private intentionalClose = false;
+  private intentionalQueueClose = false;
   private reconnectAttempts = 0;
   private reconnectTimer: number | null = null;
   private connectTimer: number | null = null;
+  private queueConnectTimer: number | null = null;
+  private heartbeatTimer: number | null = null;
+  private queueHeartbeatTimer: number | null = null;
+  private lastServerMessageAt = 0;
   private pendingRequest = false;
+  private opSeq = 0;
 
   constructor(callbacks: MultiplayerCallbacks) {
     this.callbacks = callbacks;
@@ -141,16 +233,36 @@ export class MultiplayerClient {
     }
   }
 
-  private safeCloseSocket(ws: WebSocket, sendLeave = false): void {
+  private clearQueueConnectTimer(): void {
+    if (this.queueConnectTimer !== null) {
+      window.clearTimeout(this.queueConnectTimer);
+      this.queueConnectTimer = null;
+    }
+  }
+
+  private clearHeartbeatTimer(): void {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  private clearQueueHeartbeatTimer(): void {
+    if (this.queueHeartbeatTimer !== null) {
+      window.clearInterval(this.queueHeartbeatTimer);
+      this.queueHeartbeatTimer = null;
+    }
+  }
+
+  private safeCloseSocket(ws: WebSocket, sendMessage?: ClientMessage): void {
     ws.onmessage = null;
     ws.onerror = null;
     ws.onclose = null;
 
     if (ws.readyState === WebSocket.OPEN) {
-      if (sendLeave) {
+      if (sendMessage) {
         try {
-          const msg: ClientMessage = { type: 'LEAVE_ROOM' };
-          ws.send(JSON.stringify(msg));
+          ws.send(JSON.stringify(sendMessage));
         } catch {
           // ignore
         }
@@ -163,7 +275,6 @@ export class MultiplayerClient {
       return;
     }
 
-    // Avoid calling ws.close() while CONNECTING, which triggers a browser console error.
     if (ws.readyState === WebSocket.CONNECTING) {
       ws.onopen = () => {
         try {
@@ -178,38 +289,68 @@ export class MultiplayerClient {
     ws.onopen = null;
   }
 
-  private connectAndSend(msg: ClientMessage): void {
+  private startRoomHeartbeat(ws: WebSocket): void {
+    this.clearHeartbeatTimer();
+    this.lastServerMessageAt = Date.now();
+
+    const sendPing = () => {
+      if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - this.lastServerMessageAt > HEARTBEAT_TIMEOUT_MS) {
+        try {
+          ws.close(4001, 'Heartbeat timeout');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      const ping: ClientMessage = { type: 'PING', t: Date.now() };
+      try {
+        ws.send(JSON.stringify(ping));
+      } catch {
+        // ignore
+      }
+    };
+
+    sendPing();
+    this.heartbeatTimer = window.setInterval(sendPing, PING_INTERVAL_MS);
+  }
+
+  private connectRoomAndSend(code: string, msg: ClientMessage): void {
+    const clean = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     this.clearReconnectTimer();
     this.clearConnectTimer();
+    this.clearHeartbeatTimer();
     this.intentionalClose = false;
     this.pendingRequest = true;
 
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.callbacks.onStatusChange?.('connected');
+      this.startRoomHeartbeat(this.ws);
       this.ws.send(JSON.stringify(msg));
       return;
     }
 
     if (this.ws) {
-      this.safeCloseSocket(this.ws, false);
+      this.safeCloseSocket(this.ws);
       this.ws = null;
     }
 
     this.callbacks.onStatusChange?.(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');
 
-    const ws = new WebSocket(resolveWsUrl());
+    const ws = new WebSocket(`${resolveWsBase()}/ws/room/${encodeURIComponent(clean)}`);
     this.ws = ws;
 
     this.connectTimer = window.setTimeout(() => {
       this.connectTimer = null;
       if (this.ws !== ws || ws.readyState === WebSocket.OPEN) return;
-      this.safeCloseSocket(ws, false);
+      this.safeCloseSocket(ws);
       this.ws = null;
       this.pendingRequest = false;
       this.callbacks.onConnectionChange?.(false);
+      this.callbacks.onPingUpdate?.(null);
       this.callbacks.onStatusChange?.('error');
       this.callbacks.onError?.(
-        'Délai de connexion dépassé. Vérifie que le serveur est bien lancé.'
+        'Délai de connexion dépassé. Vérifie ta connexion et réessaie.'
       );
     }, CONNECT_TIMEOUT_MS);
 
@@ -219,11 +360,13 @@ export class MultiplayerClient {
       this.reconnectAttempts = 0;
       this.callbacks.onConnectionChange?.(true);
       this.callbacks.onStatusChange?.('connected');
+      this.startRoomHeartbeat(ws);
       ws.send(JSON.stringify(msg));
     };
 
     ws.onmessage = (event) => {
       if (this.ws !== ws) return;
+      this.lastServerMessageAt = Date.now();
       let parsed: ServerMessage;
       try {
         parsed = JSON.parse(String(event.data)) as ServerMessage;
@@ -231,7 +374,10 @@ export class MultiplayerClient {
         return;
       }
 
-      if (parsed.type === 'ROOM_CREATED') {
+      if (parsed.type === 'PONG') {
+        const rtt = Math.max(1, Date.now() - parsed.t);
+        this.callbacks.onPingUpdate?.(rtt);
+      } else if (parsed.type === 'ROOM_CREATED') {
         this.pendingRequest = false;
         this.activeSession = {
           code: parsed.code,
@@ -239,7 +385,13 @@ export class MultiplayerClient {
           team: parsed.team,
         };
         saveStoredSession(this.activeSession);
-        this.callbacks.onRoomCreated?.(parsed.code, parsed.team, parsed.sessionToken);
+        this.callbacks.onRoomCreated?.(
+          parsed.code,
+          parsed.team,
+          parsed.sessionToken,
+          parsed.mode,
+          parsed.phase
+        );
       } else if (parsed.type === 'ROOM_JOINED') {
         this.pendingRequest = false;
         this.activeSession = {
@@ -252,7 +404,9 @@ export class MultiplayerClient {
           parsed.code,
           parsed.team,
           parsed.sessionToken,
-          parsed.playerCount
+          parsed.playerCount,
+          parsed.mode,
+          parsed.phase
         );
       } else if (parsed.type === 'ROOM_STATUS') {
         this.callbacks.onRoomStatus?.(parsed);
@@ -285,8 +439,10 @@ export class MultiplayerClient {
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.clearConnectTimer();
+      this.clearHeartbeatTimer();
       this.ws = null;
       this.callbacks.onConnectionChange?.(false);
+      this.callbacks.onPingUpdate?.(null);
 
       if (this.intentionalClose) {
         this.callbacks.onStatusChange?.('idle');
@@ -296,11 +452,11 @@ export class MultiplayerClient {
       if (this.activeSession) {
         if (this.reconnectAttempts < 5) {
           this.callbacks.onStatusChange?.('reconnecting');
-          const delayMs = 1000 + this.reconnectAttempts * 750;
+          const delayMs = 900 + this.reconnectAttempts * 700;
           this.reconnectAttempts += 1;
           const session = this.activeSession;
           this.reconnectTimer = window.setTimeout(() => {
-            this.connectAndSend({
+            this.connectRoomAndSend(session.code, {
               type: 'RECONNECT',
               code: session.code,
               sessionToken: session.sessionToken,
@@ -320,7 +476,7 @@ export class MultiplayerClient {
         this.pendingRequest = false;
         this.callbacks.onStatusChange?.('error');
         this.callbacks.onError?.(
-          'Impossible de joindre le serveur multijoueur. Vérifie qu’il est démarré.'
+          'Impossible de joindre le serveur multijoueur pour le moment.'
         );
       } else {
         this.callbacks.onStatusChange?.('idle');
@@ -328,29 +484,163 @@ export class MultiplayerClient {
     };
   }
 
-  createRoom(deck?: string[]): void {
+  async createRoom(deck?: string[]): Promise<void> {
+    const seq = ++this.opSeq;
+    this.cancelQueueInternal();
     this.activeSession = null;
     saveStoredSession(null);
-    this.connectAndSend({ type: 'CREATE_ROOM', deck });
+    this.callbacks.onStatusChange?.('connecting');
+
+    try {
+      const code = await createRoomApi();
+      if (seq !== this.opSeq) return;
+      this.connectRoomAndSend(code, { type: 'CREATE_ROOM', deck });
+    } catch (err) {
+      if (seq !== this.opSeq) return;
+      this.callbacks.onStatusChange?.('error');
+      this.callbacks.onError?.(
+        err instanceof Error ? err.message : 'Impossible de créer le salon.'
+      );
+    }
   }
 
-  joinRoom(code: string, deck?: string[], sessionToken?: string): void {
-    const clean = code.trim().toUpperCase();
-    this.connectAndSend({ type: 'JOIN_ROOM', code: clean, deck, sessionToken });
+  joinRoom(code: string, deck?: string[], sessionToken?: string, autoReady = false): void {
+    this.opSeq += 1;
+    this.cancelQueueInternal();
+    const clean = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    this.connectRoomAndSend(clean, {
+      type: 'JOIN_ROOM',
+      code: clean,
+      deck,
+      sessionToken,
+      autoReady,
+    });
   }
 
   reconnect(code: string, sessionToken: string): void {
-    const clean = code.trim().toUpperCase();
+    this.opSeq += 1;
+    this.cancelQueueInternal();
+    const clean = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     this.activeSession = {
       code: clean,
       sessionToken,
       team: this.activeSession?.team ?? 0,
     };
-    this.connectAndSend({
+    this.connectRoomAndSend(clean, {
       type: 'RECONNECT',
       code: clean,
       sessionToken,
     });
+  }
+
+  startMatchmaking(deck?: string[]): void {
+    this.opSeq += 1;
+    this.leaveRoom();
+    this.cancelQueueInternal();
+    this.intentionalQueueClose = false;
+    this.callbacks.onStatusChange?.('connecting');
+
+    const qws = new WebSocket(`${resolveWsBase()}/ws/matchmaking`);
+    this.queueWs = qws;
+
+    this.queueConnectTimer = window.setTimeout(() => {
+      this.queueConnectTimer = null;
+      if (this.queueWs !== qws || qws.readyState === WebSocket.OPEN) return;
+      this.safeCloseSocket(qws);
+      this.queueWs = null;
+      this.callbacks.onStatusChange?.('error');
+      this.callbacks.onError?.('Impossible de joindre le matchmaking pour le moment.');
+    }, CONNECT_TIMEOUT_MS);
+
+    qws.onopen = () => {
+      if (this.queueWs !== qws) return;
+      this.clearQueueConnectTimer();
+      this.callbacks.onStatusChange?.('connected');
+      qws.send(JSON.stringify({ type: 'QUEUE_JOIN', deck } satisfies ClientMessage));
+
+      this.clearQueueHeartbeatTimer();
+      const sendQueuePing = () => {
+        if (this.queueWs !== qws || qws.readyState !== WebSocket.OPEN) return;
+        qws.send(JSON.stringify({ type: 'PING', t: Date.now() } satisfies ClientMessage));
+      };
+      sendQueuePing();
+      this.queueHeartbeatTimer = window.setInterval(sendQueuePing, PING_INTERVAL_MS);
+    };
+
+    qws.onmessage = (event) => {
+      if (this.queueWs !== qws) return;
+      let parsed: ServerMessage;
+      try {
+        parsed = JSON.parse(String(event.data)) as ServerMessage;
+      } catch {
+        return;
+      }
+
+      if (parsed.type === 'PONG') {
+        const rtt = Math.max(1, Date.now() - parsed.t);
+        this.callbacks.onPingUpdate?.(rtt);
+      } else if (parsed.type === 'QUEUE_STATUS') {
+        this.callbacks.onQueueStatus?.(parsed.position, parsed.waitingCount);
+      } else if (parsed.type === 'MATCH_FOUND') {
+        this.intentionalQueueClose = true;
+        this.clearQueueConnectTimer();
+        this.clearQueueHeartbeatTimer();
+        this.safeCloseSocket(qws);
+        this.queueWs = null;
+        this.callbacks.onMatchFound?.(parsed.code, parsed.team);
+        this.joinRoom(parsed.code, deck, undefined, true);
+      } else if (parsed.type === 'ERROR') {
+        this.cancelQueueInternal();
+        this.callbacks.onStatusChange?.('error');
+        this.callbacks.onError?.(parsed.message);
+      }
+    };
+
+    qws.onerror = () => {
+      // handled in onclose
+    };
+
+    qws.onclose = () => {
+      if (this.queueWs !== qws) return;
+      this.clearQueueConnectTimer();
+      this.clearQueueHeartbeatTimer();
+      this.queueWs = null;
+
+      if (!this.intentionalQueueClose) {
+        this.callbacks.onPingUpdate?.(null);
+        this.callbacks.onStatusChange?.('error');
+        this.callbacks.onError?.('Connexion à la recherche d’adversaire interrompue.');
+      }
+    };
+  }
+
+  private cancelQueueInternal(): void {
+    this.intentionalQueueClose = true;
+    this.clearQueueConnectTimer();
+    this.clearQueueHeartbeatTimer();
+    if (this.queueWs) {
+      this.safeCloseSocket(this.queueWs, { type: 'QUEUE_LEAVE' });
+      this.queueWs = null;
+    }
+  }
+
+  cancelMatchmaking(): void {
+    this.opSeq += 1;
+    this.cancelQueueInternal();
+    this.callbacks.onPingUpdate?.(null);
+    this.callbacks.onStatusChange?.('idle');
+  }
+
+  setReady(ready: boolean): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const msg: ClientMessage = { type: 'SET_READY', ready };
+    this.ws.send(JSON.stringify(msg));
+  }
+
+  updateDeck(deck: string[]): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const msg: ClientMessage = { type: 'UPDATE_DECK', deck };
+    this.ws.send(JSON.stringify(msg));
   }
 
   playCard(cardId: string, canonicalX: number, canonicalY: number): void {
@@ -380,28 +670,36 @@ export class MultiplayerClient {
   }
 
   leaveRoom(): void {
+    this.opSeq += 1;
     this.intentionalClose = true;
     this.pendingRequest = false;
     this.clearReconnectTimer();
     this.clearConnectTimer();
+    this.clearHeartbeatTimer();
+    this.cancelQueueInternal();
     this.activeSession = null;
     saveStoredSession(null);
     if (this.ws) {
-      this.safeCloseSocket(this.ws, true);
+      this.safeCloseSocket(this.ws, { type: 'LEAVE_ROOM' });
       this.ws = null;
     }
+    this.callbacks.onPingUpdate?.(null);
     this.callbacks.onStatusChange?.('idle');
   }
 
   close(): void {
+    this.opSeq += 1;
     this.intentionalClose = true;
     this.pendingRequest = false;
     this.clearReconnectTimer();
     this.clearConnectTimer();
+    this.clearHeartbeatTimer();
+    this.cancelQueueInternal();
     if (this.ws) {
-      this.safeCloseSocket(this.ws, false);
+      this.safeCloseSocket(this.ws);
       this.ws = null;
     }
+    this.callbacks.onPingUpdate?.(null);
     this.callbacks.onStatusChange?.('idle');
   }
 }
