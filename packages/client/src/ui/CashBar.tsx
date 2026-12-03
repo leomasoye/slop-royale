@@ -22,10 +22,10 @@ export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps
   }, [wholeCash]);
 
   return (
-    <div className="w-full max-w-[440px] mx-auto px-3 pb-2">
+    <div className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pb-1 sm:pb-1.5">
       <div
         className={[
-          'flex items-center gap-2.5 royal-wood-panel rounded-xl px-2.5 py-1.5',
+          'flex items-center gap-2 sm:gap-2.5 royal-wood-panel rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5',
           isFrozen
             ? 'border-[#818CF8]/75'
             : cashMultiplier === 3
@@ -37,16 +37,16 @@ export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps
         <div
           key={coinPopKey}
           className={[
-            'royal-bronze-seal flex items-center justify-center gap-1 min-w-[58px] h-8 rounded-full px-2',
+            'royal-bronze-seal flex items-center justify-center gap-1 min-w-[50px] sm:min-w-[58px] h-7 sm:h-8 rounded-full px-1.5 sm:px-2',
             coinPopKey > 0 ? 'royal-coin-pop' : '',
           ].join(' ')}
         >
-          <BronzeCoinIcon className="w-4 h-4 shrink-0" />
-          <span className="font-royal font-black text-sm tabular-nums">{wholeCash}</span>
+          <BronzeCoinIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="font-royal font-black text-xs sm:text-sm tabular-nums">{wholeCash}</span>
         </div>
 
         {/* Jauge Énergie Hextech / Bronze 0 à 10 */}
-        <div className="relative flex-1 h-4 bg-[#050B16] rounded-md overflow-hidden border border-[#785A28] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]">
+        <div className="relative flex-1 h-3.5 sm:h-4 bg-[#050B16] rounded-md overflow-hidden border border-[#785A28] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]">
           <div
             className={[
               'relative h-full transition-[width] duration-75',

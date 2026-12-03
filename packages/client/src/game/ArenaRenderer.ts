@@ -6,6 +6,7 @@ import {
   RIVER_Y_MAX,
   RIVER_Y_MIN,
   TOWERS,
+  clampToDeployZone,
   getAllCharacters,
   getArenaBridges,
   getCharacterDef,
@@ -166,21 +167,14 @@ export class ArenaRenderer {
   private waterTiling: PIXI.TilingSprite | null = null;
   private riverFoam = new PIXI.Graphics();
   private deployOverlay = new PIXI.Graphics();
+  private ghostSnapLine = new PIXI.Graphics();
   private ghostContainer = new PIXI.Container();
   private ghostRangeRing = new PIXI.Graphics();
   private ghostRing = new PIXI.Graphics();
-  private ghostSprite: PIXI.Sprite | null = null;
+  private ghostVisual: PIXI.Container | null = null;
   private ghostSpriteDefId: string | null = null;
-  private ghostLabel = new PIXI.Text({
-    text: '',
-    style: {
-      fontFamily: '"Cinzel", Georgia, serif',
-      fontSize: 12,
-      fontWeight: '900',
-      fill: 0xfef08a,
-      stroke: { color: INK, width: 3 },
-    },
-  });
+  private ghostVisualHasTexture = false;
+  private ghostLoadingDefId: string | null = null;
   private zonesLayer = new PIXI.Graphics();
   private aggroPreviewGfx = new PIXI.Graphics();
   private envRipplesGfx = new PIXI.Graphics();
@@ -218,7 +212,8 @@ export class ArenaRenderer {
   private resizeObserver: ResizeObserver | null = null;
   private destroyed = false;
 
-  private worldScale = 1;
+  private worldScaleX = 1;
+  private worldScaleY = 1;
   private worldOffsetX = 0;
   private worldOffsetY = 0;
 
@@ -456,9 +451,10 @@ export class ArenaRenderer {
     this.world.addChild(this.skyFlashOverlay);
     this.world.addChild(this.vfxLayer.container);
 
-    this.ghostLabel.anchor.set(0.5);
-    this.ghostContainer.addChild(this.ghostRangeRing, this.ghostRing, this.ghostLabel);
+    this.ghostContainer.addChild(this.ghostRangeRing, this.ghostRing);
     this.ghostContainer.visible = false;
+    this.ghostSnapLine.visible = false;
+    this.world.addChild(this.ghostSnapLine);
     this.world.addChild(this.ghostContainer);
   }
 
@@ -732,27 +728,68 @@ export class ArenaRenderer {
 
   private updateLayout(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
-    const scale = Math.min(width / ARENA_WIDTH, height / ARENA_HEIGHT);
-    this.worldScale = scale;
-    this.worldOffsetX = (width - ARENA_WIDTH * scale) / 2;
-    this.worldOffsetY = (height - ARENA_HEIGHT * scale) / 2;
+    const rawScaleX = width / ARENA_WIDTH;
+    const rawScaleY = height / ARENA_HEIGHT;
+    const baseScale = Math.min(rawScaleX, rawScaleY);
+    const isMobilePortrait = width <= 560 && height > width;
 
-    this.world.scale.set(scale);
+    this.worldScaleY = baseScale;
+    this.worldScaleX = isMobilePortrait ? Math.min(rawScaleX, baseScale * 1.24) : baseScale;
+    this.worldOffsetX = (width - ARENA_WIDTH * this.worldScaleX) / 2;
+    this.worldOffsetY = (height - ARENA_HEIGHT * this.worldScaleY) / 2;
+
+    this.world.scale.set(this.worldScaleX, this.worldScaleY);
     this.world.position.set(this.worldOffsetX, this.worldOffsetY);
   }
 
-  screenToArena(clientX: number, clientY: number): { x: number; y: number } | null {
+  screenToArena(
+    clientX: number,
+    clientY: number,
+    options?: { clampEdges?: boolean }
+  ): { x: number; y: number } | null {
     if (!this.app) return null;
     const rect = this.app.canvas.getBoundingClientRect();
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
-    const arenaX = (localX - this.worldOffsetX) / this.worldScale;
-    const arenaY = (localY - this.worldOffsetY) / this.worldScale;
+    const arenaX = (localX - this.worldOffsetX) / this.worldScaleX;
+    const arenaY = (localY - this.worldOffsetY) / this.worldScaleY;
+
+    // Laisser un lâcher sous l'arène (vers la main de cartes) annuler la sélection
+    if (arenaY > ARENA_HEIGHT + 8) {
+      return null;
+    }
+
+    if (options?.clampEdges) {
+      if (arenaX < -36 || arenaX > ARENA_WIDTH + 36 || arenaY < -24) {
+        return null;
+      }
+      return {
+        x: Math.max(0, Math.min(ARENA_WIDTH, arenaX)),
+        y: Math.max(0, Math.min(ARENA_HEIGHT, arenaY)),
+      };
+    }
 
     if (arenaX < 0 || arenaX > ARENA_WIDTH || arenaY < 0 || arenaY > ARENA_HEIGHT) {
       return null;
     }
     return { x: arenaX, y: arenaY };
+  }
+
+  private getCachedPreviewTexture(cardId: string): { tex: PIXI.Texture | null; url: string | null } {
+    const def = getCharacterDef(cardId);
+    const urls = [
+      def.visuals.spriteBackUrl,
+      def.visuals.spriteFrontUrl,
+      def.visuals.spriteUrl,
+    ].filter((u): u is string => Boolean(u));
+
+    for (const url of urls) {
+      const tex = PIXI.Assets.get<PIXI.Texture>(url);
+      if (tex && tex.width > 0) {
+        return { tex, url };
+      }
+    }
+    return { tex: null, url: urls[0] ?? null };
   }
 
   setPlacementPreview(
@@ -763,22 +800,42 @@ export class ArenaRenderer {
     this.deployOverlay.visible = active && cardId !== null;
     this.previewActive = active && cardId !== null;
     this.previewCardId = cardId;
-    this.previewPos = cursorPos ? { x: cursorPos.x, y: cursorPos.y } : null;
 
     if (!active || !cardId || !cursorPos) {
+      this.previewPos = null;
       this.ghostContainer.visible = false;
+      this.ghostSnapLine.clear();
+      this.ghostSnapLine.visible = false;
       this.ghostRangeRing.clear();
       return;
     }
 
     const def = getCharacterDef(cardId);
-    const valid = isInsideDeployZone(0, cursorPos.x, cursorPos.y);
-    const color = valid ? 0x0ac8b9 : 0xef4444;
-    const goldColor = valid ? 0xfacc15 : 0xfca5a5;
+    const clamped = clampToDeployZone(0, cursorPos.x, cursorPos.y);
+    const wasClamped = Math.hypot(clamped.x - cursorPos.x, clamped.y - cursorPos.y) > 2;
+    this.previewPos = clamped;
+
+    const color = 0x0ac8b9;
+    const goldColor = 0xfacc15;
     const radius = def.stats.hitRadius * def.visuals.scale + 10;
 
     this.ghostContainer.visible = true;
-    this.ghostContainer.position.set(cursorPos.x, cursorPos.y);
+    this.ghostContainer.position.set(clamped.x, clamped.y);
+
+    // Ligne magnétique discrète si le curseur est hors de la zone de déploiement
+    this.ghostSnapLine.clear();
+    if (wasClamped) {
+      this.ghostSnapLine.visible = true;
+      this.ghostSnapLine
+        .moveTo(cursorPos.x, cursorPos.y)
+        .lineTo(clamped.x, clamped.y)
+        .stroke({ color: 0x0ac8b9, width: 2, alpha: 0.45 })
+        .circle(cursorPos.x, cursorPos.y, 5)
+        .fill({ color: 0x0ac8b9, alpha: 0.35 })
+        .stroke({ color: 0xfef08a, width: 1.5, alpha: 0.7 });
+    } else {
+      this.ghostSnapLine.visible = false;
+    }
 
     // Cercles de portée d'attaque et zone de splash/soin
     this.ghostRangeRing.clear();
@@ -786,14 +843,14 @@ export class ArenaRenderer {
     if (rangeR > 0) {
       this.ghostRangeRing
         .circle(0, 0, rangeR)
-        .fill({ color, alpha: valid ? 0.05 : 0.03 })
-        .stroke({ color, width: 1.5, alpha: valid ? 0.36 : 0.25 });
+        .fill({ color, alpha: 0.055 })
+        .stroke({ color, width: 1.5, alpha: 0.38 });
     }
     const subRange = def.behaviors?.healRange ?? def.behaviors?.splashRadius;
     if (subRange && subRange > 0 && Math.abs(subRange - rangeR) > 10) {
       this.ghostRangeRing
         .circle(0, 0, subRange)
-        .stroke({ color: goldColor, width: 1.2, alpha: 0.38 });
+        .stroke({ color: goldColor, width: 1.2, alpha: 0.42 });
     }
 
     // Anneau au sol
@@ -805,37 +862,73 @@ export class ArenaRenderer {
       .ellipse(0, 4, radius - 2, (radius - 2) * 0.54)
       .stroke({ color: goldColor, width: 2 });
 
-    // Vrai sprite fantôme du héros
-    if (this.ghostSpriteDefId !== cardId) {
-      if (this.ghostSprite) {
-        this.ghostContainer.removeChild(this.ghostSprite);
-        this.ghostSprite.destroy();
-        this.ghostSprite = null;
+    // Prévisualisation réelle de la troupe (sprite raster si prêt, sinon rig procédural — jamais de texte)
+    const { tex, url } = this.getCachedPreviewTexture(cardId);
+    const shouldRebuild =
+      this.ghostSpriteDefId !== cardId ||
+      !this.ghostVisual ||
+      (!this.ghostVisualHasTexture && tex !== null);
+
+    if (shouldRebuild) {
+      if (this.ghostVisual) {
+        this.ghostContainer.removeChild(this.ghostVisual);
+        this.ghostVisual.destroy({ children: true });
+        this.ghostVisual = null;
       }
       this.ghostSpriteDefId = cardId;
-      const texPath =
-        def.visuals.spriteBackUrl ?? def.visuals.spriteFrontUrl ?? def.visuals.spriteUrl;
-      const tex = texPath ? PIXI.Assets.get<PIXI.Texture>(texPath) : null;
-      if (tex && tex.width > 0) {
+
+      if (tex) {
+        const wrapper = new PIXI.Container();
+        const shadow = new PIXI.Graphics();
+        const r = def.stats.hitRadius * def.visuals.scale;
+        const isFlying = def.targeting.layer === 'air';
+        shadow.ellipse(0, isFlying ? 14 : 4, r * 0.9, r * 0.4).fill({
+          color: 0x0f0905,
+          alpha: 0.32,
+        });
+        wrapper.addChild(shadow);
+
         const sprite = new PIXI.Sprite(tex);
-        const targetSize = def.stats.hitRadius * def.visuals.scale * 3.15;
+        const targetSize = r * 3.15;
         const s = targetSize / Math.max(tex.width, tex.height);
         sprite.anchor.set(0.5, 0.84);
         sprite.scale.set(s);
-        this.ghostSprite = sprite;
-        this.ghostContainer.addChild(sprite);
+        sprite.position.set(0, isFlying ? -14 : 2);
+        wrapper.addChild(sprite);
+
+        this.ghostVisual = wrapper;
+        this.ghostVisualHasTexture = true;
+        this.ghostContainer.addChild(wrapper);
+      } else {
+        this.ghostVisual = this.spriteFactory.createPreviewContainer(cardId);
+        this.ghostVisualHasTexture = false;
+        this.ghostContainer.addChild(this.ghostVisual);
+
+        if (url && this.ghostLoadingDefId !== cardId) {
+          this.ghostLoadingDefId = cardId;
+          void PIXI.Assets.load<PIXI.Texture>({
+            src: url,
+            data: {
+              autoGenerateMipmaps: true,
+              scaleMode: 'linear',
+              mipmapFilter: 'linear',
+              maxAnisotropy: 4,
+            },
+          })
+            .catch(() => {})
+            .finally(() => {
+              if (this.ghostLoadingDefId === cardId) {
+                this.ghostLoadingDefId = null;
+              }
+            });
+        }
       }
     }
 
-    if (this.ghostSprite) {
+    if (this.ghostVisual) {
       const bob = Math.sin(this.visualTime * 6) * 2.5;
-      this.ghostSprite.position.set(0, 2 + bob - (def.targeting.layer === 'air' ? 14 : 0));
-      this.ghostSprite.alpha = valid ? 0.78 : 0.52;
-      this.ghostSprite.tint = valid ? 0xffffff : 0xf87171;
-      this.ghostLabel.visible = false;
-    } else {
-      this.ghostLabel.visible = true;
-      this.ghostLabel.text = def.name.slice(0, 3).toUpperCase();
+      this.ghostVisual.position.set(0, bob);
+      this.ghostVisual.alpha = 0.88;
     }
   }
 
@@ -855,6 +948,8 @@ export class ArenaRenderer {
     this.groundRipples = [];
     this.envRipplesGfx.clear();
     this.aggroPreviewGfx.clear();
+    this.ghostSnapLine.clear();
+    this.ghostSnapLine.visible = false;
     audioEngine.setTimeStop(false);
 
     for (const af of this.afterimages) af.sprite.destroy();
@@ -1670,13 +1765,14 @@ export class ArenaRenderer {
       this.skyFlashOverlay.visible = false;
     }
 
-    const effectiveScale = this.worldScale * (1 + vfxRes.zoomPunch);
-    const zoomShiftX = (ARENA_WIDTH * (effectiveScale - this.worldScale)) * 0.5;
-    const zoomShiftY = (ARENA_HEIGHT * (effectiveScale - this.worldScale)) * 0.5;
-    this.world.scale.set(effectiveScale);
+    const effectiveScaleX = this.worldScaleX * (1 + vfxRes.zoomPunch);
+    const effectiveScaleY = this.worldScaleY * (1 + vfxRes.zoomPunch);
+    const zoomShiftX = ARENA_WIDTH * (effectiveScaleX - this.worldScaleX) * 0.5;
+    const zoomShiftY = ARENA_HEIGHT * (effectiveScaleY - this.worldScaleY) * 0.5;
+    this.world.scale.set(effectiveScaleX, effectiveScaleY);
     this.world.position.set(
-      this.worldOffsetX - zoomShiftX + vfxRes.shakeX * effectiveScale,
-      this.worldOffsetY - zoomShiftY + vfxRes.shakeY * effectiveScale
+      this.worldOffsetX - zoomShiftX + vfxRes.shakeX * effectiveScaleX,
+      this.worldOffsetY - zoomShiftY + vfxRes.shakeY * effectiveScaleY
     );
   }
 
@@ -1705,6 +1801,10 @@ export class ArenaRenderer {
     this.deathGhosts = [];
     for (const m of this.ambientMotes) m.gfx.destroy();
     this.ambientMotes = [];
+    if (this.ghostVisual) {
+      this.ghostVisual.destroy({ children: true });
+      this.ghostVisual = null;
+    }
     this.vfxLayer.reset();
     if (this.app) {
       this.app.destroy(true, { children: true });

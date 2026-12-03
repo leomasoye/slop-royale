@@ -81,10 +81,10 @@ export function UltimateBar({
   if (ultimates.length === 0) return null;
 
   return (
-    <div className="w-full max-w-[440px] mx-auto px-3 pb-1.5">
+    <div className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pb-1">
       <div
         className={[
-          'royal-wood-panel rounded-xl p-1.5 grid gap-1',
+          'royal-wood-panel rounded-xl p-1 sm:p-1.5 grid gap-1',
           getGridClass(ultimates.length),
           timeStopActive ? 'border-[#A855F7]/70' : '',
         ].join(' ')}
@@ -118,7 +118,7 @@ export function UltimateBar({
               onClick={() => onActivate(item.defId)}
               title={`${ult.name} : ${ult.description}`}
               className={[
-                'relative min-w-0 h-11 rounded-lg px-1.5 py-1 flex items-center gap-1.5 text-left transition-transform overflow-hidden select-none',
+                'relative min-w-0 h-9 sm:h-11 rounded-lg px-1.5 py-0.5 sm:py-1 flex items-center gap-1.5 text-left transition-transform overflow-hidden select-none',
                 absorbingIds[item.defId] !== undefined ? 'royal-ult-absorb' : '',
                 item.canActivate
                   ? 'royal-gold-btn hex-shimmer royal-ult-ready cursor-pointer active:translate-y-0.5'
@@ -131,7 +131,7 @@ export function UltimateBar({
             >
               <div
                 className={[
-                  'w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded overflow-hidden border bg-[#060D1A]',
+                  'w-6 h-6 sm:w-8 sm:h-8 shrink-0 rounded overflow-hidden border bg-[#060D1A]',
                   item.canActivate
                     ? 'border-[#451A03]'
                     : item.isActive

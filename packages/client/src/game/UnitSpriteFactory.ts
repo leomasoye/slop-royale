@@ -523,7 +523,65 @@ function buildLantoinRig(
   return orb;
 }
 
+function buildProceduralRig(
+  defId: string,
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  arcaneRings: PIXI.Graphics[],
+  radius: number,
+  teamRingColor: number
+): { veinsOverlay: PIXI.Graphics | null; magicOrb: PIXI.Graphics | null } {
+  let veinsOverlay: PIXI.Graphics | null = null;
+  let magicOrb: PIXI.Graphics | null = null;
+
+  if (defId === 'tagi') {
+    magicOrb = buildTagiRig(body, weaponPivot, arcaneRings, radius, teamRingColor);
+  } else if (defId === 'leoy') {
+    buildLeoyRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'aleix') {
+    veinsOverlay = buildAleixRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'drogon') {
+    magicOrb = buildDrogonRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'saasha') {
+    buildSaashaRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'antonn') {
+    buildAntonnRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'al') {
+    buildAlRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'lantoin') {
+    magicOrb = buildLantoinRig(body, weaponPivot, radius, teamRingColor);
+  } else {
+    buildViktorRig(body, weaponPivot, radius, teamRingColor);
+  }
+
+  return { veinsOverlay, magicOrb };
+}
+
 export class UnitSpriteFactory {
+  createPreviewContainer(defId: string): PIXI.Container {
+    const def = getCharacterDef(defId);
+    const container = new PIXI.Container();
+    const isFlying = def.targeting.layer === 'air';
+    const radius = def.stats.hitRadius * def.visuals.scale;
+
+    const shadow = new PIXI.Graphics();
+    shadow.ellipse(0, isFlying ? 14 : 4, radius * 0.9, radius * 0.4).fill({
+      color: 0x0f0905,
+      alpha: 0.32,
+    });
+    container.addChild(shadow);
+
+    const body = new PIXI.Container();
+    body.y = isFlying ? -14 : 2;
+    const weaponPivot = new PIXI.Container();
+    weaponPivot.y = -radius * 0.45;
+    const arcaneRings: PIXI.Graphics[] = [];
+    buildProceduralRig(def.id, body, weaponPivot, arcaneRings, radius, 0x2563eb);
+    body.addChild(weaponPivot);
+    container.addChild(body);
+    return container;
+  }
+
   createUnitVisual(unit: UnitState): UnitVisualHandle {
     const def = getCharacterDef(unit.defId);
     const container = new PIXI.Container();
@@ -600,25 +658,9 @@ export class UnitSpriteFactory {
       flashSprite.visible = false;
       body.addChild(flashSprite);
     } else {
-      if (def.id === 'tagi') {
-        magicOrb = buildTagiRig(body, weaponPivot, arcaneRings, radius, teamRingColor);
-      } else if (def.id === 'leoy') {
-        buildLeoyRig(body, weaponPivot, radius, teamRingColor);
-      } else if (def.id === 'aleix') {
-        veinsOverlay = buildAleixRig(body, weaponPivot, radius, teamRingColor);
-      } else if (def.id === 'drogon') {
-        magicOrb = buildDrogonRig(body, weaponPivot, radius, teamRingColor);
-      } else if (def.id === 'saasha') {
-        buildSaashaRig(body, weaponPivot, radius, teamRingColor);
-      } else if (def.id === 'antonn') {
-        buildAntonnRig(body, weaponPivot, radius, teamRingColor);
-      } else if (def.id === 'al') {
-        buildAlRig(body, weaponPivot, radius, teamRingColor);
-      } else if (def.id === 'lantoin') {
-        magicOrb = buildLantoinRig(body, weaponPivot, radius, teamRingColor);
-      } else {
-        buildViktorRig(body, weaponPivot, radius, teamRingColor);
-      }
+      const rig = buildProceduralRig(def.id, body, weaponPivot, arcaneRings, radius, teamRingColor);
+      veinsOverlay = rig.veinsOverlay;
+      magicOrb = rig.magicOrb;
       body.addChild(weaponPivot);
 
       fallbackFlash = new PIXI.Graphics();

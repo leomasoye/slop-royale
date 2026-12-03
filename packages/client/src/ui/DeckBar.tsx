@@ -11,7 +11,7 @@ interface DeckBarProps {
   selectedCardId: string | null;
   invalidPulseCardId?: string | null;
   onSelectCard: (cardId: string | null) => void;
-  onStartDrag: (cardId: string, clientX: number, clientY: number) => void;
+  onStartDrag: (cardId: string, clientX: number, clientY: number, pointerType?: string) => void;
 }
 
 export function DeckBar({
@@ -66,10 +66,10 @@ export function DeckBar({
   }, [hand, cash]);
 
   return (
-    <div className="w-full max-w-[440px] mx-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="royal-wood-panel rounded-2xl p-2 flex items-stretch gap-2">
+    <div className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="royal-wood-panel rounded-2xl p-1.5 sm:p-2 flex items-stretch gap-1.5 sm:gap-2">
         {/* 3 cartes jouables en main */}
-        <div className="flex-1 min-w-0 grid grid-cols-3 gap-2">
+        <div className="flex-1 min-w-0 grid grid-cols-3 gap-1.5 sm:gap-2">
           {hand.map((cardId, slotIndex) => {
             const def = getCharacterDef(cardId);
             const affordable = cash >= def.cost;
@@ -90,7 +90,7 @@ export function DeckBar({
                     }
                     e.preventDefault();
                     audioEngine.playCardPick();
-                    onStartDrag(cardId, e.clientX, e.clientY);
+                    onStartDrag(cardId, e.clientX, e.clientY, e.pointerType);
                   }}
                   onClick={(e) => {
                     if (e.detail !== 0 || !affordable) return;
@@ -99,7 +99,7 @@ export function DeckBar({
                   }}
                   className={[
                     'relative w-full flex flex-col justify-between rounded-lg p-1 transition-transform touch-none select-none overflow-visible royal-card-enter',
-                    'h-[104px]',
+                    'h-[86px] sm:h-[104px]',
                     isInvalid
                       ? 'royal-card-frame royal-card-reject border-[#EF4444]'
                       : isSelected
@@ -163,7 +163,7 @@ export function DeckBar({
         {/* 4e carte en attente (Suivante) */}
         <div
           aria-label={nextDef ? `Prochaine carte : ${nextDef.name}` : 'Prochaine carte'}
-          className="w-[72px] shrink-0 flex flex-col items-center justify-between royal-next-slot rounded-xl p-1.5 pointer-events-none select-none"
+          className="w-[62px] sm:w-[72px] shrink-0 flex flex-col items-center justify-between royal-next-slot rounded-xl p-1 sm:p-1.5 pointer-events-none select-none"
         >
           <span className="font-royal font-bold text-[8.5px] uppercase tracking-wider text-[#0AC8B9] leading-none">
             ↻ Suiv.

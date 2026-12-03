@@ -25,9 +25,11 @@ Le ressenti de **Slop Royale** repose sur un principe inspiré de *Supercell / R
 4. **Particules Cel-Shadées Encrées (`#1A0F07`) — Fin des ronds génériques** :
    - Toujours passer par `spawnShapedParticles(...)` avec un `ParticleMotif` typé :
      `spark_diamond`, `slash_shard`, `stone_chunk`, `ember_tongue`, `frost_crystal`, `venom_drop`, `lightning_arc`, `sanctuary_petal`, `shadow_wisp`.
-5. **Anticipation Visuelle & Aperçu Tactique** :
+5. **Anticipation Visuelle, Aperçu Tactique & Ergonomie Mobile** :
    - **Télégraphes diégétiques** : scintillement du donjon (`0.18 s` avant le tir), lignes convergentes sur le *windup* d'une attaque ultime chargée, et posture d'affût ambrée sur le bond prêt d'Yso.
+   - **Placement Ghost & Magnétisme** : le drag-and-drop affiche **toujours** la silhouette visuelle de la troupe (sprite raster ou rig procédural — jamais de texte 3 lettres), applique un décalage vertical tactile (`-34 px` sur *touch*) pour que le doigt ne masque pas la troupe, et se cale automatiquement sur la zone valide la plus proche (`clampToDeployZone`).
    - **Aperçu d'aggro au drag** : courbe lumineuse de pose + anneaux sur les ennemis dans `aggroRadius`/`stats.range` (en respectant strictement la furtivité : **jamais** révéler un Viktor ennemi invisible) et anneaux émeraude sur les alliés blessés à portée de soin.
+   - **Pleine largeur mobile** : en portrait mobile (`<= 560px`), l'arène exploite toute la largeur disponible (`worldScaleX` jusqu'à `1.24× worldScaleY`) avec un HUD compact (`100dvh`).
 6. **Storytelling Environnemental & Caps Mémoire** :
    - **Marques au sol (`GroundDecalKind`)** : `scorch`, `crater`, `frost`, `venom`, `claw` sous les unités (`decalsContainer`), strictement plafonnées à `MAX_DECALS = 16` avec fondu doux sur les 2 dernières secondes et destruction propre dans `reset()`/`destroy()`.
    - **Dégradation des Donjons** : fissures sombres sous `60 % PV`, fissures incandescentes + fumerolles continues sous `25 % PV` avant la séquence d'explosion finale.

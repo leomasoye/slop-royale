@@ -5,6 +5,7 @@ import {
   activateUltimate,
   canActivateUltimate,
   canPlayCard,
+  clampToDeployZone,
   createBotState,
   createInitialGameState,
   generateBotDeck,
@@ -591,32 +592,36 @@ export default function App() {
     }, 280);
   }, []);
 
-  const tryPlaceCardAtClientPoint = useCallback((cardId: string, clientX: number, clientY: number) => {
-    const renderer = rendererRef.current;
-    if (!renderer) return false;
-    const arenaPos = renderer.screenToArena(clientX, clientY);
-    if (!arenaPos) return false;
+  const tryPlaceCardAtClientPoint = useCallback(
+    (cardId: string, clientX: number, clientY: number, isDrag = false) => {
+      const renderer = rendererRef.current;
+      if (!renderer) return false;
+      const arenaPos = renderer.screenToArena(clientX, clientY, { clampEdges: isDrag });
+      if (!arenaPos) return false;
+      const pos = clampToDeployZone(0, arenaPos.x, arenaPos.y);
 
-    if (modeRef.current === 'online') {
-      const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
-      if (!canPlayCard(current, 0, cardId, arenaPos.x, arenaPos.y)) {
-        triggerInvalidCardFeedback(cardId, arenaPos.x, arenaPos.y);
-        return false;
+      if (modeRef.current === 'online') {
+        const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
+        if (!canPlayCard(current, 0, cardId, pos.x, pos.y)) {
+          triggerInvalidCardFeedback(cardId, pos.x, pos.y);
+          return false;
+        }
+        const canonical = toCanonicalPoint(localTeamRef.current, pos.x, pos.y);
+        mpClientRef.current?.playCard(cardId, canonical.x, canonical.y);
+        setSelectedCardId(null);
+        return true;
       }
-      const canonical = toCanonicalPoint(localTeamRef.current, arenaPos.x, arenaPos.y);
-      mpClientRef.current?.playCard(cardId, canonical.x, canonical.y);
-      setSelectedCardId(null);
-      return true;
-    }
 
-    const placed = playCard(gameStateRef.current, 0, cardId, arenaPos.x, arenaPos.y);
-    if (placed) {
-      setSelectedCardId(null);
-    } else {
-      triggerInvalidCardFeedback(cardId, arenaPos.x, arenaPos.y);
-    }
-    return placed;
-  }, [triggerInvalidCardFeedback]);
+      const placed = playCard(gameStateRef.current, 0, cardId, pos.x, pos.y);
+      if (placed) {
+        setSelectedCardId(null);
+      } else {
+        triggerInvalidCardFeedback(cardId, pos.x, pos.y);
+      }
+      return placed;
+    },
+    [triggerInvalidCardFeedback]
+  );
 
   const handleActivateUltimate = useCallback((defId: string) => {
     if (modeRef.current === 'online') {
@@ -702,17 +707,23 @@ export default function App() {
     const handlePointerMove = (e: PointerEvent) => {
       const renderer = rendererRef.current;
       if (!renderer) return;
-      pointerPosRef.current = renderer.screenToArena(e.clientX, e.clientY);
+      const isDragging = draggingCardRef.current !== null;
+      const dragClientY = isDragging && e.pointerType === 'touch' ? e.clientY - 34 : e.clientY;
+      pointerPosRef.current = renderer.screenToArena(e.clientX, dragClientY, {
+        clampEdges: isDragging,
+      });
     };
 
     const handlePointerUp = (e: PointerEvent) => {
       const dragCard = draggingCardRef.current;
       if (!dragCard) return;
       draggingCardRef.current = null;
-      const placed = tryPlaceCardAtClientPoint(dragCard, e.clientX, e.clientY);
+      const dragClientY = e.pointerType === 'touch' ? e.clientY - 34 : e.clientY;
+      const placed = tryPlaceCardAtClientPoint(dragCard, e.clientX, dragClientY, true);
       if (!placed && wasSelectedBeforeDragRef.current) {
         const renderer = rendererRef.current;
-        const onArena = renderer?.screenToArena(e.clientX, e.clientY) !== null;
+        const onArena =
+          renderer?.screenToArena(e.clientX, dragClientY, { clampEdges: true }) !== null;
         if (!onArena) {
           setSelectedCardId(null);
         }
@@ -885,9 +896,9 @@ export default function App() {
   const opponentRematchVoted = rematchVotes.includes(enemyTeam);
 
   return (
-    <div className="relative h-full w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
+    <div className="relative h-full h-[100dvh] w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
       {/* HUD Supérieur Hextech */}
-      <header className="w-full max-w-[440px] mx-auto px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-1.5 shrink-0">
+      <header className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -1080,7 +1091,7 @@ export default function App() {
       </div>
 
       {/* HUD Inférieur : Ultimes + Trésor Bronze + Main 3 cartes & Suivante */}
-      <footer className="shrink-0 pt-1">
+      <footer className="shrink-0 pt-0.5 sm:pt-1">
         <UltimateBar
           ultimates={hudState.ultimates}
           timeStopActive={hudState.timeStop !== null}
@@ -1098,13 +1109,14 @@ export default function App() {
           selectedCardId={selectedCardId}
           invalidPulseCardId={invalidPulseCardId}
           onSelectCard={setSelectedCardId}
-          onStartDrag={(cardId, clientX, clientY) => {
+          onStartDrag={(cardId, clientX, clientY, pointerType) => {
             wasSelectedBeforeDragRef.current = selectedCardRef.current === cardId;
             draggingCardRef.current = cardId;
             setSelectedCardId(cardId);
             const renderer = rendererRef.current;
             if (renderer) {
-              pointerPosRef.current = renderer.screenToArena(clientX, clientY);
+              const dragY = pointerType === 'touch' ? clientY - 34 : clientY;
+              pointerPosRef.current = renderer.screenToArena(clientX, dragY, { clampEdges: true });
             }
           }}
         />
