@@ -8,13 +8,11 @@ import { CardPortrait } from './CardPortrait';
 
 interface ProfileTabViewProps {
   activeDeckSlot: number;
-  onOpenDeckBuilder: () => void;
   onOpenAuthModal: (mode: AccountModalMode) => void;
 }
 
 export function ProfileTabView({
   activeDeckSlot,
-  onOpenDeckBuilder,
   onOpenAuthModal,
 }: ProfileTabViewProps) {
   const {
@@ -250,26 +248,14 @@ export function ProfileTabView({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngine.playUiClick();
-                  onOpenDeckBuilder();
-                }}
-                className="py-2 px-3 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
-              >
-                Gérer mes Decks
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleLogout()}
-                className="py-2 px-3 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase text-[#FB7185] cursor-pointer disabled:opacity-60"
-              >
-                Déconnexion
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleLogout()}
+              className="w-full py-2 px-3 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase text-[#FB7185] cursor-pointer disabled:opacity-60"
+            >
+              Déconnexion
+            </button>
           </div>
         </>
       )}

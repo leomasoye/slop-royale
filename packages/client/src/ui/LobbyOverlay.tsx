@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
   DECK_SIZE,
-  getAllCharacters,
   getAverageDeckCost,
   getCharacterDef,
   type BotDifficulty,
 } from '@slop-royale/shared';
 import type { StoredSession } from '../net/MultiplayerClient';
+import { audioEngine } from '../audio/AudioEngine';
 import { InstallBanner } from '../pwa/InstallBanner';
 import { extractRoomCode } from '../utils/clipboard';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
 import { AudioToggleButton } from './AudioToggleButton';
 import { AccountAuthModal, type AccountModalMode } from './AccountAuthModal';
+import { CardsTabView } from './CardsTabView';
 import { LobbyShell, type LobbyTabId } from './LobbyShell';
 import { ProfileBanner } from './ProfileBanner';
 import { ProfileTabView } from './ProfileTabView';
@@ -28,7 +29,7 @@ interface LobbyOverlayProps {
   onChangeDifficulty: (difficulty: BotDifficulty) => void;
   activeDeck: string[];
   activeDeckSlot: number;
-  onOpenDeckBuilder: () => void;
+  onDeckUpdated?: (nextActiveDeck: string[]) => void;
   onStartSolo: () => void;
   onStartTraining: () => void;
   onStartQuickMatch: () => void;
@@ -68,7 +69,7 @@ export function LobbyOverlay({
   onChangeDifficulty,
   activeDeck,
   activeDeckSlot,
-  onOpenDeckBuilder,
+  onDeckUpdated,
   onStartSolo,
   onStartTraining,
   onStartQuickMatch,
@@ -125,8 +126,6 @@ export function LobbyOverlay({
           : null
     : null;
 
-  const allCharacters = getAllCharacters();
-
   return (
     <>
       <LobbyShell activeTab={activeTab} onChangeTab={setActiveTab}>
@@ -178,7 +177,10 @@ export function LobbyOverlay({
 
             <button
               type="button"
-              onClick={onOpenDeckBuilder}
+              onClick={() => {
+                audioEngine.playUiClick();
+                setActiveTab('cards');
+              }}
               className="px-3 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer shrink-0"
             >
               Modifier
@@ -192,7 +194,10 @@ export function LobbyOverlay({
                 <button
                   key={cardId}
                   type="button"
-                  onClick={onOpenDeckBuilder}
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    setActiveTab('cards');
+                  }}
                   className="relative h-[88px] flex flex-col justify-between royal-card-frame rounded-lg p-1 cursor-pointer hover:border-[#C8AA6E] transition"
                 >
                   <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
@@ -522,113 +527,7 @@ export function LobbyOverlay({
         </>
       )}
 
-      {activeTab === 'cards' && (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
-                Grimoire des Cartes
-              </h2>
-              <p className="text-xs text-[#A09B8C]">
-                {allCharacters.length} champions disponibles · Deck {activeDeckSlot + 1} actif
-              </p>
-            </div>
-            <AudioToggleButton />
-          </div>
-
-          <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-                Deck Actif ({avgCost.toFixed(1)} bronze)
-              </span>
-              <button
-                type="button"
-                onClick={onOpenDeckBuilder}
-                className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
-              >
-                Gérer mes 3 Decks
-              </button>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {activeDeck.map((cardId) => {
-                const def = getCharacterDef(cardId);
-                return (
-                  <button
-                    key={cardId}
-                    type="button"
-                    onClick={onOpenDeckBuilder}
-                    className="relative h-[88px] flex flex-col justify-between royal-card-frame rounded-lg p-1 cursor-pointer hover:border-[#C8AA6E] transition"
-                  >
-                    <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
-                      <span>{def.cost}</span>
-                      <BronzeCoinIcon className="w-2.5 h-2.5" />
-                    </span>
-                    <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
-                      <CardPortrait
-                        cardArt={def.visuals.cardArt}
-                        alt={def.name}
-                        badge={def.visuals.placeholder.badge}
-                        sizes="76px"
-                        fallbackClassName="text-[10px]"
-                      />
-                    </div>
-                    <div className="mt-0.5 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/40 px-0.5 py-[1px] text-center leading-none">
-                      <div className="font-royal font-black text-[8px] text-[#F0E6D2] truncate uppercase">
-                        {def.name}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="royal-wood-panel rounded-2xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-                Collection Royale
-              </span>
-              <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
-                Niveaux &amp; Coffres · Phase 2
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {allCharacters.map((def) => {
-                const inDeck = activeDeck.includes(def.id);
-                return (
-                  <div
-                    key={def.id}
-                    className={[
-                      'relative h-[104px] flex flex-col justify-between rounded-lg p-1',
-                      inDeck ? 'royal-card-frame-selected' : 'royal-card-frame',
-                    ].join(' ')}
-                  >
-                    <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
-                      <span>{def.cost}</span>
-                      <BronzeCoinIcon className="w-2.5 h-2.5" />
-                    </span>
-                    <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
-                      <CardPortrait
-                        cardArt={def.visuals.cardArt}
-                        alt={def.name}
-                        badge={def.visuals.placeholder.badge}
-                        sizes="96px"
-                        fallbackClassName="text-[11px]"
-                      />
-                    </div>
-                    <div className="mt-0.5 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/40 px-1 py-[2px] text-center leading-none">
-                      <div className="font-royal font-black text-[9px] text-[#F0E6D2] truncate uppercase">
-                        {def.name}
-                      </div>
-                      <div className="text-[8px] text-[#A09B8C] truncate">{def.roleTag}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </>
-      )}
+      {activeTab === 'cards' && <CardsTabView onDeckUpdated={onDeckUpdated} />}
 
       {activeTab === 'pve' && (
         <>
@@ -655,25 +554,8 @@ export function LobbyOverlay({
                 </span>
               </div>
               <p className="text-xs text-[#A09B8C] leading-relaxed">
-                Les vagues PvE et boss multi-phases server-authoritative arriveront après les arènes et la progression. En attendant, affronte l&apos;IA ou teste tes decks au Camp d&apos;Entraînement.
+                Les vagues PvE et boss multi-phases server-authoritative arriveront après les arènes et la progression. Retrouve le Duel vs IA et le Camp d&apos;Entraînement dans l&apos;onglet Bataille.
               </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onStartSolo}
-                className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
-              >
-                Duel vs IA
-              </button>
-              <button
-                type="button"
-                onClick={onStartTraining}
-                className="py-2.5 px-3 rounded-xl royal-training-btn font-royal font-black text-xs uppercase cursor-pointer"
-              >
-                Entraînement
-              </button>
             </div>
           </div>
         </>
@@ -704,18 +586,9 @@ export function LobbyOverlay({
                 </span>
               </div>
               <p className="text-xs text-[#A09B8C] leading-relaxed">
-                La file Ranked par trophées, les ligues avec plafonds de niveau et le classement en direct seront activés en Phase 4.
+                La file Ranked par trophées, les ligues avec plafonds de niveau et le classement en direct seront activés en Phase 4. La Partie Rapide 1v1 est accessible dans l&apos;onglet Bataille.
               </p>
             </div>
-
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={onStartQuickMatch}
-              className="w-full py-3 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase tracking-wider cursor-pointer disabled:opacity-60"
-            >
-              Lancer une Partie Rapide (1v1)
-            </button>
           </div>
         </>
       )}
@@ -723,7 +596,6 @@ export function LobbyOverlay({
       {activeTab === 'profile' && (
         <ProfileTabView
           activeDeckSlot={activeDeckSlot}
-          onOpenDeckBuilder={onOpenDeckBuilder}
           onOpenAuthModal={(m) => setAccountModalMode(m)}
         />
       )}

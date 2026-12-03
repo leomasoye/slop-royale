@@ -64,6 +64,7 @@ slop royale/
   - `useArenaInput.ts` (sélection, drag/drop cartes, preview ghost, feedback invalide)
 - `src/context/ProfileContext.tsx` : bootstrap `/api/auth/me` + création invité sans friction, migration `slop_royale_decks_v1`, synchronisation cloud des 3 decks et du profil, repli hors-ligne.
 - `src/ui/LobbyShell.tsx` & `src/ui/LobbyOverlay.tsx` : shell de navigation par onglets (**Bataille · Cartes · Solo PvE · Classement · Profil**) en Obsidienne & Or Forgé Hextech.
+- `src/ui/DeckWorkshop.tsx`, `src/ui/CardsTabView.tsx` & `src/ui/DeckBuilderModal.tsx` : atelier de deck unifié (inline dans l'onglet Cartes avec stats détaillées et auto-synchro cloud, et modale dans `OnlineRoomModal`).
 - `src/ui/ProfileBanner.tsx`, `src/ui/ProfileTabView.tsx` & `src/ui/AccountAuthModal.tsx` : bandeau profil dans le lobby, vue Profil complète (niveau, trophées, Or Royal, Cristaux, synchro decks) et modal Liaison/Connexion/Édition.
 - `src/game/ArenaRenderer.ts` (**1 772 lignes**) : rendu PixiJS 8 de l'arène, tours, unités, jauges, effets de gel temporel. Précharge toutes les textures au `mount()`.
 - `src/game/VfxLayer.ts`, `src/game/UnitSpriteFactory.ts`, `src/audio/AudioEngine.ts` : VFX encrés, sprites et foley Web Audio.

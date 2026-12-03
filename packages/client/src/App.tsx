@@ -289,10 +289,7 @@ export default function App() {
           onChangeDifficulty={localMatch.setDifficulty}
           activeDeck={activeDeck}
           activeDeckSlot={deckStore.activeIndex}
-          onOpenDeckBuilder={() => {
-            audioEngine.playUiClick();
-            setDeckBuilderOpen(true);
-          }}
+          onDeckUpdated={onlineMatch.updateOnlineDeck}
           onStartSolo={() => {
             audioEngine.playUiClick();
             setMode('solo');
