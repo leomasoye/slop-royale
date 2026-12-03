@@ -1,6 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { ClientMessage, ServerMessage } from '@slop-royale/shared';
+import { sanitizeDeck, type ClientMessage, type ServerMessage } from '@slop-royale/shared';
 import { allocateRoomCode, type Env } from './env.js';
+import {
+  getMessageByteLength,
+  MAX_WS_MESSAGE_BYTES,
+  SocketRateLimiter,
+} from './security.js';
 
 interface QueueAttachment {
   queued: boolean;
@@ -9,6 +14,7 @@ interface QueueAttachment {
 }
 
 export class MatchmakerDO extends DurableObject<Env> {
+  private rateLimiter = new SocketRateLimiter();
   private getQueuedEntries(): Array<{ ws: WebSocket; attachment: QueueAttachment }> {
     const entries: Array<{ ws: WebSocket; attachment: QueueAttachment }> = [];
     for (const ws of this.ctx.getWebSockets()) {
@@ -104,16 +110,40 @@ export class MatchmakerDO extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (getMessageByteLength(message) > MAX_WS_MESSAGE_BYTES) {
+      try {
+        ws.close(1009, 'Message too large');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    if (!this.rateLimiter.allow(ws)) {
+      try {
+        ws.close(1008, 'Rate limit exceeded');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
     const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
-    let msg: ClientMessage;
+    let parsed: unknown;
     try {
-      msg = JSON.parse(raw) as ClientMessage;
+      parsed = JSON.parse(raw);
     } catch {
       return;
     }
 
+    if (!parsed || typeof parsed !== 'object' || typeof (parsed as { type?: unknown }).type !== 'string') {
+      return;
+    }
+
+    const msg = parsed as ClientMessage;
+
     if (msg.type === 'PING') {
-      if (ws.readyState === WebSocket.OPEN) {
+      if (ws.readyState === WebSocket.OPEN && typeof msg.t === 'number' && Number.isFinite(msg.t)) {
         const pong: ServerMessage = { type: 'PONG', t: msg.t };
         ws.send(JSON.stringify(pong));
       }
@@ -123,7 +153,7 @@ export class MatchmakerDO extends DurableObject<Env> {
     if (msg.type === 'QUEUE_JOIN') {
       const att: QueueAttachment = {
         queued: true,
-        deck: msg.deck,
+        deck: sanitizeDeck(Array.isArray(msg.deck) ? msg.deck : undefined),
         joinedAt: Date.now(),
       };
       ws.serializeAttachment(att);

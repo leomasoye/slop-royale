@@ -1,5 +1,88 @@
 import { ARENA_HEIGHT } from '../constants.js';
-import type { GameState, TeamId } from './types.js';
+import { isUnitStealthed } from './simulation.js';
+import type { GameState, PlayerMatchStats, TeamId } from './types.js';
+
+function createEmptyPlayerStats(): PlayerMatchStats {
+  return {
+    cardsPlayed: 0,
+    bronzeSpent: 0,
+    totalDamageDealt: 0,
+    totalDamageTanked: 0,
+    totalHealingDone: 0,
+    towerDamageDealt: 0,
+    unitsKilled: 0,
+    ultimatesUsed: 0,
+    byUnit: {},
+  };
+}
+
+/**
+ * Produces a canonical GameState safe to send to `viewerTeam`:
+ * - Strips opponent private economy/hand/queue/deck/ultimateCharges.
+ * - Strips live opponent match stats until the match is finished.
+ * - Omits stealthed enemy units (and clears targets pointing to them).
+ */
+export function sanitizeStateForViewer(
+  canonical: GameState,
+  viewerTeam: TeamId
+): GameState {
+  const enemyTeam: TeamId = viewerTeam === 0 ? 1 : 0;
+  const enemyPlayer = canonical.players[enemyTeam];
+  const scrubbedEnemy = {
+    ...enemyPlayer,
+    cash: 0,
+    hand: [],
+    queue: [],
+    deck: [],
+    ultimateCharges: {},
+    stats:
+      canonical.status === 'finished'
+        ? enemyPlayer.stats
+        : createEmptyPlayerStats(),
+  };
+
+  const hiddenUnitIds = new Set<string>();
+  const visibleUnits = canonical.units.filter((u) => {
+    if (u.team !== viewerTeam && isUnitStealthed(u)) {
+      hiddenUnitIds.add(u.id);
+      return false;
+    }
+    return true;
+  });
+
+  const units =
+    hiddenUnitIds.size === 0
+      ? visibleUnits
+      : visibleUnits.map((u) =>
+          u.targetId && hiddenUnitIds.has(u.targetId)
+            ? { ...u, targetId: null }
+            : u
+        );
+
+  const towers: [typeof canonical.towers[0], typeof canonical.towers[1]] =
+    hiddenUnitIds.size === 0
+      ? canonical.towers
+      : [
+          canonical.towers[0].targetId &&
+          hiddenUnitIds.has(canonical.towers[0].targetId)
+            ? { ...canonical.towers[0], targetId: null }
+            : canonical.towers[0],
+          canonical.towers[1].targetId &&
+          hiddenUnitIds.has(canonical.towers[1].targetId)
+            ? { ...canonical.towers[1], targetId: null }
+            : canonical.towers[1],
+        ];
+
+  return {
+    ...canonical,
+    players:
+      viewerTeam === 0
+        ? [canonical.players[0], scrubbedEnemy]
+        : [scrubbedEnemy, canonical.players[1]],
+    towers,
+    units,
+  };
+}
 
 function flipTeam(team: TeamId): TeamId {
   return team === 0 ? 1 : 0;

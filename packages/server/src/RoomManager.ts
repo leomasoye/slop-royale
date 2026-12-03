@@ -78,7 +78,7 @@ export class RoomManager {
 
   allocateRoom(mode: RoomMode = 'private'): string {
     for (let attempt = 0; attempt < 25; attempt++) {
-      const code = generateRoomCode(4);
+      const code = generateRoomCode(6);
       if (!this.rooms.has(code)) {
         this.rooms.set(code, new GameRoomCore(code, mode));
         return code;

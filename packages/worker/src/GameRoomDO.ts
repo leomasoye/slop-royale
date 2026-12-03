@@ -11,6 +11,11 @@ import {
   type ServerMessage,
 } from '@slop-royale/shared';
 import type { Env } from './env.js';
+import {
+  getMessageByteLength,
+  MAX_WS_MESSAGE_BYTES,
+  SocketRateLimiter,
+} from './security.js';
 
 type RoomMetaRow = {
   [key: string]: SqlStorageValue;
@@ -25,6 +30,7 @@ export class GameRoomDO extends DurableObject<Env> {
   private room: GameRoomCore | null = null;
   private socketAdapters = new WeakMap<WebSocket, RoomSocket>();
   private rawSockets = new WeakMap<RoomSocket, WebSocket>();
+  private rateLimiter = new SocketRateLimiter();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -196,17 +202,42 @@ export class GameRoomDO extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (getMessageByteLength(message) > MAX_WS_MESSAGE_BYTES) {
+      try {
+        ws.close(1009, 'Message too large');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    if (!this.rateLimiter.allow(ws)) {
+      try {
+        ws.close(1008, 'Rate limit exceeded');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
     const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
-    let msg: ClientMessage;
+    let parsed: unknown;
     try {
-      msg = JSON.parse(raw) as ClientMessage;
+      parsed = JSON.parse(raw);
     } catch {
       this.sendRawError(ws, 'Message JSON invalide.');
       return;
     }
 
+    if (!parsed || typeof parsed !== 'object' || typeof (parsed as { type?: unknown }).type !== 'string') {
+      this.sendRawError(ws, 'Message invalide.');
+      return;
+    }
+
+    const msg = parsed as ClientMessage;
+
     if (msg.type === 'PING') {
-      if (ws.readyState === WebSocket.OPEN) {
+      if (ws.readyState === WebSocket.OPEN && typeof msg.t === 'number' && Number.isFinite(msg.t)) {
         const pong: ServerMessage = { type: 'PONG', t: msg.t };
         ws.send(JSON.stringify(pong));
       }
@@ -214,12 +245,14 @@ export class GameRoomDO extends DurableObject<Env> {
     }
 
     if (!this.room) {
-      if (msg.type === 'RECONNECT') {
+      if (msg.type === 'RECONNECT' && typeof msg.code === 'string') {
         this.sendRawError(ws, `Salon "${msg.code.trim().toUpperCase()}" expiré.`);
       } else {
+        const rawCode =
+          'code' in msg && typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
         this.sendRawError(
           ws,
-          `Salon "${'code' in msg ? msg.code.trim().toUpperCase() : ''}" introuvable ou expiré.`
+          `Salon "${rawCode}" introuvable ou expiré.`
         );
       }
       return;
@@ -228,13 +261,17 @@ export class GameRoomDO extends DurableObject<Env> {
     const socket = this.wrapSocket(ws);
 
     if (msg.type === 'CREATE_ROOM') {
-      this.room.createHost(socket, msg.deck, msg.autoReady);
+      const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
+      this.room.createHost(socket, deck, Boolean(msg.autoReady));
       await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
       return;
     }
 
     if (msg.type === 'JOIN_ROOM') {
-      const result = this.room.join(socket, msg.deck, msg.sessionToken, msg.autoReady);
+      const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
+      const sessionToken =
+        typeof msg.sessionToken === 'string' ? msg.sessionToken : undefined;
+      const result = this.room.join(socket, deck, sessionToken, Boolean(msg.autoReady));
       if ('error' in result) {
         this.room.sendError(socket, result.error);
         return;
@@ -244,6 +281,10 @@ export class GameRoomDO extends DurableObject<Env> {
     }
 
     if (msg.type === 'RECONNECT') {
+      if (typeof msg.sessionToken !== 'string') {
+        this.room.sendError(socket, 'Session de reconnexion invalide.');
+        return;
+      }
       const result = this.room.reconnect(socket, msg.sessionToken);
       if ('error' in result) {
         this.room.sendError(socket, result.error);
@@ -257,13 +298,23 @@ export class GameRoomDO extends DurableObject<Env> {
     if (team === null) return;
 
     if (msg.type === 'SET_READY') {
-      this.room.setReady(team, msg.ready);
+      this.room.setReady(team, Boolean(msg.ready));
     } else if (msg.type === 'UPDATE_DECK') {
-      this.room.updateDeck(team, msg.deck);
+      if (Array.isArray(msg.deck)) {
+        this.room.updateDeck(team, msg.deck);
+      }
     } else if (msg.type === 'PLAY_CARD') {
-      this.room.handlePlayCard(team, msg.cardId, msg.x, msg.y);
+      if (
+        typeof msg.cardId === 'string' &&
+        typeof msg.x === 'number' &&
+        typeof msg.y === 'number'
+      ) {
+        this.room.handlePlayCard(team, msg.cardId, msg.x, msg.y);
+      }
     } else if (msg.type === 'ACTIVATE_ULTIMATE') {
-      this.room.handleActivateUltimate(team, msg.defId);
+      if (typeof msg.defId === 'string') {
+        this.room.handleActivateUltimate(team, msg.defId);
+      }
     } else if (msg.type === 'REMATCH_VOTE') {
       this.room.handleRematchVote(team);
     } else if (msg.type === 'LEAVE_ROOM') {

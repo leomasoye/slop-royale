@@ -1,27 +1,34 @@
 import { DECK_SIZE, MATCH_DURATION_SEC, type RoomInfoResponse } from '@slop-royale/shared';
 import { allocateRoomCode, type Env } from './env.js';
+import {
+  applySecurityHeaders,
+  checkHttpRateLimit,
+  getClientIp,
+  isAllowedOrigin,
+  withCorsHeaders,
+} from './security.js';
 
 export { GameRoomDO } from './GameRoomDO.js';
 export { MatchmakerDO } from './MatchmakerDO.js';
 
-function withCors(headers: HeadersInit = {}): Headers {
-  const out = new Headers(headers);
-  out.set('Access-Control-Allow-Origin', '*');
-  return out;
+function apiHeaders(request: Request, env: Env, isHttps: boolean): Headers {
+  const headers = withCorsHeaders(request, env);
+  applySecurityHeaders(headers, isHttps);
+  return headers;
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const isHttps = url.protocol === 'https:';
 
     if (request.method === 'OPTIONS') {
+      if (request.headers.get('Origin') && !isAllowedOrigin(request, env, false)) {
+        return new Response('Forbidden origin', { status: 403 });
+      }
       return new Response(null, {
         status: 204,
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
-        },
+        headers: withCorsHeaders(request, env),
       });
     }
 
@@ -47,47 +54,73 @@ export default {
           matchDurationSec: MATCH_DURATION_SEC,
           queueSize,
         },
-        { headers: withCors() }
+        { headers: apiHeaders(request, env, isHttps) }
       );
     }
 
     if (request.method === 'POST' && url.pathname === '/api/rooms') {
+      const ip = getClientIp(request);
+      if (!checkHttpRateLimit(`create:${ip}`, 12, 60_000)) {
+        const headers = apiHeaders(request, env, isHttps);
+        headers.set('Retry-After', '60');
+        return Response.json(
+          { error: 'Trop de créations de salons. Réessaie dans une minute.' },
+          { status: 429, headers }
+        );
+      }
+
       try {
         const code = await allocateRoomCode(env, 'private');
-        return Response.json({ code }, { status: 201, headers: withCors() });
+        return Response.json(
+          { code },
+          { status: 201, headers: apiHeaders(request, env, isHttps) }
+        );
       } catch (err) {
         return Response.json(
           { error: err instanceof Error ? err.message : 'Erreur création salon.' },
-          { status: 503, headers: withCors() }
+          { status: 503, headers: apiHeaders(request, env, isHttps) }
         );
       }
     }
 
     if (request.method === 'GET' && url.pathname.startsWith('/api/rooms/')) {
+      const ip = getClientIp(request);
+      if (!checkHttpRateLimit(`lookup:${ip}`, 40, 60_000)) {
+        const headers = apiHeaders(request, env, isHttps);
+        headers.set('Retry-After', '60');
+        return Response.json(
+          { error: 'Trop de requêtes. Réessaie dans une minute.' },
+          { status: 429, headers }
+        );
+      }
+
       const rawCode = url.pathname.slice('/api/rooms/'.length);
       const code = rawCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      if (code.length < 4) {
+      if (code.length < 4 || code.length > 8) {
         const empty: RoomInfoResponse = {
           exists: false,
           code,
           playerCount: 0,
           joinable: false,
         };
-        return Response.json(empty, { headers: withCors() });
+        return Response.json(empty, { headers: apiHeaders(request, env, isHttps) });
       }
       const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(code));
       const res = await stub.fetch(`https://do/info?code=${encodeURIComponent(code)}`);
       const info = (await res.json()) as RoomInfoResponse;
-      return Response.json(info, { headers: withCors() });
+      return Response.json(info, { headers: apiHeaders(request, env, isHttps) });
     }
 
     if (url.pathname.startsWith('/ws/room/')) {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return new Response('Expected WebSocket', { status: 426 });
       }
+      if (!isAllowedOrigin(request, env, true)) {
+        return new Response('Forbidden origin', { status: 403 });
+      }
       const rawCode = url.pathname.slice('/ws/room/'.length);
       const code = rawCode.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      if (code.length < 4) {
+      if (code.length < 4 || code.length > 8) {
         return new Response('Invalid room code', { status: 400 });
       }
       const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(code));
@@ -98,10 +131,16 @@ export default {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return new Response('Expected WebSocket', { status: 426 });
       }
+      if (!isAllowedOrigin(request, env, true)) {
+        return new Response('Forbidden origin', { status: 403 });
+      }
       const stub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
       return stub.fetch(request);
     }
 
-    return env.ASSETS.fetch(request);
+    const assetRes = await env.ASSETS.fetch(request);
+    const secured = new Response(assetRes.body, assetRes);
+    applySecurityHeaders(secured.headers, isHttps);
+    return secured;
   },
 } satisfies ExportedHandler<Env>;

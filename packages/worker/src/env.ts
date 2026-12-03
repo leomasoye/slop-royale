@@ -4,11 +4,12 @@ export interface Env {
   ASSETS: Fetcher;
   GAME_ROOM: DurableObjectNamespace;
   MATCHMAKER: DurableObjectNamespace;
+  ALLOWED_ORIGINS?: string;
 }
 
 export async function allocateRoomCode(env: Env, mode: RoomMode): Promise<string> {
   for (let attempt = 0; attempt < 15; attempt++) {
-    const code = generateRoomCode(4);
+    const code = generateRoomCode(6);
     const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(code));
     const res = await stub.fetch('https://do/init', {
       method: 'POST',

@@ -1,4 +1,5 @@
 import { sanitizeDeck } from '../deck.js';
+import { sanitizeStateForViewer } from '../engine/perspective.js';
 import {
   activateUltimate,
   createInitialGameState,
@@ -66,12 +67,23 @@ function getRandomBytes(length: number): Uint8Array {
 }
 
 export function generateToken(): string {
-  const bytes = getRandomBytes(12);
+  const bytes = getRandomBytes(24);
   let out = '';
   for (const b of bytes) {
     out += b.toString(16).padStart(2, '0');
   }
   return out;
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i++) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
 }
 
 export function generateRoomCode(length = 4): string {
@@ -224,6 +236,19 @@ export class GameRoomCore {
     this.sendTo(this.seats[1], msg);
   }
 
+  private sendStateTo(seat: PlayerSeat | null, type: 'MATCH_START' | 'SNAPSHOT'): void {
+    if (!seat || !seat.connected || !seat.socket || !seat.socket.isOpen || !this.state) return;
+    this.sendTo(seat, {
+      type,
+      state: sanitizeStateForViewer(this.state, seat.team),
+    });
+  }
+
+  private broadcastState(type: 'MATCH_START' | 'SNAPSHOT'): void {
+    this.sendStateTo(this.seats[0], type);
+    this.sendStateTo(this.seats[1], type);
+  }
+
   private broadcastStatus(): void {
     const connectedTeams: TeamId[] = [];
     const readyTeams: TeamId[] = [];
@@ -340,7 +365,16 @@ export class GameRoomCore {
 
   reconnect(socket: RoomSocket, sessionToken: string): PlayerSeat | { error: string } {
     this.touchActivity();
-    const seat = this.seats.find((s) => s && s.sessionToken === sessionToken);
+    if (
+      typeof sessionToken !== 'string' ||
+      sessionToken.length === 0 ||
+      sessionToken.length > 128
+    ) {
+      return { error: 'Session de reconnexion invalide ou expirée.' };
+    }
+    const seat = this.seats.find(
+      (s) => s && constantTimeEqual(s.sessionToken, sessionToken)
+    );
     if (!seat) {
       return { error: 'Session de reconnexion invalide ou expirée.' };
     }
@@ -373,7 +407,7 @@ export class GameRoomCore {
     });
 
     if (this.state && (this.phase === 'playing' || this.phase === 'finished')) {
-      this.sendTo(seat, { type: 'MATCH_START', state: this.state });
+      this.sendStateTo(seat, 'MATCH_START');
     }
 
     const other = this.seats[seat.team === 0 ? 1 : 0];
@@ -478,7 +512,7 @@ export class GameRoomCore {
 
     this.state = createInitialGameState([s0.deck, s1.deck]);
     this.setPhase('playing');
-    this.broadcast({ type: 'MATCH_START', state: this.state });
+    this.broadcastState('MATCH_START');
     this.broadcastStatus();
     this.startTickLoop();
   }
@@ -493,11 +527,12 @@ export class GameRoomCore {
 
       if (this.state.status === 'playing') {
         stepSimulation(this.state, TICK_MS / 1000);
-        this.broadcast({ type: 'SNAPSHOT', state: this.state });
+        this.broadcastState('SNAPSHOT');
 
         if ((this.state.status as MatchStatus) === 'finished') {
           this.stopTickLoop();
           this.setPhase('finished');
+          this.broadcastState('SNAPSHOT');
           this.broadcastStatus();
         }
       }
@@ -513,6 +548,7 @@ export class GameRoomCore {
 
   handlePlayCard(team: TeamId, cardId: string, x: number, y: number): void {
     if (this.phase !== 'playing' || !this.state || this.state.status !== 'playing') return;
+    if (typeof cardId !== 'string' || !cardId) return;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     this.touchActivity();
     playCard(this.state, team, cardId, x, y);
@@ -601,7 +637,7 @@ export class GameRoomCore {
         this.state.winner = otherTeam;
         this.stopTickLoop();
         this.setPhase('finished');
-        this.sendTo(other, { type: 'SNAPSHOT', state: this.state });
+        this.sendStateTo(other, 'SNAPSHOT');
       }
       this.rematchVotes.delete(team);
       if (other?.connected) {
@@ -628,7 +664,7 @@ export class GameRoomCore {
         this.state.winner = otherTeam;
         this.stopTickLoop();
         this.setPhase('finished');
-        this.sendTo(other, { type: 'SNAPSHOT', state: this.state });
+        this.sendStateTo(other, 'SNAPSHOT');
         this.broadcastStatus();
       }
     }, PLAYING_DISCONNECT_GRACE_SEC * 1000);
