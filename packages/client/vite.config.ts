@@ -47,6 +47,13 @@ export default defineConfig({
       '@slop-royale/shared': path.resolve(__dirname, '../shared/src/index.ts'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        inlineDynamicImports: true,
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
