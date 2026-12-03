@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import 'pixi.js/unsafe-eval';
 import {
   ARENA_HEIGHT,
   ARENA_WIDTH,
