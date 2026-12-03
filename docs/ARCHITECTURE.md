@@ -1,0 +1,83 @@
+# Slop Royale — Architecture Technique Vivante
+
+> Ce document décrit l'**état réel** du monorepo ainsi que l'**architecture cible** validée.
+> Il doit être mis à jour à la fin de chaque phase.
+
+---
+
+## 1. Vue d'Ensemble du Monorepo (État Actuel — Pré-Phase 0)
+
+```text
+slop royale/
+├── packages/
+│   ├── shared/     # Moteur déterministe, personnages, decks, protocole WS
+│   ├── worker/     # Cloudflare Worker + Durable Objects (GameRoomDO, MatchmakerDO) + Assets
+│   ├── client/     # React 19 + Vite PWA + Tailwind v4 + PixiJS 8
+│   └── server/     # Serveur Node/Fastify léger (mode LAN dev:node uniquement, sans D1)
+├── scripts/        # Scripts de dev (dev.mjs lance dev:worker + dev:client) et génération d'assets
+└── .agents/skills/ # Skills métier (DA, Game Feel, Audio, Sécurité, Sprites, Roadmap)
+```
+
+### `packages/shared`
+- `src/constants.ts` : dimensions arène (`540×840`), rivière (`390..450`), `ArenaMode = 'standard' | 'training'`, ponts fixes (`BRIDGES`, `TRAINING_BRIDGES`), constantes économie combat (`MAX_CASH = 10`, `DECK_SIZE = 4`, `HAND_SIZE = 3`).
+- `src/characters/types.ts` & `src/characters/registry.ts` : 11 personnages (`tagi`, `leoy`, `aleix`, `viktor`, `drogon`, `saasha`, `antonn`, `al`, `lantoin`, `elza`, `yso`).
+- `src/deck.ts` : validation et normalisation (`sanitizeDeck`), pioche/rotation (`createStartingHandAndQueue`, `rotateHandOnPlay`), decks bot (`generateBotDeck`).
+- `src/engine/simulation.ts` (**2 347 lignes** — à modulariser en Phase 0) : création d'état initial, boucle `stepSimulation`, mouvement, combat, projectiles, ultimes, zones, mort subite.
+- `src/engine/bot.ts` (**1 632 lignes**) : IA 4 difficultés (`chill`, `normal`, `hard`, `god`). **Point d'attention** : contient 5 références directes à `BRIDGES[0]` / `BRIDGES[1]` à remplacer en Phase 3.
+- `src/engine/perspective.ts` :
+  - `sanitizeStateForViewer(state, viewerTeam)` : masque l'économie/main/deck/stats adverses et les unités camouflées.
+  - `toDisplayState(state, viewerTeam)` / `toCanonicalPoint(...)` : miroir vertical pour le joueur 1. Tout nouvel élément spatial devra y être miroité.
+- `src/net/GameRoomCore.ts` : machine à états de salon (`waiting` → `countdown` → `playing` → `finished`), ticks 20 Hz (`TICK_MS = 50`), reconnexion par jeton 192 bits.
+- `src/protocol.ts` : messages WS `ClientMessage` / `ServerMessage`, `RoomMode = 'private' | 'quick'`.
+
+### `packages/worker`
+- `wrangler.jsonc` : `ASSETS` (`run_worker_first: ["/ws", "/ws/*", "/api/*", "/health"]`), Durable Objects SQLite `GameRoomDO` et `MatchmakerDO`. **Pas encore de binding D1**.
+- `src/index.ts` : routeur HTTP/WS (`/health`, `POST /api/rooms`, `GET /api/rooms/:code`, `/ws/room/:code`, `/ws/matchmaking`, fallback `ASSETS`).
+- `src/GameRoomDO.ts` : enveloppe Durable Object avec hibernation WS (`serializeAttachment`) et persistance SQLite locale de la room (`room_meta`).
+- `src/MatchmakerDO.ts` : file unique FIFO (`quick`) en mémoire/attachments WS.
+- `src/security.ts` : CSP stricte, CORS vérifié par `Origin`, `SocketRateLimiter`, `checkHttpRateLimit`, taille max WS `4096` octets.
+
+### `packages/client`
+- `src/App.tsx` (**1 155 lignes** — à découper en Phase 0) : orchestre lobby, boucle locale (`requestAnimationFrame`), client multijoueur, HUD.
+- `src/game/ArenaRenderer.ts` (**1 772 lignes**) : rendu PixiJS 8 de l'arène, tours, unités, jauges, effets de gel temporel. Précharge toutes les textures au `mount()`.
+- `src/game/VfxLayer.ts`, `src/game/UnitSpriteFactory.ts`, `src/audio/AudioEngine.ts` : VFX encrés, sprites et foley Web Audio.
+- `src/net/MultiplayerClient.ts` & `src/net/StateInterpolator.ts` : gestion WS room + matchmaking, heartbeat, reconnexion.
+- `src/storage/deckStorage.ts` : 3 slots de decks en `localStorage` (`slop_royale_decks_v1`).
+- `vite.config.ts` : PWA Workbox avec `navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/health/]`.
+
+### `packages/server`
+- Serveur Fastify + `ws` utilisé uniquement via `npm run dev:node` pour tests LAN locaux. N'hébergera pas D1 ni la progression.
+
+---
+
+## 2. Architecture Cible (Phases 0 à 6)
+
+```text
+[Client React + PixiJS PWA]
+   │  HTTPS (Cookies HttpOnly) + WSS
+   ▼
+[Cloudflare Worker (packages/worker)]
+   ├── /api/auth/*       ──► AuthService (SHA-256 sessions, PBKDF2 passwords) ──► D1 (DB)
+   ├── /api/profile/*    ──► ProfileService ───────────────────────────────────► D1 (DB)
+   ├── /api/cards/*      ──► ProgressionService (idempotent via reward_ledger) ► D1 (DB)
+   ├── /api/chests/*     ──► ProgressionService (coffre bois quotidien + loot) ─► D1 (DB)
+   ├── /api/leaderboard  ──► RankedQueryService ───────────────────────────────► D1 (DB)
+   ├── /api/pve/*        ──► PvEStageService + GameRoomDO (mode 'pve') ────────► D1 (DB)
+   ├── /ws/matchmaking   ──► MatchmakerDO (files 'quick' et 'ranked')
+   └── /ws/room/:code    ──► GameRoomDO (modes 'private'|'quick'|'ranked'|'pve')
+                                └── Fin de match ──► ProgressionService.finalizeMatch() ──► D1 (DB)
+```
+
+---
+
+## 3. Invariants Non Négociables
+
+- **Sécurité** (`.agents/skills/slop-royale-security/SKILL.md`) :
+  - Jamais de token/JWT en `localStorage` ou `sessionStorage` : cookies `HttpOnly; Secure; SameSite=Lax` uniquement, hash `SHA-256` en base D1.
+  - Aucun endpoint client pour déclarer un résultat de match ou une récompense : seul `GameRoomDO` en interne déclenche `ProgressionService.finalizeMatch`.
+  - Toute opération économique utilise une clé d'idempotence `UNIQUE` dans `reward_ledger`.
+  - `sanitizeStateForViewer` obligatoire avant chaque envoi réseau.
+- **Direction Artistique & Game Feel** (`.agents/skills/slop-royale-art-direction/`, `slop-royale-game-feel/`, `slop-royale-audio-craft/`, `anti-slop-visual-audit/`) :
+  - Monnaie en combat : **Pièces de Bronze** uniquement.
+  - Monnaies méta : **Or Royal** (améliorations/achats) et **Cristaux Transcendants** (usage rare/élite).
+  - Typographie `Cinzel` (`font-royal`) + `Plus Jakarta Sans` / `Crimson Pro`, matériaux Obsidienne & Or Forgé Hextech.
