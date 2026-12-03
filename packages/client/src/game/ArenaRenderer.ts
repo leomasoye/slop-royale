@@ -197,7 +197,6 @@ export class ArenaRenderer {
 
   private seenProjectileIds = new Set<string>();
   private seenPendingDeployIds = new Set<string>();
-  private prevUltCharges: Record<string, number> = {};
   private previewActive = false;
   private previewCardId: string | null = null;
   private previewPos: { x: number; y: number } | null = null;
@@ -941,7 +940,6 @@ export class ArenaRenderer {
     this.timeStopTickTimer = 0;
     this.seenProjectileIds.clear();
     this.seenPendingDeployIds.clear();
-    this.prevUltCharges = {};
     this.previewActive = false;
     this.previewCardId = null;
     this.previewPos = null;
@@ -1637,46 +1635,6 @@ export class ArenaRenderer {
         nextDeathGhosts.push(dg);
       }
       this.deathGhosts = nextDeathGhosts;
-    }
-
-    // Orbes d'énergie vers les boutons d'Ultime quand une charge grimpe nettement
-    const myPlayer = state.players[0];
-    const deckLen = Math.max(1, myPlayer.deck.length);
-    for (let slot = 0; slot < myPlayer.deck.length; slot++) {
-      const defId = myPlayer.deck[slot]!;
-      const currCharge = myPlayer.ultimateCharges[defId] ?? 0;
-      const prevCharge = this.prevUltCharges[defId];
-      if (prevCharge !== undefined && currCharge - prevCharge >= 6) {
-        const def = getCharacterDef(defId);
-        const allyCaster = state.units.find(
-          (u) => u.team === 0 && u.defId === defId && u.hp > 0
-        );
-        let recentDeath: (typeof state.fxEvents)[number] | undefined;
-        for (let fi = state.fxEvents.length - 1; fi >= 0; fi--) {
-          const ev = state.fxEvents[fi]!;
-          if (ev.type === 'death' && ev.team === 1) {
-            recentDeath = ev;
-            break;
-          }
-        }
-        const origin = recentDeath ?? allyCaster;
-        if (origin) {
-          const targetX = ARENA_WIDTH * ((slot + 0.5) / deckLen);
-          const targetY = ARENA_HEIGHT - 4;
-          const orbColor = def.feedback?.accentColor ?? 0xfacc15;
-          const orbCount = currCharge - prevCharge >= 20 ? 2 : 1;
-          for (let k = 0; k < orbCount; k++) {
-            this.vfxLayer.spawnUltChargeOrb(
-              origin.x + (k === 1 ? 10 : 0),
-              origin.y - 12,
-              targetX,
-              targetY,
-              orbColor
-            );
-          }
-        }
-      }
-      this.prevUltCharges[defId] = currCharge;
     }
 
     // Aperçu d'aggro tactique et courbe de pose pendant le drag

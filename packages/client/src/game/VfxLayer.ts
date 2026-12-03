@@ -102,20 +102,6 @@ interface ImpactLines {
   ttl: number;
 }
 
-interface UltChargeOrb {
-  fromX: number;
-  fromY: number;
-  ctrlX: number;
-  ctrlY: number;
-  targetX: number;
-  targetY: number;
-  color: number;
-  age: number;
-  ttl: number;
-}
-
-const MAX_ULT_ORBS = 18;
-
 export interface VfxUpdateResult {
   shakeX: number;
   shakeY: number;
@@ -130,7 +116,6 @@ export class VfxLayer {
 
   private tauntTethersGfx = new PIXI.Graphics();
   private projectilesGfx = new PIXI.Graphics();
-  private ultOrbsGfx = new PIXI.Graphics();
   private effectsContainer = new PIXI.Container();
 
   private particles: Particle[] = [];
@@ -143,7 +128,6 @@ export class VfxLayer {
   private lightningBolts: LightningBolt[] = [];
   private decals: GroundDecal[] = [];
   private impactLines: ImpactLines[] = [];
-  private ultOrbs: UltChargeOrb[] = [];
 
   private lastFxId = 0;
   private shakeIntensity = 0;
@@ -157,8 +141,7 @@ export class VfxLayer {
     this.container.addChild(
       this.tauntTethersGfx,
       this.projectilesGfx,
-      this.effectsContainer,
-      this.ultOrbsGfx
+      this.effectsContainer
     );
   }
 
@@ -172,7 +155,6 @@ export class VfxLayer {
     this.skyFlashAlpha = 0;
     this.tauntTethersGfx.clear();
     this.projectilesGfx.clear();
-    this.ultOrbsGfx.clear();
 
     for (const p of this.particles) p.gfx.destroy();
     for (const s of this.shockwaves) s.gfx.destroy();
@@ -195,7 +177,6 @@ export class VfxLayer {
     this.lightningBolts = [];
     this.decals = [];
     this.impactLines = [];
-    this.ultOrbs = [];
   }
 
   addDirectionalKick(dx: number, dy: number, mag: number): void {
@@ -303,31 +284,6 @@ export class VfxLayer {
       });
     }
     this.shakeIntensity = Math.max(this.shakeIntensity, 3.8);
-  }
-
-  spawnUltChargeOrb(
-    fromX: number,
-    fromY: number,
-    targetX: number,
-    targetY: number,
-    color = 0xfacc15
-  ): void {
-    while (this.ultOrbs.length >= MAX_ULT_ORBS) {
-      this.ultOrbs.shift();
-    }
-    const midX = (fromX + targetX) * 0.5 + (Math.random() - 0.5) * 70;
-    const midY = Math.min(fromY, targetY) - 45 + (Math.random() - 0.5) * 25;
-    this.ultOrbs.push({
-      fromX,
-      fromY,
-      ctrlX: midX,
-      ctrlY: midY,
-      targetX,
-      targetY,
-      color,
-      age: 0,
-      ttl: 0.46 + Math.random() * 0.08,
-    });
   }
 
   private drawMotifParticle(
@@ -1800,46 +1756,6 @@ export class VfxLayer {
         nextImpactLines.push(il);
       }
       this.impactLines = nextImpactLines;
-
-      this.ultOrbsGfx.clear();
-      const nextOrbs: UltChargeOrb[] = [];
-      for (const orb of this.ultOrbs) {
-        orb.age += dt;
-        if (orb.age >= orb.ttl) {
-          this.spawnShockwave(orb.targetX, orb.targetY, 16, orb.color, 0.18);
-          continue;
-        }
-        const t = orb.age / orb.ttl;
-        const eased = t * t * (3 - 2 * t);
-        const inv = 1 - eased;
-        const px =
-          inv * inv * orb.fromX + 2 * inv * eased * orb.ctrlX + eased * eased * orb.targetX;
-        const py =
-          inv * inv * orb.fromY + 2 * inv * eased * orb.ctrlY + eased * eased * orb.targetY;
-
-        const prevT = Math.max(0, eased - 0.14);
-        const prevInv = 1 - prevT;
-        const tx =
-          prevInv * prevInv * orb.fromX +
-          2 * prevInv * prevT * orb.ctrlX +
-          prevT * prevT * orb.targetX;
-        const ty =
-          prevInv * prevInv * orb.fromY +
-          2 * prevInv * prevT * orb.ctrlY +
-          prevT * prevT * orb.targetY;
-
-        this.ultOrbsGfx
-          .moveTo(tx, ty)
-          .lineTo(px, py)
-          .stroke({ color: orb.color, width: 4.5, alpha: 0.72, cap: 'round' })
-          .circle(px, py, 6)
-          .fill({ color: orb.color, alpha: 0.35 })
-          .circle(px, py, 3.8)
-          .fill({ color: 0xfef9c3 })
-          .stroke({ color: INK, width: 1.3 });
-        nextOrbs.push(orb);
-      }
-      this.ultOrbs = nextOrbs;
     }
 
     let shakeX = this.kickX;
