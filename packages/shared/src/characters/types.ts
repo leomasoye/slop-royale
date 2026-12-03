@@ -157,6 +157,8 @@ export interface CharacterDef {
   id: string;
   name: string;
   roleTag: string;
+  starterCard: boolean;
+  unlockArenaId: string;
   cost: number;
   kind: CharacterKind;
   count: number;

@@ -1,5 +1,10 @@
 import { CHARACTER_REGISTRY } from './characters/registry.js';
 import { isValidDeck, sanitizeDeck } from './deck.js';
+import type {
+  DailyChestStatus,
+  PlayerCardState,
+  PlayerChestState,
+} from './progression/types.js';
 
 export const DECK_SLOT_COUNT = 3;
 export const DEFAULT_AVATAR_ID = 'leoy';
@@ -28,6 +33,9 @@ export interface PlayerProfile {
   level: number;
   royalGold: number;
   transcendentCrystals: number;
+  cards: PlayerCardState[];
+  dailyChest: DailyChestStatus;
+  unopenedChests: PlayerChestState[];
   decks: string[][];
   activeDeckIndex: number;
   createdAt: number;
@@ -147,7 +155,8 @@ export function validatePassword(raw: unknown): ValidationResult<string> {
 /** Strictly validates all 3 deck slots and the active deck index. */
 export function validateDeckSlotsPayload(
   decks: unknown,
-  activeIndex: unknown
+  activeIndex: unknown,
+  ownedCardIds?: ReadonlySet<string> | readonly string[]
 ): ValidationResult<DeckSlotsPayload> {
   if (!Array.isArray(decks) || decks.length !== DECK_SLOT_COUNT) {
     return {
@@ -182,6 +191,12 @@ export function validateDeckSlotsPayload(
         error: `Le deck ${i + 1} doit contenir 4 champions uniques valides.`,
       };
     }
+    if (ownedCardIds && !isValidDeck(slot, ownedCardIds)) {
+      return {
+        ok: false,
+        error: `Le deck ${i + 1} contient une carte non débloquée.`,
+      };
+    }
     normalizedDecks.push([...slot]);
   }
 
@@ -197,7 +212,8 @@ export function validateDeckSlotsPayload(
 /** Tolerantly normalizes untrusted localStorage deck slots into 3 valid decks. */
 export function sanitizeDeckSlots(
   decks: unknown,
-  activeIndex: unknown
+  activeIndex: unknown,
+  ownedCardIds?: ReadonlySet<string> | readonly string[]
 ): DeckSlotsPayload {
   const rawList = Array.isArray(decks) ? decks : [];
   const normalizedDecks = Array.from({ length: DECK_SLOT_COUNT }, (_, idx) => {
@@ -205,7 +221,7 @@ export function sanitizeDeckSlots(
     const stringIds = Array.isArray(candidate)
       ? candidate.filter((item): item is string => typeof item === 'string')
       : undefined;
-    return sanitizeDeck(stringIds);
+    return sanitizeDeck(stringIds, ownedCardIds);
   });
 
   const parsedIndex =

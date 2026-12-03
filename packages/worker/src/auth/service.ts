@@ -2,6 +2,7 @@ import {
   DECK_SLOT_COUNT,
   DEFAULT_AVATAR_ID,
   DEFAULT_DECK_IDS,
+  STARTER_CARD_IDS,
   isValidAvatarId,
   sanitizeDeck,
   sanitizeDeckSlots,
@@ -12,6 +13,13 @@ import {
   validateUsername,
   type PlayerProfile,
 } from '@slop-royale/shared';
+import {
+  ensureStarterCards,
+  grantChest,
+  loadDailyChestStatus,
+  loadPlayerCards,
+  loadUnopenedChests,
+} from '../progression/service.js';
 import { SESSION_TTL_MS } from './cookies.js';
 import {
   generateOpaqueToken,
@@ -76,14 +84,14 @@ export function createDefaultDisplayName(): string {
   return `Commandant-${suffix}`;
 }
 
-function parseDeckJson(raw: string): string[] {
+function parseDeckJson(raw: string, ownedCardIds?: ReadonlySet<string>): string[] {
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return sanitizeDeck(DEFAULT_DECK_IDS);
+    if (!Array.isArray(parsed)) return sanitizeDeck(DEFAULT_DECK_IDS, ownedCardIds);
     const strIds = parsed.filter((x): x is string => typeof x === 'string');
-    return sanitizeDeck(strIds);
+    return sanitizeDeck(strIds, ownedCardIds);
   } catch {
-    return sanitizeDeck(DEFAULT_DECK_IDS);
+    return sanitizeDeck(DEFAULT_DECK_IDS, ownedCardIds);
   }
 }
 
@@ -107,24 +115,32 @@ export async function loadUserProfile(
 
   if (!userRow) return null;
 
-  const deckResult = await db
-    .prepare(
-      `SELECT slot_index, cards_json, is_active
-       FROM player_decks
-       WHERE user_id = ?
-       ORDER BY slot_index ASC`
-    )
-    .bind(userId)
-    .all<DeckRow>();
+  await ensureStarterCards(db, userId);
 
+  const [deckResult, cards, dailyChest, unopenedChests] = await Promise.all([
+    db
+      .prepare(
+        `SELECT slot_index, cards_json, is_active
+         FROM player_decks
+         WHERE user_id = ?
+         ORDER BY slot_index ASC`
+      )
+      .bind(userId)
+      .all<DeckRow>(),
+    loadPlayerCards(db, userId),
+    loadDailyChestStatus(db, userId),
+    loadUnopenedChests(db, userId),
+  ]);
+
+  const ownedCardIds = new Set(cards.map((c) => c.cardId));
   const decks: string[][] = Array.from({ length: DECK_SLOT_COUNT }, () =>
-    sanitizeDeck(DEFAULT_DECK_IDS)
+    sanitizeDeck(DEFAULT_DECK_IDS, ownedCardIds)
   );
   let activeDeckIndex = 0;
 
   for (const row of deckResult.results ?? []) {
     if (row.slot_index >= 0 && row.slot_index < DECK_SLOT_COUNT) {
-      decks[row.slot_index] = parseDeckJson(row.cards_json);
+      decks[row.slot_index] = parseDeckJson(row.cards_json, ownedCardIds);
       if (row.is_active === 1) {
         activeDeckIndex = row.slot_index;
       }
@@ -147,6 +163,9 @@ export async function loadUserProfile(
     level: userRow.level,
     royalGold: userRow.royal_gold,
     transcendentCrystals: userRow.transcendent_crystals,
+    cards,
+    dailyChest,
+    unopenedChests,
     decks,
     activeDeckIndex,
     createdAt: userRow.created_at,
@@ -244,7 +263,11 @@ export async function createGuestAccount(
   const avatarId = isValidAvatarId(input?.avatarId)
     ? input.avatarId
     : DEFAULT_AVATAR_ID;
-  const deckPayload = sanitizeDeckSlots(input?.decks, input?.activeDeckIndex);
+  const deckPayload = sanitizeDeckSlots(
+    input?.decks,
+    input?.activeDeckIndex,
+    STARTER_CARD_IDS
+  );
 
   const statements: D1PreparedStatement[] = [
     db
@@ -258,6 +281,17 @@ export async function createGuestAccount(
       )
       .bind(userId, displayName, avatarId, now, now),
   ];
+
+  for (const starterId of STARTER_CARD_IDS) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO player_cards (user_id, card_id, level, copies, unlocked_at)
+           VALUES (?, ?, 1, 0, ?)`
+        )
+        .bind(userId, starterId, now)
+    );
+  }
 
   for (let i = 0; i < DECK_SLOT_COUNT; i++) {
     statements.push(
@@ -286,6 +320,14 @@ export async function createGuestAccount(
   );
 
   await db.batch(statements);
+  await grantChest(
+    db,
+    userId,
+    'wooden',
+    'welcome_gift',
+    `milestone:welcome-chest:${userId}`,
+    now
+  );
 
   const profile = await loadUserProfile(db, userId);
   if (!profile) {
@@ -426,6 +468,15 @@ export async function bindGuestAccount(
     throw err;
   }
 
+  await grantChest(
+    db,
+    userId,
+    'silver',
+    'account_bound',
+    `milestone:account-bound:${userId}`,
+    now
+  );
+
   const profile = await loadUserProfile(db, userId);
   if (!profile) {
     return { ok: false, status: 500, error: 'Erreur lors du rechargement du profil.' };
@@ -490,7 +541,11 @@ export async function registerAccount(
   const avatarId = isValidAvatarId(input.avatarId)
     ? input.avatarId
     : DEFAULT_AVATAR_ID;
-  const deckPayload = sanitizeDeckSlots(input.decks, input.activeDeckIndex);
+  const deckPayload = sanitizeDeckSlots(
+    input.decks,
+    input.activeDeckIndex,
+    STARTER_CARD_IDS
+  );
   const { hashHex, saltHex } = await hashPassword(passwordRes.value);
   const now = Date.now();
   const token = generateOpaqueToken();
@@ -527,6 +582,17 @@ export async function registerAccount(
       ),
   ];
 
+  for (const starterId of STARTER_CARD_IDS) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO player_cards (user_id, card_id, level, copies, unlocked_at)
+           VALUES (?, ?, 1, 0, ?)`
+        )
+        .bind(userId, starterId, now)
+    );
+  }
+
   for (let i = 0; i < DECK_SLOT_COUNT; i++) {
     statements.push(
       db
@@ -561,6 +627,15 @@ export async function registerAccount(
     }
     throw err;
   }
+
+  await grantChest(
+    db,
+    userId,
+    'wooden',
+    'welcome_gift',
+    `milestone:welcome-chest:${userId}`,
+    now
+  );
 
   const profile = await loadUserProfile(db, userId);
   if (!profile) {
@@ -680,14 +755,15 @@ export async function updatePlayerDecks(
   decks: unknown,
   activeIndex: unknown
 ): Promise<ServiceResult<PlayerProfile>> {
-  const validated = validateDeckSlotsPayload(decks, activeIndex);
-  if (!validated.ok) {
-    return { ok: false, status: 400, error: validated.error };
-  }
-
   const existing = await loadUserProfile(db, userId);
   if (!existing) {
     return { ok: false, status: 404, error: 'Profil introuvable.' };
+  }
+
+  const ownedCardIds = new Set(existing.cards.map((c) => c.cardId));
+  const validated = validateDeckSlotsPayload(decks, activeIndex, ownedCardIds);
+  if (!validated.ok) {
+    return { ok: false, status: 400, error: validated.error };
   }
 
   const now = Date.now();

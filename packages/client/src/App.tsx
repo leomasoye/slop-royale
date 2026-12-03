@@ -50,7 +50,7 @@ function formatElapsedClock(seconds: number): string {
 export default function App() {
   const [screen, setScreen] = useState<'lobby' | 'arena'>('lobby');
   const [mode, setMode] = useState<MatchMode>('solo');
-  const { deckStore, saveDecks } = useProfile();
+  const { profile, deckStore, saveDecks, upgradeCard } = useProfile();
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
 
   const activeDeck = deckStore.decks[deckStore.activeIndex]!;
@@ -122,14 +122,26 @@ export default function App() {
     onOnlineMatchStart: handleOnlineMatchStart,
   });
 
+  const {
+    stepLocalFrame,
+    playLocalCard,
+    activateLocalUltimate,
+  } = localMatch;
+  const {
+    getOnlineRenderState,
+    playOnlineCard,
+    activateOnlineUltimate,
+    leaveOnlineSession,
+  } = onlineMatch;
+
   const attemptPlaceCard = useCallback(
     (cardId: string, arenaX: number, arenaY: number): boolean => {
       if (modeRef.current === 'online') {
-        return onlineMatch.playOnlineCard(cardId, arenaX, arenaY);
+        return playOnlineCard(cardId, arenaX, arenaY);
       }
-      return localMatch.playLocalCard(cardId, arenaX, arenaY);
+      return playLocalCard(cardId, arenaX, arenaY);
     },
-    [onlineMatch, localMatch]
+    [playOnlineCard, playLocalCard]
   );
 
   const arenaInput = useArenaInput({
@@ -141,29 +153,34 @@ export default function App() {
 
   clearInputRef.current = arenaInput.clearInputState;
 
-  const { clearTransientFeedback, clearSelectionOnFinish, syncPreview } = arenaInput;
+  const {
+    clearInputState,
+    clearTransientFeedback,
+    clearSelectionOnFinish,
+    syncPreview,
+  } = arenaInput;
 
   const exitToMenu = useCallback(() => {
     audioEngine.playUiClick();
     audioEngine.setTimeStop(false);
-    arenaInput.clearInputState();
-    onlineMatch.leaveOnlineSession(modeRef.current === 'online');
+    clearInputState();
+    leaveOnlineSession(modeRef.current === 'online');
     setShowEndModal(false);
     setScreen('lobby');
-  }, [arenaInput, onlineMatch]);
+  }, [clearInputState, leaveOnlineSession]);
 
   const handleActivateUltimate = useCallback(
     (defId: string) => {
       if (modeRef.current === 'online') {
-        onlineMatch.activateOnlineUltimate(defId);
+        activateOnlineUltimate(defId);
         return;
       }
-      const updated = localMatch.activateLocalUltimate(defId);
+      const updated = activateLocalUltimate(defId);
       if (updated) {
         setHudState(extractHud(updated));
       }
     },
-    [onlineMatch, localMatch]
+    [activateOnlineUltimate, activateLocalUltimate]
   );
 
   useEffect(() => {
@@ -189,8 +206,8 @@ export default function App() {
       const currentMode = modeRef.current;
       const state =
         currentMode === 'online'
-          ? onlineMatch.getOnlineRenderState(now)
-          : localMatch.stepLocalFrame(currentMode, dt);
+          ? getOnlineRenderState(now)
+          : stepLocalFrame(currentMode, dt);
 
       syncPreview(renderer, state.status === 'playing');
       renderer.sync(state, dt);
@@ -220,8 +237,8 @@ export default function App() {
   }, [
     screen,
     mode,
-    localMatch,
-    onlineMatch,
+    stepLocalFrame,
+    getOnlineRenderState,
     clearTransientFeedback,
     clearSelectionOnFinish,
     syncPreview,
@@ -346,6 +363,15 @@ export default function App() {
           <DeckBuilderModal
             decks={deckStore.decks}
             activeIndex={deckStore.activeIndex}
+            playerCards={profile?.cards}
+            royalGold={profile?.royalGold}
+            onUpgradeCard={
+              profile
+                ? async (cardId) => {
+                    await upgradeCard(cardId);
+                  }
+                : undefined
+            }
             onSave={(nextDecks, nextActiveIndex) => {
               void saveDecks(nextDecks, nextActiveIndex);
               const nextActiveDeck = nextDecks[nextActiveIndex];

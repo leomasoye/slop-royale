@@ -1,5 +1,6 @@
 import { FX_EVENT_TTL } from '../constants.js';
 import { getCharacterDef } from '../characters/registry.js';
+import { getScaledCharacterStats } from '../progression/scaling.js';
 import {
   acquireHealTarget,
   acquireUnitTarget,
@@ -117,6 +118,7 @@ export function stepSimulation(state: GameState, dt: number): void {
     stepDrogonInfernoFx(state, unit, clampedDt);
 
     const def = getCharacterDef(unit.defId);
+    const scaled = getScaledCharacterStats(def, unit.level);
     const leoyUlt = isUnitLeoyTimeStop(unit);
     const drogonUlt = isUnitDrogonInferno(unit);
     const slowMult = unit.slowTimer > 0 ? unit.slowFactor : 1;
@@ -133,8 +135,8 @@ export function stepSimulation(state: GameState, dt: number): void {
       (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1) *
       slowMult;
     const effDamage = leoyUlt
-      ? Math.round(def.stats.damage * (def.ultimate?.damageMultiplier ?? 2.15))
-      : def.stats.damage;
+      ? Math.round(scaled.damage * (def.ultimate?.damageMultiplier ?? 2.15))
+      : scaled.damage;
 
     const healTarget =
       unit.tauntTimer > 0 ? null : acquireHealTarget(state, unit);

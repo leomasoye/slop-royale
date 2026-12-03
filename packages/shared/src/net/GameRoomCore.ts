@@ -27,11 +27,19 @@ export interface RoomSocket {
   readonly isOpen: boolean;
 }
 
+export interface SeatProgression {
+  ownedCardIds?: ReadonlySet<string> | readonly string[];
+  cardLevels?: Record<string, number>;
+  playerLevel?: number;
+}
+
 export interface SeatSnapshot {
   team: TeamId;
   sessionToken: string;
   userId?: string | null;
   deck: string[];
+  cardLevels?: Record<string, number>;
+  playerLevel?: number;
   ready: boolean;
   rematchVoted: boolean;
 }
@@ -48,6 +56,8 @@ interface PlayerSeat {
   userId: string | null;
   socket: RoomSocket | null;
   deck: string[];
+  cardLevels: Record<string, number>;
+  playerLevel: number;
   ready: boolean;
   connected: boolean;
   disconnectTimer: ReturnType<typeof setTimeout> | null;
@@ -112,18 +122,21 @@ export class GameRoomCore {
   private rematchVotes = new Set<TeamId>();
   private disposed = false;
   private hooks: GameRoomHooks;
+  private normalizeLevels: boolean;
 
   constructor(
     code: string,
     mode: RoomMode = 'private',
     hooks: GameRoomHooks = {},
-    createdAt = Date.now()
+    createdAt = Date.now(),
+    options?: { normalizeLevels?: boolean }
   ) {
     this.code = code.trim().toUpperCase();
     this.mode = mode;
     this.hooks = hooks;
     this.createdAt = createdAt;
     this.lastActivityAt = createdAt;
+    this.normalizeLevels = options?.normalizeLevels ?? true;
   }
 
   getPhase(): RoomPhase {
@@ -184,6 +197,8 @@ export class GameRoomCore {
       userId: typeof snap.userId === 'string' && snap.userId.length > 0 ? snap.userId : null,
       socket,
       deck: sanitizeDeck(snap.deck),
+      cardLevels: snap.cardLevels ? { ...snap.cardLevels } : {},
+      playerLevel: typeof snap.playerLevel === 'number' ? snap.playerLevel : 1,
       ready: snap.ready,
       connected: true,
       disconnectTimer: null,
@@ -211,6 +226,8 @@ export class GameRoomCore {
       sessionToken: seat.sessionToken,
       userId: seat.userId,
       deck: [...seat.deck],
+      cardLevels: { ...seat.cardLevels },
+      playerLevel: seat.playerLevel,
       ready: seat.ready,
       rematchVoted: this.rematchVotes.has(seat.team),
     });
@@ -286,7 +303,8 @@ export class GameRoomCore {
     socket: RoomSocket,
     deck?: string[],
     autoReady = false,
-    userId: string | null = null
+    userId: string | null = null,
+    progression?: SeatProgression
   ): PlayerSeat {
     this.touchActivity();
     if (this.seats[0]?.disconnectTimer) {
@@ -297,7 +315,9 @@ export class GameRoomCore {
       sessionToken: generateToken(),
       userId: typeof userId === 'string' && userId.length > 0 ? userId : null,
       socket,
-      deck: sanitizeDeck(deck),
+      deck: sanitizeDeck(deck, progression?.ownedCardIds),
+      cardLevels: progression?.cardLevels ? { ...progression.cardLevels } : {},
+      playerLevel: typeof progression?.playerLevel === 'number' ? progression.playerLevel : 1,
       ready: Boolean(autoReady),
       connected: true,
       disconnectTimer: null,
@@ -323,7 +343,8 @@ export class GameRoomCore {
     deck?: string[],
     sessionToken?: string,
     autoReady = false,
-    userId: string | null = null
+    userId: string | null = null,
+    progression?: SeatProgression
   ): PlayerSeat | { error: string } {
     this.touchActivity();
 
@@ -356,7 +377,9 @@ export class GameRoomCore {
       sessionToken: generateToken(),
       userId: typeof userId === 'string' && userId.length > 0 ? userId : null,
       socket,
-      deck: sanitizeDeck(deck),
+      deck: sanitizeDeck(deck, progression?.ownedCardIds),
+      cardLevels: progression?.cardLevels ? { ...progression.cardLevels } : {},
+      playerLevel: typeof progression?.playerLevel === 'number' ? progression.playerLevel : 1,
       ready: Boolean(autoReady),
       connected: true,
       disconnectTimer: null,
@@ -451,13 +474,19 @@ export class GameRoomCore {
     this.checkStartCountdown();
   }
 
-  updateDeck(team: TeamId, deck: string[]): void {
+  updateDeck(team: TeamId, deck: string[], progression?: SeatProgression): void {
     const seat = this.seats[team];
     if (!seat || !seat.connected) return;
     if (this.phase !== 'waiting' && this.phase !== 'finished') return;
 
     this.touchActivity();
-    seat.deck = sanitizeDeck(deck);
+    seat.deck = sanitizeDeck(deck, progression?.ownedCardIds);
+    if (progression?.cardLevels) {
+      seat.cardLevels = { ...progression.cardLevels };
+    }
+    if (typeof progression?.playerLevel === 'number') {
+      seat.playerLevel = progression.playerLevel;
+    }
     this.emitSeatState(seat);
     this.broadcastStatus();
   }
@@ -526,7 +555,11 @@ export class GameRoomCore {
     this.emitSeatState(s0);
     this.emitSeatState(s1);
 
-    this.state = createInitialGameState([s0.deck, s1.deck]);
+    this.state = createInitialGameState([s0.deck, s1.deck], {
+      cardLevels: [s0.cardLevels, s1.cardLevels],
+      playerLevels: [s0.playerLevel, s1.playerLevel],
+      normalizeLevels: this.normalizeLevels,
+    });
     this.setPhase('playing');
     this.broadcastState('MATCH_START');
     this.broadcastStatus();

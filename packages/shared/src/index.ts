@@ -1,6 +1,7 @@
 export * from './constants.js';
 export * from './characters/types.js';
 export * from './characters/registry.js';
+export * from './progression/index.js';
 export * from './deck.js';
 export * from './profile.js';
 export * from './engine/types.js';

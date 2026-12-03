@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { PlayerProfile } from '@slop-royale/shared';
+import type {
+  CardUpgradeResponse,
+  ChestOpenResponse,
+  PlayerProfile,
+} from '@slop-royale/shared';
 import {
   AuthApiError,
   bindGuestAccountApi,
@@ -19,6 +23,11 @@ import {
   registerAccountApi,
   saveProfileDecksApi,
 } from '../net/authApi';
+import {
+  claimDailyChestApi,
+  openChestApi,
+  upgradeCardApi,
+} from '../net/progressionApi';
 import {
   createDefaultDeckStore,
   loadDeckStore,
@@ -54,6 +63,10 @@ interface ProfileContextValue {
   login: (input: { identifier: string; password: string }) => Promise<PlayerProfile>;
   logout: () => Promise<void>;
   startGuestSession: () => Promise<PlayerProfile>;
+  claimDailyChest: () => Promise<ChestOpenResponse>;
+  openChest: (chestId: string) => Promise<ChestOpenResponse>;
+  upgradeCard: (cardId: string) => Promise<CardUpgradeResponse>;
+  refreshProfile: () => Promise<void>;
 }
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
@@ -104,7 +117,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         });
         applyServerProfile(guest);
       } catch (err) {
-        if (err instanceof AuthApiError && !err.isNetworkError) {
+        if (err instanceof AuthApiError && !err.isNetworkError && err.status < 500) {
           setStatus('signed_out');
           setSyncStatus('local_only');
           return;
@@ -215,6 +228,37 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     return guest;
   }, [applyServerProfile]);
 
+  const claimDailyChest = useCallback(async () => {
+    const res = await claimDailyChestApi();
+    applyServerProfile(res.profile);
+    return res;
+  }, [applyServerProfile]);
+
+  const openChest = useCallback(
+    async (chestId: string) => {
+      const res = await openChestApi(chestId);
+      applyServerProfile(res.profile);
+      return res;
+    },
+    [applyServerProfile]
+  );
+
+  const upgradeCard = useCallback(
+    async (cardId: string) => {
+      const res = await upgradeCardApi(cardId);
+      applyServerProfile(res.profile);
+      return res;
+    },
+    [applyServerProfile]
+  );
+
+  const refreshProfile = useCallback(async () => {
+    const me = await fetchAuthMe();
+    if (me.authenticated && me.profile) {
+      applyServerProfile(me.profile);
+    }
+  }, [applyServerProfile]);
+
   return (
     <ProfileContext.Provider
       value={{
@@ -229,6 +273,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         startGuestSession,
+        claimDailyChest,
+        openChest,
+        upgradeCard,
+        refreshProfile,
       }}
     >
       {children}

@@ -5,6 +5,7 @@ import {
 } from '../constants.js';
 import { getCharacterDef } from '../characters/registry.js';
 import type { TargetFilter, TargetLayer } from '../characters/types.js';
+import { getScaledCharacterStats } from '../progression/scaling.js';
 import {
   applySlow,
   ensureUnitStats,
@@ -608,8 +609,8 @@ export function stepUnitPounce(
           (e) => e.id === target.id && e.hp > 0
         );
         if (hitEnemy) {
-          const kbDist = def.ultimate?.knockbackDist ?? 72;
-          const kbDuration = 0.22;
+          const kbDist = def.ultimate?.knockbackDist ?? 64;
+          const kbDuration = 0.32;
           let kx = hitEnemy.x - unit.x;
           let ky = hitEnemy.y - unit.y;
           let kLen = Math.hypot(kx, ky);
@@ -635,7 +636,7 @@ export function stepUnitPounce(
         }
         unit.pounceReady = true;
         unit.pounceWalkTimer = 0;
-        unit.attackCooldown = 0.26 / Math.max(0.2, slowMult);
+        unit.attackCooldown = 0.55 / Math.max(0.2, slowMult);
       } else {
         unit.pounceReady = false;
         unit.pounceWalkTimer = 0;
@@ -704,6 +705,7 @@ export function stepUnitInRangeAttack(
       unit.isWindingUp = false;
       unit.windupTimer = 0;
       unit.attackCooldown = Math.max(0.05, effAttackInterval - effAttackWindup);
+      const scaled = getScaledCharacterStats(def, unit.level);
 
       if (unit.defId === 'viktor' && unit.ultTimer > 0) {
         unit.ultRevealTimer = 0.55;
@@ -729,7 +731,7 @@ export function stepUnitInRangeAttack(
           targetY: startY + dirY * 40,
           targetId: null,
           speed: 330,
-          damage: Math.round(def.stats.damage * mult),
+          damage: Math.round(scaled.damage * mult),
           splashRadius: 0,
           targetFilter: def.targeting.targets,
           piercing: true,
@@ -761,7 +763,7 @@ export function stepUnitInRangeAttack(
           targetY: startY + dirY * 50,
           targetId: null,
           speed: 460,
-          damage: Math.round(def.stats.damage * mult),
+          damage: Math.round(scaled.damage * mult),
           splashRadius: 0,
           targetFilter: def.targeting.targets,
           piercing: true,
@@ -774,7 +776,7 @@ export function stepUnitInRangeAttack(
           fromUltimate: true,
         };
         state.projectiles.push(proj);
-      } else if (healTarget && def.behaviors?.healAmount) {
+      } else if (healTarget && scaled.healAmount) {
         const shotAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
         state.projectiles.push({
           id: `p_${state.nextEntityId++}`,
@@ -789,7 +791,7 @@ export function stepUnitInRangeAttack(
           targetY: target.y,
           targetId: target.id,
           speed: 380,
-          damage: def.behaviors.healAmount,
+          damage: scaled.healAmount,
           splashRadius: 0,
           targetFilter: 'all',
         });
@@ -835,8 +837,8 @@ export function stepUnitInRangeAttack(
                       ? 340
                       : 310;
           const dmg = isPoisonShot
-            ? Math.round(def.stats.damage * (def.ultimate?.damageMultiplier ?? 1.4))
-            : def.stats.damage;
+            ? Math.round(scaled.damage * (def.ultimate?.damageMultiplier ?? 1.4))
+            : scaled.damage;
 
           const proj: ProjectileState = {
             id: `p_${state.nextEntityId++}`,
@@ -854,7 +856,7 @@ export function stepUnitInRangeAttack(
             splashRadius: def.behaviors.splashRadius ?? 0,
             targetFilter: def.targeting.targets,
             fromUltimate: isPoisonShot,
-            poisonDps: isPoisonShot ? (def.ultimate?.poisonDps ?? 85) : undefined,
+            poisonDps: isPoisonShot ? (scaled.poisonDps ?? def.ultimate?.poisonDps ?? 85) : undefined,
             poisonDuration: isPoisonShot
               ? (def.ultimate?.poisonDurationSec ?? 7)
               : undefined,

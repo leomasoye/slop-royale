@@ -2,46 +2,69 @@ import { DECK_SIZE, HAND_SIZE } from './constants.js';
 import { CHARACTER_REGISTRY, DEFAULT_DECK_IDS } from './characters/registry.js';
 import type { BotDifficulty, PlayerState } from './engine/types.js';
 
-/** Checks whether a deck has DECK_SIZE unique valid character IDs. */
-export function isValidDeck(deck: readonly string[]): boolean {
+function toOwnedSet(
+  ownedCardIds?: ReadonlySet<string> | readonly string[]
+): ReadonlySet<string> | null {
+  if (!ownedCardIds) return null;
+  if (ownedCardIds instanceof Set) return ownedCardIds;
+  return new Set(ownedCardIds as readonly string[]);
+}
+
+/** Checks whether a deck has DECK_SIZE unique valid (and optionally owned) character IDs. */
+export function isValidDeck(
+  deck: readonly string[],
+  ownedCardIds?: ReadonlySet<string> | readonly string[]
+): boolean {
   if (deck.length !== DECK_SIZE) return false;
+  const ownedSet = toOwnedSet(ownedCardIds);
   const seen = new Set<string>();
   for (const id of deck) {
     if (!CHARACTER_REGISTRY[id] || seen.has(id)) return false;
+    if (ownedSet && !ownedSet.has(id)) return false;
     seen.add(id);
   }
   return true;
 }
 
-/** Normalizes any deck into DECK_SIZE unique valid character IDs. */
-export function sanitizeDeck(deck?: readonly string[]): string[] {
+/** Normalizes any deck into DECK_SIZE unique valid character IDs, respecting ownership when provided. */
+export function sanitizeDeck(
+  deck?: readonly string[],
+  ownedCardIds?: ReadonlySet<string> | readonly string[]
+): string[] {
+  const ownedSet = toOwnedSet(ownedCardIds);
   const result: string[] = [];
   const seen = new Set<string>();
 
+  const tryAdd = (id: string, enforceOwned: boolean): boolean => {
+    if (!CHARACTER_REGISTRY[id] || seen.has(id)) return false;
+    if (enforceOwned && ownedSet && !ownedSet.has(id)) return false;
+    seen.add(id);
+    result.push(id);
+    return result.length === DECK_SIZE;
+  };
+
   if (deck) {
     for (const id of deck) {
-      if (CHARACTER_REGISTRY[id] && !seen.has(id)) {
-        seen.add(id);
-        result.push(id);
-        if (result.length === DECK_SIZE) return result;
-      }
+      if (tryAdd(id, true)) return result;
     }
   }
 
   for (const id of DEFAULT_DECK_IDS) {
-    if (CHARACTER_REGISTRY[id] && !seen.has(id)) {
-      seen.add(id);
-      result.push(id);
-      if (result.length === DECK_SIZE) return result;
+    if (tryAdd(id, true)) return result;
+  }
+
+  if (ownedSet) {
+    for (const id of ownedSet) {
+      if (tryAdd(id, true)) return result;
     }
   }
 
+  for (const id of DEFAULT_DECK_IDS) {
+    if (tryAdd(id, false)) return result;
+  }
+
   for (const id of Object.keys(CHARACTER_REGISTRY)) {
-    if (!seen.has(id)) {
-      seen.add(id);
-      result.push(id);
-      if (result.length === DECK_SIZE) return result;
-    }
+    if (tryAdd(id, false)) return result;
   }
 
   return result.slice(0, DECK_SIZE);

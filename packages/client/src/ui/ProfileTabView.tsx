@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { getCharacterDef } from '@slop-royale/shared';
+import {
+  getAllCharacters,
+  getCharacterDef,
+  getPlayerXpProgress,
+  getTowerMaxHpForPlayerLevel,
+} from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import type { AccountModalMode } from './AccountAuthModal';
 import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
+import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
 
 interface ProfileTabViewProps {
   activeDeckSlot: number;
@@ -28,6 +34,10 @@ export function ProfileTabView({
   const avatarDef = profile
     ? getCharacterDef(profile.avatarId)
     : getCharacterDef('leoy');
+  const xpProgress = profile ? getPlayerXpProgress(profile.xp) : null;
+  const totalCards = getAllCharacters().length;
+  const ownedCount = profile ? profile.cards.length : totalCards;
+  const towerHp = profile ? getTowerMaxHpForPlayerLevel(profile.level) : 2500;
 
   const handleGuestStart = async () => {
     setBusy(true);
@@ -210,19 +220,48 @@ export function ProfileTabView({
                 <div className="font-royal font-bold text-[9px] uppercase text-[#A09B8C]">
                   Or Royal
                 </div>
-                <div className="font-royal font-black text-sm text-[#FACC15] tabular-nums">
-                  {profile.royalGold}
+                <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#FACC15] tabular-nums">
+                  <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{profile.royalGold}</span>
                 </div>
               </div>
               <div className="royal-parchment rounded-xl p-2 text-center">
                 <div className="font-royal font-bold text-[9px] uppercase text-[#A09B8C]">
                   Cristaux
                 </div>
-                <div className="font-royal font-black text-sm text-[#0AC8B9] tabular-nums">
-                  {profile.transcendentCrystals}
+                <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#22D3EE] tabular-nums">
+                  <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{profile.transcendentCrystals}</span>
                 </div>
               </div>
             </div>
+
+            {xpProgress && (
+              <div className="royal-parchment rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-royal font-black uppercase text-[#C8AA6E]">
+                    Expérience · Niveau {profile.level}
+                  </span>
+                  <span className="font-royal font-bold text-[#0AC8B9] tabular-nums">
+                    {xpProgress.isMaxLevel
+                      ? 'Niveau MAX'
+                      : `${xpProgress.xpIntoLevel} / ${xpProgress.xpForNextLevel} XP`}
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#050B16] border border-[#785A28]/70 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#0AC8B9] via-[#38BDF8] to-[#FACC15] transition-all"
+                    style={{ width: `${Math.round(xpProgress.progressRatio * 100)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-[#A09B8C]">
+                  <span>Donjon : {towerHp} PV</span>
+                  <span>
+                    Collection : {ownedCount}/{totalCards} champions
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="royal-wood-panel rounded-2xl p-3.5 space-y-2.5">

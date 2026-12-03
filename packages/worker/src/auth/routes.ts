@@ -124,6 +124,26 @@ export async function handleAuthOrProfileRequest(
   }
 
   const isHttps = isSecureRequest(request);
+  try {
+    return await routeAuthOrProfileRequest(request, env, path, isHttps);
+  } catch (err) {
+    console.error('[auth/profile]', err);
+    return jsonError(
+      request,
+      env,
+      isHttps,
+      503,
+      'Service de profils temporairement indisponible.'
+    );
+  }
+}
+
+async function routeAuthOrProfileRequest(
+  request: Request,
+  env: Env,
+  path: string,
+  isHttps: boolean
+): Promise<Response> {
   const method = request.method.toUpperCase();
 
   if (method !== 'GET' && method !== 'HEAD') {

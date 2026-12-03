@@ -1,0 +1,336 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CHEST_SOURCE_LABELS,
+  CHEST_TIER_LABELS,
+  getCharacterDef,
+  type ChestOpenReward,
+} from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
+import { CardPortrait } from './CardPortrait';
+import {
+  ChestIcon,
+  RoyalGoldIcon,
+  TranscendentCrystalIcon,
+} from './CurrencyIcons';
+
+interface ChestOpeningModalProps {
+  reward: ChestOpenReward;
+  onClose: () => void;
+}
+
+type RevealItem =
+  | { kind: 'gold'; amount: number }
+  | { kind: 'crystals'; amount: number }
+  | {
+      kind: 'card';
+      cardId: string;
+      copies: number;
+      isNewUnlock: boolean;
+      totalCopies: number;
+      level: number;
+    }
+  | { kind: 'xp'; amount: number };
+
+export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
+  const items = useMemo<RevealItem[]>(() => {
+    const list: RevealItem[] = [{ kind: 'gold', amount: reward.royalGold }];
+    if (reward.transcendentCrystals > 0) {
+      list.push({ kind: 'crystals', amount: reward.transcendentCrystals });
+    }
+    for (const card of reward.cards) {
+      list.push({
+        kind: 'card',
+        cardId: card.cardId,
+        copies: card.copies,
+        isNewUnlock: card.isNewUnlock,
+        totalCopies: card.totalCopies,
+        level: card.level,
+      });
+    }
+    if (reward.xp > 0) {
+      list.push({ kind: 'xp', amount: reward.xp });
+    }
+    return list;
+  }, [reward]);
+
+  // -1 = closed chest ready to burst, 0..items.length-1 = revealing item by item, items.length = summary
+  const [step, setStep] = useState<number>(-1);
+  const [shaking, setShaking] = useState(false);
+
+  const isIntro = step < 0;
+  const isSummary = step >= items.length;
+  const currentItem = !isIntro && !isSummary ? items[step] : null;
+  const remainingCount = Math.max(0, items.length - Math.max(0, step + 1));
+
+  useEffect(() => {
+    audioEngine.playChestShake();
+    setShaking(true);
+    const t = window.setTimeout(() => setShaking(false), 450);
+    return () => window.clearTimeout(t);
+  }, [reward.chestId]);
+
+  const playSoundForItem = (item: RevealItem | undefined) => {
+    if (!item) return;
+    if (item.kind === 'card') {
+      audioEngine.playChestCardReveal(item.isNewUnlock);
+    } else if (item.kind === 'crystals') {
+      audioEngine.playChestCardReveal(true);
+    } else {
+      audioEngine.playUiClick();
+    }
+  };
+
+  const handleAdvance = () => {
+    if (isSummary) {
+      audioEngine.playUiClick();
+      onClose();
+      return;
+    }
+
+    if (isIntro) {
+      audioEngine.playChestOpen(reward.tier);
+      setStep(0);
+      playSoundForItem(items[0]);
+      return;
+    }
+
+    const next = step + 1;
+    setStep(next);
+    if (next < items.length) {
+      playSoundForItem(items[next]);
+    } else {
+      audioEngine.playUiClick();
+    }
+  };
+
+  const handleRevealAll = () => {
+    if (isIntro) {
+      audioEngine.playChestOpen(reward.tier);
+    } else {
+      audioEngine.playUiClick();
+    }
+    setStep(items.length);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/92 backdrop-blur-sm p-4"
+      onClick={handleAdvance}
+      role="dialog"
+      aria-modal="true"
+      aria-label={CHEST_TIER_LABELS[reward.tier]}
+    >
+      <div
+        className="w-full max-w-sm royal-wood-panel rounded-2xl p-4 space-y-4 hex-modal-in relative overflow-hidden"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleAdvance();
+        }}
+      >
+        <div className="text-center space-y-1">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#0AC8B9]">
+            {CHEST_SOURCE_LABELS[reward.source] ?? 'Récompense'}
+          </div>
+          <h2 className="font-royal font-black text-lg uppercase tracking-wider text-[#FAF0D7]">
+            {CHEST_TIER_LABELS[reward.tier]}
+          </h2>
+        </div>
+
+        {/* Scène centrale */}
+        <div className="min-h-[210px] flex flex-col items-center justify-center relative">
+          {isIntro && (
+            <div className="flex flex-col items-center gap-3">
+              <div className={shaking ? 'chest-shake' : ''}>
+                <ChestIcon tier={reward.tier} opened={false} className="w-28 h-28" />
+              </div>
+              <p className="font-royal font-bold text-xs uppercase tracking-wider text-[#FACC15] animate-pulse">
+                Touche pour ouvrir !
+              </p>
+            </div>
+          )}
+
+          {currentItem && (
+            <div
+              key={step}
+              className="w-full flex flex-col items-center gap-3 chest-card-pop"
+            >
+              {!isIntro && step === 0 && (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 pointer-events-none rounded-full bg-[radial-gradient(circle,rgba(250,204,21,0.35)_0%,transparent_70%)] chest-burst"
+                />
+              )}
+
+              {currentItem.kind === 'gold' && (
+                <div className="royal-parchment rounded-2xl px-6 py-5 flex flex-col items-center gap-2 border-[#FACC15]/65">
+                  <RoyalGoldIcon className="w-16 h-16" />
+                  <div className="font-royal font-black text-2xl text-[#FACC15] tabular-nums">
+                    +{currentItem.amount}
+                  </div>
+                  <div className="font-royal font-bold text-xs uppercase text-[#F0E6D2]">
+                    Or Royal
+                  </div>
+                </div>
+              )}
+
+              {currentItem.kind === 'crystals' && (
+                <div className="royal-parchment rounded-2xl px-6 py-5 flex flex-col items-center gap-2 border-[#22D3EE]/75">
+                  <TranscendentCrystalIcon className="w-16 h-16" />
+                  <div className="font-royal font-black text-2xl text-[#22D3EE] tabular-nums">
+                    +{currentItem.amount}
+                  </div>
+                  <div className="font-royal font-bold text-xs uppercase text-[#CDFAFA]">
+                    Cristaux Transcendants
+                  </div>
+                </div>
+              )}
+
+              {currentItem.kind === 'xp' && (
+                <div className="royal-parchment rounded-2xl px-6 py-5 flex flex-col items-center gap-2 border-[#0AC8B9]/65">
+                  <div className="w-14 h-14 rounded-full bg-[#0A323C] border-2 border-[#0AC8B9] flex items-center justify-center font-royal font-black text-lg text-[#CDFAFA]">
+                    XP
+                  </div>
+                  <div className="font-royal font-black text-2xl text-[#0AC8B9] tabular-nums">
+                    +{currentItem.amount}
+                  </div>
+                  <div className="font-royal font-bold text-xs uppercase text-[#F0E6D2]">
+                    Expérience Commandant
+                  </div>
+                </div>
+              )}
+
+              {currentItem.kind === 'card' && (() => {
+                const def = getCharacterDef(currentItem.cardId);
+                return (
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="relative w-32 h-40 rounded-xl p-1.5 flex flex-col justify-between royal-card-frame">
+                      {currentItem.isNewUnlock && (
+                        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full bg-[#0A323C] border border-[#0AC8B9] font-royal font-black text-[9px] uppercase text-[#CDFAFA] whitespace-nowrap shadow">
+                          Nouveau !
+                        </span>
+                      )}
+                      <div className="relative flex-1 min-h-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
+                        <CardPortrait
+                          cardArt={def.visuals.cardArt}
+                          alt={def.name}
+                          badge={def.visuals.placeholder.badge}
+                          sizes="128px"
+                        />
+                      </div>
+                      <div className="mt-1 rounded bg-[#091428]/95 border border-[#C8AA6E]/45 px-1.5 py-1 text-center leading-none">
+                        <div className="font-royal font-black text-xs text-[#FAF0D7] uppercase truncate">
+                          {def.name}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full royal-stone-bar font-royal font-black text-xs text-[#FACC15] tabular-nums">
+                        +{currentItem.copies} {currentItem.copies > 1 ? 'copies' : 'copie'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {isSummary && (
+            <div className="w-full space-y-2.5 chest-card-pop">
+              <div className="flex items-center justify-center gap-3">
+                <ChestIcon tier={reward.tier} opened className="w-12 h-12 shrink-0" />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="px-2 py-1 rounded-lg royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#FACC15] tabular-nums">
+                    <RoyalGoldIcon className="w-3.5 h-3.5" />
+                    +{reward.royalGold}
+                  </span>
+                  {reward.transcendentCrystals > 0 && (
+                    <span className="px-2 py-1 rounded-lg royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#22D3EE] tabular-nums">
+                      <TranscendentCrystalIcon className="w-3.5 h-3.5" />
+                      +{reward.transcendentCrystals}
+                    </span>
+                  )}
+                  <span className="px-2 py-1 rounded-lg royal-stone-bar font-royal font-black text-xs text-[#0AC8B9] tabular-nums">
+                    +{reward.xp} XP
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {reward.cards.map((c) => {
+                  const def = getCharacterDef(c.cardId);
+                  return (
+                    <div
+                      key={c.cardId}
+                      className="rounded-xl p-1.5 flex items-center gap-2 royal-card-frame"
+                    >
+                      <div className="w-10 h-10 shrink-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
+                        <CardPortrait
+                          cardArt={def.visuals.cardArt}
+                          alt={def.name}
+                          badge={def.visuals.placeholder.badge}
+                          sizes="40px"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-royal font-black text-[10px] text-[#FAF0D7] uppercase truncate">
+                          {def.name}
+                        </div>
+                        <div className="font-royal font-bold text-[10px] text-[#FACC15] tabular-nums">
+                          +{c.copies}{' '}
+                          {c.isNewUnlock && (
+                            <span className="text-[#0AC8B9] uppercase">· Nouveau</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div
+          className="flex items-center justify-between gap-2 pt-1"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {!isSummary ? (
+            <>
+              <button
+                type="button"
+                onClick={handleRevealAll}
+                className="px-3 py-2 rounded-xl royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#C8AA6E] cursor-pointer"
+              >
+                Tout révéler
+              </button>
+              <button
+                type="button"
+                onClick={handleAdvance}
+                className="flex-1 py-2.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
+              >
+                {isIntro
+                  ? 'Ouvrir'
+                  : remainingCount > 0
+                    ? `Suivant (${remainingCount})`
+                    : 'Voir le bilan'}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playUiClick();
+                onClose();
+              }}
+              className="w-full py-2.5 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase tracking-wider cursor-pointer"
+            >
+              Récupérer
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

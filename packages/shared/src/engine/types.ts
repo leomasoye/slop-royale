@@ -31,6 +31,7 @@ export interface UnitState {
   id: string;
   defId: string;
   team: TeamId;
+  level: number;
   x: number;
   y: number;
   vx: number;
@@ -186,8 +187,10 @@ export interface PlayerMatchStats {
 
 export interface PlayerState {
   team: TeamId;
+  playerLevel: number;
   cash: number;
   deck: string[];
+  cardLevels: Record<string, number>;
   hand: string[];
   queue: string[];
   ultimateCharges: Record<string, number>;
@@ -218,6 +221,7 @@ export interface ZoneEffect {
 
 export interface GameState {
   arenaMode: ArenaMode;
+  normalizeLevels: boolean;
   tick: number;
   elapsed: number;
   timeRemaining: number;

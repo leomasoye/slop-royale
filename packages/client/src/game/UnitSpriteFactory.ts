@@ -1047,7 +1047,7 @@ export class UnitSpriteFactory {
     }
 
     if (!isFrozen && unit.knockbackTimer > 0) {
-      const kbNorm = Math.min(1, unit.knockbackTimer / 0.22);
+      const kbNorm = Math.min(1, unit.knockbackTimer / 0.32);
       const hop = Math.sin(kbNorm * Math.PI);
       offsetY -= hop * 16;
       rot += (unit.knockbackVx >= 0 ? 1 : -1) * 0.22 * hop;

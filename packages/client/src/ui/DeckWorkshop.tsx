@@ -1,17 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CARD_MAX_LEVEL,
   DECK_SIZE,
   DEFAULT_DECK_IDS,
+  UNLOCK_ARENA_LABELS,
+  canUpgradeCard,
   getAllCharacters,
   getAverageDeckCost,
+  getCardUpgradeCost,
   getCharacterDef,
+  getScaledCharacterStats,
   isValidDeck,
   sanitizeDeck,
   type CharacterDef,
+  type PlayerCardState,
 } from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
 import type { DeckSyncStatus } from '../context/ProfileContext';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
+import { RoyalGoldIcon } from './CurrencyIcons';
 
 interface DeckWorkshopProps {
   decks: string[][];
@@ -20,6 +28,9 @@ interface DeckWorkshopProps {
   onSave: (nextDecks: string[][], nextActiveIndex: number) => void;
   onClose?: () => void;
   syncStatus?: DeckSyncStatus;
+  playerCards?: PlayerCardState[];
+  royalGold?: number;
+  onUpgradeCard?: (cardId: string) => Promise<void>;
 }
 
 function formatTargetsLabel(def: CharacterDef): string {
@@ -48,10 +59,8 @@ function formatSpeedLabel(speed: number): string {
   return 'Très rapide';
 }
 
-function getDps(def: CharacterDef): number {
-  return def.stats.attackInterval > 0
-    ? Math.round(def.stats.damage / def.stats.attackInterval)
-    : 0;
+function getDps(damage: number, attackInterval: number): number {
+  return attackInterval > 0 ? Math.round(damage / attackInterval) : 0;
 }
 
 function decksEqual(a: string[][], b: string[][]): boolean {
@@ -74,8 +83,21 @@ export function DeckWorkshop({
   onSave,
   onClose,
   syncStatus,
+  playerCards,
+  royalGold = 0,
+  onUpgradeCard,
 }: DeckWorkshopProps) {
   const allChars = getAllCharacters();
+  const hasProgression = Array.isArray(playerCards) && playerCards.length > 0;
+  const cardStateMap = useMemo(
+    () => new Map((playerCards ?? []).map((c) => [c.cardId, c] as const)),
+    [playerCards]
+  );
+  const ownedSet = useMemo(
+    () => (hasProgression ? new Set(cardStateMap.keys()) : undefined),
+    [hasProgression, cardStateMap]
+  );
+
   const [draftDecks, setDraftDecks] = useState<string[][]>(() =>
     decks.map((d) => [...d])
   );
@@ -84,11 +106,12 @@ export function DeckWorkshop({
     () => decks[activeIndex]?.[0] ?? allChars[0]?.id ?? ''
   );
   const [pendingSwapCardId, setPendingSwapCardId] = useState<string | null>(null);
+  const [upgradingId, setUpgradingId] = useState<string | null>(null);
+  const [upgradeError, setUpgradeError] = useState<string | null>(null);
   const lastSavedKeyRef = useRef<string>(
     JSON.stringify({ decks, activeIndex })
   );
 
-  // Sync external deck changes (e.g. account login/logout) in inline mode without looping
   useEffect(() => {
     if (mode !== 'inline') return;
     const incomingKey = JSON.stringify({ decks, activeIndex });
@@ -100,8 +123,8 @@ export function DeckWorkshop({
   }, [decks, activeIndex, mode]);
 
   const currentDeck = draftDecks[slotIndex] ?? [];
-  const currentValid = isValidDeck(currentDeck);
-  const allValid = draftDecks.every((d) => isValidDeck(d));
+  const currentValid = isValidDeck(currentDeck, ownedSet);
+  const allValid = draftDecks.every((d) => isValidDeck(d, ownedSet));
   const avgCost = getAverageDeckCost(currentDeck);
 
   const inspectedDef: CharacterDef | undefined =
@@ -109,10 +132,31 @@ export function DeckWorkshop({
   const isInspectedEquipped = inspectedDef
     ? currentDeck.includes(inspectedDef.id)
     : false;
+  const inspectedCardState = inspectedDef
+    ? cardStateMap.get(inspectedDef.id)
+    : undefined;
+  const isInspectedOwned = !hasProgression || Boolean(inspectedCardState);
+  const inspectedLevel = inspectedCardState?.level ?? 1;
+  const inspectedScaled = inspectedDef
+    ? getScaledCharacterStats(inspectedDef, inspectedLevel)
+    : null;
+  const inspectedNextScaled =
+    inspectedDef && inspectedLevel < CARD_MAX_LEVEL
+      ? getScaledCharacterStats(inspectedDef, inspectedLevel + 1)
+      : null;
+  const inspectedUpgradeCost =
+    inspectedDef && inspectedCardState
+      ? getCardUpgradeCost(inspectedCardState.level)
+      : null;
+  const inspectedCanUpgrade =
+    Boolean(onUpgradeCard) &&
+    Boolean(inspectedDef) &&
+    Boolean(inspectedCardState) &&
+    canUpgradeCard(inspectedCardState, royalGold);
 
   const commitIfInline = (nextDecks: string[][], nextSlot: number) => {
     if (mode !== 'inline') return;
-    if (!nextDecks.every((d) => isValidDeck(d))) return;
+    if (!nextDecks.every((d) => isValidDeck(d, ownedSet))) return;
     const nextKey = JSON.stringify({ decks: nextDecks, activeIndex: nextSlot });
     if (nextKey === lastSavedKeyRef.current) return;
     lastSavedKeyRef.current = nextKey;
@@ -147,6 +191,7 @@ export function DeckWorkshop({
   };
 
   const handleAddOrInitiateSwap = (cardId: string) => {
+    if (ownedSet && !ownedSet.has(cardId)) return;
     if (currentDeck.includes(cardId)) return;
     if (currentDeck.length < DECK_SIZE) {
       setPendingSwapCardId(null);
@@ -159,6 +204,10 @@ export function DeckWorkshop({
   const handleSwapSlot = (targetIdx: number) => {
     if (!pendingSwapCardId) return;
     const replacementId = pendingSwapCardId;
+    if (ownedSet && !ownedSet.has(replacementId)) {
+      setPendingSwapCardId(null);
+      return;
+    }
     setPendingSwapCardId(null);
     updateCurrentDeck((prev) => {
       if (prev.includes(replacementId)) return prev;
@@ -171,26 +220,212 @@ export function DeckWorkshop({
 
   const handleRandomDeck = () => {
     setPendingSwapCardId(null);
-    const pool = allChars.map((c) => c.id);
+    const pool = allChars
+      .filter((c) => !ownedSet || ownedSet.has(c.id))
+      .map((c) => c.id);
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       const tmp = pool[i]!;
       pool[i] = pool[j]!;
       pool[j] = tmp;
     }
-    const next = sanitizeDeck(pool.slice(0, DECK_SIZE));
+    const next = sanitizeDeck(pool.slice(0, DECK_SIZE), ownedSet);
     updateCurrentDeck(() => next);
     if (next[0]) setInspectedId(next[0]);
   };
 
   const handleDefaultDeck = () => {
     setPendingSwapCardId(null);
-    const next = sanitizeDeck(DEFAULT_DECK_IDS);
+    const next = sanitizeDeck(DEFAULT_DECK_IDS, ownedSet);
     updateCurrentDeck(() => next);
     if (next[0]) setInspectedId(next[0]);
   };
 
+  const handleUpgrade = async (cardId: string) => {
+    if (!onUpgradeCard || upgradingId) return;
+    setUpgradeError(null);
+    setUpgradingId(cardId);
+    try {
+      await onUpgradeCard(cardId);
+      audioEngine.playCardUpgrade();
+    } catch (err) {
+      setUpgradeError(
+        err instanceof Error ? err.message : 'Amélioration impossible.'
+      );
+    } finally {
+      setUpgradingId(null);
+    }
+  };
+
   const missingCount = Math.max(0, DECK_SIZE - currentDeck.length);
+  const ownedChars = hasProgression
+    ? allChars.filter((c) => ownedSet?.has(c.id))
+    : allChars;
+  const lockedChars = hasProgression
+    ? allChars.filter((c) => !ownedSet?.has(c.id))
+    : [];
+
+  const renderCollectionCard = (char: CharacterDef, isLocked: boolean) => {
+    const equipped = currentDeck.includes(char.id);
+    const isInspected = inspectedDef?.id === char.id;
+    const isSwapSource = pendingSwapCardId === char.id;
+    const cardState = cardStateMap.get(char.id);
+    const lv = cardState?.level ?? 1;
+    const scaled = getScaledCharacterStats(char, lv);
+    const upgradeCost = cardState
+      ? getCardUpgradeCost(cardState.level)
+      : null;
+    const readyToUpgrade =
+      !isLocked &&
+      Boolean(onUpgradeCard) &&
+      canUpgradeCard(cardState, royalGold);
+    const copyRatio =
+      cardState && upgradeCost
+        ? Math.min(1, cardState.copies / Math.max(1, upgradeCost.copies))
+        : 1;
+
+    return (
+      <button
+        key={char.id}
+        type="button"
+        onClick={() => {
+          audioEngine.playUiClick();
+          setUpgradeError(null);
+          setInspectedId(char.id);
+          if (isLocked) {
+            setPendingSwapCardId(null);
+            return;
+          }
+          if (equipped) {
+            setPendingSwapCardId(null);
+          } else {
+            handleAddOrInitiateSwap(char.id);
+          }
+        }}
+        className={[
+          'relative flex flex-col gap-1.5 rounded-xl p-2 text-left cursor-pointer transition-transform min-w-0',
+          isSwapSource || isInspected
+            ? 'royal-card-frame-selected -translate-y-0.5'
+            : 'royal-card-frame hover:border-[#C8AA6E]',
+          isLocked ? 'opacity-75' : equipped ? 'opacity-95' : '',
+        ].join(' ')}
+      >
+        {equipped && !isLocked && (
+          <span
+            title="Dans le deck"
+            className="absolute -top-1.5 left-1 z-20 w-5 h-5 rounded-full bg-[#0A323C] border border-[#0AC8B9] text-[#CDFAFA] font-royal font-black text-[10px] flex items-center justify-center shadow"
+          >
+            ✓
+          </span>
+        )}
+        {isLocked && (
+          <span
+            title="Carte verrouillée"
+            className="absolute -top-1.5 left-1 z-20 px-1.5 h-5 rounded-full bg-[#1E293B] border border-[#94A3B8]/60 text-[#CBD5E1] font-royal font-black text-[8.5px] uppercase flex items-center justify-center shadow"
+          >
+            Verrouillé
+          </span>
+        )}
+
+        <span className="absolute -top-1.5 right-1 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
+          <span>{char.cost}</span>
+          <BronzeCoinIcon className="w-2.5 h-2.5" />
+        </span>
+
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className={[
+              'relative w-12 h-12 shrink-0 rounded-md overflow-hidden border border-[#785A28]/70 bg-[#060D1A]',
+              isLocked ? 'grayscale contrast-75' : '',
+            ].join(' ')}
+          >
+            <CardPortrait
+              cardArt={char.visuals.cardArt}
+              alt={char.name}
+              badge={char.visuals.placeholder.badge}
+              sizes="56px"
+            />
+            {!isLocked && hasProgression && (
+              <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-[#091428]/90 border-t border-l border-[#C8AA6E]/70 font-royal font-black text-[8px] text-[#FAF0D7] leading-tight">
+                N.{lv}
+              </span>
+            )}
+          </div>
+
+          <div className="flex-1 min-w-0 pr-2">
+            <div className="flex items-center gap-1 min-w-0">
+              <span
+                className={[
+                  'font-royal font-black text-xs uppercase truncate',
+                  isSwapSource || isInspected
+                    ? 'text-[#CDFAFA]'
+                    : 'text-[#F0E6D2]',
+                ].join(' ')}
+              >
+                {char.name}
+              </span>
+              {char.targeting.layer === 'air' && (
+                <span className="px-1 py-[1px] rounded bg-[#0A323C] border border-[#0AC8B9]/70 font-royal font-bold text-[8px] uppercase text-[#CDFAFA] shrink-0">
+                  Vol
+                </span>
+              )}
+            </div>
+            <div className="text-[10px] font-semibold text-[#C8AA6E] truncate">
+              {char.roleTag}
+            </div>
+          </div>
+        </div>
+
+        {/* Barre de copies / progression */}
+        {!isLocked && hasProgression && cardState && (
+          <div className="space-y-0.5">
+            <div className="flex items-center justify-between text-[9px] font-royal font-bold">
+              <span className={readyToUpgrade ? 'text-[#FACC15]' : 'text-[#A09B8C]'}>
+                {upgradeCost
+                  ? readyToUpgrade
+                    ? 'Améliorable !'
+                    : 'Copies'
+                  : 'Niveau MAX'}
+              </span>
+              <span className="text-[#FAF0D7] tabular-nums">
+                {upgradeCost
+                  ? `${cardState.copies}/${upgradeCost.copies}`
+                  : 'MAX'}
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[#050B16] border border-[#785A28]/50 overflow-hidden">
+              <div
+                className={[
+                  'h-full transition-all',
+                  readyToUpgrade
+                    ? 'bg-gradient-to-r from-[#22C55E] to-[#FACC15]'
+                    : 'bg-gradient-to-r from-[#0AC8B9] to-[#38BDF8]',
+                ].join(' ')}
+                style={{ width: `${Math.round(copyRatio * 100)}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="w-full rounded-md bg-[#060D1A]/85 border border-[#785A28]/50 px-1.5 py-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-[#F0E6D2]">
+          <div className="flex items-center justify-between gap-1 min-w-0">
+            <span className="font-royal font-bold text-[8.5px] uppercase text-[#A09B8C]">
+              PV
+            </span>
+            <span className="font-royal font-black tabular-nums">{scaled.hp}</span>
+          </div>
+          <div className="flex items-center justify-between gap-1 min-w-0">
+            <span className="font-royal font-bold text-[8.5px] uppercase text-[#A09B8C]">
+              Dég.
+            </span>
+            <span className="font-royal font-black text-[#C8AA6E] tabular-nums">
+              {scaled.damage}
+            </span>
+          </div>
+        </div>
+      </button>
+    );
+  };
 
   const workshopBody = (
     <div className={mode === 'modal' ? 'space-y-3' : 'space-y-3.5'}>
@@ -274,6 +509,7 @@ export function DeckWorkshop({
             const def = getCharacterDef(cardId);
             const isInspected = inspectedDef?.id === cardId;
             const isSwapTarget = pendingSwapCardId !== null;
+            const lv = cardStateMap.get(cardId)?.level ?? 1;
 
             return (
               <div
@@ -329,6 +565,11 @@ export function DeckWorkshop({
                     badge={def.visuals.placeholder.badge}
                     sizes="88px"
                   />
+                  {hasProgression && (
+                    <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-[#091428]/90 border-t border-l border-[#C8AA6E]/70 font-royal font-black text-[8px] text-[#FAF0D7] leading-tight">
+                      N.{lv}
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-1 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/45 px-1 py-0.5 text-center leading-none">
@@ -388,10 +629,15 @@ export function DeckWorkshop({
       </div>
 
       {/* Fiche arcanique détaillée du combattant inspecté */}
-      {inspectedDef && (
+      {inspectedDef && inspectedScaled && (
         <div className="royal-parchment rounded-xl p-3 space-y-2.5">
           <div className="flex items-center gap-3">
-            <div className="w-[82px] h-[82px] shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E]/70 bg-[#060D1A] shadow">
+            <div
+              className={[
+                'relative w-[82px] h-[82px] shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E]/70 bg-[#060D1A] shadow',
+                !isInspectedOwned ? 'grayscale contrast-75' : '',
+              ].join(' ')}
+            >
               <CardPortrait
                 cardArt={inspectedDef.visuals.cardArt}
                 alt={inspectedDef.name}
@@ -399,6 +645,11 @@ export function DeckWorkshop({
                 sizes="96px"
                 fallbackClassName="text-sm"
               />
+              {isInspectedOwned && hasProgression && (
+                <span className="absolute bottom-0 right-0 px-1.5 py-0.5 rounded-tl bg-[#091428]/95 border-t border-l border-[#C8AA6E]/80 font-royal font-black text-[9px] text-[#FAF0D7] leading-none">
+                  Niv. {inspectedLevel}
+                </span>
+              )}
             </div>
 
             <div className="flex-1 min-w-0 space-y-1">
@@ -423,27 +674,14 @@ export function DeckWorkshop({
                       : 'bg-[#112038] border-[#785A28]/70 text-[#F0E6D2]',
                   ].join(' ')}
                 >
-                  {inspectedDef.targeting.layer === 'air'
-                    ? 'Aérien (Vol)'
-                    : 'Terrestre (Sol)'}
+                  {inspectedDef.targeting.layer === 'air' ? 'Aérien' : 'Sol'}
                 </span>
                 <span className="px-1.5 py-0.5 rounded border bg-[#112038] border-[#785A28]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#F0E6D2]">
                   Cibles : {formatTargetsLabel(inspectedDef)}
                 </span>
-                {inspectedDef.behaviors?.multiTargetCount &&
-                  inspectedDef.behaviors.multiTargetCount > 1 && (
-                    <span className="px-1.5 py-0.5 rounded border bg-[#064E3B]/85 border-[#34D399]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#A7F3D0]">
-                      ×{inspectedDef.behaviors.multiTargetCount} Cibles
-                    </span>
-                  )}
-                {inspectedDef.behaviors?.splashRadius && (
-                  <span className="px-1.5 py-0.5 rounded border bg-[#4C0519]/80 border-[#C8AA6E]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#FDE68A]">
-                    Zone {inspectedDef.behaviors.splashRadius}px
-                  </span>
-                )}
-                {inspectedDef.behaviors?.healAmount && (
+                {inspectedScaled.healAmount && (
                   <span className="px-1.5 py-0.5 rounded border bg-[#064E3B]/85 border-[#34D399]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#A7F3D0]">
-                    Soin {inspectedDef.behaviors.healAmount}
+                    Soin {inspectedScaled.healAmount}
                   </span>
                 )}
               </div>
@@ -456,7 +694,12 @@ export function DeckWorkshop({
                 PV
               </div>
               <div className="font-royal font-black text-xs text-[#F0E6D2] tabular-nums">
-                {inspectedDef.stats.hp}
+                {inspectedScaled.hp}
+                {isInspectedOwned && inspectedNextScaled && (
+                  <span className="text-[10px] text-[#4ADE80] ml-1">
+                    +{inspectedNextScaled.hp - inspectedScaled.hp}
+                  </span>
+                )}
               </div>
               <div className="text-[10px] font-medium text-[#A09B8C] leading-tight">
                 {inspectedDef.targeting.layer === 'air' ? 'Aérien' : 'Terrestre'}
@@ -468,17 +711,20 @@ export function DeckWorkshop({
                 Dégâts
               </div>
               <div className="font-royal font-black text-xs text-[#F0E6D2] tabular-nums">
-                {inspectedDef.stats.damage}
+                {inspectedScaled.damage}
+                {isInspectedOwned && inspectedNextScaled && (
+                  <span className="text-[10px] text-[#4ADE80] ml-1">
+                    +{inspectedNextScaled.damage - inspectedScaled.damage}
+                  </span>
+                )}
               </div>
               <div className="text-[10px] font-medium text-[#A09B8C] leading-tight">
-                {inspectedDef.behaviors?.healAmount
-                  ? `Soin ${inspectedDef.behaviors.healAmount}`
-                  : inspectedDef.behaviors?.splashRadius
-                    ? `Zone ${inspectedDef.behaviors.splashRadius}`
-                    : inspectedDef.behaviors?.multiTargetCount &&
-                        inspectedDef.behaviors.multiTargetCount > 1
-                      ? `${inspectedDef.behaviors.multiTargetCount} flèches`
-                      : 'Monocible'}
+                {inspectedDef.behaviors?.splashRadius
+                  ? `Zone ${inspectedDef.behaviors.splashRadius}`
+                  : inspectedDef.behaviors?.multiTargetCount &&
+                      inspectedDef.behaviors.multiTargetCount > 1
+                    ? `${inspectedDef.behaviors.multiTargetCount} flèches`
+                    : 'Monocible'}
               </div>
             </div>
 
@@ -487,7 +733,7 @@ export function DeckWorkshop({
                 DPS
               </div>
               <div className="font-royal font-black text-xs text-[#0AC8B9] tabular-nums">
-                {getDps(inspectedDef)} /s
+                {getDps(inspectedScaled.damage, inspectedDef.stats.attackInterval)} /s
               </div>
               <div className="text-[10px] font-medium text-[#A09B8C] leading-tight">
                 {inspectedDef.stats.attackInterval.toFixed(2)}s / coup
@@ -549,169 +795,127 @@ export function DeckWorkshop({
             </div>
           )}
 
-          <div className="flex justify-end">
-            {isInspectedEquipped ? (
-              <button
-                type="button"
-                onClick={() => handleRemoveCard(inspectedDef.id)}
-                className="px-3 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer"
-              >
-                Retirer du Deck
-              </button>
-            ) : currentDeck.length < DECK_SIZE ? (
-              <button
-                type="button"
-                onClick={() => handleAddOrInitiateSwap(inspectedDef.id)}
-                className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
-              >
-                Ajouter au Deck
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleAddOrInitiateSwap(inspectedDef.id)}
-                className="px-3 py-1.5 rounded-lg royal-blue-btn font-royal font-bold text-xs uppercase cursor-pointer"
-              >
-                {pendingSwapCardId === inspectedDef.id
-                  ? 'Annuler le remplacement'
-                  : 'Remplacer une carte'}
-              </button>
+          {/* Barre d'amélioration & Équipement */}
+          {hasProgression && !isInspectedOwned && (
+            <div className="rounded-lg bg-[#091428]/95 border border-[#94A3B8]/40 px-3 py-2 text-xs text-[#CBD5E1] flex items-center justify-between gap-2">
+              <span>
+                Déblocable via :{' '}
+                <strong className="text-[#FAF0D7]">
+                  {UNLOCK_ARENA_LABELS[inspectedDef.unlockArenaId] ?? 'Coffres'}
+                </strong>
+              </span>
+              <span className="font-royal font-bold text-[10px] uppercase text-[#94A3B8] shrink-0">
+                Verrouillé
+              </span>
+            </div>
+          )}
+
+          {upgradeError && (
+            <div className="rounded-lg bg-[#4C0519]/90 border border-[#FB7185]/60 px-2.5 py-1.5 text-[11px] font-semibold text-[#FFE4E6]">
+              {upgradeError}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {isInspectedOwned && hasProgression && inspectedCardState && (
+              inspectedUpgradeCost ? (
+                <button
+                  type="button"
+                  disabled={!inspectedCanUpgrade || upgradingId !== null}
+                  onClick={() => void handleUpgrade(inspectedDef.id)}
+                  className={[
+                    'px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed',
+                    inspectedCanUpgrade ? 'royal-gold-btn hex-shimmer' : 'royal-stone-bar text-[#A09B8C]',
+                  ].join(' ')}
+                >
+                  <span>
+                    {upgradingId === inspectedDef.id
+                      ? 'Amélioration…'
+                      : `Améliorer N.${inspectedLevel + 1}`}
+                  </span>
+                  <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="tabular-nums">{inspectedUpgradeCost.royalGold}</span>
+                  <span className="text-[9.5px] opacity-80 tabular-nums">
+                    (+{inspectedUpgradeCost.xpGain} XP)
+                  </span>
+                </button>
+              ) : (
+                <span className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-black text-[10px] uppercase text-[#FACC15]">
+                  Niveau Maximum
+                </span>
+              )
             )}
+
+            <div className="ml-auto">
+              {!isInspectedOwned ? null : isInspectedEquipped ? (
+                <button
+                  type="button"
+                  onClick={() => handleRemoveCard(inspectedDef.id)}
+                  className="px-3 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer"
+                >
+                  Retirer du Deck
+                </button>
+              ) : currentDeck.length < DECK_SIZE ? (
+                <button
+                  type="button"
+                  onClick={() => handleAddOrInitiateSwap(inspectedDef.id)}
+                  className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
+                >
+                  Ajouter au Deck
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleAddOrInitiateSwap(inspectedDef.id)}
+                  className="px-3 py-1.5 rounded-lg royal-blue-btn font-royal font-bold text-xs uppercase cursor-pointer"
+                >
+                  {pendingSwapCardId === inspectedDef.id
+                    ? 'Annuler le remplacement'
+                    : 'Remplacer une carte'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Collection complète des combattants avec stats visibles */}
+      {/* Collection des champions possédés */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-            Combattants ({allChars.length})
+            {hasProgression
+              ? `Possédés (${ownedChars.length}/${allChars.length})`
+              : `Combattants (${allChars.length})`}
           </span>
           <span className="text-[11px] font-medium text-[#A09B8C] truncate">
             {currentDeck.length < DECK_SIZE
               ? 'Touche une carte pour l’ajouter'
-              : 'Touche une carte pour inspecter / remplacer'}
+              : 'Touche pour inspecter / remplacer'}
           </span>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          {allChars.map((char) => {
-            const equipped = currentDeck.includes(char.id);
-            const isInspected = inspectedDef?.id === char.id;
-            const isSwapSource = pendingSwapCardId === char.id;
-
-            return (
-              <button
-                key={char.id}
-                type="button"
-                onClick={() => {
-                  setInspectedId(char.id);
-                  if (equipped) {
-                    setPendingSwapCardId(null);
-                  } else {
-                    handleAddOrInitiateSwap(char.id);
-                  }
-                }}
-                className={[
-                  'relative flex flex-col gap-1.5 rounded-xl p-2 text-left cursor-pointer transition-transform min-w-0',
-                  isSwapSource || isInspected
-                    ? 'royal-card-frame-selected -translate-y-0.5'
-                    : 'royal-card-frame hover:border-[#C8AA6E]',
-                  equipped ? 'opacity-95' : '',
-                ].join(' ')}
-              >
-                {equipped && (
-                  <span
-                    title="Dans le deck"
-                    className="absolute -top-1.5 left-1 z-20 w-5 h-5 rounded-full bg-[#0A323C] border border-[#0AC8B9] text-[#CDFAFA] font-royal font-black text-[10px] flex items-center justify-center shadow"
-                  >
-                    ✓
-                  </span>
-                )}
-
-                <span className="absolute -top-1.5 right-1 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
-                  <span>{char.cost}</span>
-                  <BronzeCoinIcon className="w-2.5 h-2.5" />
-                </span>
-
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-12 h-12 shrink-0 rounded-md overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
-                    <CardPortrait
-                      cardArt={char.visuals.cardArt}
-                      alt={char.name}
-                      badge={char.visuals.placeholder.badge}
-                      sizes="56px"
-                    />
-                  </div>
-
-                  <div className="flex-1 min-w-0 pr-2">
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span
-                        className={[
-                          'font-royal font-black text-xs uppercase truncate',
-                          isSwapSource || isInspected
-                            ? 'text-[#CDFAFA]'
-                            : 'text-[#F0E6D2]',
-                        ].join(' ')}
-                      >
-                        {char.name}
-                      </span>
-                      {char.targeting.layer === 'air' && (
-                        <span className="px-1 py-[1px] rounded bg-[#0A323C] border border-[#0AC8B9]/70 font-royal font-bold text-[8px] uppercase text-[#CDFAFA] shrink-0">
-                          Vol
-                        </span>
-                      )}
-                      {char.ultimate && (
-                        <span className="px-1 py-[1px] rounded bg-[#422006] border border-[#EAB308]/70 font-royal font-bold text-[8px] uppercase text-[#FEF08A] shrink-0">
-                          Ult
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] font-semibold text-[#C8AA6E] truncate">
-                      {char.roleTag}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="w-full rounded-md bg-[#060D1A]/85 border border-[#785A28]/50 px-1.5 py-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-[#F0E6D2]">
-                  <div className="flex items-center justify-between gap-1 min-w-0">
-                    <span className="font-royal font-bold text-[8.5px] uppercase text-[#A09B8C]">
-                      PV
-                    </span>
-                    <span className="font-royal font-black tabular-nums">
-                      {char.stats.hp}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-1 min-w-0">
-                    <span className="font-royal font-bold text-[8.5px] uppercase text-[#A09B8C]">
-                      Dég.
-                    </span>
-                    <span className="font-royal font-black text-[#C8AA6E] tabular-nums">
-                      {char.stats.damage}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-1 min-w-0">
-                    <span className="font-royal font-bold text-[8.5px] uppercase text-[#A09B8C]">
-                      Dist.
-                    </span>
-                    <span className="font-royal font-black text-[#0AC8B9] truncate">
-                      {formatRangeLabel(char.stats.range)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-1 min-w-0">
-                    <span className="font-royal font-bold text-[8.5px] uppercase text-[#A09B8C]">
-                      Vit.
-                    </span>
-                    <span className="font-royal font-black truncate">
-                      {formatSpeedLabel(char.stats.moveSpeed)}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+          {ownedChars.map((char) => renderCollectionCard(char, false))}
         </div>
       </div>
+
+      {/* Champions à débloquer */}
+      {lockedChars.length > 0 && (
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="font-royal font-black text-xs uppercase tracking-wider text-[#94A3B8]">
+              À débloquer ({lockedChars.length})
+            </span>
+            <span className="text-[11px] font-medium text-[#A09B8C] truncate">
+              Trouvables dans les coffres
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {lockedChars.map((char) => renderCollectionCard(char, true))}
+          </div>
+        </div>
+      )}
     </div>
   );
 

@@ -1,5 +1,6 @@
 import {
   ARENA_WIDTH,
+  type ChestTier,
   type ImpactMaterial,
   type ProjectileState,
   type UltimateAudioKind,
@@ -1590,6 +1591,150 @@ class SlopAudioEngine {
       duration: 0.08,
       gain: 0.09,
       pan,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Progression, Coffres & Améliorations (Matière Bois, Fer, Or & Arcane)
+  // ---------------------------------------------------------------------------
+
+  playChestShake(): void {
+    if (!this.canPlay('chest_shake', 120)) return;
+    this.vibrate(10);
+    // Cliquetis de serrure + bois creux qui tremble
+    this.playNoiseBurst({
+      noise: 'brown',
+      filterType: 'bandpass',
+      freqStart: jitter(340, 0.08),
+      freqEnd: 160,
+      q: 1.8,
+      duration: 0.09,
+      gain: 0.11,
+    });
+    this.playMetallicPartials({
+      fundamental: jitter(720, 0.07),
+      ratios: [1, 1.48, 2.21],
+      duration: 0.08,
+      gain: 0.055,
+      delay: 0.025,
+    });
+  }
+
+  playChestOpen(tier: ChestTier): void {
+    if (!this.canPlay('chest_open', 220)) return;
+    this.vibrate(24);
+    const isElite = tier === 'gold' || tier === 'obsidian';
+
+    // Loquet qui saute + craquement de couvercle
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(1450, 0.06),
+      freqEnd: 480,
+      q: 2.2,
+      duration: 0.14,
+      gain: 0.15,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: isElite ? 160 : 190,
+      freqEnd: 52,
+      duration: 0.24,
+      gain: isElite ? 0.22 : 0.16,
+    });
+
+    // Accord d'ouverture selon le palier
+    const baseFreq =
+      tier === 'obsidian'
+        ? 392
+        : tier === 'gold'
+          ? 440
+          : tier === 'silver'
+            ? 494
+            : 349;
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(baseFreq, 0.03),
+      ratios: isElite ? [1, 1.25, 1.5, 2.0] : [1, 1.5, 2.0],
+      duration: isElite ? 0.55 : 0.36,
+      gain: isElite ? 0.11 : 0.08,
+      delay: 0.06,
+    });
+  }
+
+  playChestCardReveal(isNewUnlock = false): void {
+    if (!this.canPlay('chest_reveal', 90)) return;
+    this.vibrate(isNewUnlock ? 16 : 8);
+
+    // Froissement de parchemin + éclat de matière
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: jitter(1900, 0.07),
+      freqEnd: 820,
+      q: 1.6,
+      duration: 0.08,
+      gain: 0.1,
+    });
+
+    const fundamental = isNewUnlock ? 659 : 494;
+
+    this.playMetallicPartials({
+      busKind: isNewUnlock ? 'hero' : 'sfx',
+      fundamental: jitter(fundamental, 0.04),
+      ratios: isNewUnlock ? [1, 1.25, 1.5, 2.0] : [1, 1.5, 2.0],
+      duration: isNewUnlock ? 0.34 : 0.22,
+      gain: isNewUnlock ? 0.09 : 0.065,
+      delay: 0.03,
+    });
+
+    if (isNewUnlock) {
+      this.playMetallicPartials({
+        busKind: 'hero',
+        fundamental: jitter(fundamental * 1.5, 0.03),
+        ratios: [1, 1.5, 2.0],
+        duration: 0.38,
+        gain: 0.08,
+        delay: 0.11,
+      });
+    }
+  }
+
+  playCardUpgrade(): void {
+    if (!this.canPlay('card_upgrade', 180)) return;
+    this.vibrate(20);
+    // Coup d'enclume forgée + résonance d'or
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'highpass',
+      freqStart: 2200,
+      duration: 0.08,
+      gain: 0.12,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: 210,
+      freqEnd: 62,
+      duration: 0.18,
+      gain: 0.18,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(523.25, 0.03),
+      ratios: [1, 1.5, 2.02],
+      duration: 0.28,
+      gain: 0.085,
+      delay: 0.02,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(783.99, 0.03),
+      ratios: [1, 1.5, 2.0],
+      duration: 0.36,
+      gain: 0.09,
+      delay: 0.09,
     });
   }
 

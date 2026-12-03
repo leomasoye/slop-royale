@@ -1,6 +1,6 @@
 # Phase 2 — Progression, Niveaux de Cartes, Monnaies & Coffres
 
-> **Prérequis** : Phase 1 | **Statut** : `[ ]`
+> **Prérequis** : Phase 1 | **Statut** : `[x]`
 
 ## Objectif
 Implémenter la boucle de progression complète : XP & niveaux joueur, déblocage & amélioration des cartes (niveaux 1 à 10), économie **Or Royal** + **Cristaux Transcendants**, **1 Coffre en Bois gratuit par jour**, et **coffres gagnables à ouverture instantanée**.

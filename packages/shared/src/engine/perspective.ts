@@ -34,6 +34,7 @@ export function sanitizeStateForViewer(
     hand: [],
     queue: [],
     deck: [],
+    cardLevels: {},
     ultimateCharges: {},
     stats:
       canonical.status === 'finished'
@@ -134,11 +135,13 @@ export function toDisplayState(
       {
         ...canonical.players[1],
         team: 0,
+        cardLevels: { ...canonical.players[1].cardLevels },
         ultimateCharges: { ...canonical.players[1].ultimateCharges },
       },
       {
         ...canonical.players[0],
         team: 1,
+        cardLevels: { ...canonical.players[0].cardLevels },
         ultimateCharges: { ...canonical.players[0].ultimateCharges },
       },
     ],

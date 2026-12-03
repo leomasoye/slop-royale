@@ -1,5 +1,6 @@
 import { ARENA_HEIGHT, ARENA_WIDTH } from '../constants.js';
 import { getCharacterDef } from '../characters/registry.js';
+import { getScaledCharacterStats } from '../progression/scaling.js';
 import {
   acquireUnitTarget,
   applyDamage,
@@ -115,8 +116,9 @@ export function triggerAntonnLightning(
   target: ResolvedTarget
 ): void {
   const def = getCharacterDef(unit.defId);
+  const scaled = getScaledCharacterStats(def, unit.level);
   const ult = def.ultimate;
-  const dmg = Math.round(def.stats.damage * (ult?.damageMultiplier ?? 1.65));
+  const dmg = Math.round(scaled.damage * (ult?.damageMultiplier ?? 1.65));
   const blastRadius = ult?.auraRadius ?? 72;
 
   pushFx(state, {
@@ -158,6 +160,7 @@ export function activateUltimate(
   }
 
   const def = getCharacterDef(defId);
+  const scaled = getScaledCharacterStats(def, u.level);
   const ult = def.ultimate!;
   const player = state.players[team];
 
@@ -191,7 +194,7 @@ export function activateUltimate(
     u.ultTimer = ult.durationSec ?? 10;
     u.ultRevealTimer = 0;
   } else if (ult.kind === 'aleix_hp_shield') {
-    const shieldAmount = ult.shieldHp ?? 500;
+    const shieldAmount = scaled.shieldHp ?? ult.shieldHp ?? 500;
     u.ultTimer = ult.durationSec ?? 10;
     u.shieldHp = shieldAmount;
     u.maxShieldHp = shieldAmount;
@@ -211,7 +214,7 @@ export function activateUltimate(
     const slamRadius = ult.auraRadius ?? 82;
     const tauntRadius = ult.tauntRadius ?? 195;
     const tauntDur = ult.tauntDurationSec ?? 5;
-    const slamDmg = Math.round(def.stats.damage * (ult.damageMultiplier ?? 4.5));
+    const slamDmg = Math.round(scaled.damage * (ult.damageMultiplier ?? 4.5));
     const enemyTeam: TeamId = team === 0 ? 1 : 0;
 
     u.ultTimer = dur;
@@ -297,7 +300,7 @@ export function activateUltimate(
         radius,
         duration: dur,
         pullSpeed: ult.pullSpeed ?? 150,
-        dps: ult.auraDps ?? 45,
+        dps: scaled.auraDps ?? ult.auraDps ?? 45,
       },
     });
   } else if (ult.kind === 'elza_blizzard') {

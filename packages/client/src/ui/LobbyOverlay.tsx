@@ -11,9 +11,11 @@ import { InstallBanner } from '../pwa/InstallBanner';
 import { extractRoomCode } from '../utils/clipboard';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
+import { useProfile } from '../context/ProfileContext';
 import { AudioToggleButton } from './AudioToggleButton';
 import { AccountAuthModal, type AccountModalMode } from './AccountAuthModal';
 import { CardsTabView } from './CardsTabView';
+import { ChestShelfWidget } from './ChestShelfWidget';
 import { LobbyShell, type LobbyTabId } from './LobbyShell';
 import { ProfileBanner } from './ProfileBanner';
 import { ProfileTabView } from './ProfileTabView';
@@ -93,6 +95,10 @@ export function LobbyOverlay({
   const [accountModalMode, setAccountModalMode] = useState<AccountModalMode | null>(null);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [searchElapsedSec, setSearchElapsedSec] = useState(0);
+  const { profile } = useProfile();
+  const cardLevelMap = new Map(
+    (profile?.cards ?? []).map((c) => [c.cardId, c.level] as const)
+  );
   const avgCost = getAverageDeckCost(activeDeck);
   const isBusy = onlineAction !== null;
   const isMatchmaking = onlineAction?.kind === 'matchmaking';
@@ -136,6 +142,8 @@ export function LobbyOverlay({
               onOpenBindModal={() => setAccountModalMode('bind')}
               onOpenLoginModal={() => setAccountModalMode('login')}
             />
+
+            <ChestShelfWidget />
 
             {/* Blason & Titre Hextech */}
             <div className="relative text-center space-y-2">
@@ -220,6 +228,12 @@ export function LobbyOverlay({
                       {def.name}
                     </div>
                   </div>
+
+                  {profile && (
+                    <span className="absolute -top-1.5 left-0.5 z-20 px-1 rounded bg-[#091428] border border-[#C8AA6E]/80 font-royal font-black text-[8px] text-[#FAF0D7] leading-tight">
+                      N.{cardLevelMap.get(cardId) ?? 1}
+                    </span>
+                  )}
                 </button>
               );
             })}

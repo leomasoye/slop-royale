@@ -3,6 +3,7 @@ import { getSessionTokenFromRequest } from './auth/cookies.js';
 import { handleAuthOrProfileRequest } from './auth/routes.js';
 import { resolveSession } from './auth/service.js';
 import { allocateRoomCode, type Env } from './env.js';
+import { handleProgressionRequest } from './progression/routes.js';
 import {
   applySecurityHeaders,
   checkHttpRateLimit,
@@ -65,6 +66,11 @@ export default {
     const authResponse = await handleAuthOrProfileRequest(request, env);
     if (authResponse) {
       return authResponse;
+    }
+
+    const progressionResponse = await handleProgressionRequest(request, env);
+    if (progressionResponse) {
+      return progressionResponse;
     }
 
     if (url.pathname === '/health') {

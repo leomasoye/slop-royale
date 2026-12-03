@@ -31,8 +31,7 @@
     {
       "binding": "DB",
       "database_name": "slop-royale-db",
-      // Remplacer par l'UUID réel issu de `wrangler d1 create slop-royale-db` avant le déploiement prod
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "14a2b4a0-5697-418a-bccb-dc43d636f986",
       "migrations_dir": "migrations"
     }
   ]

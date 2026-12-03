@@ -1,0 +1,732 @@
+export interface UserRow {
+  id: string;
+  display_name: string;
+  avatar_id: string;
+  is_guest: number;
+  trophies: number;
+  best_trophies: number;
+  league_id: string;
+  xp: number;
+  level: number;
+  royal_gold: number;
+  transcendent_crystals: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface CredRow {
+  user_id: string;
+  username_lower: string;
+  username_raw: string | null;
+  email_lower: string | null;
+  email_raw: string | null;
+  password_hash: string;
+  password_salt: string;
+  updated_at: number;
+}
+
+export interface SessionRow {
+  token_hash: string;
+  user_id: string;
+  expires_at: number;
+  created_at: number;
+  last_seen_at: number;
+}
+
+export interface DeckRow {
+  user_id: string;
+  slot_index: number;
+  cards_json: string;
+  is_active: number;
+  updated_at: number;
+}
+
+export interface PlayerCardRow {
+  user_id: string;
+  card_id: string;
+  level: number;
+  copies: number;
+  unlocked_at: number;
+}
+
+export interface PlayerChestRow {
+  id: string;
+  user_id: string;
+  tier: string;
+  source: string;
+  created_at: number;
+  opened_at: number | null;
+}
+
+export interface DailyClaimRow {
+  user_id: string;
+  claim_type: string;
+  claim_date: string;
+  claimed_at: number;
+}
+
+export interface RewardLedgerRow {
+  idempotency_key: string;
+  user_id: string;
+  reason: string;
+  delta_gold: number;
+  delta_crystals: number;
+  delta_xp: number;
+  payload_json: string | null;
+  created_at: number;
+}
+
+function cloneMap<K, V extends object>(src: Map<K, V>): Map<K, V> {
+  const out = new Map<K, V>();
+  for (const [k, v] of src) {
+    out.set(k, { ...v });
+  }
+  return out;
+}
+
+export class InMemoryD1 {
+  users = new Map<string, UserRow>();
+  credentials = new Map<string, CredRow>();
+  sessions = new Map<string, SessionRow>();
+  decks = new Map<string, DeckRow>();
+  playerCards = new Map<string, PlayerCardRow>();
+  playerChests = new Map<string, PlayerChestRow>();
+  dailyClaims = new Map<string, DailyClaimRow>();
+  rewardLedger = new Map<string, RewardLedgerRow>();
+
+  prepare(sql: string): D1PreparedStatement {
+    const db = this;
+    let params: unknown[] = [];
+
+    const stmt = {
+      bind(...args: unknown[]) {
+        params = args;
+        return stmt;
+      },
+      async first<T = unknown>(): Promise<T | null> {
+        const res = await db.execute(sql, params);
+        return (res.results[0] as T | undefined) ?? null;
+      },
+      async all<T = unknown>(): Promise<D1Result<T>> {
+        const res = await db.execute(sql, params);
+        return {
+          results: res.results as T[],
+          success: true,
+          meta: {} as D1Result['meta'],
+        };
+      },
+      async run(): Promise<D1Result> {
+        await db.execute(sql, params);
+        return {
+          results: [],
+          success: true,
+          meta: {} as D1Result['meta'],
+        };
+      },
+      async raw<T = unknown[]>(): Promise<T[]> {
+        return [];
+      },
+      __sql: sql,
+      __getParams: () => params,
+    };
+
+    return stmt as unknown as D1PreparedStatement;
+  }
+
+  async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
+    const snap = {
+      users: cloneMap(this.users),
+      credentials: cloneMap(this.credentials),
+      sessions: cloneMap(this.sessions),
+      decks: cloneMap(this.decks),
+      playerCards: cloneMap(this.playerCards),
+      playerChests: cloneMap(this.playerChests),
+      dailyClaims: cloneMap(this.dailyClaims),
+      rewardLedger: cloneMap(this.rewardLedger),
+    };
+
+    const out: D1Result<T>[] = [];
+    try {
+      for (const st of statements) {
+        const internal = st as unknown as {
+          __sql: string;
+          __getParams: () => unknown[];
+        };
+        const res = await this.execute(internal.__sql, internal.__getParams());
+        out.push({
+          results: res.results as T[],
+          success: true,
+          meta: {} as D1Result['meta'],
+        });
+      }
+      return out;
+    } catch (err) {
+      this.users = snap.users;
+      this.credentials = snap.credentials;
+      this.sessions = snap.sessions;
+      this.decks = snap.decks;
+      this.playerCards = snap.playerCards;
+      this.playerChests = snap.playerChests;
+      this.dailyClaims = snap.dailyClaims;
+      this.rewardLedger = snap.rewardLedger;
+      throw err;
+    }
+  }
+
+  private async execute(
+    rawSql: string,
+    params: unknown[]
+  ): Promise<{ results: unknown[] }> {
+    const sql = rawSql.replace(/\s+/g, ' ').trim();
+
+    if (sql.startsWith('SELECT u.id, u.display_name')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      if (!u) return { results: [] };
+      const c = this.credentials.get(userId);
+      return {
+        results: [
+          {
+            ...u,
+            username_raw: c?.username_raw ?? null,
+            username_lower: c?.username_lower ?? null,
+            email_raw: c?.email_raw ?? null,
+            email_lower: c?.email_lower ?? null,
+          },
+        ],
+      };
+    }
+
+    if (sql.startsWith('SELECT id, xp, level, royal_gold, transcendent_crystals FROM users')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      return { results: u ? [{ ...u }] : [] };
+    }
+
+    if (sql.startsWith('SELECT level FROM users WHERE id = ?')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      return { results: u ? [{ level: u.level }] : [] };
+    }
+
+    if (sql.startsWith('SELECT slot_index, cards_json, is_active FROM player_decks')) {
+      const userId = params[0] as string;
+      const rows = Array.from(this.decks.values())
+        .filter((d) => d.user_id === userId)
+        .sort((a, b) => a.slot_index - b.slot_index);
+      return { results: rows };
+    }
+
+    if (sql.startsWith('SELECT token_hash, user_id, expires_at, last_seen_at FROM sessions')) {
+      const tokenHash = params[0] as string;
+      const s = this.sessions.get(tokenHash);
+      return { results: s ? [s] : [] };
+    }
+
+    if (sql.startsWith('UPDATE sessions SET last_seen_at = ?')) {
+      const [lastSeenAt, tokenHash] = params as [number, string];
+      const s = this.sessions.get(tokenHash);
+      if (s) s.last_seen_at = lastSeenAt;
+      return { results: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM sessions WHERE token_hash = ?')) {
+      const tokenHash = params[0] as string;
+      this.sessions.delete(tokenHash);
+      return { results: [] };
+    }
+
+    if (sql.startsWith('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?')) {
+      const [userId, now] = params as [string, number];
+      for (const [k, s] of this.sessions) {
+        if (s.user_id === userId && s.expires_at <= now) {
+          this.sessions.delete(k);
+        }
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO sessions')) {
+      const [token_hash, user_id, expires_at, created_at, last_seen_at] = params as [
+        string,
+        string,
+        number,
+        number,
+        number,
+      ];
+      this.sessions.set(token_hash, {
+        token_hash,
+        user_id,
+        expires_at,
+        created_at,
+        last_seen_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO users')) {
+      const [id, display_name, avatar_id, created_at, updated_at] = params as [
+        string,
+        string,
+        string,
+        number,
+        number,
+      ];
+      const is_guest = sql.includes(', 0, 0, 0,') ? 0 : 1;
+      this.users.set(id, {
+        id,
+        display_name,
+        avatar_id,
+        is_guest,
+        trophies: 0,
+        best_trophies: 0,
+        league_id: 'wooden',
+        xp: 0,
+        level: 1,
+        royal_gold: 0,
+        transcendent_crystals: 0,
+        created_at,
+        updated_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_decks') && sql.includes('ON CONFLICT')) {
+      const [user_id, slot_index, cards_json, is_active, updated_at] = params as [
+        string,
+        number,
+        string,
+        number,
+        number,
+      ];
+      this.decks.set(`${user_id}:${slot_index}`, {
+        user_id,
+        slot_index,
+        cards_json,
+        is_active,
+        updated_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_decks')) {
+      const [user_id, slot_index, cards_json, is_active, updated_at] = params as [
+        string,
+        number,
+        string,
+        number,
+        number,
+      ];
+      this.decks.set(`${user_id}:${slot_index}`, {
+        user_id,
+        slot_index,
+        cards_json,
+        is_active,
+        updated_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id FROM auth_credentials WHERE username_lower = ?')) {
+      const usernameLower = params[0] as string;
+      for (const c of this.credentials.values()) {
+        if (c.username_lower === usernameLower) {
+          return { results: [{ user_id: c.user_id }] };
+        }
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id FROM auth_credentials WHERE email_lower = ?')) {
+      const emailLower = params[0] as string;
+      for (const c of this.credentials.values()) {
+        if (c.email_lower === emailLower) {
+          return { results: [{ user_id: c.user_id }] };
+        }
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO auth_credentials')) {
+      const [
+        user_id,
+        username_lower,
+        username_raw,
+        email_lower,
+        email_raw,
+        password_hash,
+        password_salt,
+        updated_at,
+      ] = params as [
+        string,
+        string,
+        string | null,
+        string | null,
+        string | null,
+        string,
+        string,
+        number,
+      ];
+      for (const c of this.credentials.values()) {
+        if (c.username_lower === username_lower) {
+          throw new Error('UNIQUE constraint failed: auth_credentials.username_lower');
+        }
+        if (email_lower && c.email_lower === email_lower) {
+          throw new Error('UNIQUE constraint failed: auth_credentials.email_lower');
+        }
+      }
+      this.credentials.set(user_id, {
+        user_id,
+        username_lower,
+        username_raw,
+        email_lower,
+        email_raw,
+        password_hash,
+        password_salt,
+        updated_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET is_guest = 0, display_name = ?, updated_at = ?')) {
+      const [display_name, updated_at, id] = params as [string, number, string];
+      const u = this.users.get(id);
+      if (u) {
+        u.is_guest = 0;
+        u.display_name = display_name;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET display_name = ?, avatar_id = ?, updated_at = ?')) {
+      const [display_name, avatar_id, updated_at, id] = params as [
+        string,
+        string,
+        number,
+        string,
+      ];
+      const u = this.users.get(id);
+      if (u) {
+        u.display_name = display_name;
+        u.avatar_id = avatar_id;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET royal_gold = ?, transcendent_crystals = ?, xp = ?, level = ?, updated_at = ?')) {
+      const [royal_gold, transcendent_crystals, xp, level, updated_at, id] = params as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        string,
+      ];
+      const u = this.users.get(id);
+      if (u) {
+        u.royal_gold = royal_gold;
+        u.transcendent_crystals = transcendent_crystals;
+        u.xp = xp;
+        u.level = level;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET royal_gold = ?, xp = ?, level = ?, updated_at = ?')) {
+      const [royal_gold, xp, level, updated_at, id] = params as [
+        number,
+        number,
+        number,
+        number,
+        string,
+      ];
+      const u = this.users.get(id);
+      if (u) {
+        u.royal_gold = royal_gold;
+        u.xp = xp;
+        u.level = level;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET updated_at = ?')) {
+      const [updated_at, id] = params as [number, string];
+      const u = this.users.get(id);
+      if (u) u.updated_at = updated_at;
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, password_hash, password_salt FROM auth_credentials')) {
+      const [usernameLower, emailLower] = params as [string, string];
+      for (const c of this.credentials.values()) {
+        if (c.username_lower === usernameLower || c.email_lower === emailLower) {
+          return { results: [c] };
+        }
+      }
+      return { results: [] };
+    }
+
+    // Progression queries: player_cards
+    if (sql.startsWith('SELECT card_id FROM player_cards WHERE user_id = ?')) {
+      const userId = params[0] as string;
+      const rows = Array.from(this.playerCards.values())
+        .filter((c) => c.user_id === userId)
+        .map((c) => ({ card_id: c.card_id }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('SELECT user_id, card_id, level, copies, unlocked_at FROM player_cards WHERE user_id = ? AND card_id = ?')) {
+      const [userId, cardId] = params as [string, string];
+      const c = this.playerCards.get(`${userId}:${cardId}`);
+      return { results: c ? [{ ...c }] : [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, card_id, level, copies, unlocked_at FROM player_cards WHERE user_id = ?')) {
+      const userId = params[0] as string;
+      const rows = Array.from(this.playerCards.values())
+        .filter((c) => c.user_id === userId)
+        .sort((a, b) => a.unlocked_at - b.unlocked_at || a.card_id.localeCompare(b.card_id));
+      return { results: rows.map((r) => ({ ...r })) };
+    }
+
+    if (sql.startsWith('INSERT OR IGNORE INTO player_cards (user_id, card_id, level, copies, unlocked_at)')) {
+      const [user_id, card_id, unlocked_at] = params as [string, string, number];
+      const key = `${user_id}:${card_id}`;
+      if (!this.playerCards.has(key)) {
+        this.playerCards.set(key, {
+          user_id,
+          card_id,
+          level: 1,
+          copies: 0,
+          unlocked_at,
+        });
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_cards (user_id, card_id, level, copies, unlocked_at) VALUES (?, ?, 1, 0, ?)')) {
+      const [user_id, card_id, unlocked_at] = params as [string, string, number];
+      const key = `${user_id}:${card_id}`;
+      if (this.playerCards.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_cards');
+      }
+      this.playerCards.set(key, {
+        user_id,
+        card_id,
+        level: 1,
+        copies: 0,
+        unlocked_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_cards (user_id, card_id, level, copies, unlocked_at) VALUES (?, ?, 1, ?, ?)')) {
+      const [user_id, card_id, copies, unlocked_at] = params as [
+        string,
+        string,
+        number,
+        number,
+      ];
+      const key = `${user_id}:${card_id}`;
+      if (this.playerCards.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_cards');
+      }
+      this.playerCards.set(key, {
+        user_id,
+        card_id,
+        level: 1,
+        copies,
+        unlocked_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE player_cards SET copies = copies + ? WHERE user_id = ? AND card_id = ?')) {
+      const [delta, userId, cardId] = params as [number, string, string];
+      const c = this.playerCards.get(`${userId}:${cardId}`);
+      if (c) c.copies += delta;
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE player_cards SET level = ?, copies = ? WHERE user_id = ? AND card_id = ? AND level = ?')) {
+      const [nextLevel, nextCopies, userId, cardId, expectedLevel] = params as [
+        number,
+        number,
+        string,
+        string,
+        number,
+      ];
+      const c = this.playerCards.get(`${userId}:${cardId}`);
+      if (c && c.level === expectedLevel) {
+        c.level = nextLevel;
+        c.copies = nextCopies;
+      }
+      return { results: [] };
+    }
+
+    // Progression queries: player_daily_claims
+    if (sql.startsWith("SELECT claimed_at FROM player_daily_claims WHERE user_id = ? AND claim_type = 'daily_wooden' AND claim_date = ?")) {
+      const [userId, claimDate] = params as [string, string];
+      const row = this.dailyClaims.get(`${userId}:daily_wooden:${claimDate}`);
+      return { results: row ? [{ claimed_at: row.claimed_at }] : [] };
+    }
+
+    if (sql.startsWith("INSERT INTO player_daily_claims (user_id, claim_type, claim_date, claimed_at) VALUES (?, 'daily_wooden', ?, ?)")) {
+      const [userId, claimDate, claimedAt] = params as [string, string, number];
+      const key = `${userId}:daily_wooden:${claimDate}`;
+      if (this.dailyClaims.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_daily_claims');
+      }
+      this.dailyClaims.set(key, {
+        user_id: userId,
+        claim_type: 'daily_wooden',
+        claim_date: claimDate,
+        claimed_at: claimedAt,
+      });
+      return { results: [] };
+    }
+
+    // Progression queries: player_chests
+    if (sql.startsWith('SELECT id, user_id, tier, source, created_at, opened_at FROM player_chests WHERE user_id = ? AND opened_at IS NULL')) {
+      const userId = params[0] as string;
+      const rows = Array.from(this.playerChests.values())
+        .filter((ch) => ch.user_id === userId && ch.opened_at === null)
+        .sort((a, b) => a.created_at - b.created_at);
+      return { results: rows.map((r) => ({ ...r })) };
+    }
+
+    if (sql.startsWith('SELECT id, user_id, tier, source, created_at, opened_at FROM player_chests WHERE user_id = ? AND opened_at IS NOT NULL')) {
+      const [userId, limit] = params as [string, number];
+      const rows = Array.from(this.playerChests.values())
+        .filter((ch) => ch.user_id === userId && ch.opened_at !== null)
+        .sort((a, b) => (b.opened_at ?? 0) - (a.opened_at ?? 0))
+        .slice(0, limit);
+      return { results: rows.map((r) => ({ ...r })) };
+    }
+
+    if (sql.startsWith('SELECT id, user_id, tier, source, created_at, opened_at FROM player_chests WHERE id = ? AND user_id = ?')) {
+      const [id, userId] = params as [string, string];
+      const ch = this.playerChests.get(id);
+      return { results: ch && ch.user_id === userId ? [{ ...ch }] : [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_chests (id, user_id, tier, source, created_at, opened_at) VALUES (?, ?, ?, ?, ?, NULL)')) {
+      const [id, user_id, tier, source, created_at] = params as [
+        string,
+        string,
+        string,
+        string,
+        number,
+      ];
+      if (this.playerChests.has(id)) {
+        throw new Error('UNIQUE constraint failed: player_chests.id');
+      }
+      this.playerChests.set(id, {
+        id,
+        user_id,
+        tier,
+        source,
+        created_at,
+        opened_at: null,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith("INSERT INTO player_chests (id, user_id, tier, source, created_at, opened_at) VALUES (?, ?, 'wooden', 'daily_free', ?, ?)")) {
+      const [id, user_id, created_at, opened_at] = params as [
+        string,
+        string,
+        number,
+        number,
+      ];
+      if (this.playerChests.has(id)) {
+        throw new Error('UNIQUE constraint failed: player_chests.id');
+      }
+      this.playerChests.set(id, {
+        id,
+        user_id,
+        tier: 'wooden',
+        source: 'daily_free',
+        created_at,
+        opened_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE player_chests SET opened_at = ? WHERE id = ? AND user_id = ? AND opened_at IS NULL')) {
+      const [openedAt, id, userId] = params as [number, string, string];
+      const ch = this.playerChests.get(id);
+      if (ch && ch.user_id === userId && ch.opened_at === null) {
+        ch.opened_at = openedAt;
+      }
+      return { results: [] };
+    }
+
+    // Progression queries: reward_ledger
+    if (sql.startsWith('INSERT INTO reward_ledger')) {
+      const hasHardcodedReason = sql.includes("'daily_wooden_chest'") || sql.includes("'card_upgrade'");
+      const [
+        idempotency_key,
+        user_id,
+        reasonOrGold,
+        goldOrCrystals,
+        crystalsOrXp,
+        xpOrPayload,
+        payloadOrCreated,
+        maybeCreated,
+      ] = params as unknown[];
+
+      const key = idempotency_key as string;
+      if (this.rewardLedger.has(key)) {
+        throw new Error('UNIQUE constraint failed: reward_ledger.idempotency_key');
+      }
+
+      if (hasHardcodedReason) {
+        const reason = sql.includes("'daily_wooden_chest'")
+          ? 'daily_wooden_chest'
+          : 'card_upgrade';
+        if (reason === 'card_upgrade') {
+          this.rewardLedger.set(key, {
+            idempotency_key: key,
+            user_id: user_id as string,
+            reason,
+            delta_gold: reasonOrGold as number,
+            delta_crystals: 0,
+            delta_xp: goldOrCrystals as number,
+            payload_json: crystalsOrXp as string | null,
+            created_at: xpOrPayload as number,
+          });
+        } else {
+          this.rewardLedger.set(key, {
+            idempotency_key: key,
+            user_id: user_id as string,
+            reason,
+            delta_gold: reasonOrGold as number,
+            delta_crystals: goldOrCrystals as number,
+            delta_xp: crystalsOrXp as number,
+            payload_json: xpOrPayload as string | null,
+            created_at: payloadOrCreated as number,
+          });
+        }
+      } else {
+        this.rewardLedger.set(key, {
+          idempotency_key: key,
+          user_id: user_id as string,
+          reason: reasonOrGold as string,
+          delta_gold: goldOrCrystals as number,
+          delta_crystals: crystalsOrXp as number,
+          delta_xp: xpOrPayload as number,
+          payload_json: payloadOrCreated as string | null,
+          created_at: maybeCreated as number,
+        });
+      }
+      return { results: [] };
+    }
+
+    throw new Error(`Unhandled SQL in test mock: ${sql}`);
+  }
+}

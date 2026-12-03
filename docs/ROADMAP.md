@@ -36,7 +36,7 @@
 | :--- | :---: | :--- | :--- | :--- |
 | **Phase 0** — Fondations & Modularisation | [x] | Aucune | Découpage `simulation.ts` & `App.tsx`, Vitest, D1 local/prod | [phase-0-foundations.md](./specs/phase-0-foundations.md) |
 | **Phase 1** — Profils & Authentification | [x] | Phase 0 | Invité instantané + liaison compte, cookies `HttpOnly`, D1 `users`/`sessions` | [phase-1-profiles-auth.md](./specs/phase-1-profiles-auth.md) |
-| **Phase 2** — Progression, Cartes & Coffres | [ ] | Phase 1 | XP/niveaux joueur & cartes, Or Royal, Cristaux Transcendants, coffre bois quotidien + coffres instantanés | [phase-2-progression-chests.md](./specs/phase-2-progression-chests.md) |
+| **Phase 2** — Progression, Cartes & Coffres | [x] | Phase 1 | XP/niveaux joueur & cartes, Or Royal, Cristaux Transcendants, coffre bois quotidien + coffres instantanés | [phase-2-progression-chests.md](./specs/phase-2-progression-chests.md) |
 | **Phase 3** — Arènes, Ponts & Hazards | [ ] | Phase 0 | Registre d'arènes, ponts variables, lave/météorites déterministes, bot adaptatif, lazy Pixi | [phase-3-arenas-hazards.md](./specs/phase-3-arenas-hazards.md) |
 | **Phase 4** — Ranked & Classement | [ ] | Phases 1, 2, 3 | File `ranked` par trophées, ligues & caps de niveau, leaderboard, historique | [phase-4-ranked-leaderboard.md](./specs/phase-4-ranked-leaderboard.md) |
 | **Phase 5** — Mode Solo PvE & Boss | [ ] | Phases 2, 3 | Défense par vagues & Boss multi-phases chronométrés sur `GameRoomDO` (`pve`) | [phase-5-solo-pve-bosses.md](./specs/phase-5-solo-pve-bosses.md) |
@@ -46,4 +46,4 @@
 
 ## Prochaine Action Recommandée
 
-- Démarrer la **Phase 2** ([phase-2-progression-chests.md](./specs/phase-2-progression-chests.md)) ou la **Phase 3** ([phase-3-arenas-hazards.md](./specs/phase-3-arenas-hazards.md)).
+- Démarrer la **Phase 3** ([phase-3-arenas-hazards.md](./specs/phase-3-arenas-hazards.md)).

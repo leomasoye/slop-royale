@@ -16,6 +16,15 @@ import {
 } from '../constants.js';
 import { getCharacterDef } from '../characters/registry.js';
 import {
+  NORMALIZED_CARD_LEVEL,
+  NORMALIZED_PLAYER_LEVEL,
+  clampCardLevel,
+  clampPlayerLevel,
+  getScaledCharacterStats,
+  getTowerDamageForPlayerLevel,
+  getTowerMaxHpForPlayerLevel,
+} from '../progression/scaling.js';
+import {
   createStartingHandAndQueue,
   rotateHandOnPlay,
   sanitizeDeck,
@@ -124,9 +133,14 @@ export function pushFx(
   });
 }
 
-export function createTower(team: TeamId, maxHpOverride?: number): TowerState {
+export function createTower(
+  team: TeamId,
+  maxHpOverride?: number,
+  damageOverride?: number
+): TowerState {
   const cfg = TOWERS[team];
   const maxHp = maxHpOverride ?? cfg.maxHp;
+  const damage = damageOverride ?? TOWER_DAMAGE;
   return {
     team,
     x: cfg.x,
@@ -135,7 +149,7 @@ export function createTower(team: TeamId, maxHpOverride?: number): TowerState {
     hp: maxHp,
     maxHp,
     range: TOWER_RANGE,
-    damage: TOWER_DAMAGE,
+    damage,
     attackInterval: TOWER_ATTACK_INTERVAL,
     attackCooldown: 0,
     targetId: null,
@@ -149,32 +163,67 @@ export function createTower(team: TeamId, maxHpOverride?: number): TowerState {
   };
 }
 
+function buildDeckCardLevels(
+  deck: readonly string[],
+  rawLevels: Record<string, number> | undefined,
+  normalizeLevels: boolean
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  for (const id of deck) {
+    result[id] = normalizeLevels
+      ? NORMALIZED_CARD_LEVEL
+      : clampCardLevel(rawLevels?.[id] ?? NORMALIZED_CARD_LEVEL);
+  }
+  return result;
+}
+
 export function createInitialGameState(
   decks?: [string[] | undefined, string[] | undefined],
   options?: {
     shuffle?: boolean;
     arenaMode?: ArenaMode;
     towerMaxHp?: [number | undefined, number | undefined];
+    cardLevels?: [Record<string, number> | undefined, Record<string, number> | undefined];
+    playerLevels?: [number | undefined, number | undefined];
+    normalizeLevels?: boolean;
   }
 ): GameState {
   const arenaMode: ArenaMode = options?.arenaMode ?? 'standard';
+  const normalizeLevels = options?.normalizeLevels ?? arenaMode === 'training';
   const deck0 = sanitizeDeck(decks?.[0]);
   const deck1 = sanitizeDeck(decks?.[1]);
+  const playerLevel0 = normalizeLevels
+    ? NORMALIZED_PLAYER_LEVEL
+    : clampPlayerLevel(options?.playerLevels?.[0] ?? NORMALIZED_PLAYER_LEVEL);
+  const playerLevel1 = normalizeLevels
+    ? NORMALIZED_PLAYER_LEVEL
+    : clampPlayerLevel(options?.playerLevels?.[1] ?? NORMALIZED_PLAYER_LEVEL);
+  const cardLevels0 = buildDeckCardLevels(deck0, options?.cardLevels?.[0], normalizeLevels);
+  const cardLevels1 = buildDeckCardLevels(deck1, options?.cardLevels?.[1], normalizeLevels);
   const shuffle = options?.shuffle ?? true;
   const start0 = createStartingHandAndQueue(deck0, shuffle);
   const start1 = createStartingHandAndQueue(deck1, shuffle);
 
   const tower0 =
     arenaMode === 'training'
-      ? { ...createTower(0, 1), damage: 0, range: 0 }
-      : createTower(0, options?.towerMaxHp?.[0]);
+      ? { ...createTower(0, 1, 0), range: 0 }
+      : createTower(
+          0,
+          options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
+          getTowerDamageForPlayerLevel(playerLevel0)
+        );
   const tower1 =
     arenaMode === 'training'
-      ? createTower(1, options?.towerMaxHp?.[1] ?? TRAINING_TOWER_MAX_HP)
-      : createTower(1, options?.towerMaxHp?.[1]);
+      ? createTower(1, options?.towerMaxHp?.[1] ?? TRAINING_TOWER_MAX_HP, TOWER_DAMAGE)
+      : createTower(
+          1,
+          options?.towerMaxHp?.[1] ?? getTowerMaxHpForPlayerLevel(playerLevel1),
+          getTowerDamageForPlayerLevel(playerLevel1)
+        );
 
   return {
     arenaMode,
+    normalizeLevels,
     tick: 0,
     elapsed: 0,
     timeRemaining: MATCH_DURATION_SEC,
@@ -188,8 +237,10 @@ export function createInitialGameState(
     players: [
       {
         team: 0,
+        playerLevel: playerLevel0,
         cash: STARTING_CASH,
         deck: deck0,
+        cardLevels: cardLevels0,
         hand: start0.hand,
         queue: start0.queue,
         ultimateCharges: createInitialUltimateCharges(deck0),
@@ -197,8 +248,10 @@ export function createInitialGameState(
       },
       {
         team: 1,
+        playerLevel: playerLevel1,
         cash: STARTING_CASH,
         deck: deck1,
+        cardLevels: cardLevels1,
         hand: start1.hand,
         queue: start1.queue,
         ultimateCharges: createInitialUltimateCharges(deck1),
@@ -291,6 +344,12 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
     if (deploy.remaining <= 0) {
       const def = getCharacterDef(deploy.defId);
       const count = def.count;
+      const unitLevel = state.normalizeLevels
+        ? NORMALIZED_CARD_LEVEL
+        : clampCardLevel(
+            state.players[deploy.team].cardLevels[def.id] ?? NORMALIZED_CARD_LEVEL
+          );
+      const scaled = getScaledCharacterStats(def, unitLevel);
       pushFx(state, {
         type: 'deploy',
         x: deploy.x,
@@ -308,12 +367,13 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
           id: unitId,
           defId: def.id,
           team: deploy.team,
+          level: unitLevel,
           x: deploy.x + offsetX,
           y: deploy.y,
           vx: 0,
           vy: 0,
-          hp: def.stats.hp,
-          maxHp: def.stats.hp,
+          hp: scaled.hp,
+          maxHp: scaled.hp,
           shieldHp: 0,
           maxShieldHp: 0,
           animState: 'walk',

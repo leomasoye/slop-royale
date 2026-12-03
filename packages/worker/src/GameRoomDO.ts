@@ -2,15 +2,18 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   GameRoomCore,
   ROOM_IDLE_TTL_MS,
+  STARTER_CARD_IDS,
   type ClientMessage,
   type GameState,
   type RoomMode,
   type RoomPhase,
   type RoomSocket,
+  type SeatProgression,
   type SeatSnapshot,
   type ServerMessage,
 } from '@slop-royale/shared';
 import type { Env } from './env.js';
+import { getPlayerMatchProgression } from './progression/service.js';
 import {
   getMessageByteLength,
   MAX_WS_MESSAGE_BYTES,
@@ -156,6 +159,25 @@ export class GameRoomDO extends DurableObject<Env> {
       },
       createdAt
     );
+  }
+
+  private async resolveSeatProgression(userId: string | null): Promise<SeatProgression> {
+    if (!userId) {
+      return {
+        ownedCardIds: new Set(STARTER_CARD_IDS),
+        cardLevels: {},
+        playerLevel: 1,
+      };
+    }
+    try {
+      return await getPlayerMatchProgression(this.env.DB, userId);
+    } catch {
+      return {
+        ownedCardIds: new Set(STARTER_CARD_IDS),
+        cardLevels: {},
+        playerLevel: 1,
+      };
+    }
   }
 
   private getSocketUserId(ws: WebSocket): string | null {
@@ -307,7 +329,8 @@ export class GameRoomDO extends DurableObject<Env> {
 
     if (msg.type === 'CREATE_ROOM') {
       const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
-      this.room.createHost(socket, deck, Boolean(msg.autoReady), userId);
+      const progression = await this.resolveSeatProgression(userId);
+      this.room.createHost(socket, deck, Boolean(msg.autoReady), userId, progression);
       await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
       return;
     }
@@ -316,12 +339,14 @@ export class GameRoomDO extends DurableObject<Env> {
       const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
       const sessionToken =
         typeof msg.sessionToken === 'string' ? msg.sessionToken : undefined;
+      const progression = await this.resolveSeatProgression(userId);
       const result = this.room.join(
         socket,
         deck,
         sessionToken,
         Boolean(msg.autoReady),
-        userId
+        userId,
+        progression
       );
       if ('error' in result) {
         this.room.sendError(socket, result.error);
@@ -352,7 +377,8 @@ export class GameRoomDO extends DurableObject<Env> {
       this.room.setReady(team, Boolean(msg.ready));
     } else if (msg.type === 'UPDATE_DECK') {
       if (Array.isArray(msg.deck)) {
-        this.room.updateDeck(team, msg.deck);
+        const progression = await this.resolveSeatProgression(userId);
+        this.room.updateDeck(team, msg.deck, progression);
       }
     } else if (msg.type === 'PLAY_CARD') {
       if (
