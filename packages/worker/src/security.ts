@@ -11,7 +11,7 @@ export const CONTENT_SECURITY_POLICY =
   "font-src 'self' https://fonts.gstatic.com; " +
   "img-src 'self' data: blob:; " +
   "connect-src 'self' ws: wss: https://fonts.googleapis.com https://fonts.gstatic.com; " +
-  "worker-src 'self'; " +
+  "worker-src 'self' blob:; " +
   "manifest-src 'self'; " +
   "frame-ancestors 'none'; " +
   "base-uri 'self'; " +

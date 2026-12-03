@@ -225,6 +225,10 @@ export class ArenaRenderer {
   }
 
   private async preloadAssets(): Promise<void> {
+    if (PIXI.loadTextures?.config) {
+      PIXI.loadTextures.config.preferWorkers = false;
+    }
+
     const unitUrls = getAllCharacters().flatMap((c) =>
       [c.visuals.spriteUrl, c.visuals.spriteFrontUrl, c.visuals.spriteBackUrl].filter(
         (u): u is string => Boolean(u)
