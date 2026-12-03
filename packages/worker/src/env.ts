@@ -4,6 +4,7 @@ export interface Env {
   ASSETS: Fetcher;
   GAME_ROOM: DurableObjectNamespace;
   MATCHMAKER: DurableObjectNamespace;
+  DB: D1Database;
   ALLOWED_ORIGINS?: string;
 }
 

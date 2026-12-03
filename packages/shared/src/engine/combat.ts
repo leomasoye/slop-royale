@@ -1,0 +1,1213 @@
+import {
+  ARENA_HEIGHT,
+  ARENA_WIDTH,
+  TOWER_PROJECTILE_SPEED,
+} from '../constants.js';
+import { getCharacterDef } from '../characters/registry.js';
+import type { TargetFilter, TargetLayer } from '../characters/types.js';
+import {
+  applySlow,
+  ensureUnitStats,
+  isUnitStealthed,
+  pushFx,
+} from './state.js';
+import type {
+  GameState,
+  ProjectileState,
+  TeamId,
+  TowerState,
+  UnitState,
+} from './types.js';
+
+export interface ResolvedTarget {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  isTower: boolean;
+}
+
+export interface DamageOptions {
+  isProjectile?: boolean;
+  fromUltimate?: boolean;
+  isPoison?: boolean;
+}
+
+export function matchesTargetFilter(
+  layer: TargetLayer,
+  filter: TargetFilter
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'ground') return layer === 'ground';
+  if (filter === 'air') return layer === 'air';
+  return false;
+}
+
+export function matchesSplashFilter(
+  layer: TargetLayer,
+  filter: TargetFilter
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'air') return layer === 'air';
+  return layer === 'ground';
+}
+
+export function resolveTargetById(
+  state: GameState,
+  targetId: string
+): ResolvedTarget | null {
+  if (targetId === 'tower_0') {
+    const t = state.towers[0];
+    return t.hp > 0
+      ? { id: 'tower_0', x: t.x, y: t.y, radius: t.radius, isTower: true }
+      : null;
+  }
+  if (targetId === 'tower_1') {
+    const t = state.towers[1];
+    return t.hp > 0
+      ? { id: 'tower_1', x: t.x, y: t.y, radius: t.radius, isTower: true }
+      : null;
+  }
+  const u = state.units.find((unit) => unit.id === targetId && unit.hp > 0);
+  if (!u) return null;
+  const def = getCharacterDef(u.defId);
+  return {
+    id: u.id,
+    x: u.x,
+    y: u.y,
+    radius: def.stats.hitRadius,
+    isTower: false,
+  };
+}
+
+export function acquireUnitTarget(
+  state: GameState,
+  unit: UnitState
+): ResolvedTarget {
+  const def = getCharacterDef(unit.defId);
+  const enemyTeam: TeamId = unit.team === 0 ? 1 : 0;
+  const enemyTower = state.towers[enemyTeam];
+  const enemyTowerTarget: ResolvedTarget = {
+    id: `tower_${enemyTeam}`,
+    x: enemyTower.x,
+    y: enemyTower.y,
+    radius: enemyTower.radius,
+    isTower: true,
+  };
+
+  if (def.targeting.targets === 'buildings') {
+    return enemyTowerTarget;
+  }
+
+  if (unit.tauntTimer > 0 && unit.tauntTargetId) {
+    const taunter = state.units.find(
+      (other) =>
+        other.id === unit.tauntTargetId &&
+        other.team === enemyTeam &&
+        other.hp > 0 &&
+        !isUnitStealthed(other)
+    );
+    if (taunter) {
+      const taunterDef = getCharacterDef(taunter.defId);
+      if (matchesTargetFilter(taunterDef.targeting.layer, def.targeting.targets)) {
+        return {
+          id: taunter.id,
+          x: taunter.x,
+          y: taunter.y,
+          radius: taunterDef.stats.hitRadius,
+          isTower: false,
+        };
+      }
+    } else {
+      unit.tauntTargetId = null;
+      unit.tauntTimer = 0;
+    }
+  }
+
+  let bestTarget: ResolvedTarget | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const other of state.units) {
+    if (other.team !== enemyTeam || other.hp <= 0 || isUnitStealthed(other)) continue;
+    const otherDef = getCharacterDef(other.defId);
+    if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
+      continue;
+    }
+
+    const dist = Math.hypot(other.x - unit.x, other.y - unit.y);
+    const maxAggro =
+      unit.targetId === other.id
+        ? def.stats.aggroRadius * 1.15
+        : def.stats.aggroRadius;
+    if (dist > maxAggro) continue;
+
+    // Légère préférence pour la cible actuelle pour éviter les changements incessants
+    const score = unit.targetId === other.id ? dist - 14 : dist;
+    if (score < bestScore) {
+      bestScore = score;
+      bestTarget = {
+        id: other.id,
+        x: other.x,
+        y: other.y,
+        radius: otherDef.stats.hitRadius,
+        isTower: false,
+      };
+    }
+  }
+
+  return bestTarget ?? enemyTowerTarget;
+}
+
+export function acquireHealTarget(
+  state: GameState,
+  unit: UnitState
+): ResolvedTarget | null {
+  const def = getCharacterDef(unit.defId);
+  if (!def.behaviors?.healAmount) return null;
+
+  const healRange = def.behaviors.healRange ?? def.stats.range;
+  const searchRadius = def.behaviors.healSearchRadius ?? 250;
+  let bestTarget: ResolvedTarget | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const other of state.units) {
+    if (
+      other.team !== unit.team ||
+      other.id === unit.id ||
+      other.hp <= 0 ||
+      other.hp >= other.maxHp
+    ) {
+      continue;
+    }
+
+    const otherDef = getCharacterDef(other.defId);
+    const centerDist = Math.hypot(other.x - unit.x, other.y - unit.y);
+    if (centerDist > searchRadius) continue;
+
+    const effectiveDist = Math.max(
+      0,
+      centerDist - otherDef.stats.hitRadius - def.stats.hitRadius
+    );
+    const inRange = effectiveDist <= healRange;
+    const hpRatio = other.hp / Math.max(1, other.maxHp);
+    const stickyBonus = unit.targetId === other.id ? -8 : 0;
+    const score = (inRange ? 0 : 1000) + hpRatio * 100 + effectiveDist * 0.05 + stickyBonus;
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestTarget = {
+        id: other.id,
+        x: other.x,
+        y: other.y,
+        radius: otherDef.stats.hitRadius,
+        isTower: false,
+      };
+    }
+  }
+
+  return bestTarget;
+}
+
+export function findSecondaryTargetsInRange(
+  state: GameState,
+  unit: UnitState,
+  primaryTargetId: string,
+  maxExtra: number
+): ResolvedTarget[] {
+  if (maxExtra <= 0) return [];
+  const def = getCharacterDef(unit.defId);
+  if (def.targeting.targets === 'buildings') return [];
+
+  const enemyTeam: TeamId = unit.team === 0 ? 1 : 0;
+  const candidates: Array<{ target: ResolvedTarget; dist: number }> = [];
+
+  for (const other of state.units) {
+    if (
+      other.team !== enemyTeam ||
+      other.hp <= 0 ||
+      other.id === primaryTargetId ||
+      isUnitStealthed(other)
+    ) {
+      continue;
+    }
+    const otherDef = getCharacterDef(other.defId);
+    if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
+      continue;
+    }
+    const centerDist = Math.hypot(other.x - unit.x, other.y - unit.y);
+    const effectiveDist = Math.max(
+      0,
+      centerDist - otherDef.stats.hitRadius - def.stats.hitRadius
+    );
+    if (effectiveDist <= def.stats.range) {
+      candidates.push({
+        dist: effectiveDist,
+        target: {
+          id: other.id,
+          x: other.x,
+          y: other.y,
+          radius: otherDef.stats.hitRadius,
+          isTower: false,
+        },
+      });
+    }
+  }
+
+  candidates.sort((a, b) => a.dist - b.dist);
+  const picked = candidates.slice(0, maxExtra).map((c) => c.target);
+
+  if (picked.length < maxExtra) {
+    const enemyTower = state.towers[enemyTeam];
+    const towerId = `tower_${enemyTeam}`;
+    if (primaryTargetId !== towerId && enemyTower.hp > 0) {
+      const towerCenterDist = Math.hypot(enemyTower.x - unit.x, enemyTower.y - unit.y);
+      const towerEffectiveDist = Math.max(
+        0,
+        towerCenterDist - enemyTower.radius - def.stats.hitRadius
+      );
+      if (towerEffectiveDist <= def.stats.range) {
+        picked.push({
+          id: towerId,
+          x: enemyTower.x,
+          y: enemyTower.y,
+          radius: enemyTower.radius,
+          isTower: true,
+        });
+      }
+    }
+  }
+
+  return picked;
+}
+
+export function addUltimateCharge(
+  state: GameState,
+  team: TeamId,
+  sourceDefId: string | undefined,
+  actualDamage: number,
+  killed: boolean,
+  fromUltimate?: boolean
+): void {
+  if (!sourceDefId || fromUltimate) return;
+  const player = state.players[team];
+  if (!player.deck.includes(sourceDefId)) return;
+  const def = getCharacterDef(sourceDefId);
+  if (!def.ultimate) return;
+
+  const gain =
+    actualDamage * def.ultimate.chargePerDamage +
+    (killed ? def.ultimate.chargePerKill : 0);
+  if (gain <= 0) return;
+
+  const prev = player.ultimateCharges[sourceDefId] ?? 0;
+  player.ultimateCharges[sourceDefId] = Math.min(
+    def.ultimate.maxCharge,
+    prev + gain
+  );
+}
+
+export function dealDamageToTower(
+  state: GameState,
+  attackerTeam: TeamId,
+  tower: TowerState,
+  impactX: number,
+  impactY: number,
+  rawDamage: number,
+  sourceDefId?: string,
+  options?: DamageOptions
+): void {
+  if (tower.hp <= 0) return;
+  const finalDamage = Math.max(1, Math.round(rawDamage));
+  const prevHp = tower.hp;
+  tower.hp = Math.max(0, prevHp - finalDamage);
+  tower.hitFlash = 0.14;
+  const actualDamage = prevHp - tower.hp;
+
+  const stats = state.players[attackerTeam].stats;
+  stats.totalDamageDealt += actualDamage;
+  stats.towerDamageDealt += actualDamage;
+  if (sourceDefId) {
+    const unitStats = ensureUnitStats(stats, sourceDefId);
+    unitStats.damageDealt += actualDamage;
+    unitStats.towerDamage += actualDamage;
+  }
+
+  addUltimateCharge(
+    state,
+    attackerTeam,
+    sourceDefId,
+    actualDamage,
+    false,
+    options?.fromUltimate
+  );
+
+  pushFx(state, {
+    type: 'tower_hit',
+    x: impactX,
+    y: impactY,
+    team: attackerTeam,
+    sourceDefId,
+    value: finalDamage,
+    isUltimate: options?.fromUltimate,
+    isPoison: options?.isPoison,
+  });
+}
+
+export function dealDamageToUnit(
+  state: GameState,
+  attackerTeam: TeamId,
+  targetUnit: UnitState,
+  rawDamage: number,
+  sourceDefId?: string,
+  options?: DamageOptions
+): void {
+  if (targetUnit.hp <= 0) return;
+  const finalDamage = Math.max(1, Math.round(rawDamage));
+  const shieldAbsorbed = Math.min(targetUnit.shieldHp, finalDamage);
+  const shielded = shieldAbsorbed > 0;
+  if (shielded) {
+    targetUnit.shieldHp = Math.max(0, targetUnit.shieldHp - shieldAbsorbed);
+    if (targetUnit.shieldHp <= 0) {
+      targetUnit.shieldHp = 0;
+      targetUnit.maxShieldHp = 0;
+      if (targetUnit.defId === 'aleix') {
+        targetUnit.ultTimer = 0;
+      }
+    }
+  }
+
+  const remainingDamage = finalDamage - shieldAbsorbed;
+  const prevHp = targetUnit.hp;
+  if (remainingDamage > 0) {
+    targetUnit.hp = Math.max(0, prevHp - remainingDamage);
+  }
+  targetUnit.hitFlash = 0.14;
+  const actualDamage = shieldAbsorbed + (prevHp - targetUnit.hp);
+  const killed = prevHp > 0 && targetUnit.hp <= 0;
+
+  if (actualDamage > 0) {
+    const defenderStats = state.players[targetUnit.team].stats;
+    defenderStats.totalDamageTanked += actualDamage;
+    ensureUnitStats(defenderStats, targetUnit.defId).damageTanked += actualDamage;
+  }
+
+  const stats = state.players[attackerTeam].stats;
+  stats.totalDamageDealt += actualDamage;
+  if (killed) stats.unitsKilled += 1;
+  if (sourceDefId) {
+    const unitStats = ensureUnitStats(stats, sourceDefId);
+    unitStats.damageDealt += actualDamage;
+    if (killed) unitStats.kills += 1;
+  }
+
+  addUltimateCharge(
+    state,
+    attackerTeam,
+    sourceDefId,
+    actualDamage,
+    killed,
+    options?.fromUltimate
+  );
+
+  if (actualDamage > 0 && targetUnit.hp > 0) {
+    const targetDef = getCharacterDef(targetUnit.defId);
+    const takenRate = targetDef.ultimate?.chargePerDamageTaken ?? 0;
+    if (takenRate > 0 && targetDef.ultimate) {
+      const targetPlayer = state.players[targetUnit.team];
+      if (targetPlayer.deck.includes(targetUnit.defId)) {
+        const prevCharge = targetPlayer.ultimateCharges[targetUnit.defId] ?? 0;
+        targetPlayer.ultimateCharges[targetUnit.defId] = Math.min(
+          targetDef.ultimate.maxCharge,
+          prevCharge + actualDamage * takenRate
+        );
+      }
+    }
+  }
+
+  pushFx(state, {
+    type: 'hit',
+    x: targetUnit.x,
+    y: targetUnit.y,
+    team: attackerTeam,
+    sourceDefId,
+    value: finalDamage,
+    shielded,
+    isUltimate: options?.fromUltimate,
+    isPoison: options?.isPoison,
+  });
+}
+
+export function applyDamage(
+  state: GameState,
+  attackerTeam: TeamId,
+  targetId: string | null,
+  impactX: number,
+  impactY: number,
+  damage: number,
+  splashRadius: number,
+  targetFilter: TargetFilter,
+  sourceDefId?: string,
+  options?: DamageOptions
+): void {
+  const enemyTeam: TeamId = attackerTeam === 0 ? 1 : 0;
+
+  if (targetId === `tower_${enemyTeam}`) {
+    dealDamageToTower(
+      state,
+      attackerTeam,
+      state.towers[enemyTeam],
+      impactX,
+      impactY,
+      damage,
+      sourceDefId,
+      options
+    );
+  } else if (targetId) {
+    const targetUnit = state.units.find((u) => u.id === targetId && u.hp > 0);
+    if (targetUnit) {
+      dealDamageToUnit(state, attackerTeam, targetUnit, damage, sourceDefId, options);
+    }
+  }
+
+  if (splashRadius > 0) {
+    pushFx(state, {
+      type: 'splash',
+      x: impactX,
+      y: impactY,
+      team: attackerTeam,
+      sourceDefId,
+      radius: splashRadius,
+      isUltimate: options?.fromUltimate,
+    });
+
+    for (const other of state.units) {
+      if (other.team !== enemyTeam || other.hp <= 0 || other.id === targetId) {
+        continue;
+      }
+      const otherDef = getCharacterDef(other.defId);
+      if (!matchesSplashFilter(otherDef.targeting.layer, targetFilter)) {
+        continue;
+      }
+      const dist = Math.hypot(other.x - impactX, other.y - impactY);
+      if (dist <= splashRadius + otherDef.stats.hitRadius) {
+        dealDamageToUnit(state, attackerTeam, other, damage, sourceDefId, options);
+      }
+    }
+
+    const enemyTower = state.towers[enemyTeam];
+    if (
+      targetId !== `tower_${enemyTeam}` &&
+      enemyTower.hp > 0 &&
+      Math.hypot(enemyTower.x - impactX, enemyTower.y - impactY) <=
+        splashRadius + enemyTower.radius
+    ) {
+      dealDamageToTower(
+        state,
+        attackerTeam,
+        enemyTower,
+        enemyTower.x,
+        enemyTower.y,
+        damage,
+        sourceDefId,
+        options
+      );
+    }
+  }
+}
+
+export function stepUnitPoison(
+  state: GameState,
+  unit: UnitState,
+  dt: number
+): boolean {
+  if (unit.poisonTimer <= 0 || unit.poisonTeam === null) return false;
+  unit.poisonTimer = Math.max(0, unit.poisonTimer - dt);
+  unit.poisonTickTimer -= dt;
+  if (unit.poisonTickTimer <= 0) {
+    unit.poisonTickTimer += 0.5;
+    const tickDmg = Math.max(1, Math.round(unit.poisonDps * 0.5));
+    dealDamageToUnit(state, unit.poisonTeam, unit, tickDmg, 'saasha', {
+      isProjectile: false,
+      fromUltimate: true,
+      isPoison: true,
+    });
+  }
+  if (unit.poisonTimer <= 0) {
+    unit.poisonDps = 0;
+    unit.poisonTeam = null;
+    unit.poisonTickTimer = 0;
+  }
+  return unit.hp <= 0;
+}
+
+export function stepUnitPounce(
+  state: GameState,
+  unit: UnitState,
+  target: ResolvedTarget,
+  centerDist: number,
+  dxTarget: number,
+  dyTarget: number,
+  effectiveDist: number,
+  effDamage: number,
+  effAttackInterval: number,
+  slowMult: number,
+  dt: number
+): boolean {
+  const def = getCharacterDef(unit.defId);
+  const pounce = def.behaviors?.pounce;
+  if (!pounce) return false;
+
+  if (unit.pounceTimer > 0) {
+    unit.animState = 'attack';
+    unit.isWindingUp = false;
+    unit.vx = 0;
+    unit.vy = 0;
+    unit.attackAngle =
+      centerDist > 0.001 ? Math.atan2(dyTarget, dxTarget) : unit.attackAngle;
+    if (Math.abs(dyTarget) > 6) {
+      unit.facingUp = dyTarget < 0;
+    }
+    if (Math.abs(dxTarget) > 6) {
+      unit.facingLeft = dxTarget < 0;
+    }
+    if (centerDist > 0.001) {
+      const gap = Math.min(pounce.leapRange + 10, Math.max(0, effectiveDist - 2));
+      const stepT = Math.min(dt, unit.pounceTimer);
+      const stepDist = (gap * stepT) / unit.pounceTimer;
+      unit.x += (dxTarget / centerDist) * stepDist;
+      unit.y += (dyTarget / centerDist) * stepDist;
+    }
+    unit.pounceTimer -= dt;
+    if (unit.pounceTimer <= 0) {
+      unit.pounceTimer = 0;
+      const isUltFrenzy = unit.ultYsoActive;
+      applyDamage(
+        state,
+        unit.team,
+        target.id,
+        target.x,
+        target.y,
+        Math.round(effDamage * pounce.damageMultiplier),
+        0,
+        def.targeting.targets,
+        unit.defId,
+        { isProjectile: false, fromUltimate: isUltFrenzy }
+      );
+      pushFx(state, {
+        type: 'pounce_impact',
+        x: target.x,
+        y: target.y,
+        team: unit.team,
+        sourceDefId: unit.defId,
+        radius: isUltFrenzy ? 44 : 34,
+        isUltimate: isUltFrenzy,
+      });
+
+      if (isUltFrenzy && !target.isTower) {
+        const hitEnemy = state.units.find(
+          (e) => e.id === target.id && e.hp > 0
+        );
+        if (hitEnemy) {
+          const kbDist = def.ultimate?.knockbackDist ?? 72;
+          const kbDuration = 0.22;
+          let kx = hitEnemy.x - unit.x;
+          let ky = hitEnemy.y - unit.y;
+          let kLen = Math.hypot(kx, ky);
+          if (kLen < 0.001) {
+            kx = 0;
+            ky = unit.team === 0 ? -1 : 1;
+            kLen = 1;
+          }
+          hitEnemy.knockbackTimer = kbDuration;
+          hitEnemy.knockbackVx = (kx / kLen) * (kbDist / kbDuration);
+          hitEnemy.knockbackVy = (ky / kLen) * (kbDist / kbDuration);
+          hitEnemy.isWindingUp = false;
+          hitEnemy.windupTimer = 0;
+          pushFx(state, {
+            type: 'yso_toss',
+            x: hitEnemy.x,
+            y: hitEnemy.y,
+            team: unit.team,
+            sourceDefId: unit.defId,
+            radius: 28,
+            isUltimate: true,
+          });
+        }
+        unit.pounceReady = true;
+        unit.pounceWalkTimer = 0;
+        unit.attackCooldown = 0.26 / Math.max(0.2, slowMult);
+      } else {
+        unit.pounceReady = false;
+        unit.pounceWalkTimer = 0;
+        unit.attackCooldown = effAttackInterval;
+      }
+    }
+    return true;
+  }
+
+  if (
+    (unit.pounceReady || (unit.ultYsoActive && !target.isTower)) &&
+    unit.attackCooldown <= 0 &&
+    effectiveDist <= pounce.leapRange
+  ) {
+    unit.pounceTimer = pounce.leapDuration;
+    unit.pounceDuration = pounce.leapDuration;
+    unit.attackAngle =
+      centerDist > 0.001 ? Math.atan2(dyTarget, dxTarget) : unit.attackAngle;
+    if (Math.abs(dyTarget) > 6) {
+      unit.facingUp = dyTarget < 0;
+    }
+    if (Math.abs(dxTarget) > 6) {
+      unit.facingLeft = dxTarget < 0;
+    }
+    unit.vx = 0;
+    unit.vy = 0;
+    unit.animState = 'attack';
+    return true;
+  }
+
+  return false;
+}
+
+export function stepUnitInRangeAttack(
+  state: GameState,
+  unit: UnitState,
+  target: ResolvedTarget,
+  healTarget: ResolvedTarget | null,
+  centerDist: number,
+  dxTarget: number,
+  dyTarget: number,
+  effDamage: number,
+  effAttackInterval: number,
+  effAttackWindup: number,
+  leoyUlt: boolean,
+  drogonUlt: boolean,
+  dt: number
+): void {
+  const def = getCharacterDef(unit.defId);
+
+  unit.vx = 0;
+  unit.vy = 0;
+  unit.attackAngle =
+    centerDist > 0.001 ? Math.atan2(dyTarget, dxTarget) : unit.attackAngle;
+  if (Math.abs(dyTarget) > 6) {
+    unit.facingUp = dyTarget < 0;
+  }
+  if (Math.abs(dxTarget) > 6) {
+    unit.facingLeft = dxTarget < 0;
+  }
+  unit.animState = 'attack';
+
+  if (unit.isWindingUp) {
+    unit.windupTimer -= dt;
+    if (unit.windupTimer <= 0) {
+      unit.isWindingUp = false;
+      unit.windupTimer = 0;
+      unit.attackCooldown = Math.max(0.05, effAttackInterval - effAttackWindup);
+
+      if (unit.defId === 'viktor' && unit.ultTimer > 0) {
+        unit.ultRevealTimer = 0.55;
+      }
+
+      if (unit.defId === 'tagi' && unit.ultTagiReady) {
+        unit.ultTagiReady = false;
+        const projId = `p_${state.nextEntityId++}`;
+        const dirX = Math.cos(unit.attackAngle);
+        const dirY = Math.sin(unit.attackAngle);
+        const startX = unit.x + dirX * (def.stats.hitRadius + 6);
+        const startY = unit.y + dirY * (def.stats.hitRadius + 6);
+        const mult = def.ultimate?.damageMultiplier ?? 2;
+        const proj: ProjectileState = {
+          id: projId,
+          team: unit.team,
+          sourceKind: 'unit',
+          sourceDefId: unit.defId,
+          style: 'tagi_ult_orb',
+          x: startX,
+          y: startY,
+          targetX: startX + dirX * 40,
+          targetY: startY + dirY * 40,
+          targetId: null,
+          speed: 330,
+          damage: Math.round(def.stats.damage * mult),
+          splashRadius: 0,
+          targetFilter: def.targeting.targets,
+          piercing: true,
+          dirX,
+          dirY,
+          pierceRadius: 30,
+          traveled: 0,
+          maxDistance: 520,
+          hitTargetIds: [],
+          fromUltimate: true,
+        };
+        state.projectiles.push(proj);
+      } else if (drogonUlt) {
+        const projId = `p_${state.nextEntityId++}`;
+        const dirX = Math.cos(unit.attackAngle);
+        const dirY = Math.sin(unit.attackAngle);
+        const startX = unit.x + dirX * (def.stats.hitRadius + 6);
+        const startY = unit.y + dirY * (def.stats.hitRadius + 6);
+        const mult = def.ultimate?.damageMultiplier ?? 1.35;
+        const proj: ProjectileState = {
+          id: projId,
+          team: unit.team,
+          sourceKind: 'unit',
+          sourceDefId: unit.defId,
+          style: 'drogon_flame_jet',
+          x: startX,
+          y: startY,
+          targetX: startX + dirX * 50,
+          targetY: startY + dirY * 50,
+          targetId: null,
+          speed: 460,
+          damage: Math.round(def.stats.damage * mult),
+          splashRadius: 0,
+          targetFilter: def.targeting.targets,
+          piercing: true,
+          dirX,
+          dirY,
+          pierceRadius: 26,
+          traveled: 0,
+          maxDistance: 190,
+          hitTargetIds: [],
+          fromUltimate: true,
+        };
+        state.projectiles.push(proj);
+      } else if (healTarget && def.behaviors?.healAmount) {
+        const shotAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
+        state.projectiles.push({
+          id: `p_${state.nextEntityId++}`,
+          team: unit.team,
+          sourceKind: 'unit',
+          sourceDefId: unit.defId,
+          style: 'lantoin_heal',
+          isHeal: true,
+          x: unit.x + Math.cos(shotAngle) * (def.stats.hitRadius + 4),
+          y: unit.y + Math.sin(shotAngle) * (def.stats.hitRadius + 4),
+          targetX: target.x,
+          targetY: target.y,
+          targetId: target.id,
+          speed: 380,
+          damage: def.behaviors.healAmount,
+          splashRadius: 0,
+          targetFilter: 'all',
+        });
+      } else if (def.behaviors?.projectileId) {
+        const extraCount = Math.max(0, (def.behaviors.multiTargetCount ?? 1) - 1);
+        const targets: ResolvedTarget[] = [
+          target,
+          ...findSecondaryTargetsInRange(state, unit, target.id, extraCount),
+        ];
+        const usePoison = unit.defId === 'saasha' && unit.ultSaashaReady;
+        if (usePoison) {
+          unit.ultSaashaReady = false;
+        }
+
+        const baseProjId = def.behaviors.projectileId;
+        for (let idx = 0; idx < targets.length; idx++) {
+          const t = targets[idx]!;
+          const isPoisonShot = usePoison && idx === 0;
+          const shotAngle = Math.atan2(t.y - unit.y, t.x - unit.x);
+          const style: ProjectileState['style'] = isPoisonShot
+            ? 'saasha_poison_arrow'
+            : baseProjId === 'saasha_arrow'
+              ? 'saasha_arrow'
+              : baseProjId === 'antonn_spear'
+                ? 'antonn_spear'
+                : baseProjId === 'drogon_fireball'
+                  ? 'drogon_fireball'
+                  : baseProjId === 'lantoin_bolt'
+                    ? 'lantoin_bolt'
+                    : baseProjId === 'elza_frost'
+                      ? 'elza_frost'
+                      : 'tagi_orb';
+          const speed =
+            baseProjId === 'saasha_arrow'
+              ? 430
+              : baseProjId === 'antonn_spear'
+                ? 390
+                : baseProjId === 'lantoin_bolt'
+                  ? 360
+                  : baseProjId === 'elza_frost'
+                    ? 340
+                    : baseProjId === 'drogon_fireball'
+                      ? 340
+                      : 310;
+          const dmg = isPoisonShot
+            ? Math.round(def.stats.damage * (def.ultimate?.damageMultiplier ?? 1.4))
+            : def.stats.damage;
+
+          const proj: ProjectileState = {
+            id: `p_${state.nextEntityId++}`,
+            team: unit.team,
+            sourceKind: 'unit',
+            sourceDefId: unit.defId,
+            style,
+            x: unit.x + Math.cos(shotAngle) * (def.stats.hitRadius + 4),
+            y: unit.y + Math.sin(shotAngle) * (def.stats.hitRadius + 4),
+            targetX: t.x,
+            targetY: t.y,
+            targetId: t.id,
+            speed,
+            damage: dmg,
+            splashRadius: def.behaviors.splashRadius ?? 0,
+            targetFilter: def.targeting.targets,
+            fromUltimate: isPoisonShot,
+            poisonDps: isPoisonShot ? (def.ultimate?.poisonDps ?? 85) : undefined,
+            poisonDuration: isPoisonShot
+              ? (def.ultimate?.poisonDurationSec ?? 7)
+              : undefined,
+            slowFactor: def.behaviors.slowEffect?.factor,
+            slowDuration: def.behaviors.slowEffect?.duration,
+          };
+          state.projectiles.push(proj);
+        }
+      } else {
+        const impactX =
+          centerDist > 0.001
+            ? target.x - (dxTarget / centerDist) * (target.radius * 0.45)
+            : target.x;
+        const impactY =
+          centerDist > 0.001
+            ? target.y - (dyTarget / centerDist) * (target.radius * 0.45)
+            : target.y;
+        applyDamage(
+          state,
+          unit.team,
+          target.id,
+          impactX,
+          impactY,
+          effDamage,
+          def.behaviors?.splashRadius ?? 0,
+          def.targeting.targets,
+          unit.defId,
+          { isProjectile: false, fromUltimate: leoyUlt }
+        );
+      }
+    }
+  } else if (unit.attackCooldown <= 0) {
+    unit.isWindingUp = true;
+    unit.windupTimer = effAttackWindup;
+  }
+}
+
+export function stepTowers(state: GameState, dt: number): void {
+  for (const tower of state.towers) {
+    if (tower.hp <= 0) continue;
+    if (state.arenaMode === 'training' && tower.team === 0) continue;
+
+    if (tower.poisonTimer > 0 && tower.poisonTeam !== null) {
+      tower.poisonTimer = Math.max(0, tower.poisonTimer - dt);
+      tower.poisonTickTimer -= dt;
+      if (tower.poisonTickTimer <= 0) {
+        tower.poisonTickTimer += 0.5;
+        const tickDmg = Math.max(1, Math.round(tower.poisonDps * 0.5));
+        dealDamageToTower(
+          state,
+          tower.poisonTeam,
+          tower,
+          tower.x,
+          tower.y,
+          tickDmg,
+          'saasha',
+          { isProjectile: false, fromUltimate: true, isPoison: true }
+        );
+      }
+      if (tower.poisonTimer <= 0) {
+        tower.poisonDps = 0;
+        tower.poisonTeam = null;
+        tower.poisonTickTimer = 0;
+      }
+      if (tower.hp <= 0) continue;
+    }
+
+    tower.attackCooldown = Math.max(0, tower.attackCooldown - dt);
+
+    const enemyTeam: TeamId = tower.team === 0 ? 1 : 0;
+    let nearestUnit: UnitState | null = null;
+    let nearestDist = Number.POSITIVE_INFINITY;
+
+    for (const u of state.units) {
+      if (u.team !== enemyTeam || u.hp <= 0 || isUnitStealthed(u)) continue;
+      const def = getCharacterDef(u.defId);
+      const dist = Math.hypot(u.x - tower.x, u.y - tower.y) - def.stats.hitRadius;
+      if (dist <= tower.range && dist < nearestDist) {
+        nearestDist = dist;
+        nearestUnit = u;
+      }
+    }
+
+    if (nearestUnit) {
+      tower.targetId = nearestUnit.id;
+      tower.aimAngle = Math.atan2(nearestUnit.y - tower.y, nearestUnit.x - tower.x);
+
+      if (tower.attackCooldown <= 0) {
+        tower.attackCooldown = tower.attackInterval;
+        tower.recoil = 1;
+        const muzzleDist = tower.radius * 0.68;
+        state.projectiles.push({
+          id: `p_${state.nextEntityId++}`,
+          team: tower.team,
+          sourceKind: 'tower',
+          style: 'tower_shell',
+          x: tower.x + Math.cos(tower.aimAngle) * muzzleDist,
+          y: tower.y + Math.sin(tower.aimAngle) * muzzleDist,
+          targetX: nearestUnit.x,
+          targetY: nearestUnit.y,
+          targetId: nearestUnit.id,
+          speed: TOWER_PROJECTILE_SPEED,
+          damage: tower.damage,
+          splashRadius: 0,
+          targetFilter: 'all',
+        });
+      }
+    } else {
+      tower.targetId = null;
+      tower.aimAngle = tower.team === 0 ? -Math.PI / 2 : Math.PI / 2;
+    }
+  }
+}
+
+function distToSegment(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number {
+  const vx = x2 - x1;
+  const vy = y2 - y1;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq <= 0.0001) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+  return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+}
+
+export function stepProjectiles(state: GameState, dt: number): void {
+  const activeProjectiles: ProjectileState[] = [];
+  for (const proj of state.projectiles) {
+    if (proj.piercing && proj.dirX !== undefined && proj.dirY !== undefined) {
+      const prevX = proj.x;
+      const prevY = proj.y;
+      const step = proj.speed * dt;
+      proj.x += proj.dirX * step;
+      proj.y += proj.dirY * step;
+      proj.traveled = (proj.traveled ?? 0) + step;
+      proj.targetX = proj.x + proj.dirX * 40;
+      proj.targetY = proj.y + proj.dirY * 40;
+
+      const pierceRadius = proj.pierceRadius ?? 30;
+      const hitIds = (proj.hitTargetIds ??= []);
+      const enemyTeam: TeamId = proj.team === 0 ? 1 : 0;
+
+      for (const u of state.units) {
+        if (u.team !== enemyTeam || u.hp <= 0 || hitIds.includes(u.id)) continue;
+        const uDef = getCharacterDef(u.defId);
+        if (!matchesTargetFilter(uDef.targeting.layer, proj.targetFilter)) continue;
+        const d = distToSegment(u.x, u.y, prevX, prevY, proj.x, proj.y);
+        if (d <= pierceRadius + uDef.stats.hitRadius) {
+          hitIds.push(u.id);
+          applyDamage(
+            state,
+            proj.team,
+            u.id,
+            u.x,
+            u.y,
+            proj.damage,
+            0,
+            proj.targetFilter,
+            proj.sourceDefId,
+            { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
+          );
+        }
+      }
+
+      const enemyTower = state.towers[enemyTeam];
+      const towerId = `tower_${enemyTeam}`;
+      if (
+        enemyTower.hp > 0 &&
+        !hitIds.includes(towerId) &&
+        distToSegment(enemyTower.x, enemyTower.y, prevX, prevY, proj.x, proj.y) <=
+          pierceRadius + enemyTower.radius
+      ) {
+        hitIds.push(towerId);
+        applyDamage(
+          state,
+          proj.team,
+          towerId,
+          enemyTower.x,
+          enemyTower.y,
+          proj.damage,
+          0,
+          proj.targetFilter,
+          proj.sourceDefId,
+          { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
+        );
+      }
+
+      const maxDist = proj.maxDistance ?? 520;
+      const inBounds =
+        proj.x >= -40 &&
+        proj.x <= ARENA_WIDTH + 40 &&
+        proj.y >= -40 &&
+        proj.y <= ARENA_HEIGHT + 40;
+      if (proj.traveled < maxDist && inBounds) {
+        activeProjectiles.push(proj);
+      }
+      continue;
+    }
+
+    if (proj.targetId) {
+      const targetUnit = state.units.find(
+        (u) => u.id === proj.targetId && u.hp > 0
+      );
+      if (!targetUnit || !isUnitStealthed(targetUnit)) {
+        const liveTarget = resolveTargetById(state, proj.targetId);
+        if (liveTarget) {
+          proj.targetX = liveTarget.x;
+          proj.targetY = liveTarget.y;
+        }
+      }
+    }
+
+    const dx = proj.targetX - proj.x;
+    const dy = proj.targetY - proj.y;
+    const dist = Math.hypot(dx, dy);
+    const step = proj.speed * dt;
+
+    if (dist <= Math.max(8, step)) {
+      if (proj.spawnVortex) {
+        const v = proj.spawnVortex;
+        state.zones.push({
+          id: `z_${state.nextEntityId++}`,
+          kind: 'lantoin_vortex',
+          team: proj.team,
+          sourceDefId: proj.sourceDefId ?? 'lantoin',
+          x: proj.targetX,
+          y: proj.targetY,
+          radius: v.radius,
+          remaining: v.duration,
+          duration: v.duration,
+          pullSpeed: v.pullSpeed,
+          dps: v.dps,
+          tickTimer: 0.05,
+          slowFactor: 1,
+        });
+        pushFx(state, {
+          type: 'splash',
+          x: proj.targetX,
+          y: proj.targetY,
+          team: proj.team,
+          sourceDefId: proj.sourceDefId ?? 'lantoin',
+          radius: v.radius,
+          isUltimate: true,
+        });
+        continue;
+      }
+
+      if (proj.isHeal) {
+        if (proj.targetId) {
+          const ally = state.units.find((u) => u.id === proj.targetId && u.hp > 0);
+          if (ally) {
+            const actualHeal = Math.max(
+              0,
+              Math.min(ally.maxHp - ally.hp, Math.round(proj.damage))
+            );
+            if (actualHeal > 0) {
+              ally.hp += actualHeal;
+              const healerStats = state.players[proj.team].stats;
+              healerStats.totalHealingDone += actualHeal;
+              if (proj.sourceDefId) {
+                ensureUnitStats(healerStats, proj.sourceDefId).healingDone += actualHeal;
+              }
+              addUltimateCharge(
+                state,
+                proj.team,
+                proj.sourceDefId,
+                actualHeal,
+                false,
+                false
+              );
+              pushFx(state, {
+                type: 'heal',
+                x: ally.x,
+                y: ally.y,
+                team: proj.team,
+                sourceDefId: proj.sourceDefId,
+                value: actualHeal,
+              });
+            }
+          }
+        }
+        continue;
+      }
+
+      applyDamage(
+        state,
+        proj.team,
+        proj.targetId,
+        proj.targetX,
+        proj.targetY,
+        proj.damage,
+        proj.splashRadius,
+        proj.targetFilter,
+        proj.sourceDefId,
+        { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
+      );
+
+      if (proj.slowFactor && proj.slowDuration && proj.targetId) {
+        const hit = state.units.find(
+          (u) => u.id === proj.targetId && u.hp > 0
+        );
+        if (hit) {
+          applySlow(hit, proj.slowFactor, proj.slowDuration);
+        }
+      }
+
+      if (proj.poisonDps && proj.poisonDuration && proj.targetId) {
+        const enemyTeam: TeamId = proj.team === 0 ? 1 : 0;
+        if (proj.targetId === `tower_${enemyTeam}`) {
+          const enemyTower = state.towers[enemyTeam];
+          if (enemyTower.hp > 0) {
+            enemyTower.poisonDps = Math.max(
+              enemyTower.poisonDps,
+              Math.round(proj.poisonDps * 0.6)
+            );
+            enemyTower.poisonTimer = Math.max(
+              enemyTower.poisonTimer,
+              proj.poisonDuration
+            );
+            enemyTower.poisonTeam = proj.team;
+            enemyTower.poisonTickTimer =
+              enemyTower.poisonTickTimer > 0
+                ? Math.min(enemyTower.poisonTickTimer, 0.5)
+                : 0.5;
+          }
+        } else {
+          const hitUnit = state.units.find(
+            (u) => u.id === proj.targetId && u.hp > 0
+          );
+          if (hitUnit) {
+            hitUnit.poisonDps = Math.max(hitUnit.poisonDps, proj.poisonDps);
+            hitUnit.poisonTimer = Math.max(
+              hitUnit.poisonTimer,
+              proj.poisonDuration
+            );
+            hitUnit.poisonTeam = proj.team;
+            hitUnit.poisonTickTimer =
+              hitUnit.poisonTickTimer > 0
+                ? Math.min(hitUnit.poisonTickTimer, 0.5)
+                : 0.5;
+          }
+        }
+      }
+    } else {
+      proj.x += (dx / dist) * step;
+      proj.y += (dy / dist) * step;
+      activeProjectiles.push(proj);
+    }
+  }
+  state.projectiles = activeProjectiles;
+}

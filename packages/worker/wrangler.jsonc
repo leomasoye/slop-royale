@@ -26,5 +26,14 @@
       "tag": "v1",
       "new_sqlite_classes": ["GameRoomDO", "MatchmakerDO"]
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "slop-royale-db",
+      // Remplacer par l'UUID réel issu de `wrangler d1 create slop-royale-db` avant le déploiement prod
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
   ]
 }

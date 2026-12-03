@@ -1,6 +1,6 @@
 # Phase 0 — Fondations, Modularisation & Infrastructure D1
 
-> **Prérequis** : Aucun | **Statut** : `[ ]`
+> **Prérequis** : Aucun | **Statut** : `[x]`
 
 ## Objectif
 Assainir les fichiers monolithiques (`simulation.ts`, `App.tsx`), installer une suite de tests unitaires (Vitest) et configurer Cloudflare D1 afin que toutes les phases suivantes puissent s'empiler proprement sans casser les 4 modes actuels.

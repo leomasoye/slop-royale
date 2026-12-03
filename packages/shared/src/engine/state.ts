@@ -1,0 +1,380 @@
+import {
+  ARENA_HEIGHT,
+  ARENA_WIDTH,
+  DEPLOY_DELAY_SEC,
+  DEPLOY_ZONE_PLAYER_0,
+  DEPLOY_ZONE_PLAYER_1,
+  MATCH_DURATION_SEC,
+  OVERTIME_DURATION_SEC,
+  STARTING_CASH,
+  TOWERS,
+  TOWER_ATTACK_INTERVAL,
+  TOWER_DAMAGE,
+  TOWER_RANGE,
+  TRAINING_TOWER_MAX_HP,
+  type ArenaMode,
+} from '../constants.js';
+import { getCharacterDef } from '../characters/registry.js';
+import {
+  createStartingHandAndQueue,
+  rotateHandOnPlay,
+  sanitizeDeck,
+} from '../deck.js';
+import type {
+  FxEvent,
+  GameState,
+  PlayerMatchStats,
+  TeamId,
+  TowerState,
+  UnitMatchStats,
+  UnitState,
+} from './types.js';
+
+export function createInitialPlayerStats(): PlayerMatchStats {
+  return {
+    cardsPlayed: 0,
+    bronzeSpent: 0,
+    totalDamageDealt: 0,
+    totalDamageTanked: 0,
+    totalHealingDone: 0,
+    towerDamageDealt: 0,
+    unitsKilled: 0,
+    ultimatesUsed: 0,
+    byUnit: {},
+  };
+}
+
+export function ensureUnitStats(stats: PlayerMatchStats, defId: string): UnitMatchStats {
+  let entry = stats.byUnit[defId];
+  if (!entry) {
+    entry = {
+      cardsPlayed: 0,
+      damageDealt: 0,
+      damageTanked: 0,
+      healingDone: 0,
+      towerDamage: 0,
+      kills: 0,
+      ultimatesUsed: 0,
+    };
+    stats.byUnit[defId] = entry;
+  }
+  return entry;
+}
+
+export function createInitialUltimateCharges(
+  deck: readonly string[]
+): Record<string, number> {
+  const charges: Record<string, number> = {};
+  for (const id of deck) {
+    const def = getCharacterDef(id);
+    if (def.ultimate) {
+      charges[id] = 0;
+    }
+  }
+  return charges;
+}
+
+export function isUnitStealthed(unit: UnitState): boolean {
+  return (
+    unit.defId === 'viktor' &&
+    unit.ultTimer > 0 &&
+    !unit.isWindingUp &&
+    unit.ultRevealTimer <= 0
+  );
+}
+
+export function isUnitShielded(unit: UnitState): boolean {
+  return unit.shieldHp > 0 && unit.ultTimer > 0;
+}
+
+export function isUnitDrogonInferno(unit: UnitState): boolean {
+  return unit.defId === 'drogon' && unit.ultTimer > 0;
+}
+
+export function isUnitLeoyTimeStop(unit: UnitState): boolean {
+  return unit.defId === 'leoy' && unit.ultTimer > 0;
+}
+
+export function isUnitFrozenByTimeStop(state: GameState, unit: UnitState): boolean {
+  if (!state.timeStop || state.timeStop.remaining <= 0) return false;
+  return !(unit.team === state.timeStop.team && isUnitLeoyTimeStop(unit));
+}
+
+export function isUnitPoisoned(unit: UnitState): boolean {
+  return unit.poisonTimer > 0;
+}
+
+export function isTowerPoisoned(tower: TowerState): boolean {
+  return tower.poisonTimer > 0;
+}
+
+export function applySlow(u: UnitState, factor: number, duration: number): void {
+  u.slowFactor = u.slowTimer > 0 ? Math.min(u.slowFactor, factor) : factor;
+  u.slowTimer = Math.max(u.slowTimer, duration);
+}
+
+export function pushFx(
+  state: GameState,
+  event: Omit<FxEvent, 'id' | 'age'>
+): void {
+  state.fxEvents.push({
+    ...event,
+    id: state.nextFxId++,
+    age: 0,
+  });
+}
+
+export function createTower(team: TeamId, maxHpOverride?: number): TowerState {
+  const cfg = TOWERS[team];
+  const maxHp = maxHpOverride ?? cfg.maxHp;
+  return {
+    team,
+    x: cfg.x,
+    y: cfg.y,
+    radius: cfg.radius,
+    hp: maxHp,
+    maxHp,
+    range: TOWER_RANGE,
+    damage: TOWER_DAMAGE,
+    attackInterval: TOWER_ATTACK_INTERVAL,
+    attackCooldown: 0,
+    targetId: null,
+    aimAngle: team === 0 ? -Math.PI / 2 : Math.PI / 2,
+    recoil: 0,
+    hitFlash: 0,
+    poisonTimer: 0,
+    poisonDps: 0,
+    poisonTickTimer: 0,
+    poisonTeam: null,
+  };
+}
+
+export function createInitialGameState(
+  decks?: [string[] | undefined, string[] | undefined],
+  options?: {
+    shuffle?: boolean;
+    arenaMode?: ArenaMode;
+    towerMaxHp?: [number | undefined, number | undefined];
+  }
+): GameState {
+  const arenaMode: ArenaMode = options?.arenaMode ?? 'standard';
+  const deck0 = sanitizeDeck(decks?.[0]);
+  const deck1 = sanitizeDeck(decks?.[1]);
+  const shuffle = options?.shuffle ?? true;
+  const start0 = createStartingHandAndQueue(deck0, shuffle);
+  const start1 = createStartingHandAndQueue(deck1, shuffle);
+
+  const tower0 =
+    arenaMode === 'training'
+      ? { ...createTower(0, 1), damage: 0, range: 0 }
+      : createTower(0, options?.towerMaxHp?.[0]);
+  const tower1 =
+    arenaMode === 'training'
+      ? createTower(1, options?.towerMaxHp?.[1] ?? TRAINING_TOWER_MAX_HP)
+      : createTower(1, options?.towerMaxHp?.[1]);
+
+  return {
+    arenaMode,
+    tick: 0,
+    elapsed: 0,
+    timeRemaining: MATCH_DURATION_SEC,
+    isOvertime: false,
+    overtimeRemaining: OVERTIME_DURATION_SEC,
+    isDoubleCash: false,
+    cashMultiplier: 1,
+    timeStop: null,
+    status: 'playing',
+    winner: null,
+    players: [
+      {
+        team: 0,
+        cash: STARTING_CASH,
+        deck: deck0,
+        hand: start0.hand,
+        queue: start0.queue,
+        ultimateCharges: createInitialUltimateCharges(deck0),
+        stats: createInitialPlayerStats(),
+      },
+      {
+        team: 1,
+        cash: STARTING_CASH,
+        deck: deck1,
+        hand: start1.hand,
+        queue: start1.queue,
+        ultimateCharges: createInitialUltimateCharges(deck1),
+        stats: createInitialPlayerStats(),
+      },
+    ],
+    towers: [tower0, tower1],
+    units: [],
+    projectiles: [],
+    pendingDeploys: [],
+    zones: [],
+    fxEvents: [],
+    nextEntityId: 1,
+    nextFxId: 1,
+  };
+}
+
+export function isInsideDeployZone(team: TeamId, x: number, y: number): boolean {
+  const zone = team === 0 ? DEPLOY_ZONE_PLAYER_0 : DEPLOY_ZONE_PLAYER_1;
+  return x >= zone.xMin && x <= zone.xMax && y >= zone.yMin && y <= zone.yMax;
+}
+
+export function clampToDeployZone(
+  team: TeamId,
+  x: number,
+  y: number
+): { x: number; y: number } {
+  const zone = team === 0 ? DEPLOY_ZONE_PLAYER_0 : DEPLOY_ZONE_PLAYER_1;
+  return {
+    x: Math.max(zone.xMin, Math.min(zone.xMax, x)),
+    y: Math.max(zone.yMin, Math.min(zone.yMax, y)),
+  };
+}
+
+export function canPlayCard(
+  state: GameState,
+  team: TeamId,
+  cardId: string,
+  x: number,
+  y: number
+): boolean {
+  if (state.status !== 'playing') return false;
+  const player = state.players[team];
+  if (!player.hand.includes(cardId)) return false;
+
+  const def = getCharacterDef(cardId);
+  if (player.cash < def.cost) return false;
+
+  return isInsideDeployZone(team, x, y);
+}
+
+export function playCard(
+  state: GameState,
+  team: TeamId,
+  cardId: string,
+  x: number,
+  y: number
+): boolean {
+  if (!canPlayCard(state, team, cardId, x, y)) {
+    return false;
+  }
+
+  const def = getCharacterDef(cardId);
+  const player = state.players[team];
+  player.cash -= def.cost;
+  rotateHandOnPlay(player, cardId);
+
+  player.stats.cardsPlayed += 1;
+  player.stats.bronzeSpent += def.cost;
+  ensureUnitStats(player.stats, cardId).cardsPlayed += 1;
+
+  const id = `dep_${state.nextEntityId++}`;
+  state.pendingDeploys.push({
+    id,
+    team,
+    defId: cardId,
+    x,
+    y,
+    remaining: DEPLOY_DELAY_SEC,
+    totalDuration: DEPLOY_DELAY_SEC,
+  });
+
+  return true;
+}
+
+export function stepPendingDeploys(state: GameState, dt: number): void {
+  const remainingDeploys = [];
+  for (const deploy of state.pendingDeploys) {
+    deploy.remaining -= dt;
+    if (deploy.remaining <= 0) {
+      const def = getCharacterDef(deploy.defId);
+      const count = def.count;
+      pushFx(state, {
+        type: 'deploy',
+        x: deploy.x,
+        y: deploy.y,
+        team: deploy.team,
+        radius: def.stats.hitRadius * 1.8,
+        color: def.visuals.placeholder.color,
+      });
+
+      for (let i = 0; i < count; i++) {
+        const offsetX =
+          count > 1 ? (i - (count - 1) / 2) * (def.stats.hitRadius * 2.4) : 0;
+        const unitId = `u_${state.nextEntityId++}`;
+        state.units.push({
+          id: unitId,
+          defId: def.id,
+          team: deploy.team,
+          x: deploy.x + offsetX,
+          y: deploy.y,
+          vx: 0,
+          vy: 0,
+          hp: def.stats.hp,
+          maxHp: def.stats.hp,
+          shieldHp: 0,
+          maxShieldHp: 0,
+          animState: 'walk',
+          facingUp: deploy.team === 0,
+          facingLeft: false,
+          targetId: null,
+          attackCooldown: 0,
+          windupTimer: 0,
+          isWindingUp: false,
+          attackAngle: deploy.team === 0 ? -Math.PI / 2 : Math.PI / 2,
+          hitFlash: 0,
+          spawnAge: 0,
+          ultTimer: 0,
+          ultRevealTimer: 0,
+          ultTagiReady: false,
+          ultSaashaReady: false,
+          ultAntonnReady: false,
+          ultYsoActive: false,
+          ultTickTimer: 0,
+          poisonTimer: 0,
+          poisonDps: 0,
+          poisonTickTimer: 0,
+          poisonTeam: null,
+          tauntTargetId: null,
+          tauntTimer: 0,
+          slowTimer: 0,
+          slowFactor: 1,
+          pounceReady: true,
+          pounceTimer: 0,
+          pounceDuration: 0,
+          pounceWalkTimer: 0,
+          knockbackTimer: 0,
+          knockbackVx: 0,
+          knockbackVy: 0,
+        });
+      }
+    } else {
+      remainingDeploys.push(deploy);
+    }
+  }
+  state.pendingDeploys = remainingDeploys;
+}
+
+export function cleanupDeadUnits(state: GameState): void {
+  const survivingUnits: UnitState[] = [];
+  for (const u of state.units) {
+    if (u.hp <= 0) {
+      const def = getCharacterDef(u.defId);
+      pushFx(state, {
+        type: 'death',
+        x: u.x,
+        y: u.y,
+        team: u.team,
+        color: def.visuals.placeholder.color,
+        radius: def.stats.hitRadius,
+      });
+    } else {
+      survivingUnits.push(u);
+    }
+  }
+  state.units = survivingUnits;
+}
+
+export { ARENA_HEIGHT, ARENA_WIDTH };

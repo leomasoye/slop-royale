@@ -1,0 +1,381 @@
+import { ARENA_HEIGHT, ARENA_WIDTH } from '../constants.js';
+import { getCharacterDef } from '../characters/registry.js';
+import {
+  acquireUnitTarget,
+  applyDamage,
+  dealDamageToTower,
+  dealDamageToUnit,
+  type ResolvedTarget,
+} from './combat.js';
+import {
+  ensureUnitStats,
+  isUnitDrogonInferno,
+  isUnitStealthed,
+  pushFx,
+} from './state.js';
+import type { GameState, TeamId, UnitState } from './types.js';
+
+function findBestEnemyClusterPoint(
+  state: GameState,
+  u: UnitState,
+  team: TeamId,
+  radius: number
+): { x: number; y: number } {
+  const enemyTeam: TeamId = team === 0 ? 1 : 0;
+  const visibleEnemies = state.units.filter(
+    (other) =>
+      other.team === enemyTeam &&
+      other.hp > 0 &&
+      !isUnitStealthed(other)
+  );
+
+  let vx: number;
+  let vy: number;
+  if (visibleEnemies.length > 0) {
+    let bestAnchor = visibleEnemies[0]!;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const cand of visibleEnemies) {
+      let clusterCount = 0;
+      for (const other of visibleEnemies) {
+        if (Math.hypot(other.x - cand.x, other.y - cand.y) <= radius) {
+          clusterCount += 1;
+        }
+      }
+      const dist = Math.hypot(cand.x - u.x, cand.y - u.y);
+      const score = clusterCount * 2000 - dist;
+      if (score > bestScore) {
+        bestScore = score;
+        bestAnchor = cand;
+      }
+    }
+    const members = visibleEnemies.filter(
+      (other) => Math.hypot(other.x - bestAnchor.x, other.y - bestAnchor.y) <= radius
+    );
+    vx = members.reduce((sum, m) => sum + m.x, 0) / members.length;
+    vy = members.reduce((sum, m) => sum + m.y, 0) / members.length;
+  } else {
+    const enemyTower = state.towers[enemyTeam];
+    vx = enemyTower.x;
+    vy = enemyTower.y;
+  }
+
+  return {
+    x: Math.max(40, Math.min(ARENA_WIDTH - 40, vx)),
+    y: Math.max(40, Math.min(ARENA_HEIGHT - 40, vy)),
+  };
+}
+
+export function getUltimateTargetUnit(
+  state: GameState,
+  team: TeamId,
+  defId: string
+): UnitState | null {
+  const matching = state.units.filter(
+    (u) => u.team === team && u.defId === defId && u.hp > 0
+  );
+  if (matching.length === 0) return null;
+
+  const available = matching.find(
+    (u) =>
+      u.ultTimer <= 0 &&
+      !u.ultTagiReady &&
+      !u.ultSaashaReady &&
+      !u.ultAntonnReady &&
+      !u.ultYsoActive
+  );
+  const def = getCharacterDef(defId);
+  if (def.ultimate?.kind === 'yso_pounce_toss') {
+    return available ?? null;
+  }
+  return available ?? matching[0]!;
+}
+
+export function canActivateUltimate(
+  state: GameState,
+  team: TeamId,
+  defId: string
+): boolean {
+  if (state.status !== 'playing') return false;
+  if (state.timeStop && state.timeStop.remaining > 0) return false;
+  const player = state.players[team];
+  if (!player.deck.includes(defId)) return false;
+
+  const def = getCharacterDef(defId);
+  if (!def.ultimate) return false;
+
+  const charge = player.ultimateCharges[defId] ?? 0;
+  if (charge < def.ultimate.maxCharge) return false;
+
+  return getUltimateTargetUnit(state, team, defId) !== null;
+}
+
+export function triggerAntonnLightning(
+  state: GameState,
+  unit: UnitState,
+  target: ResolvedTarget
+): void {
+  const def = getCharacterDef(unit.defId);
+  const ult = def.ultimate;
+  const dmg = Math.round(def.stats.damage * (ult?.damageMultiplier ?? 1.65));
+  const blastRadius = ult?.auraRadius ?? 72;
+
+  pushFx(state, {
+    type: 'lightning_strike',
+    x: target.x,
+    y: target.y,
+    team: unit.team,
+    sourceDefId: 'antonn',
+    radius: blastRadius,
+    isUltimate: true,
+  });
+
+  applyDamage(
+    state,
+    unit.team,
+    target.id,
+    target.x,
+    target.y,
+    dmg,
+    blastRadius,
+    'all',
+    'antonn',
+    { isProjectile: false, fromUltimate: true }
+  );
+}
+
+export function activateUltimate(
+  state: GameState,
+  team: TeamId,
+  defId: string
+): boolean {
+  if (!canActivateUltimate(state, team, defId)) {
+    return false;
+  }
+
+  const u = getUltimateTargetUnit(state, team, defId);
+  if (!u) {
+    return false;
+  }
+
+  const def = getCharacterDef(defId);
+  const ult = def.ultimate!;
+  const player = state.players[team];
+
+  player.ultimateCharges[defId] = 0;
+  player.stats.ultimatesUsed += 1;
+  ensureUnitStats(player.stats, defId).ultimatesUsed += 1;
+
+  if (ult.kind === 'leoy_time_stop') {
+    const tsDur = ult.timeStopSec ?? ult.durationSec ?? 3;
+    state.timeStop = {
+      team,
+      remaining: tsDur,
+      duration: tsDur,
+    };
+  }
+
+  if (ult.kind === 'tagi_piercing_orb') {
+    u.ultTagiReady = true;
+  } else if (ult.kind === 'saasha_poison_arrow') {
+    u.ultSaashaReady = true;
+  } else if (ult.kind === 'antonn_lightning_strike') {
+    const target = acquireUnitTarget(state, u);
+    const centerDist = Math.hypot(target.x - u.x, target.y - u.y);
+    const effectiveDist = Math.max(0, centerDist - target.radius - def.stats.hitRadius);
+    if (effectiveDist <= Math.max(def.stats.aggroRadius, 195)) {
+      triggerAntonnLightning(state, u, target);
+    } else {
+      u.ultAntonnReady = true;
+    }
+  } else if (ult.kind === 'viktor_stealth') {
+    u.ultTimer = ult.durationSec ?? 10;
+    u.ultRevealTimer = 0;
+  } else if (ult.kind === 'aleix_hp_shield') {
+    const shieldAmount = ult.shieldHp ?? 500;
+    u.ultTimer = ult.durationSec ?? 10;
+    u.shieldHp = shieldAmount;
+    u.maxShieldHp = shieldAmount;
+  } else if (ult.kind === 'drogon_inferno') {
+    u.ultTimer = ult.durationSec ?? 8;
+    u.ultTickTimer = 0.05;
+  } else if (ult.kind === 'leoy_time_stop') {
+    const dur = ult.durationSec ?? ult.timeStopSec ?? 3;
+    u.ultTimer = dur;
+    u.attackCooldown = 0;
+    const spdMult = ult.attackSpeedMultiplier ?? 1.85;
+    if (u.isWindingUp) {
+      u.windupTimer = Math.min(u.windupTimer, def.stats.attackWindup / spdMult);
+    }
+  } else if (ult.kind === 'al_ground_slam') {
+    const dur = ult.durationSec ?? 5;
+    const slamRadius = ult.auraRadius ?? 82;
+    const tauntRadius = ult.tauntRadius ?? 195;
+    const tauntDur = ult.tauntDurationSec ?? 5;
+    const slamDmg = Math.round(def.stats.damage * (ult.damageMultiplier ?? 4.5));
+    const enemyTeam: TeamId = team === 0 ? 1 : 0;
+
+    u.ultTimer = dur;
+    pushFx(state, {
+      type: 'ground_slam',
+      x: u.x,
+      y: u.y,
+      team,
+      sourceDefId: 'al',
+      radius: slamRadius,
+      tauntRadius,
+      isUltimate: true,
+    });
+
+    for (const other of state.units) {
+      if (other.team !== enemyTeam || other.hp <= 0) continue;
+      const otherDef = getCharacterDef(other.defId);
+      const dist = Math.hypot(other.x - u.x, other.y - u.y);
+      if (dist <= slamRadius + otherDef.stats.hitRadius) {
+        dealDamageToUnit(state, team, other, slamDmg, 'al', {
+          isProjectile: false,
+          fromUltimate: true,
+        });
+      }
+      if (
+        other.hp > 0 &&
+        !isUnitStealthed(other) &&
+        dist <= tauntRadius + otherDef.stats.hitRadius
+      ) {
+        other.tauntTargetId = u.id;
+        other.tauntTimer = Math.max(other.tauntTimer, tauntDur);
+      }
+    }
+
+    const enemyTower = state.towers[enemyTeam];
+    if (
+      enemyTower.hp > 0 &&
+      Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y) <=
+        slamRadius + enemyTower.radius
+    ) {
+      dealDamageToTower(
+        state,
+        team,
+        enemyTower,
+        enemyTower.x,
+        enemyTower.y,
+        slamDmg,
+        'al',
+        { isProjectile: false, fromUltimate: true }
+      );
+    }
+  } else if (ult.kind === 'lantoin_vortex') {
+    const dur = ult.durationSec ?? 3;
+    const radius = ult.auraRadius ?? 155;
+    const { x: vx, y: vy } = findBestEnemyClusterPoint(state, u, team, radius);
+
+    const dxCast = vx - u.x;
+    const dyCast = vy - u.y;
+    const castDist = Math.hypot(dxCast, dyCast);
+    const castAngle = castDist > 0.001 ? Math.atan2(dyCast, dxCast) : u.attackAngle;
+    u.attackAngle = castAngle;
+    if (Math.abs(dyCast) > 6) u.facingUp = dyCast < 0;
+    if (Math.abs(dxCast) > 6) u.facingLeft = dxCast < 0;
+    u.ultTimer = dur;
+
+    state.projectiles.push({
+      id: `p_${state.nextEntityId++}`,
+      team,
+      sourceKind: 'unit',
+      sourceDefId: 'lantoin',
+      style: 'lantoin_vortex_orb',
+      x: u.x + Math.cos(castAngle) * (def.stats.hitRadius + 6),
+      y: u.y + Math.sin(castAngle) * (def.stats.hitRadius + 6),
+      targetX: vx,
+      targetY: vy,
+      targetId: null,
+      speed: 440,
+      damage: 0,
+      splashRadius: 0,
+      targetFilter: 'all',
+      fromUltimate: true,
+      spawnVortex: {
+        radius,
+        duration: dur,
+        pullSpeed: ult.pullSpeed ?? 150,
+        dps: ult.auraDps ?? 45,
+      },
+    });
+  } else if (ult.kind === 'elza_blizzard') {
+    const dur = ult.durationSec ?? 3;
+    const radius = ult.auraRadius ?? 125;
+    const { x: bx, y: by } = findBestEnemyClusterPoint(state, u, team, radius);
+
+    const dxCast = bx - u.x;
+    const dyCast = by - u.y;
+    const castDist = Math.hypot(dxCast, dyCast);
+    const castAngle = castDist > 0.001 ? Math.atan2(dyCast, dxCast) : u.attackAngle;
+    u.attackAngle = castAngle;
+    if (Math.abs(dyCast) > 6) u.facingUp = dyCast < 0;
+    if (Math.abs(dxCast) > 6) u.facingLeft = dxCast < 0;
+    u.ultTimer = dur;
+
+    state.zones.push({
+      id: `z_${state.nextEntityId++}`,
+      kind: 'elza_blizzard',
+      team,
+      sourceDefId: 'elza',
+      x: bx,
+      y: by,
+      radius,
+      remaining: dur,
+      duration: dur,
+      pullSpeed: 0,
+      dps: 0,
+      tickTimer: 0.05,
+      slowFactor: ult.slowFactor ?? 0.45,
+    });
+
+    pushFx(state, {
+      type: 'blizzard',
+      x: bx,
+      y: by,
+      team,
+      sourceDefId: 'elza',
+      radius,
+      isUltimate: true,
+    });
+  } else if (ult.kind === 'yso_pounce_toss') {
+    u.ultYsoActive = true;
+    u.pounceReady = true;
+    u.pounceWalkTimer = 0;
+  }
+
+  pushFx(state, {
+    type: 'ultimate_activate',
+    x: u.x,
+    y: u.y,
+    team,
+    sourceDefId: defId,
+    radius: def.stats.hitRadius * 2.2,
+  });
+
+  return true;
+}
+
+export function stepDrogonInfernoFx(
+  state: GameState,
+  unit: UnitState,
+  dt: number
+): void {
+  if (!isUnitDrogonInferno(unit)) return;
+  const def = getCharacterDef(unit.defId);
+  unit.ultTickTimer -= dt;
+  if (unit.ultTickTimer <= 0) {
+    unit.ultTickTimer = 0.45;
+    const auraR = def.ultimate?.auraRadius ?? 68;
+    pushFx(state, {
+      type: 'flame_geyser',
+      x: unit.x,
+      y: unit.y,
+      team: unit.team,
+      sourceDefId: 'drogon',
+      radius: auraR,
+      isUltimate: true,
+    });
+  }
+}

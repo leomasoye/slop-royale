@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   DECK_SIZE,
+  getAllCharacters,
   getAverageDeckCost,
   getCharacterDef,
   type BotDifficulty,
@@ -11,6 +12,7 @@ import { extractRoomCode } from '../utils/clipboard';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
 import { AudioToggleButton } from './AudioToggleButton';
+import { LobbyShell, type LobbyTabId } from './LobbyShell';
 
 export type OnlineAction =
   | { kind: 'creating' }
@@ -83,11 +85,18 @@ export function LobbyOverlay({
   onReconnectStoredSession,
   onDismissStoredSession,
 }: LobbyOverlayProps) {
+  const [activeTab, setActiveTab] = useState<LobbyTabId>('battle');
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [searchElapsedSec, setSearchElapsedSec] = useState(0);
   const avgCost = getAverageDeckCost(activeDeck);
   const isBusy = onlineAction !== null;
   const isMatchmaking = onlineAction?.kind === 'matchmaking';
+
+  useEffect(() => {
+    if (onlineAction !== null || onlineError !== null) {
+      setActiveTab('battle');
+    }
+  }, [onlineAction, onlineError]);
 
   useEffect(() => {
     if (!isMatchmaking || !queueStartedAt) {
@@ -112,52 +121,19 @@ export function LobbyOverlay({
           : null
     : null;
 
+  const allCharacters = getAllCharacters();
+
   return (
-    <div className="relative h-full w-full flex flex-col items-center justify-center px-5 py-6 overflow-y-auto bg-[#060D1A]">
-      {/* Fond arène + voile nuit arcanique Hextech */}
-      <img
-        src="/assets/ui/lobby-bg.png"
-        alt=""
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full object-cover opacity-30 saturate-75 pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 25%, rgba(10, 200, 185, 0.14) 0%, rgba(9, 20, 38, 0.82) 55%, rgba(4, 9, 20, 0.96) 100%)',
-        }}
-      />
-
-      {/* Particules arcaniques subtiles */}
-      <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
-        {[
-          { left: '16%', delay: '0s', dur: '3.2s' },
-          { left: '38%', delay: '1.1s', dur: '3.8s' },
-          { left: '64%', delay: '0.6s', dur: '3.4s' },
-          { left: '84%', delay: '1.6s', dur: '3.6s' },
-        ].map((sp, idx) => (
-          <span
-            key={idx}
-            className="absolute bottom-12 w-1 h-1 rounded-full bg-[#0AC8B9] shadow-[0_0_8px_#0AC8B9] hex-spark-rise opacity-70"
-            style={{
-              left: sp.left,
-              ['--spark-delay' as string]: sp.delay,
-              ['--spark-dur' as string]: sp.dur,
-            }}
-          />
-        ))}
-      </div>
-
-      <div className="relative z-10 w-full max-w-sm flex flex-col gap-3.5">
-        {/* Blason & Titre Hextech */}
-        <div className="relative text-center space-y-2">
-          <AudioToggleButton className="absolute right-0 top-0" />
-          <div className="inline-flex items-center gap-2 royal-stone-bar px-3 py-1 rounded-full">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]" />
-            <span className="font-royal font-bold text-[10px] uppercase tracking-[0.16em] text-[#C8AA6E]">
-              1 Donjon · 2 Ponts · {DECK_SIZE} Cartes
+    <LobbyShell activeTab={activeTab} onChangeTab={setActiveTab}>
+      {activeTab === 'battle' && (
+        <>
+          {/* Blason & Titre Hextech */}
+          <div className="relative text-center space-y-2">
+            <AudioToggleButton className="absolute right-0 top-0" />
+            <div className="inline-flex items-center gap-2 royal-stone-bar px-3 py-1 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]" />
+              <span className="font-royal font-bold text-[10px] uppercase tracking-[0.16em] text-[#C8AA6E]">
+                1 Donjon · 2 Ponts · {DECK_SIZE} Cartes
             </span>
           </div>
 
@@ -532,8 +508,248 @@ export function LobbyOverlay({
           </button>
         </div>
 
-        <InstallBanner />
-      </div>
-    </div>
+          <InstallBanner />
+        </>
+      )}
+
+      {activeTab === 'cards' && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
+                Grimoire des Cartes
+              </h2>
+              <p className="text-xs text-[#A09B8C]">
+                {allCharacters.length} champions disponibles · Deck {activeDeckSlot + 1} actif
+              </p>
+            </div>
+            <AudioToggleButton />
+          </div>
+
+          <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
+                Deck Actif ({avgCost.toFixed(1)} bronze)
+              </span>
+              <button
+                type="button"
+                onClick={onOpenDeckBuilder}
+                className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
+              >
+                Gérer mes 3 Decks
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {activeDeck.map((cardId) => {
+                const def = getCharacterDef(cardId);
+                return (
+                  <button
+                    key={cardId}
+                    type="button"
+                    onClick={onOpenDeckBuilder}
+                    className="relative h-[88px] flex flex-col justify-between royal-card-frame rounded-lg p-1 cursor-pointer hover:border-[#C8AA6E] transition"
+                  >
+                    <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
+                      <span>{def.cost}</span>
+                      <BronzeCoinIcon className="w-2.5 h-2.5" />
+                    </span>
+                    <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
+                      <CardPortrait
+                        cardArt={def.visuals.cardArt}
+                        alt={def.name}
+                        badge={def.visuals.placeholder.badge}
+                        sizes="76px"
+                        fallbackClassName="text-[10px]"
+                      />
+                    </div>
+                    <div className="mt-0.5 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/40 px-0.5 py-[1px] text-center leading-none">
+                      <div className="font-royal font-black text-[8px] text-[#F0E6D2] truncate uppercase">
+                        {def.name}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="royal-wood-panel rounded-2xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
+                Collection Royale
+              </span>
+              <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
+                Niveaux &amp; Coffres · Phase 2
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {allCharacters.map((def) => {
+                const inDeck = activeDeck.includes(def.id);
+                return (
+                  <div
+                    key={def.id}
+                    className={[
+                      'relative h-[104px] flex flex-col justify-between rounded-lg p-1',
+                      inDeck ? 'royal-card-frame-selected' : 'royal-card-frame',
+                    ].join(' ')}
+                  >
+                    <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
+                      <span>{def.cost}</span>
+                      <BronzeCoinIcon className="w-2.5 h-2.5" />
+                    </span>
+                    <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
+                      <CardPortrait
+                        cardArt={def.visuals.cardArt}
+                        alt={def.name}
+                        badge={def.visuals.placeholder.badge}
+                        sizes="96px"
+                        fallbackClassName="text-[11px]"
+                      />
+                    </div>
+                    <div className="mt-0.5 w-full rounded-sm bg-[#091428]/95 border border-[#C8AA6E]/40 px-1 py-[2px] text-center leading-none">
+                      <div className="font-royal font-black text-[9px] text-[#F0E6D2] truncate uppercase">
+                        {def.name}
+                      </div>
+                      <div className="text-[8px] text-[#A09B8C] truncate">{def.roleTag}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'pve' && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
+                Campagne Solo PvE
+              </h2>
+              <p className="text-xs text-[#A09B8C]">
+                Défense par vagues &amp; Grands Boss de donjon
+              </p>
+            </div>
+            <AudioToggleButton />
+          </div>
+
+          <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
+            <div className="royal-parchment rounded-xl p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-royal font-black text-xs uppercase text-[#C8AA6E]">
+                  Épreuves &amp; Boss Chronométrés
+                </span>
+                <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#FACC15]">
+                  Phase 5
+                </span>
+              </div>
+              <p className="text-xs text-[#A09B8C] leading-relaxed">
+                Les vagues PvE et boss multi-phases server-authoritative arriveront après les arènes et la progression. En attendant, affronte l&apos;IA ou teste tes decks au Camp d&apos;Entraînement.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onStartSolo}
+                className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
+              >
+                Duel vs IA
+              </button>
+              <button
+                type="button"
+                onClick={onStartTraining}
+                className="py-2.5 px-3 rounded-xl royal-training-btn font-royal font-black text-xs uppercase cursor-pointer"
+              >
+                Entraînement
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'ranked' && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
+                Arène Classée
+              </h2>
+              <p className="text-xs text-[#A09B8C]">
+                Ligues royales, trophées &amp; classement mondial
+              </p>
+            </div>
+            <AudioToggleButton />
+          </div>
+
+          <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
+            <div className="royal-parchment rounded-xl p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-royal font-black text-xs uppercase text-[#C8AA6E]">
+                  Saison Classée &amp; Ligues
+                </span>
+                <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
+                  Phase 4
+                </span>
+              </div>
+              <p className="text-xs text-[#A09B8C] leading-relaxed">
+                La file Ranked par trophées, les ligues avec plafonds de niveau et le classement en direct seront activés en Phase 4.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onStartQuickMatch}
+              className="w-full py-3 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase tracking-wider cursor-pointer disabled:opacity-60"
+            >
+              Lancer une Partie Rapide (1v1)
+            </button>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'profile' && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
+                Profil Royal
+              </h2>
+              <p className="text-xs text-[#A09B8C]">
+                Identité de commandant &amp; sauvegarde cloud
+              </p>
+            </div>
+            <AudioToggleButton />
+          </div>
+
+          <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
+            <div className="royal-parchment rounded-xl p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-royal font-black text-xs uppercase text-[#C8AA6E]">
+                  Compte Invité &amp; Liaison
+                </span>
+                <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
+                  Phase 1
+                </span>
+              </div>
+              <p className="text-xs text-[#A09B8C] leading-relaxed">
+                Ton profil invité instantané (cookies HttpOnly sécurisés), la liaison de compte et la synchronisation cloud de tes decks sur Cloudflare D1 arrivent dès la Phase 1.
+              </p>
+            </div>
+
+            <div className="royal-stone-bar rounded-xl px-3 py-2.5 flex items-center justify-between">
+              <span className="font-royal font-bold text-xs text-[#F0E6D2]">
+                Decks locaux sauvegardés
+              </span>
+              <span className="font-royal font-black text-xs text-[#0AC8B9]">
+                Deck {activeDeckSlot + 1} / 3
+              </span>
+            </div>
+          </div>
+        </>
+      )}
+    </LobbyShell>
   );
 }

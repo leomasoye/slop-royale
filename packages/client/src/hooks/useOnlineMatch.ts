@@ -1,0 +1,447 @@
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import {
+  canActivateUltimate,
+  canPlayCard,
+  toCanonicalPoint,
+  toDisplayState,
+  type GameState,
+  type RoomMode,
+  type RoomPhase,
+  type TeamId,
+} from '@slop-royale/shared';
+import type { ArenaRenderer } from '../game/ArenaRenderer';
+import {
+  MultiplayerClient,
+  checkServerHealth,
+  clearStoredSession,
+  fetchRoomInfo,
+  getStoredSession,
+  type ConnectionStatus,
+  type StoredSession,
+} from '../net/MultiplayerClient';
+import { StateInterpolator } from '../net/StateInterpolator';
+import type { OnlineAction } from '../ui/LobbyOverlay';
+import { extractRoomCode } from '../utils/clipboard';
+
+function readInitialRoomCode(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('room');
+    if (!raw) return null;
+    const clean = extractRoomCode(raw);
+    return clean.length >= 4 ? clean : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearRoomQueryParam(): void {
+  if (window.location.search) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+}
+
+interface UseOnlineMatchOptions {
+  screen: 'lobby' | 'arena';
+  activeDeckRef: MutableRefObject<string[]>;
+  gameStateRef: MutableRefObject<GameState>;
+  rendererRef: MutableRefObject<ArenaRenderer | null>;
+  onOnlineMatchStart: (displayState: GameState) => void;
+}
+
+export function useOnlineMatch({
+  screen,
+  activeDeckRef,
+  gameStateRef,
+  rendererRef,
+  onOnlineMatchStart,
+}: UseOnlineMatchOptions) {
+  const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [lanIps, setLanIps] = useState<string[]>([]);
+  const [queueSize, setQueueSize] = useState(0);
+  const [queueWaitingCount, setQueueWaitingCount] = useState(0);
+  const [queueStartedAt, setQueueStartedAt] = useState<number | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('idle');
+  const [pingMs, setPingMs] = useState<number | null>(null);
+  const [onlineAction, setOnlineAction] = useState<OnlineAction | null>(null);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
+  const [roomMode, setRoomMode] = useState<RoomMode>('private');
+  const [roomPhase, setRoomPhase] = useState<RoomPhase>('waiting');
+  const [roomPlayerCount, setRoomPlayerCount] = useState(1);
+  const [readyTeams, setReadyTeams] = useState<TeamId[]>([]);
+  const [countdownSec, setCountdownSec] = useState<number | null>(null);
+  const [opponentLeftInRoom, setOpponentLeftInRoom] = useState(false);
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [opponentDisconnectSec, setOpponentDisconnectSec] = useState<number | null>(null);
+  const [rematchVotes, setRematchVotes] = useState<TeamId[]>([]);
+  const [opponentConnected, setOpponentConnected] = useState(true);
+  const [storedSession, setStoredSession] = useState<StoredSession | null>(() =>
+    getStoredSession()
+  );
+
+  const pendingInviteCodeRef = useRef<string | null>(readInitialRoomCode());
+  const [initialJoinCode] = useState<string>(() => pendingInviteCodeRef.current ?? '');
+  const interpolatorRef = useRef<StateInterpolator>(new StateInterpolator());
+  const mpClientRef = useRef<MultiplayerClient | null>(null);
+  const localTeamRef = useRef<TeamId>(0);
+  const onOnlineMatchStartRef = useRef(onOnlineMatchStart);
+  onOnlineMatchStartRef.current = onOnlineMatchStart;
+
+  const refreshServerHealth = useCallback(async () => {
+    setServerStatus((prev) => (prev === 'online' ? prev : 'checking'));
+    const res = await checkServerHealth();
+    setServerStatus(res.online ? 'online' : 'offline');
+    if (res.lanIps) {
+      setLanIps(res.lanIps);
+    }
+    setQueueSize(res.queueSize ?? 0);
+  }, []);
+
+  useEffect(() => {
+    if (screen !== 'lobby') return;
+    let active = true;
+    setServerStatus('checking');
+    void checkServerHealth().then((res) => {
+      if (!active) return;
+      setServerStatus(res.online ? 'online' : 'offline');
+      if (res.lanIps) {
+        setLanIps(res.lanIps);
+      }
+      setQueueSize(res.queueSize ?? 0);
+    });
+    return () => {
+      active = false;
+    };
+  }, [screen]);
+
+  const ensureMpClient = useCallback((): MultiplayerClient => {
+    if (mpClientRef.current) return mpClientRef.current;
+
+    const client = new MultiplayerClient({
+      onStatusChange: (status) => {
+        setConnectionStatus(status);
+      },
+      onPingUpdate: (rtt) => {
+        setPingMs(rtt);
+      },
+      onQueueStatus: (_position, waitingCount) => {
+        setQueueWaitingCount(waitingCount);
+      },
+      onMatchFound: (code) => {
+        setQueueStartedAt(null);
+        setOnlineAction({ kind: 'joining', code });
+      },
+      onRoomCreated: (code, team, _token, modeCreated, phaseCreated) => {
+        localTeamRef.current = team;
+        setOnlineAction(null);
+        setOnlineError(null);
+        setQueueStartedAt(null);
+        setActiveRoomCode(code);
+        setWaitingRoomCode(code);
+        setRoomMode(modeCreated);
+        setRoomPhase(phaseCreated);
+        setRoomPlayerCount(1);
+        setReadyTeams([]);
+        setCountdownSec(null);
+        setOpponentLeftInRoom(false);
+        setOpponentDisconnectSec(null);
+        setRematchVotes([]);
+        setOpponentConnected(true);
+        setStoredSession(getStoredSession());
+      },
+      onRoomJoined: (code, team, _token, playerCount, modeJoined, phaseJoined) => {
+        localTeamRef.current = team;
+        setOnlineAction(null);
+        setOnlineError(null);
+        setQueueStartedAt(null);
+        setActiveRoomCode(code);
+        setWaitingRoomCode(code);
+        setRoomMode(modeJoined);
+        setRoomPhase(phaseJoined);
+        setRoomPlayerCount(playerCount);
+        setReadyTeams([]);
+        setCountdownSec(null);
+        setOpponentLeftInRoom(false);
+        setOpponentDisconnectSec(null);
+        setStoredSession(getStoredSession());
+        clearRoomQueryParam();
+      },
+      onRoomStatus: (status) => {
+        setRoomMode(status.mode);
+        setRoomPhase(status.phase);
+        setRoomPlayerCount(status.playerCount);
+        setReadyTeams(status.readyTeams);
+        setCountdownSec(status.countdownSec);
+        setRematchVotes(status.rematchVotes);
+        const enemyTeam: TeamId = localTeamRef.current === 0 ? 1 : 0;
+        const enemyIsConnected = status.connectedTeams.includes(enemyTeam);
+        setOpponentConnected(enemyIsConnected);
+        if (status.playerCount === 2 && enemyIsConnected) {
+          setOpponentLeftInRoom(false);
+        }
+      },
+      onMatchStart: (canonicalState) => {
+        const display = toDisplayState(canonicalState, localTeamRef.current);
+        interpolatorRef.current.reset();
+        interpolatorRef.current.pushSnapshot(display, performance.now());
+        gameStateRef.current = display;
+        rendererRef.current?.resetVisuals();
+        clearRoomQueryParam();
+        setOnlineAction(null);
+        setOnlineError(null);
+        setQueueStartedAt(null);
+        setWaitingRoomCode(null);
+        setRoomPhase('playing');
+        setReadyTeams([]);
+        setCountdownSec(null);
+        setOpponentLeftInRoom(false);
+        setOpponentDisconnectSec(null);
+        setRematchVotes([]);
+        setOpponentConnected(true);
+        onOnlineMatchStartRef.current(display);
+      },
+      onSnapshot: (canonicalState) => {
+        const display = toDisplayState(canonicalState, localTeamRef.current);
+        interpolatorRef.current.pushSnapshot(display, performance.now());
+        gameStateRef.current = display;
+      },
+      onOpponentDisconnected: (graceSeconds) => {
+        setOpponentDisconnectSec(graceSeconds);
+        setOpponentConnected(false);
+        if (graceSeconds === 0) {
+          setOpponentLeftInRoom(true);
+        }
+      },
+      onOpponentReconnected: () => {
+        setOpponentDisconnectSec(null);
+        setOpponentConnected(true);
+        setOpponentLeftInRoom(false);
+      },
+      onError: (msg) => {
+        setOnlineAction(null);
+        setQueueStartedAt(null);
+        setOnlineError(msg);
+        setStoredSession(getStoredSession());
+        void refreshServerHealth();
+      },
+    });
+
+    mpClientRef.current = client;
+    return client;
+  }, [gameStateRef, rendererRef, refreshServerHealth]);
+
+  const handleStartQuickMatch = useCallback(() => {
+    setOnlineError(null);
+    setQueueWaitingCount(1);
+    setQueueStartedAt(Date.now());
+    setOnlineAction({ kind: 'matchmaking' });
+    ensureMpClient().startMatchmaking(activeDeckRef.current);
+  }, [activeDeckRef, ensureMpClient]);
+
+  const handleCreateOnlineRoom = useCallback(() => {
+    setOnlineError(null);
+    setQueueStartedAt(null);
+    setOnlineAction({ kind: 'creating' });
+    void ensureMpClient().createRoom(activeDeckRef.current);
+  }, [activeDeckRef, ensureMpClient]);
+
+  const handleJoinOnlineRoom = useCallback(
+    (code: string) => {
+      const clean = extractRoomCode(code);
+      if (clean.length < 4) return;
+      setOnlineError(null);
+      setQueueStartedAt(null);
+      setOnlineAction({ kind: 'joining', code: clean });
+      const stored = getStoredSession(clean);
+      ensureMpClient().joinRoom(clean, activeDeckRef.current, stored?.sessionToken);
+    },
+    [activeDeckRef, ensureMpClient]
+  );
+
+  const handleCancelOnlineAction = useCallback(() => {
+    if (onlineAction?.kind === 'matchmaking') {
+      mpClientRef.current?.cancelMatchmaking();
+    } else {
+      mpClientRef.current?.leaveRoom();
+    }
+    setOnlineAction(null);
+    setOnlineError(null);
+    setQueueStartedAt(null);
+    setQueueWaitingCount(0);
+    setWaitingRoomCode(null);
+    setActiveRoomCode(null);
+    setStoredSession(null);
+    setPingMs(null);
+  }, [onlineAction]);
+
+  const handleToggleReady = useCallback((nextReady: boolean) => {
+    mpClientRef.current?.setReady(nextReady);
+  }, []);
+
+  const handleReconnectStoredSession = useCallback(
+    (session: StoredSession) => {
+      setOnlineError(null);
+      setQueueStartedAt(null);
+      setActiveRoomCode(session.code);
+      setOnlineAction({ kind: 'reconnecting', code: session.code });
+      ensureMpClient().reconnect(session.code, session.sessionToken);
+    },
+    [ensureMpClient]
+  );
+
+  const handleDismissStoredSession = useCallback(() => {
+    clearStoredSession();
+    setStoredSession(null);
+  }, []);
+
+  const leaveOnlineSession = useCallback(
+    (isOnlineMode: boolean) => {
+      if (isOnlineMode || waitingRoomCode || onlineAction) {
+        mpClientRef.current?.leaveRoom();
+      }
+      setWaitingRoomCode(null);
+      setActiveRoomCode(null);
+      setOnlineAction(null);
+      setOnlineError(null);
+      setQueueStartedAt(null);
+      setQueueWaitingCount(0);
+      setRoomMode('private');
+      setRoomPhase('waiting');
+      setRoomPlayerCount(1);
+      setReadyTeams([]);
+      setCountdownSec(null);
+      setOpponentLeftInRoom(false);
+      setStoredSession(null);
+      setConnectionStatus('idle');
+      setPingMs(null);
+      setOpponentDisconnectSec(null);
+      setRematchVotes([]);
+    },
+    [waitingRoomCode, onlineAction]
+  );
+
+  const updateOnlineDeck = useCallback(
+    (deck: string[]) => {
+      if (waitingRoomCode) {
+        mpClientRef.current?.updateDeck(deck);
+      }
+    },
+    [waitingRoomCode]
+  );
+
+  const voteOnlineRematch = useCallback(() => {
+    mpClientRef.current?.voteRematch();
+  }, []);
+
+  const playOnlineCard = useCallback(
+    (cardId: string, x: number, y: number): boolean => {
+      const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
+      if (!canPlayCard(current, 0, cardId, x, y)) {
+        return false;
+      }
+      const canonical = toCanonicalPoint(localTeamRef.current, x, y);
+      mpClientRef.current?.playCard(cardId, canonical.x, canonical.y);
+      return true;
+    },
+    [gameStateRef]
+  );
+
+  const activateOnlineUltimate = useCallback(
+    (defId: string) => {
+      const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
+      if (!canActivateUltimate(current, 0, defId)) return;
+      mpClientRef.current?.activateUltimate(defId);
+    },
+    [gameStateRef]
+  );
+
+  const getOnlineRenderState = useCallback(
+    (now: number): GameState => {
+      return interpolatorRef.current.getRenderState(now) ?? gameStateRef.current;
+    },
+    [gameStateRef]
+  );
+
+  const clearOnlineError = useCallback(() => {
+    setOnlineError(null);
+  }, []);
+
+  // Détection différée d'un lien d'invitation ?room=XXXX (résistant au StrictMode)
+  useEffect(() => {
+    let active = true;
+    let timer: number | null = null;
+    if (pendingInviteCodeRef.current) {
+      timer = window.setTimeout(() => {
+        const code = pendingInviteCodeRef.current;
+        if (!active || !code) return;
+        pendingInviteCodeRef.current = null;
+        void fetchRoomInfo(code)
+          .then((info) => {
+            if (!active) return;
+            if (info.exists && info.joinable) {
+              handleJoinOnlineRoom(code);
+            } else {
+              clearRoomQueryParam();
+              setOnlineError(`Le salon "${code}" n’existe plus ou est déjà complet.`);
+            }
+          })
+          .catch(() => {
+            if (active) {
+              handleJoinOnlineRoom(code);
+            }
+          });
+      }, 0);
+    }
+
+    return () => {
+      active = false;
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+      mpClientRef.current?.close();
+      mpClientRef.current = null;
+    };
+  }, [handleJoinOnlineRoom]);
+
+  return {
+    serverStatus,
+    lanIps,
+    queueSize,
+    queueWaitingCount,
+    queueStartedAt,
+    connectionStatus,
+    pingMs,
+    onlineAction,
+    onlineError,
+    waitingRoomCode,
+    roomMode,
+    roomPhase,
+    roomPlayerCount,
+    readyTeams,
+    countdownSec,
+    opponentLeftInRoom,
+    activeRoomCode,
+    opponentDisconnectSec,
+    rematchVotes,
+    opponentConnected,
+    storedSession,
+    initialJoinCode,
+    localTeamRef,
+    refreshServerHealth,
+    handleStartQuickMatch,
+    handleCreateOnlineRoom,
+    handleJoinOnlineRoom,
+    handleCancelOnlineAction,
+    handleToggleReady,
+    handleReconnectStoredSession,
+    handleDismissStoredSession,
+    clearOnlineError,
+    leaveOnlineSession,
+    updateOnlineDeck,
+    voteOnlineRematch,
+    playOnlineCard,
+    activateOnlineUltimate,
+    getOnlineRenderState,
+  };
+}
