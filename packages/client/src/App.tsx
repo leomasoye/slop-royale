@@ -896,7 +896,7 @@ export default function App() {
   const opponentRematchVoted = rematchVotes.includes(enemyTeam);
 
   return (
-    <div className="relative h-full h-[100dvh] w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
+    <div className="relative h-[100dvh] w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
       {/* HUD Supérieur Hextech */}
       <header className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1080,7 +1080,7 @@ export default function App() {
             if (!cardId) return;
             tryPlaceCardAtClientPoint(cardId, e.clientX, e.clientY);
           }}
-          className="h-full w-full relative cursor-crosshair"
+          className="absolute inset-0 cursor-crosshair"
         />
         <MatchPhaseOverlay
           announcement={announcement}

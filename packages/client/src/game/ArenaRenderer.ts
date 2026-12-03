@@ -281,6 +281,8 @@ export class ArenaRenderer {
 
     this.app = app;
     app.canvas.style.display = 'block';
+    app.canvas.style.position = 'absolute';
+    app.canvas.style.inset = '0';
     app.canvas.style.width = '100%';
     app.canvas.style.height = '100%';
     container.appendChild(app.canvas);
@@ -288,11 +290,19 @@ export class ArenaRenderer {
     this.buildArenaLayers();
     app.stage.addChild(this.world);
 
-    this.updateLayout(container.clientWidth, container.clientHeight);
+    const initW = container.clientWidth;
+    const initH = container.clientHeight;
+    if (initW > 0 && initH > 0) {
+      app.renderer.resize(initW, initH);
+      this.updateLayout(initW, initH);
+    }
     this.resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
-        this.updateLayout(width, height);
+        if (width > 0 && height > 0) {
+          this.app?.renderer.resize(width, height);
+          this.updateLayout(width, height);
+        }
       }
     });
     this.resizeObserver.observe(container);
