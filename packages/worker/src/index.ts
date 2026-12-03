@@ -1,15 +1,22 @@
 import { DECK_SIZE, MATCH_DURATION_SEC, type RoomInfoResponse } from '@slop-royale/shared';
+import { getSessionTokenFromRequest } from './auth/cookies.js';
+import { handleAuthOrProfileRequest } from './auth/routes.js';
+import { resolveSession } from './auth/service.js';
 import { allocateRoomCode, type Env } from './env.js';
 import {
   applySecurityHeaders,
   checkHttpRateLimit,
   getClientIp,
   isAllowedOrigin,
+  isSecureRequest,
+  isValidMutationOrigin,
   withCorsHeaders,
 } from './security.js';
 
 export { GameRoomDO } from './GameRoomDO.js';
 export { MatchmakerDO } from './MatchmakerDO.js';
+
+const INTERNAL_USER_ID_HEADER = 'X-Slop-User-Id';
 
 function apiHeaders(request: Request, env: Env, isHttps: boolean): Headers {
   const headers = withCorsHeaders(request, env);
@@ -17,10 +24,33 @@ function apiHeaders(request: Request, env: Env, isHttps: boolean): Headers {
   return headers;
 }
 
+async function forwardWebSocketWithIdentity(
+  request: Request,
+  env: Env,
+  stub: DurableObjectStub
+): Promise<Response> {
+  const headers = new Headers(request.headers);
+  headers.delete(INTERNAL_USER_ID_HEADER);
+
+  try {
+    const token = getSessionTokenFromRequest(request);
+    if (token) {
+      const session = await resolveSession(env.DB, token);
+      if (session) {
+        headers.set(INTERNAL_USER_ID_HEADER, session.userId);
+      }
+    }
+  } catch {
+    // Do not block WebSocket gameplay if D1 is temporarily unavailable
+  }
+
+  return stub.fetch(new Request(request, { headers }));
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const isHttps = url.protocol === 'https:';
+    const isHttps = isSecureRequest(request);
 
     if (request.method === 'OPTIONS') {
       if (request.headers.get('Origin') && !isAllowedOrigin(request, env, false)) {
@@ -30,6 +60,11 @@ export default {
         status: 204,
         headers: withCorsHeaders(request, env),
       });
+    }
+
+    const authResponse = await handleAuthOrProfileRequest(request, env);
+    if (authResponse) {
+      return authResponse;
     }
 
     if (url.pathname === '/health') {
@@ -59,6 +94,13 @@ export default {
     }
 
     if (request.method === 'POST' && url.pathname === '/api/rooms') {
+      if (!isValidMutationOrigin(request, env)) {
+        return Response.json(
+          { error: 'Origine non autorisée.' },
+          { status: 403, headers: apiHeaders(request, env, isHttps) }
+        );
+      }
+
       const ip = getClientIp(request);
       if (!checkHttpRateLimit(`create:${ip}`, 12, 60_000)) {
         const headers = apiHeaders(request, env, isHttps);
@@ -124,7 +166,7 @@ export default {
         return new Response('Invalid room code', { status: 400 });
       }
       const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(code));
-      return stub.fetch(request);
+      return forwardWebSocketWithIdentity(request, env, stub);
     }
 
     if (url.pathname === '/ws/matchmaking') {
@@ -135,7 +177,7 @@ export default {
         return new Response('Forbidden origin', { status: 403 });
       }
       const stub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
-      return stub.fetch(request);
+      return forwardWebSocketWithIdentity(request, env, stub);
     }
 
     const assetRes = await env.ASSETS.fetch(request);

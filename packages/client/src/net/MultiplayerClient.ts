@@ -7,6 +7,7 @@ import type {
   ServerMessage,
   TeamId,
 } from '@slop-royale/shared';
+import { resolveApiBase, resolveWsBase } from './apiBase';
 
 const SESSION_KEY = 'slop_royale_online_session';
 const CONNECT_TIMEOUT_MS = 6500;
@@ -87,34 +88,6 @@ export function clearStoredSession(): void {
   saveStoredSession(null);
 }
 
-function resolveApiBase(): string {
-  const configured = import.meta.env.VITE_WS_URL as string | undefined;
-  if (configured) {
-    try {
-      const parsed = new URL(configured);
-      const httpProto = parsed.protocol === 'wss:' ? 'https:' : 'http:';
-      return `${httpProto}//${parsed.host}`;
-    } catch {
-      // fall back to same-origin
-    }
-  }
-  return '';
-}
-
-function resolveWsBase(): string {
-  const configured = import.meta.env.VITE_WS_URL as string | undefined;
-  if (configured) {
-    try {
-      const parsed = new URL(configured);
-      return `${parsed.protocol}//${parsed.host}`;
-    } catch {
-      // fall back to same-origin
-    }
-  }
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}`;
-}
-
 export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthResult> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -122,6 +95,7 @@ export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthR
     const res = await fetch(`${resolveApiBase()}/health`, {
       method: 'GET',
       cache: 'no-store',
+      credentials: 'include',
       signal: controller.signal,
     });
     if (!res.ok) return { online: false };
@@ -154,6 +128,7 @@ export async function createRoomApi(timeoutMs = 5500): Promise<string> {
     const res = await fetch(`${resolveApiBase()}/api/rooms`, {
       method: 'POST',
       cache: 'no-store',
+      credentials: 'include',
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -187,6 +162,7 @@ export async function fetchRoomInfo(
     const res = await fetch(`${resolveApiBase()}/api/rooms/${encodeURIComponent(clean)}`, {
       method: 'GET',
       cache: 'no-store',
+      credentials: 'include',
       signal: controller.signal,
     });
     if (!res.ok) {

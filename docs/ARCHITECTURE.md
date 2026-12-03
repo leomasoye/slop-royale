@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Vue d'Ensemble du Monorepo (État Actuel — Post-Phase 0)
+## 1. Vue d'Ensemble du Monorepo (État Actuel — Post-Phase 1)
 
 ```text
 slop royale/
@@ -22,6 +22,7 @@ slop royale/
 - `src/constants.ts` : dimensions arène (`540×840`), rivière (`390..450`), `ArenaMode = 'standard' | 'training'`, ponts fixes (`BRIDGES`, `TRAINING_BRIDGES`), constantes économie combat (`MAX_CASH = 10`, `DECK_SIZE = 4`, `HAND_SIZE = 3`).
 - `src/characters/types.ts` & `src/characters/registry.ts` : 11 personnages (`tagi`, `leoy`, `aleix`, `viktor`, `drogon`, `saasha`, `antonn`, `al`, `lantoin`, `elza`, `yso`).
 - `src/deck.ts` : validation et normalisation (`sanitizeDeck`), pioche/rotation (`createStartingHandAndQueue`, `rotateHandOnPlay`), decks bot (`generateBotDeck`).
+- `src/profile.ts` : types `PlayerProfile` / `AuthMeResponse` / `DeckSlotsPayload` et validateurs purs (`isValidAvatarId`, `validateDisplayName`, `validateUsername`, `validateEmail`, `validatePassword`, `validateDeckSlotsPayload`, `sanitizeDeckSlots`).
 - `src/engine/` : moteur modulaire (façade `simulation.ts` + `stepSimulation`) :
   - `state.ts` : initialisation (`createInitialGameState`, `createTower`), prédicats d'état, déploiement (`canPlayCard`, `playCard`, `stepPendingDeploys`, `cleanupDeadUnits`).
   - `movement.ts` : pathing ponts (`getNavigationTarget`, `isOnAnyBridgeX`), séparation/limites (`resolveUnitSeparationAndBounds`), knockback et déplacement.
@@ -33,18 +34,26 @@ slop royale/
 - `src/engine/perspective.ts` :
   - `sanitizeStateForViewer(state, viewerTeam)` : masque l'économie/main/deck/stats adverses et les unités camouflées.
   - `toDisplayState(state, viewerTeam)` / `toCanonicalPoint(...)` : miroir vertical pour le joueur 1. Tout nouvel élément spatial devra y être miroité.
-- `src/net/GameRoomCore.ts` : machine à états de salon (`waiting` → `countdown` → `playing` → `finished`), ticks 20 Hz (`TICK_MS = 50`), reconnexion par jeton 192 bits.
+- `src/net/GameRoomCore.ts` : machine à états de salon (`waiting` → `countdown` → `playing` → `finished`), ticks 20 Hz (`TICK_MS = 50`), reconnexion par jeton 192 bits, `userId` associé à chaque siège (`getSeatUserId`).
 - `src/protocol.ts` : messages WS `ClientMessage` / `ServerMessage`, `RoomMode = 'private' | 'quick'`.
-- `tests/` : suite Vitest (`deck.test.ts`, `perspective.test.ts`, `simulation.test.ts`).
+- `tests/` : suite Vitest (`deck.test.ts`, `perspective.test.ts`, `profile.test.ts`, `simulation.test.ts`).
 
 ### `packages/worker`
 - `wrangler.jsonc` : `ASSETS` (`run_worker_first: ["/ws", "/ws/*", "/api/*", "/health"]`), Durable Objects SQLite `GameRoomDO` et `MatchmakerDO`, binding D1 `DB` (`slop-royale-db`, `migrations_dir: "migrations"`).
 - `src/env.ts` : `Env` inclut `DB: D1Database`.
-- `migrations/0001_init.sql` : table `schema_meta` (`schema_version = '0001_init'`), scripts `db:migrate:local` / `db:migrate:remote` dans `packages/worker/package.json`.
-- `src/index.ts` : routeur HTTP/WS (`/health`, `POST /api/rooms`, `GET /api/rooms/:code`, `/ws/room/:code`, `/ws/matchmaking`, fallback `ASSETS`).
-- `src/GameRoomDO.ts` : enveloppe Durable Object avec hibernation WS (`serializeAttachment`) et persistance SQLite locale de la room (`room_meta`).
-- `src/MatchmakerDO.ts` : file unique FIFO (`quick`) en mémoire/attachments WS.
-- `src/security.ts` : CSP stricte, CORS vérifié par `Origin`, `SocketRateLimiter`, `checkHttpRateLimit`, taille max WS `4096` octets.
+- `migrations/` :
+  - `0001_init.sql` : table `schema_meta`.
+  - `0002_accounts.sql` : tables `users`, `auth_credentials`, `sessions`, `player_decks` (`schema_version = '0002_accounts'`).
+- `src/auth/` :
+  - `crypto.ts` : PBKDF2-SHA256 (100 000 itérations, sel 16 octets), tokens opaques 256 bits, hash `SHA-256`, `constantTimeEqual`.
+  - `cookies.ts` : cookie `slop_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`).
+  - `service.ts` : création invité + migration decks, liaison compte, inscription/connexion, sessions D1 (hash `SHA-256` uniquement), mise à jour profil/decks.
+  - `routes.ts` : endpoints `/api/auth/me`, `/api/auth/guest`, `/api/auth/bind`, `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/profile`, `/api/profile/decks` avec `Cache-Control: no-store, private`, contrôle `Origin` strict et rate limiting IP.
+- `src/index.ts` : routeur HTTP/WS (`/health`, `/api/auth/*`, `/api/profile*`, `POST /api/rooms`, `GET /api/rooms/:code`, `/ws/room/:code`, `/ws/matchmaking`, fallback `ASSETS`). Résout `slop_session` et injecte l'en-tête interne `X-Slop-User-Id` sur les upgrades WebSocket.
+- `src/GameRoomDO.ts` : enveloppe Durable Object avec hibernation WS (`serializeAttachment`), conservation de `userId` (`X-Slop-User-Id`), et persistance SQLite locale de la room (`room_meta`).
+- `src/MatchmakerDO.ts` : file unique FIFO (`quick`) en mémoire/attachments WS avec conservation de `userId`.
+- `src/security.ts` : CSP stricte, CORS vérifié par `Origin` (`Access-Control-Allow-Credentials: true`), `isValidMutationOrigin` sur mutations HTTP, `SocketRateLimiter`, `checkHttpRateLimit`, taille max WS `4096` octets.
+- `tests/` : suite Vitest (`auth.crypto.test.ts`, `auth.security.test.ts`, `auth.routes.test.ts`).
 
 ### `packages/client`
 - `src/App.tsx` : chef d'orchestre léger (~380 lignes) combinant les hooks métier, la boucle `requestAnimationFrame` et le HUD d'arène.
@@ -53,12 +62,14 @@ slop royale/
   - `useLocalMatch.ts` (Solo IA & Entraînement)
   - `useOnlineMatch.ts` (cycle `MultiplayerClient`, matchmaking, reconnexion, `StateInterpolator`)
   - `useArenaInput.ts` (sélection, drag/drop cartes, preview ghost, feedback invalide)
+- `src/context/ProfileContext.tsx` : bootstrap `/api/auth/me` + création invité sans friction, migration `slop_royale_decks_v1`, synchronisation cloud des 3 decks et du profil, repli hors-ligne.
 - `src/ui/LobbyShell.tsx` & `src/ui/LobbyOverlay.tsx` : shell de navigation par onglets (**Bataille · Cartes · Solo PvE · Classement · Profil**) en Obsidienne & Or Forgé Hextech.
+- `src/ui/ProfileBanner.tsx`, `src/ui/ProfileTabView.tsx` & `src/ui/AccountAuthModal.tsx` : bandeau profil dans le lobby, vue Profil complète (niveau, trophées, Or Royal, Cristaux, synchro decks) et modal Liaison/Connexion/Édition.
 - `src/game/ArenaRenderer.ts` (**1 772 lignes**) : rendu PixiJS 8 de l'arène, tours, unités, jauges, effets de gel temporel. Précharge toutes les textures au `mount()`.
 - `src/game/VfxLayer.ts`, `src/game/UnitSpriteFactory.ts`, `src/audio/AudioEngine.ts` : VFX encrés, sprites et foley Web Audio.
-- `src/net/MultiplayerClient.ts` & `src/net/StateInterpolator.ts` : gestion WS room + matchmaking, heartbeat, reconnexion.
-- `src/storage/deckStorage.ts` : 3 slots de decks en `localStorage` (`slop_royale_decks_v1`).
-- `vite.config.ts` : PWA Workbox avec `navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/health/]`.
+- `src/net/apiBase.ts`, `src/net/authApi.ts`, `src/net/MultiplayerClient.ts` & `src/net/StateInterpolator.ts` : API auth/profil (`credentials: 'include'`), gestion WS room + matchmaking, heartbeat, reconnexion.
+- `src/storage/deckStorage.ts` : cache local des 3 slots de decks en `localStorage` (`slop_royale_decks_v1`).
+- `vite.config.ts` : PWA Workbox avec `navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/health/, /^\/auth/]`.
 
 ### `packages/server`
 - Serveur Fastify + `ws` utilisé uniquement via `npm run dev:node` pour tests LAN locaux. N'hébergera pas D1 ni la progression.

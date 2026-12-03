@@ -26,10 +26,13 @@ type RoomMetaRow = {
   finished_state: string | null;
 };
 
+type RoomAttachment = SeatSnapshot | { pendingUserId?: string | null };
+
 export class GameRoomDO extends DurableObject<Env> {
   private room: GameRoomCore | null = null;
   private socketAdapters = new WeakMap<WebSocket, RoomSocket>();
   private rawSockets = new WeakMap<RoomSocket, WebSocket>();
+  private socketUserIds = new WeakMap<WebSocket, string | null>();
   private rateLimiter = new SocketRateLimiter();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -74,9 +77,25 @@ export class GameRoomDO extends DurableObject<Env> {
       this.room.restorePersistedState(meta.phase, parsedFinished);
 
       for (const ws of sockets) {
-        const snap = ws.deserializeAttachment() as SeatSnapshot | null;
-        if (snap && (snap.team === 0 || snap.team === 1) && snap.sessionToken) {
+        const snap = ws.deserializeAttachment() as RoomAttachment | null;
+        if (
+          snap &&
+          'team' in snap &&
+          (snap.team === 0 || snap.team === 1) &&
+          typeof snap.sessionToken === 'string'
+        ) {
+          this.socketUserIds.set(
+            ws,
+            typeof snap.userId === 'string' && snap.userId.length > 0 ? snap.userId : null
+          );
           this.room.rehydrateSeat(this.wrapSocket(ws), snap);
+        } else if (snap && 'pendingUserId' in snap) {
+          this.socketUserIds.set(
+            ws,
+            typeof snap.pendingUserId === 'string' && snap.pendingUserId.length > 0
+              ? snap.pendingUserId
+              : null
+          );
         }
       }
     });
@@ -139,6 +158,24 @@ export class GameRoomDO extends DurableObject<Env> {
     );
   }
 
+  private getSocketUserId(ws: WebSocket): string | null {
+    if (this.socketUserIds.has(ws)) {
+      return this.socketUserIds.get(ws) ?? null;
+    }
+    try {
+      const att = ws.deserializeAttachment() as RoomAttachment | null;
+      if (att && 'pendingUserId' in att && typeof att.pendingUserId === 'string') {
+        return att.pendingUserId || null;
+      }
+      if (att && 'userId' in att && typeof att.userId === 'string') {
+        return att.userId || null;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
   private sendRawError(ws: WebSocket, message: string): void {
     if (ws.readyState !== WebSocket.OPEN) return;
     const msg: ServerMessage = { type: 'ERROR', message };
@@ -192,9 +229,16 @@ export class GameRoomDO extends DurableObject<Env> {
     }
 
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      const userId = request.headers.get('X-Slop-User-Id')?.trim() || null;
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       this.ctx.acceptWebSocket(server);
+      this.socketUserIds.set(server, userId);
+      try {
+        server.serializeAttachment({ pendingUserId: userId } satisfies RoomAttachment);
+      } catch {
+        // ignore
+      }
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -259,10 +303,11 @@ export class GameRoomDO extends DurableObject<Env> {
     }
 
     const socket = this.wrapSocket(ws);
+    const userId = this.getSocketUserId(ws);
 
     if (msg.type === 'CREATE_ROOM') {
       const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
-      this.room.createHost(socket, deck, Boolean(msg.autoReady));
+      this.room.createHost(socket, deck, Boolean(msg.autoReady), userId);
       await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
       return;
     }
@@ -271,7 +316,13 @@ export class GameRoomDO extends DurableObject<Env> {
       const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
       const sessionToken =
         typeof msg.sessionToken === 'string' ? msg.sessionToken : undefined;
-      const result = this.room.join(socket, deck, sessionToken, Boolean(msg.autoReady));
+      const result = this.room.join(
+        socket,
+        deck,
+        sessionToken,
+        Boolean(msg.autoReady),
+        userId
+      );
       if ('error' in result) {
         this.room.sendError(socket, result.error);
         return;

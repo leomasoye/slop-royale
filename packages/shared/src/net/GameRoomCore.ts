@@ -30,6 +30,7 @@ export interface RoomSocket {
 export interface SeatSnapshot {
   team: TeamId;
   sessionToken: string;
+  userId?: string | null;
   deck: string[];
   ready: boolean;
   rematchVoted: boolean;
@@ -44,6 +45,7 @@ export interface GameRoomHooks {
 interface PlayerSeat {
   team: TeamId;
   sessionToken: string;
+  userId: string | null;
   socket: RoomSocket | null;
   deck: string[];
   ready: boolean;
@@ -179,6 +181,7 @@ export class GameRoomCore {
     const seat: PlayerSeat = {
       team: snap.team,
       sessionToken: snap.sessionToken,
+      userId: typeof snap.userId === 'string' && snap.userId.length > 0 ? snap.userId : null,
       socket,
       deck: sanitizeDeck(snap.deck),
       ready: snap.ready,
@@ -192,6 +195,10 @@ export class GameRoomCore {
     this.lastActivityAt = Date.now();
   }
 
+  getSeatUserId(team: TeamId): string | null {
+    return this.seats[team]?.userId ?? null;
+  }
+
   private touchActivity(): void {
     this.lastActivityAt = Date.now();
     this.hooks.onActivity?.();
@@ -202,6 +209,7 @@ export class GameRoomCore {
     this.hooks.onSeatStateChange?.(seat.socket, {
       team: seat.team,
       sessionToken: seat.sessionToken,
+      userId: seat.userId,
       deck: [...seat.deck],
       ready: seat.ready,
       rematchVoted: this.rematchVotes.has(seat.team),
@@ -274,7 +282,12 @@ export class GameRoomCore {
     });
   }
 
-  createHost(socket: RoomSocket, deck?: string[], autoReady = false): PlayerSeat {
+  createHost(
+    socket: RoomSocket,
+    deck?: string[],
+    autoReady = false,
+    userId: string | null = null
+  ): PlayerSeat {
     this.touchActivity();
     if (this.seats[0]?.disconnectTimer) {
       clearTimeout(this.seats[0].disconnectTimer);
@@ -282,6 +295,7 @@ export class GameRoomCore {
     const seat: PlayerSeat = {
       team: 0,
       sessionToken: generateToken(),
+      userId: typeof userId === 'string' && userId.length > 0 ? userId : null,
       socket,
       deck: sanitizeDeck(deck),
       ready: Boolean(autoReady),
@@ -308,7 +322,8 @@ export class GameRoomCore {
     socket: RoomSocket,
     deck?: string[],
     sessionToken?: string,
-    autoReady = false
+    autoReady = false,
+    userId: string | null = null
   ): PlayerSeat | { error: string } {
     this.touchActivity();
 
@@ -339,6 +354,7 @@ export class GameRoomCore {
     const seat: PlayerSeat = {
       team: targetTeam,
       sessionToken: generateToken(),
+      userId: typeof userId === 'string' && userId.length > 0 ? userId : null,
       socket,
       deck: sanitizeDeck(deck),
       ready: Boolean(autoReady),

@@ -12,7 +12,10 @@ import { extractRoomCode } from '../utils/clipboard';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
 import { AudioToggleButton } from './AudioToggleButton';
+import { AccountAuthModal, type AccountModalMode } from './AccountAuthModal';
 import { LobbyShell, type LobbyTabId } from './LobbyShell';
+import { ProfileBanner } from './ProfileBanner';
+import { ProfileTabView } from './ProfileTabView';
 
 export type OnlineAction =
   | { kind: 'creating' }
@@ -86,6 +89,7 @@ export function LobbyOverlay({
   onDismissStoredSession,
 }: LobbyOverlayProps) {
   const [activeTab, setActiveTab] = useState<LobbyTabId>('battle');
+  const [accountModalMode, setAccountModalMode] = useState<AccountModalMode | null>(null);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [searchElapsedSec, setSearchElapsedSec] = useState(0);
   const avgCost = getAverageDeckCost(activeDeck);
@@ -124,13 +128,19 @@ export function LobbyOverlay({
   const allCharacters = getAllCharacters();
 
   return (
-    <LobbyShell activeTab={activeTab} onChangeTab={setActiveTab}>
-      {activeTab === 'battle' && (
-        <>
-          {/* Blason & Titre Hextech */}
-          <div className="relative text-center space-y-2">
-            <AudioToggleButton className="absolute right-0 top-0" />
-            <div className="inline-flex items-center gap-2 royal-stone-bar px-3 py-1 rounded-full">
+    <>
+      <LobbyShell activeTab={activeTab} onChangeTab={setActiveTab}>
+        {activeTab === 'battle' && (
+          <>
+            <ProfileBanner
+              onOpenProfileTab={() => setActiveTab('profile')}
+              onOpenBindModal={() => setAccountModalMode('bind')}
+              onOpenLoginModal={() => setAccountModalMode('login')}
+            />
+
+            {/* Blason & Titre Hextech */}
+            <div className="relative text-center space-y-2">
+              <div className="inline-flex items-center gap-2 royal-stone-bar px-3 py-1 rounded-full">
               <span className="w-1.5 h-1.5 rounded-full bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]" />
               <span className="font-royal font-bold text-[10px] uppercase tracking-[0.16em] text-[#C8AA6E]">
                 1 Donjon · 2 Ponts · {DECK_SIZE} Cartes
@@ -711,45 +721,19 @@ export function LobbyOverlay({
       )}
 
       {activeTab === 'profile' && (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
-                Profil Royal
-              </h2>
-              <p className="text-xs text-[#A09B8C]">
-                Identité de commandant &amp; sauvegarde cloud
-              </p>
-            </div>
-            <AudioToggleButton />
-          </div>
-
-          <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
-            <div className="royal-parchment rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-royal font-black text-xs uppercase text-[#C8AA6E]">
-                  Compte Invité &amp; Liaison
-                </span>
-                <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
-                  Phase 1
-                </span>
-              </div>
-              <p className="text-xs text-[#A09B8C] leading-relaxed">
-                Ton profil invité instantané (cookies HttpOnly sécurisés), la liaison de compte et la synchronisation cloud de tes decks sur Cloudflare D1 arrivent dès la Phase 1.
-              </p>
-            </div>
-
-            <div className="royal-stone-bar rounded-xl px-3 py-2.5 flex items-center justify-between">
-              <span className="font-royal font-bold text-xs text-[#F0E6D2]">
-                Decks locaux sauvegardés
-              </span>
-              <span className="font-royal font-black text-xs text-[#0AC8B9]">
-                Deck {activeDeckSlot + 1} / 3
-              </span>
-            </div>
-          </div>
-        </>
+        <ProfileTabView
+          activeDeckSlot={activeDeckSlot}
+          onOpenDeckBuilder={onOpenDeckBuilder}
+          onOpenAuthModal={(m) => setAccountModalMode(m)}
+        />
       )}
     </LobbyShell>
+      {accountModalMode && (
+        <AccountAuthModal
+          initialMode={accountModalMode}
+          onClose={() => setAccountModalMode(null)}
+        />
+      )}
+    </>
   );
 }

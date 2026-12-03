@@ -43,10 +43,26 @@ export function isAllowedOrigin(
   }
 
   if (origin === url.origin) return true;
-  if (LOCAL_DEV_ORIGIN_RE.test(origin)) return true;
+  if (url.protocol !== 'https:' && LOCAL_DEV_ORIGIN_RE.test(origin)) return true;
 
   const extra = parseAllowedOrigins(env);
   return extra.includes(origin);
+}
+
+/**
+ * Verifies that a mutating HTTP request (POST/PUT/PATCH/DELETE) carries an
+ * explicit, allowed Origin header to block CSRF attacks.
+ */
+export function isValidMutationOrigin(request: Request, env: Env): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return false;
+  return isAllowedOrigin(request, env, false);
+}
+
+export function isSecureRequest(request: Request): boolean {
+  const url = new URL(request.url);
+  if (url.protocol === 'https:') return true;
+  return request.headers.get('X-Forwarded-Proto')?.toLowerCase() === 'https';
 }
 
 export function withCorsHeaders(
@@ -58,9 +74,10 @@ export function withCorsHeaders(
   const origin = request.headers.get('Origin');
   if (origin && isAllowedOrigin(request, env, false)) {
     out.set('Access-Control-Allow-Origin', origin);
+    out.set('Access-Control-Allow-Credentials', 'true');
     out.set('Vary', 'Origin');
   }
-  out.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  out.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   out.set('Access-Control-Allow-Headers', 'Content-Type');
   return out;
 }
@@ -87,6 +104,10 @@ export function getClientIp(request: Request): string {
 }
 
 const httpRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function resetHttpRateLimitsForTests(): void {
+  httpRateBuckets.clear();
+}
 
 export function checkHttpRateLimit(
   key: string,

@@ -11,6 +11,7 @@ interface QueueAttachment {
   queued: boolean;
   deck?: string[];
   joinedAt: number;
+  userId?: string | null;
 }
 
 export class MatchmakerDO extends DurableObject<Env> {
@@ -61,14 +62,23 @@ export class MatchmakerDO extends DurableObject<Env> {
         break;
       }
 
-      const cleared: QueueAttachment = { queued: false, joinedAt: 0 };
+      const att0 = p0.ws.deserializeAttachment() as QueueAttachment | null;
+      const att1 = p1.ws.deserializeAttachment() as QueueAttachment | null;
       try {
-        p0.ws.serializeAttachment(cleared);
+        p0.ws.serializeAttachment({
+          queued: false,
+          joinedAt: 0,
+          userId: att0?.userId ?? null,
+        } satisfies QueueAttachment);
       } catch {
         // ignore
       }
       try {
-        p1.ws.serializeAttachment(cleared);
+        p1.ws.serializeAttachment({
+          queued: false,
+          joinedAt: 0,
+          userId: att1?.userId ?? null,
+        } satisfies QueueAttachment);
       } catch {
         // ignore
       }
@@ -99,10 +109,15 @@ export class MatchmakerDO extends DurableObject<Env> {
     }
 
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      const userId = request.headers.get('X-Slop-User-Id')?.trim() || null;
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ queued: false, joinedAt: 0 } satisfies QueueAttachment);
+      server.serializeAttachment({
+        queued: false,
+        joinedAt: 0,
+        userId,
+      } satisfies QueueAttachment);
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -150,11 +165,15 @@ export class MatchmakerDO extends DurableObject<Env> {
       return;
     }
 
+    const prevAtt = ws.deserializeAttachment() as QueueAttachment | null;
+    const existingUserId = prevAtt?.userId ?? null;
+
     if (msg.type === 'QUEUE_JOIN') {
       const att: QueueAttachment = {
         queued: true,
         deck: sanitizeDeck(Array.isArray(msg.deck) ? msg.deck : undefined),
         joinedAt: Date.now(),
+        userId: existingUserId,
       };
       ws.serializeAttachment(att);
       await this.tryPairPlayers();
@@ -162,7 +181,11 @@ export class MatchmakerDO extends DurableObject<Env> {
     }
 
     if (msg.type === 'QUEUE_LEAVE') {
-      const cleared: QueueAttachment = { queued: false, joinedAt: 0 };
+      const cleared: QueueAttachment = {
+        queued: false,
+        joinedAt: 0,
+        userId: existingUserId,
+      };
       ws.serializeAttachment(cleared);
       this.broadcastQueueStatus();
     }

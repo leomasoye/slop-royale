@@ -15,7 +15,7 @@ import { extractHud, type HudSnapshot, type MatchMode } from './hooks/matchTypes
 import { useArenaInput } from './hooks/useArenaInput';
 import { useLocalMatch } from './hooks/useLocalMatch';
 import { useOnlineMatch } from './hooks/useOnlineMatch';
-import { loadDeckStore, saveDeckStore, type DeckStore } from './storage/deckStorage';
+import { useProfile } from './context/ProfileContext';
 import { AudioToggleButton } from './ui/AudioToggleButton';
 import { CashBar } from './ui/CashBar';
 import { DeckBar } from './ui/DeckBar';
@@ -50,7 +50,7 @@ function formatElapsedClock(seconds: number): string {
 export default function App() {
   const [screen, setScreen] = useState<'lobby' | 'arena'>('lobby');
   const [mode, setMode] = useState<MatchMode>('solo');
-  const [deckStore, setDeckStore] = useState<DeckStore>(() => loadDeckStore());
+  const { deckStore, saveDecks } = useProfile();
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
 
   const activeDeck = deckStore.decks[deckStore.activeIndex]!;
@@ -350,12 +350,7 @@ export default function App() {
             decks={deckStore.decks}
             activeIndex={deckStore.activeIndex}
             onSave={(nextDecks, nextActiveIndex) => {
-              const nextStore: DeckStore = {
-                activeIndex: nextActiveIndex,
-                decks: nextDecks,
-              };
-              setDeckStore(nextStore);
-              saveDeckStore(nextStore);
+              void saveDecks(nextDecks, nextActiveIndex);
               const nextActiveDeck = nextDecks[nextActiveIndex];
               if (nextActiveDeck) {
                 onlineMatch.updateOnlineDeck(nextActiveDeck);

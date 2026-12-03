@@ -1,6 +1,6 @@
 # Phase 1 — Profils Joueurs, Comptes & Authentification Sécurisée
 
-> **Prérequis** : Phase 0 | **Statut** : `[ ]`
+> **Prérequis** : Phase 0 | **Statut** : `[x]`
 
 ## Objectif
 Donner à chaque joueur un profil persistant côté serveur (pseudo, avatar/blason, decks synchronisés, stats) avec création d'invité sans friction et liaison de compte pour ne jamais perdre sa progression.
