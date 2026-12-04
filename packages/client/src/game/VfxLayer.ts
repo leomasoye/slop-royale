@@ -1063,6 +1063,14 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'portal_teleport') {
+      this.spawnShockwave(ev.x, ev.y, 46, 0xa855f7, 0.3);
+      this.spawnShockwave(ev.x, ev.y, 28, 0x0ac8b9, 0.24);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0xc084fc, 0x0ac8b9, [50, 130], 4.8, 0.3);
+      audioEngine.playPortalWhoosh(ev.x);
+      return;
+    }
+
     if (ev.type === 'hazard_impact') {
       const kind = ev.hazardKind ?? 'meteor_strike';
       const r = ev.radius ?? 68;

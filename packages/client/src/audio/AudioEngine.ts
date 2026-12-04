@@ -1844,6 +1844,28 @@ class SlopAudioEngine {
     }
   }
 
+  playPortalWhoosh(x: number): void {
+    if (!this.canPlay('portal_whoosh', 120)) return;
+    const pan = this.panFromArenaX(x);
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: jitter(380, 0.08),
+      freqEnd: jitter(1900, 0.08),
+      q: 2.0,
+      duration: 0.22,
+      gain: 0.09,
+      pan,
+    });
+    this.playMetallicPartials({
+      fundamental: jitter(660, 0.07),
+      ratios: [1, 1.5, 2.25],
+      duration: 0.2,
+      gain: 0.045,
+      pan,
+    });
+  }
+
   playHazardTelegraph(x: number, kind: ArenaHazardKind): void {
     if (!this.canPlay(`haz_tele_${kind}`, 220)) return;
     const pan = this.panFromArenaX(x);

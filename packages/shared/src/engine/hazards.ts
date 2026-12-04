@@ -170,6 +170,66 @@ function spawnHazardForRule(state: GameState, rule: ArenaHazardRule): ArenaHazar
   };
 }
 
+export function stepPortals(state: GameState, dt: number): void {
+  const rule = getArenaDef(state.arenaId).portals;
+  if (!rule) return;
+
+  for (const id of Object.keys(state.portalCooldowns)) {
+    const left = state.portalCooldowns[id]! - dt;
+    if (left <= 0) delete state.portalCooldowns[id];
+    else state.portalCooldowns[id] = left;
+  }
+
+  state.portalTimer -= dt;
+  if (state.portalTimer <= 0) {
+    state.portalTimer += rule.interval;
+    const bands: Array<[number, number]> = [
+      [200, 340],
+      [500, 640],
+    ];
+    const pick = (): { x: number; y: number } => {
+      const band = bands[Math.floor(nextHazardRandom(state) * bands.length) % bands.length]!;
+      return {
+        x: Math.round(70 + nextHazardRandom(state) * (ARENA_WIDTH - 140)),
+        y: Math.round(band[0] + nextHazardRandom(state) * (band[1] - band[0])),
+      };
+    };
+    const a = pick();
+    let b = pick();
+    for (let i = 0; i < 10 && Math.hypot(a.x - b.x, a.y - b.y) < rule.minSeparation; i++) {
+      b = pick();
+    }
+    const idA = `portal_${state.nextEntityId++}`;
+    const idB = `portal_${state.nextEntityId++}`;
+    state.portals.push(
+      { id: idA, pairId: idB, x: a.x, y: a.y, radius: rule.radius, remaining: rule.duration, duration: rule.duration },
+      { id: idB, pairId: idA, x: b.x, y: b.y, radius: rule.radius, remaining: rule.duration, duration: rule.duration }
+    );
+  }
+
+  state.portals = state.portals.filter((p) => {
+    p.remaining -= dt;
+    return p.remaining > 0;
+  });
+  if (state.portals.length === 0) return;
+
+  for (const u of state.units) {
+    if (u.hp <= 0 || state.portalCooldowns[u.id] !== undefined) continue;
+    for (const p of state.portals) {
+      if (Math.hypot(u.x - p.x, u.y - p.y) > p.radius) continue;
+      const exit = state.portals.find((q) => q.id === p.pairId);
+      if (!exit) continue;
+      pushFx(state, { type: 'portal_teleport', x: p.x, y: p.y, team: u.team });
+      u.x = exit.x;
+      u.y = exit.y;
+      u.knockbackTimer = 0;
+      state.portalCooldowns[u.id] = 1.6;
+      pushFx(state, { type: 'portal_teleport', x: exit.x, y: exit.y, team: u.team });
+      break;
+    }
+  }
+}
+
 export function stepHazards(state: GameState, dt: number): void {
   const arena = getArenaDef(state.arenaId);
   if (arena.hazards.length === 0) return;
@@ -180,7 +240,12 @@ export function stepHazards(state: GameState, dt: number): void {
     const prevCooldown = state.hazardCooldowns[rule.id] ?? rule.initialDelay;
     let nextCooldown = prevCooldown - dt;
     if (nextCooldown <= 0) {
-      nextCooldown += rule.interval;
+      let effInterval = rule.interval;
+      if (rule.intervalMin !== undefined && rule.rampDuration) {
+        const t = Math.min(1, Math.max(0, state.elapsed / rule.rampDuration));
+        effInterval = rule.interval - (rule.interval - rule.intervalMin) * t;
+      }
+      nextCooldown += effInterval;
       state.hazards.push(spawnHazardForRule(state, rule));
     }
     state.hazardCooldowns[rule.id] = nextCooldown;

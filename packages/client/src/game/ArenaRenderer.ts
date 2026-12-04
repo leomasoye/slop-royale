@@ -176,6 +176,17 @@ export class ArenaRenderer {
   private unitsLayer = new PIXI.Container();
   private towerHudLayer = new PIXI.Container();
   private ambientLayer = new PIXI.Container();
+  private cloudsLayer = new PIXI.Container();
+  private portalsLayer = new PIXI.Graphics();
+  private clouds: Array<{
+    gfx: PIXI.Graphics;
+    baseX: number;
+    x: number;
+    y: number;
+    vx: number;
+    phase: number;
+    passing: boolean;
+  }> = [];
   private timeStopOverlay = new PIXI.Graphics();
   private skyFlashOverlay = new PIXI.Graphics();
   private vfxLayer = new VfxLayer();
@@ -517,6 +528,7 @@ export class ArenaRenderer {
     // 6. Marques au sol, Hazards, Zones d'effet, Aperçu tactique, Ondes, Déploiements, Afterimages, Fantômes de mort, Unités + Donjons Royaux, Barres de vie des tours, Ambiance, VFX et Fantôme
     this.world.addChild(this.vfxLayer.decalsContainer);
     this.world.addChild(this.hazardsLayer);
+    this.world.addChild(this.portalsLayer);
     this.world.addChild(this.zonesLayer);
     this.world.addChild(this.aggroPreviewGfx);
     this.world.addChild(this.envRipplesGfx);
@@ -530,6 +542,8 @@ export class ArenaRenderer {
     this.towerVisuals[0] = isTraining ? null : this.createTowerVisual(0);
     this.initAmbientMotes();
     this.world.addChild(this.ambientLayer);
+    this.initClouds();
+    this.world.addChild(this.cloudsLayer);
     this.timeStopOverlay.visible = false;
     this.world.addChild(this.timeStopOverlay);
     this.skyFlashOverlay.visible = false;
@@ -549,15 +563,16 @@ export class ArenaRenderer {
     const theme = this.arenaDef.visualTheme;
     const [vxMin, vxMax] = theme.ambientVx;
     const [vyMin, vyMax] = theme.ambientVy;
-    const count = 16;
+    const isSnow = this.arenaDef.id === 'frost_citadel';
+    const count = isSnow ? 120 : 16;
     for (let i = 0; i < count; i++) {
       const gfx = new PIXI.Graphics();
-      const r = 1.4 + (i % 3) * 0.7;
+      const r = isSnow ? 1.2 + (i % 4) * 0.8 : 1.4 + (i % 3) * 0.7;
       const color = theme.ambientColors[i % theme.ambientColors.length] ?? 0xfef9c3;
-      gfx.circle(0, 0, r).fill({ color, alpha: 0.75 });
+      gfx.circle(0, 0, r).fill({ color, alpha: isSnow ? 0.95 : 0.75 });
       const x = Math.random() * ARENA_WIDTH;
       const y = Math.random() * ARENA_HEIGHT;
-      const baseAlpha = 0.2 + (i % 4) * 0.08;
+      const baseAlpha = isSnow ? 0.5 + (i % 4) * 0.12 : 0.2 + (i % 4) * 0.08;
       gfx.position.set(x, y);
       gfx.alpha = baseAlpha;
       this.ambientLayer.addChild(gfx);
@@ -1049,6 +1064,7 @@ export class ArenaRenderer {
     this.deathGhosts = [];
 
     this.hazardsLayer.clear();
+    this.portalsLayer.clear();
     this.zonesLayer.clear();
     this.timeStopOverlay.clear();
     this.timeStopOverlay.visible = false;
@@ -1430,6 +1446,7 @@ export class ArenaRenderer {
 
     // Hazards environnementaux (télégraphes & zones actives)
     this.renderHazards(state.hazards, envTime);
+    this.renderPortals(state.portals, envTime);
 
     // Zones actives (Vortex de Lantoin)
     this.zonesLayer.clear();
@@ -1676,6 +1693,19 @@ export class ArenaRenderer {
       }
     }
 
+    // Nuages noirs du volcan (bordures + passages devant l'arène)
+    if (this.clouds.length > 0 && !frozenByHitstop) {
+      for (const c of this.clouds) {
+        if (c.passing) {
+          c.x += c.vx * dt;
+          if (c.x > ARENA_WIDTH + 190) c.x = -230;
+        } else {
+          c.x = c.baseX + Math.sin(this.visualTime * 0.35 + c.phase) * 14;
+        }
+        c.gfx.position.set(c.x, c.y + Math.sin(this.visualTime * 0.5 + c.phase) * 5);
+      }
+    }
+
     // Voile Vide Statique + onde radiale (arrêt du temps de Léoy)
     this.timeStopOverlay.clear();
     if (isTimeStopped && state.timeStop) {
@@ -1865,6 +1895,85 @@ export class ArenaRenderer {
     );
   }
 
+  private initClouds(): void {
+    for (const c of this.clouds) c.gfx.destroy();
+    this.clouds = [];
+    if (this.arenaDef.id !== 'volcano_caldera') return;
+
+    const blobs: Array<[number, number, number]> = [
+      [-44, 8, 30],
+      [-14, -8, 40],
+      [24, 2, 36],
+      [56, 12, 26],
+      [8, 18, 34],
+    ];
+    const make = (scale: number, alpha: number): PIXI.Graphics => {
+      const g = new PIXI.Graphics();
+      for (const [bx, by, br] of blobs) {
+        g.circle(bx * scale, by * scale + 5, br * scale).fill({ color: 0x0c0a09 });
+      }
+      for (const [bx, by, br] of blobs) {
+        g.circle(bx * scale, by * scale, br * scale).fill({ color: 0x292524 });
+      }
+      g.alpha = alpha;
+      this.cloudsLayer.addChild(g);
+      return g;
+    };
+
+    // Nuages denses sur les bords gauche / droit
+    for (let i = 0; i < 12; i++) {
+      const left = i % 2 === 0;
+      const baseX = left ? -6 + (i % 3) * 14 : ARENA_WIDTH + 6 - (i % 3) * 14;
+      const y = 30 + (i / 12) * (ARENA_HEIGHT - 60) + (i % 3) * 10;
+      const g = make(1.05 + (i % 3) * 0.2, 0.62);
+      this.clouds.push({ gfx: g, baseX, x: baseX, y, vx: 0, phase: i * 1.7, passing: false });
+    }
+
+    // Nuages qui traversent l'arène et gênent la vue
+    for (let i = 0; i < 4; i++) {
+      const g = make(1.5 + (i % 2) * 0.5, 0.42);
+      const x = -200 + i * 190;
+      this.clouds.push({
+        gfx: g,
+        baseX: x,
+        x,
+        y: 140 + i * 175,
+        vx: 10 + i * 3,
+        phase: i * 2.3,
+        passing: true,
+      });
+    }
+  }
+
+  private renderPortals(
+    portals: readonly { id: string; pairId: string; x: number; y: number; radius: number; remaining: number; duration: number }[],
+    envTime: number
+  ): void {
+    this.portalsLayer.clear();
+    for (const p of portals) {
+      const age = p.duration - p.remaining;
+      const fade = Math.max(0, Math.min(1, age / 0.6, p.remaining / 0.8));
+      const rx = p.radius;
+      const ry = p.radius * 0.62;
+      const spin = envTime * 3.2;
+      this.portalsLayer
+        .ellipse(p.x, p.y + 4, rx + 6, ry + 5)
+        .fill({ color: 0x120a2e, alpha: 0.7 * fade })
+        .stroke({ color: INK, width: 4, alpha: fade })
+        .ellipse(p.x, p.y + 4, rx, ry)
+        .stroke({ color: 0xa855f7, width: 3, alpha: 0.95 * fade })
+        .ellipse(p.x, p.y + 4, rx * 0.64, ry * 0.64)
+        .fill({ color: 0x0ac8b9, alpha: 0.22 * fade })
+        .stroke({ color: 0x0ac8b9, width: 2, alpha: 0.9 * fade });
+      for (let k = 0; k < 4; k++) {
+        const a = spin + (Math.PI / 2) * k;
+        this.portalsLayer
+          .circle(p.x + Math.cos(a) * rx * 0.82, p.y + 4 + Math.sin(a) * ry * 0.82, 2.6)
+          .fill({ color: 0xfef08a, alpha: 0.9 * fade });
+      }
+    }
+  }
+
   private renderHazards(hazards: readonly ArenaHazardState[], envTime: number): void {
     this.hazardsLayer.clear();
     const activeTelegraphs = new Set<string>();
@@ -1992,6 +2101,8 @@ export class ArenaRenderer {
     this.deathGhosts = [];
     for (const m of this.ambientMotes) m.gfx.destroy();
     this.ambientMotes = [];
+    for (const c of this.clouds) c.gfx.destroy();
+    this.clouds = [];
     if (this.ghostVisual) {
       this.ghostVisual.destroy({ children: true });
       this.ghostVisual = null;

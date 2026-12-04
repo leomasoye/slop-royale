@@ -1,4 +1,9 @@
-import type { ArenaHazardKind, ArenaHazardState, ArenaId } from '../arenas/types.js';
+import type {
+  ArenaHazardKind,
+  ArenaHazardState,
+  ArenaId,
+  ArenaPortalState,
+} from '../arenas/types.js';
 import type { ArenaMode } from '../constants.js';
 import type { TargetFilter } from '../characters/types.js';
 
@@ -140,7 +145,8 @@ export interface FxEvent {
     | 'pounce_impact'
     | 'blizzard'
     | 'yso_toss'
-    | 'hazard_impact';
+    | 'hazard_impact'
+    | 'portal_teleport';
   x: number;
   y: number;
   team: TeamId;
@@ -229,6 +235,9 @@ export interface GameState {
   hazardPrngState: number;
   hazardCooldowns: Record<string, number>;
   hazards: ArenaHazardState[];
+  portals: ArenaPortalState[];
+  portalTimer: number;
+  portalCooldowns: Record<string, number>;
   normalizeLevels: boolean;
   tick: number;
   elapsed: number;

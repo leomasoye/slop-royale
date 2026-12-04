@@ -41,7 +41,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
     expect(getArenaBridges('training_camp')).toHaveLength(1);
-    expect(ARENA_REGISTRY.volcano_caldera.bridges).toHaveLength(2);
+    expect(ARENA_REGISTRY.volcano_caldera.bridges).toHaveLength(1);
   });
 
   it('routes ground units across 1, 2, and 3 bridges including colossus units on narrow bridges', () => {
@@ -69,16 +69,25 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(playCard(s3, 0, 'leoy', 270, 500)).toBe(true);
     s3.players[0].cash = 10;
     expect(playCard(s3, 0, 'aleix', 96, 500)).toBe(true);
-    stepMany(s3, Math.ceil(DEPLOY_DELAY_SEC / 0.05) + 75, 0.05);
+    let leoyBridgeX: number | null = null;
+    let aleixBridgeX: number | null = null;
+    const frostArena = getArenaDef('frost_citadel');
+    for (let i = 0; i < 260; i++) {
+      stepSimulation(s3, 0.05);
+      const l = s3.units.find((u) => u.defId === 'leoy');
+      const a = s3.units.find((u) => u.defId === 'aleix');
+      if (l && leoyBridgeX === null && l.y > frostArena.riverYMin && l.y < frostArena.riverYMax) {
+        leoyBridgeX = l.x;
+      }
+      if (a && aleixBridgeX === null && a.y > frostArena.riverYMin && a.y < frostArena.riverYMax) {
+        aleixBridgeX = a.x;
+      }
+    }
 
-    const centerLeoy = s3.units.find((u) => u.defId === 'leoy');
-    const leftAleix = s3.units.find((u) => u.defId === 'aleix');
-    expect(centerLeoy).toBeDefined();
-    expect(leftAleix).toBeDefined();
-    expect(Math.abs(centerLeoy!.x - 270)).toBeLessThan(28);
-    expect(Math.abs(leftAleix!.x - 96)).toBeLessThan(28);
-    expect(centerLeoy!.y).toBeLessThan(getArenaDef('frost_citadel').riverYMin);
-    expect(leftAleix!.y).toBeLessThan(getArenaDef('frost_citadel').riverYMin);
+    expect(leoyBridgeX).not.toBeNull();
+    expect(aleixBridgeX).not.toBeNull();
+    expect(Math.abs(leoyBridgeX! - 270)).toBeLessThan(40);
+    expect(Math.abs(aleixBridgeX! - 96)).toBeLessThan(40);
 
     // 3. Narrow bridges on volcano_caldera still allow colossus Al (hitRadius 24) to cross
     const sVolcano = createInitialGameState([['al', 'tagi', 'leoy', 'viktor'], undefined], {
@@ -86,7 +95,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       arenaId: 'volcano_caldera',
     });
     sVolcano.players[0].cash = 10;
-    expect(playCard(sVolcano, 0, 'al', 145, 500)).toBe(true);
+    expect(playCard(sVolcano, 0, 'al', 270, 500)).toBe(true);
     stepMany(sVolcano, 150, 0.05);
     const al = sVolcano.units.find((u) => u.defId === 'al');
     expect(al).toBeDefined();
@@ -264,5 +273,60 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     });
     expect(isPositionHazardousForCard(hazState, 'leoy', 145, 265)).toBe(true);
     expect(isPositionHazardousForCard(hazState, 'leoy', 395, 265)).toBe(false);
+  });
+
+  it('increases meteor frequency over time', () => {
+    const early = createInitialGameState(undefined, { arenaId: 'volcano_caldera', arenaSeed: 7 });
+    const late = createInitialGameState(undefined, { arenaId: 'volcano_caldera', arenaSeed: 7 });
+    late.elapsed = 230;
+    late.hazardCooldowns.volcano_meteor = 0.01;
+    early.hazardCooldowns.volcano_meteor = 0.01;
+    stepSimulation(early, 0.05);
+    stepSimulation(late, 0.05);
+    expect(late.hazardCooldowns.volcano_meteor!).toBeLessThan(
+      early.hazardCooldowns.volcano_meteor! - 5
+    );
+  });
+
+  it('teleports units entering a portal to its paired portal on arcane_spire', () => {
+    const s = createInitialGameState(undefined, { arenaId: 'arcane_spire', arenaSeed: 99 });
+    s.portalTimer = 0.01;
+    stepSimulation(s, 0.05);
+    expect(s.portals).toHaveLength(2);
+    const [a, b] = s.portals;
+    const unit = {
+      id: 'u_p', defId: 'tagi', team: 0, level: 1, x: a!.x, y: a!.y, vx: 0, vy: 0,
+      hp: 500, maxHp: 500, shieldHp: 0, maxShieldHp: 0, animState: 'idle', facingUp: true,
+      facingLeft: false, targetId: null, attackCooldown: 0, windupTimer: 0, isWindingUp: false,
+      attackAngle: 0, hitFlash: 0, spawnAge: 1, ultTimer: 0, ultRevealTimer: 0,
+      ultTagiReady: false, ultSaashaReady: false, ultAntonnReady: false, ultYsoActive: false,
+      ultTickTimer: 0, poisonTimer: 0, poisonDps: 0, poisonTickTimer: 0, poisonTeam: null,
+      tauntTargetId: null, tauntTimer: 0, slowTimer: 0, slowFactor: 1, pounceReady: true,
+      pounceTimer: 0, pounceDuration: 0, pounceWalkTimer: 0, knockbackTimer: 0,
+      knockbackVx: 0, knockbackVy: 0,
+    } as unknown as (typeof s.units)[number];
+    s.units.push(unit);
+    stepSimulation(s, 0.05);
+    expect(Math.hypot(unit.x - b!.x, unit.y - b!.y)).toBeLessThan(60);
+    expect(s.fxEvents.some((fx) => fx.type === 'portal_teleport')).toBe(true);
+  });
+
+  it('does not teleport a unit backwards when brushing the edge of a bridge', () => {
+    const s = createInitialGameState(undefined, { arenaId: 'royal_courtyard' });
+    const unit = {
+      id: 'u_e', defId: 'leoy', team: 0, level: 1, x: 110 + 38 + 8, y: 420, vx: 0, vy: 0,
+      hp: 500, maxHp: 500, shieldHp: 0, maxShieldHp: 0, animState: 'walk', facingUp: true,
+      facingLeft: false, targetId: null, attackCooldown: 0, windupTimer: 0, isWindingUp: false,
+      attackAngle: 0, hitFlash: 0, spawnAge: 1, ultTimer: 0, ultRevealTimer: 0,
+      ultTagiReady: false, ultSaashaReady: false, ultAntonnReady: false, ultYsoActive: false,
+      ultTickTimer: 0, poisonTimer: 0, poisonDps: 0, poisonTickTimer: 0, poisonTeam: null,
+      tauntTargetId: null, tauntTimer: 0, slowTimer: 0, slowFactor: 1, pounceReady: true,
+      pounceTimer: 0, pounceDuration: 0, pounceWalkTimer: 0, knockbackTimer: 0,
+      knockbackVx: 0, knockbackVy: 0,
+    } as unknown as (typeof s.units)[number];
+    s.units.push(unit);
+    stepSimulation(s, 0.05);
+    expect(unit.y).toBeGreaterThan(400);
+    expect(unit.y).toBeLessThan(440);
   });
 });

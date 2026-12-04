@@ -196,6 +196,10 @@ export function toDisplayState(
       ...h,
       y: ARENA_HEIGHT - h.y,
     })),
+    portals: canonical.portals.map((p) => ({
+      ...p,
+      y: ARENA_HEIGHT - p.y,
+    })),
     fxEvents: canonical.fxEvents.map((fx) => ({
       ...fx,
       team: flipTeam(fx.team),

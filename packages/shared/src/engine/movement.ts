@@ -131,8 +131,18 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     if (def.targeting.layer === 'ground') {
       const inRiverBand = u.y > riverYMin - 2 && u.y < riverYMax + 2;
       if (inRiverBand && !isOnAnyBridgeX(u.x, r, bridges)) {
-        const riverMid = (riverYMin + riverYMax) / 2;
-        u.y = u.y < riverMid ? riverYMin - 2 : riverYMax + 2;
+        let nearest = bridges[0];
+        for (const b of bridges) {
+          if (!nearest || Math.abs(u.x - b.x) < Math.abs(u.x - nearest.x)) nearest = b;
+        }
+        if (nearest && Math.abs(u.x - nearest.x) <= nearest.width / 2 + r + 16) {
+          // Frôle le bord du pont : on recale latéralement au lieu de téléporter en arrière
+          const half = Math.max(2, nearest.width / 2 - r * 0.35);
+          u.x = Math.max(nearest.x - half, Math.min(nearest.x + half, u.x));
+        } else {
+          const riverMid = (riverYMin + riverYMax) / 2;
+          u.y = u.y < riverMid ? riverYMin - 2 : riverYMax + 2;
+        }
       }
     }
   }

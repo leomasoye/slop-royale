@@ -33,6 +33,9 @@ export interface ArenaHazardRule {
   shape: ArenaHazardShape;
   initialDelay: number;
   interval: number;
+  /** Intervalle minimal atteint après `rampDuration` secondes (fréquence croissante). */
+  intervalMin?: number;
+  rampDuration?: number;
   telegraphDuration: number;
   activeDuration: number;
   radius?: number;
@@ -63,6 +66,24 @@ export interface ArenaHazardState {
   duration: number;
   tickTimer: number;
   impactApplied: boolean;
+}
+
+export interface ArenaPortalRule {
+  initialDelay: number;
+  interval: number;
+  duration: number;
+  radius: number;
+  minSeparation: number;
+}
+
+export interface ArenaPortalState {
+  id: string;
+  pairId: string;
+  x: number;
+  y: number;
+  radius: number;
+  remaining: number;
+  duration: number;
 }
 
 export interface ArenaVisualTheme {
@@ -103,5 +124,6 @@ export interface ArenaDef {
   riverKind: RiverKind;
   bridges: readonly BridgeRect[];
   hazards: readonly ArenaHazardRule[];
+  portals?: ArenaPortalRule;
   visualTheme: ArenaVisualTheme;
 }

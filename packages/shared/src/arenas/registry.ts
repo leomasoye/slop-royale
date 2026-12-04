@@ -85,17 +85,14 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
     id: 'volcano_caldera',
     name: 'Caldeira Volcanique',
     description:
-      'Deux ponts resserrés au-dessus du magma, secoués par des coulées latérales et des chutes de météorites.',
+      'Un unique pont de basalte au-dessus du magma, sous des coulées latérales et une pluie de météorites de plus en plus dense.',
     requiredTrophies: 400,
     isTraining: false,
     selectableInVersus: true,
     riverYMin: 390,
     riverYMax: 450,
     riverKind: 'lava',
-    bridges: [
-      { id: 'left', x: 145, width: 68, yMin: 382, yMax: 458 },
-      { id: 'right', x: 395, width: 68, yMin: 382, yMax: 458 },
-    ],
+    bridges: [{ id: 'center', x: 270, width: 92, yMin: 382, yMax: 458 }],
     hazards: [
       {
         id: 'volcano_lava_surge',
@@ -119,6 +116,8 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
         shape: 'circle',
         initialDelay: 8,
         interval: 15,
+        intervalMin: 3.2,
+        rampDuration: 240,
         telegraphDuration: 1.8,
         activeDuration: 0.45,
         radius: 66,
@@ -151,7 +150,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       ambientVy: [-20, -10],
       rippleColor: 0xfb923c,
       accentHex: '#F97316',
-      badgeLabel: 'Lave · Météores',
+      badgeLabel: '1 Pont · Météores',
     },
   },
 
@@ -206,8 +205,8 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       borderOuter: 0x0b192c,
       borderInner: 0x7dd3fc,
       ambientColors: [0xe0f2fe, 0xbae6fd, 0xffffff],
-      ambientVx: [12, 24],
-      ambientVy: [6, 14],
+      ambientVx: [-16, 16],
+      ambientVy: [28, 62],
       rippleColor: 0xbae6fd,
       accentHex: '#38BDF8',
       badgeLabel: 'Givre · 3 Ponts',
@@ -229,6 +228,13 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       { id: 'left', x: 135, width: 76, yMin: 382, yMax: 458 },
       { id: 'right', x: 425, width: 66, yMin: 382, yMax: 458 },
     ],
+    portals: {
+      initialDelay: 14,
+      interval: 26,
+      duration: 15,
+      radius: 34,
+      minSeparation: 260,
+    },
     hazards: [
       {
         id: 'spire_arcane_lightning',
@@ -268,7 +274,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       ambientVy: [-14, -4],
       rippleColor: 0xc084fc,
       accentHex: '#A855F7',
-      badgeLabel: 'Vide · Éclairs',
+      badgeLabel: 'Éclairs · Portails',
     },
   },
 };

@@ -27,7 +27,7 @@ import {
   triggerAntonnLightning,
 } from './ultimates.js';
 import { evaluateWinConditions, stepClockAndCash } from './winCondition.js';
-import { stepHazards } from './hazards.js';
+import { stepHazards, stepPortals } from './hazards.js';
 import { stepZones } from './zones.js';
 import type { GameState } from './types.js';
 
@@ -50,7 +50,7 @@ export {
   canActivateUltimate,
   getUltimateTargetUnit,
 } from './ultimates.js';
-export { isPointInHazard, stepHazards } from './hazards.js';
+export { isPointInHazard, stepHazards, stepPortals } from './hazards.js';
 
 export function stepSimulation(state: GameState, dt: number): void {
   // Faire vieillir les effets visuels même juste après la fin du match pour l'explosion finale
@@ -212,6 +212,7 @@ export function stepSimulation(state: GameState, dt: number): void {
   if (!isTimeStopped) {
     stepZones(state, clampedDt);
     stepHazards(state, clampedDt);
+    stepPortals(state, clampedDt);
   }
 
   // 4. Séparation douce & limites du canal/arène
