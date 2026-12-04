@@ -185,4 +185,48 @@ describe('simulation engine', () => {
     stepSimulation(state, 0.05);
     expect(state.players[1].cash).toBe(cashBefore);
   });
+
+  it('aborts Yso pounce instead of leaping across the arena to the enemy tower when his target dies mid-leap', () => {
+    const state = createInitialGameState(
+      [
+        ['yso', 'leoy', 'tagi', 'viktor'],
+        ['tagi', 'leoy', 'aleix', 'viktor'],
+      ],
+      { shuffle: false }
+    );
+    state.players[0].cash = 10;
+    state.players[1].cash = 10;
+
+    expect(playCard(state, 0, 'yso', 270, 560)).toBe(true);
+    expect(playCard(state, 1, 'tagi', 270, 260)).toBe(true);
+    stepMany(state, Math.ceil(DEPLOY_DELAY_SEC / 0.05) + 1, 0.05);
+
+    const yso = state.units.find((u) => u.team === 0 && u.defId === 'yso')!;
+    const enemyTagi = state.units.find((u) => u.team === 1 && u.defId === 'tagi')!;
+    expect(yso).toBeDefined();
+    expect(enemyTagi).toBeDefined();
+
+    // Place enemy Tagi within Yso's leapRange and activate Yso's ult
+    enemyTagi.x = yso.x;
+    enemyTagi.y = yso.y - 70;
+    state.players[0].ultimateCharges.yso = 100;
+    expect(activateUltimate(state, 0, 'yso')).toBe(true);
+    expect(yso.ultYsoActive).toBe(true);
+
+    // Step once so Yso starts pouncing onto enemy Tagi
+    stepSimulation(state, 0.05);
+    expect(yso.pounceTimer).toBeGreaterThan(0);
+
+    // Kill the enemy Tagi mid-pounce so targeting switches to the distant enemy tower
+    enemyTagi.hp = 0;
+    const yBefore = yso.y;
+    const towerHpBefore = state.towers[1].hp;
+
+    stepMany(state, 10, 0.03);
+
+    // Yso should abort the pounce and walk normally, not rocket 300px onto the enemy tower
+    expect(yso.pounceTimer).toBe(0);
+    expect(yBefore - yso.y).toBeLessThan(60);
+    expect(state.towers[1].hp).toBe(towerHpBefore);
+  });
 });

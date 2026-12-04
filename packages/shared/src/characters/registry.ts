@@ -590,7 +590,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       chargePerKill: 20,
       durationSec: 3,
       auraRadius: 125,
-      slowFactor: 0.45,
+      slowFactor: 0.8,
     },
     visuals: {
       cardArt: '/assets/cards/card-elza.png',

@@ -559,6 +559,14 @@ export function stepUnitPounce(
   if (!pounce) return false;
 
   if (unit.pounceTimer > 0) {
+    // Abort the leap if the original target died mid-pounce and targeting switched
+    // to a distant target (e.g. enemy tower across the arena).
+    if (effectiveDist > pounce.leapRange + 20) {
+      unit.pounceTimer = 0;
+      unit.pounceDuration = 0;
+      unit.animState = 'idle';
+      return false;
+    }
     unit.animState = 'attack';
     unit.isWindingUp = false;
     unit.vx = 0;
@@ -574,7 +582,7 @@ export function stepUnitPounce(
     if (centerDist > 0.001) {
       const gap = Math.min(pounce.leapRange + 10, Math.max(0, effectiveDist - 2));
       const stepT = Math.min(dt, unit.pounceTimer);
-      const stepDist = (gap * stepT) / unit.pounceTimer;
+      const stepDist = Math.min(gap, (gap * stepT) / unit.pounceTimer);
       unit.x += (dxTarget / centerDist) * stepDist;
       unit.y += (dyTarget / centerDist) * stepDist;
     }
