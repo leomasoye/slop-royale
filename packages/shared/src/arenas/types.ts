@@ -125,5 +125,7 @@ export interface ArenaDef {
   bridges: readonly BridgeRect[];
   hazards: readonly ArenaHazardRule[];
   portals?: ArenaPortalRule;
+  /** Multiplicateur de vitesse global appliqué aux unités (ex: 0.6 = ralentissement de 40 %). */
+  globalSlowFactor?: number;
   visualTheme: ArenaVisualTheme;
 }

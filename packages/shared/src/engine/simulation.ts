@@ -1,4 +1,5 @@
 import { FX_EVENT_TTL } from '../constants.js';
+import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import { getScaledCharacterStats } from '../progression/scaling.js';
 import {
@@ -84,6 +85,8 @@ export function stepSimulation(state: GameState, dt: number): void {
   // 2. Déploiements en attente (les cartes posées pendant l'arrêt du temps se matérialisent puis sont figées)
   stepPendingDeploys(state, clampedDt);
 
+  const arenaSlowMult = getArenaDef(state.arenaId).globalSlowFactor ?? 1;
+
   // 3. Ciblage, combat et déplacement des unités
   for (const unit of state.units) {
     if (unit.hp <= 0) continue;
@@ -123,7 +126,8 @@ export function stepSimulation(state: GameState, dt: number): void {
     const scaled = getScaledCharacterStats(def, unit.level);
     const leoyUlt = isUnitLeoyTimeStop(unit);
     const drogonUlt = isUnitDrogonInferno(unit);
-    const slowMult = unit.slowTimer > 0 ? unit.slowFactor : 1;
+    const unitSlowMult = unit.slowTimer > 0 ? unit.slowFactor : 1;
+    const slowMult = unitSlowMult * arenaSlowMult;
     const atkSpeedMult = leoyUlt
       ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
       : drogonUlt

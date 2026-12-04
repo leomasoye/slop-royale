@@ -165,6 +165,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
     riverYMin: 390,
     riverYMax: 450,
     riverKind: 'ice',
+    globalSlowFactor: 0.6,
     bridges: [
       { id: 'left', x: 96, width: 68, yMin: 382, yMax: 458 },
       { id: 'center', x: 270, width: 72, yMin: 382, yMax: 458 },

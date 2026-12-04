@@ -329,4 +329,34 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(unit.y).toBeGreaterThan(400);
     expect(unit.y).toBeLessThan(440);
   });
+
+  it('applies 0.4 global slowdown (0.6 speed multiplier) in frost_citadel', () => {
+    const courtyard = createInitialGameState(
+      [['leoy', 'tagi', 'elza', 'viktor'], ['leoy', 'tagi', 'elza', 'viktor']],
+      { arenaId: 'royal_courtyard', shuffle: false }
+    );
+    const frost = createInitialGameState(
+      [['leoy', 'tagi', 'elza', 'viktor'], ['leoy', 'tagi', 'elza', 'viktor']],
+      { arenaId: 'frost_citadel', shuffle: false }
+    );
+    courtyard.players[0].cash = 10;
+    frost.players[0].cash = 10;
+
+    expect(playCard(courtyard, 0, 'tagi', 270, 560)).toBe(true);
+    expect(playCard(frost, 0, 'tagi', 270, 560)).toBe(true);
+
+    // Step past deploy delay and then 1 second of walking
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(courtyard, 0.05);
+      stepSimulation(frost, 0.05);
+    }
+
+    const normalUnit = courtyard.units.find((u) => u.defId === 'tagi')!;
+    const frostUnit = frost.units.find((u) => u.defId === 'tagi')!;
+    const normalDist = Math.hypot(normalUnit.x - 270, normalUnit.y - 560);
+    const frostDist = Math.hypot(frostUnit.x - 270, frostUnit.y - 560);
+
+    expect(frostDist).toBeGreaterThan(0);
+    expect(frostDist / normalDist).toBeCloseTo(0.6, 2);
+  });
 });
