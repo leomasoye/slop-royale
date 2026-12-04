@@ -660,6 +660,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     visuals: {
       cardArt: '/assets/cards/card-yso.png',
       spriteFrontUrl: '/assets/units/unit-yso-front.png',
+      spriteBackUrl: '/assets/units/unit-yso-back.png',
       scale: 1.12,
       placeholder: {
         color: '#856d56',
