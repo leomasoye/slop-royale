@@ -1,7 +1,11 @@
 import os from 'node:os';
 import Fastify from 'fastify';
 import { WebSocketServer } from 'ws';
-import { DECK_SIZE, MATCH_DURATION_SEC } from '@slop-royale/shared';
+import {
+  DECK_SIZE,
+  MATCH_DURATION_SEC,
+  resolveVersusArenaId,
+} from '@slop-royale/shared';
 import { RoomManager } from './RoomManager.js';
 
 const VIRTUAL_IFACE_RE = /virtual|vbox|vmware|hyper-v|vethernet|wsl|docker|tailscale|loopback/i;
@@ -55,10 +59,12 @@ export async function startServer(
     };
   });
 
-  server.post('/api/rooms', async (_req, reply) => {
+  server.post('/api/rooms', async (req, reply) => {
     void reply.header('Access-Control-Allow-Origin', '*');
-    const code = roomManager.allocateRoom('private');
-    return reply.code(201).send({ code });
+    const body = req.body as { arenaId?: unknown } | undefined;
+    const arenaId = resolveVersusArenaId(body?.arenaId);
+    const code = roomManager.allocateRoom('private', arenaId);
+    return reply.code(201).send({ code, arenaId });
   });
 
   server.get<{ Params: { code: string } }>('/api/rooms/:code', async (req, reply) => {

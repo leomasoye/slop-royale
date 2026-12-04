@@ -1,3 +1,4 @@
+import type { ArenaHazardKind, ArenaHazardState, ArenaId } from '../arenas/types.js';
 import type { ArenaMode } from '../constants.js';
 import type { TargetFilter } from '../characters/types.js';
 
@@ -138,11 +139,13 @@ export interface FxEvent {
     | 'ground_slam'
     | 'pounce_impact'
     | 'blizzard'
-    | 'yso_toss';
+    | 'yso_toss'
+    | 'hazard_impact';
   x: number;
   y: number;
   team: TeamId;
   sourceDefId?: string;
+  hazardKind?: ArenaHazardKind;
   value?: number;
   radius?: number;
   tauntRadius?: number;
@@ -220,7 +223,12 @@ export interface ZoneEffect {
 }
 
 export interface GameState {
+  arenaId: ArenaId;
   arenaMode: ArenaMode;
+  arenaSeed: number;
+  hazardPrngState: number;
+  hazardCooldowns: Record<string, number>;
+  hazards: ArenaHazardState[];
   normalizeLevels: boolean;
   tick: number;
   elapsed: number;

@@ -3,9 +3,9 @@ import {
   ARENA_WIDTH,
   RIVER_Y_MAX,
   RIVER_Y_MIN,
-  getArenaBridges,
   type BridgeRect,
 } from '../constants.js';
+import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import { isUnitFrozenByTimeStop } from './state.js';
 import type { GameState, UnitState } from './types.js';
@@ -15,15 +15,17 @@ export function getNavigationTarget(
   targetX: number,
   targetY: number,
   isFlying: boolean,
-  bridges: readonly BridgeRect[]
+  bridges: readonly BridgeRect[],
+  riverYMin = RIVER_Y_MIN,
+  riverYMax = RIVER_Y_MAX
 ): { x: number; y: number } {
   if (isFlying || bridges.length === 0) {
     return { x: targetX, y: targetY };
   }
 
-  const riverCenterY = (RIVER_Y_MIN + RIVER_Y_MAX) / 2;
-  const needsCrossDown = unit.y < RIVER_Y_MIN && targetY > RIVER_Y_MAX;
-  const needsCrossUp = unit.y > RIVER_Y_MAX && targetY < RIVER_Y_MIN;
+  const riverCenterY = (riverYMin + riverYMax) / 2;
+  const needsCrossDown = unit.y < riverYMin && targetY > riverYMax;
+  const needsCrossUp = unit.y > riverYMax && targetY < riverYMin;
 
   if (!needsCrossDown && !needsCrossUp) {
     return { x: targetX, y: targetY };
@@ -44,7 +46,7 @@ export function getNavigationTarget(
   const onBridgeX = Math.abs(unit.x - nearestBridge.x) <= halfBridge;
 
   if (!onBridgeX) {
-    const entryY = needsCrossUp ? RIVER_Y_MAX + 6 : RIVER_Y_MIN - 6;
+    const entryY = needsCrossUp ? riverYMax + 6 : riverYMin - 6;
     return { x: nearestBridge.x, y: entryY };
   }
 
@@ -114,7 +116,10 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     }
   }
 
-  const bridges = getArenaBridges(state.arenaMode);
+  const arena = getArenaDef(state.arenaId);
+  const bridges = arena.bridges;
+  const riverYMin = arena.riverYMin;
+  const riverYMax = arena.riverYMax;
   for (const u of units) {
     if (u.hp <= 0) continue;
     const def = getCharacterDef(u.defId);
@@ -124,10 +129,10 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     u.y = Math.max(r + 8, Math.min(ARENA_HEIGHT - r - 8, u.y));
 
     if (def.targeting.layer === 'ground') {
-      const inRiverBand = u.y > RIVER_Y_MIN - 2 && u.y < RIVER_Y_MAX + 2;
+      const inRiverBand = u.y > riverYMin - 2 && u.y < riverYMax + 2;
       if (inRiverBand && !isOnAnyBridgeX(u.x, r, bridges)) {
-        const riverMid = (RIVER_Y_MIN + RIVER_Y_MAX) / 2;
-        u.y = u.y < riverMid ? RIVER_Y_MIN - 2 : RIVER_Y_MAX + 2;
+        const riverMid = (riverYMin + riverYMax) / 2;
+        u.y = u.y < riverMid ? riverYMin - 2 : riverYMax + 2;
       }
     }
   }
@@ -167,12 +172,15 @@ export function stepUnitMovement(
   unit.windupTimer = 0;
 
   const isFlying = def.targeting.layer === 'air';
+  const arena = getArenaDef(state.arenaId);
   const waypoint = getNavigationTarget(
     unit,
     targetX,
     targetY,
     isFlying,
-    getArenaBridges(state.arenaMode)
+    arena.bridges,
+    arena.riverYMin,
+    arena.riverYMax
   );
   const dx = waypoint.x - unit.x;
   const dy = waypoint.y - unit.y;

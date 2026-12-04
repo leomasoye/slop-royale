@@ -1,4 +1,5 @@
 export * from './constants.js';
+export * from './arenas/index.js';
 export * from './characters/types.js';
 export * from './characters/registry.js';
 export * from './progression/index.js';

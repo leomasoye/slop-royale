@@ -3,6 +3,8 @@ import {
   GameRoomCore,
   ROOM_IDLE_TTL_MS,
   STARTER_CARD_IDS,
+  resolveVersusArenaId,
+  type ArenaId,
   type ClientMessage,
   type GameState,
   type RoomMode,
@@ -24,6 +26,7 @@ type RoomMetaRow = {
   [key: string]: SqlStorageValue;
   code: string;
   mode: RoomMode;
+  arena_id: string | null;
   phase: RoomPhase;
   created_at: number;
   finished_state: string | null;
@@ -47,15 +50,23 @@ export class GameRoomDO extends DurableObject<Env> {
           id INTEGER PRIMARY KEY CHECK (id = 1),
           code TEXT NOT NULL,
           mode TEXT NOT NULL,
+          arena_id TEXT NOT NULL DEFAULT 'royal_courtyard',
           phase TEXT NOT NULL,
           created_at INTEGER NOT NULL,
           finished_state TEXT
         )
       `);
+      try {
+        this.ctx.storage.sql.exec(
+          "ALTER TABLE room_meta ADD COLUMN arena_id TEXT NOT NULL DEFAULT 'royal_courtyard'"
+        );
+      } catch {
+        // Column already exists
+      }
 
       const rows = this.ctx.storage.sql
         .exec<RoomMetaRow>(
-          'SELECT code, mode, phase, created_at, finished_state FROM room_meta WHERE id = 1'
+          'SELECT code, mode, arena_id, phase, created_at, finished_state FROM room_meta WHERE id = 1'
         )
         .toArray();
 
@@ -68,7 +79,12 @@ export class GameRoomDO extends DurableObject<Env> {
         return;
       }
 
-      this.room = this.createRoomCore(meta.code, meta.mode, meta.created_at);
+      this.room = this.createRoomCore(
+        meta.code,
+        meta.mode,
+        meta.created_at,
+        resolveVersusArenaId(meta.arena_id)
+      );
       let parsedFinished: GameState | null = null;
       if (meta.finished_state) {
         try {
@@ -132,7 +148,12 @@ export class GameRoomDO extends DurableObject<Env> {
     return adapter;
   }
 
-  private createRoomCore(code: string, mode: RoomMode, createdAt: number): GameRoomCore {
+  private createRoomCore(
+    code: string,
+    mode: RoomMode,
+    createdAt: number,
+    arenaId?: ArenaId
+  ): GameRoomCore {
     return new GameRoomCore(
       code,
       mode,
@@ -156,8 +177,15 @@ export class GameRoomDO extends DurableObject<Env> {
             serializedState
           );
         },
+        onArenaChange: (nextArenaId) => {
+          this.ctx.storage.sql.exec(
+            'UPDATE room_meta SET arena_id = ? WHERE id = 1',
+            nextArenaId
+          );
+        },
       },
-      createdAt
+      createdAt,
+      { arenaId }
     );
   }
 
@@ -208,9 +236,14 @@ export class GameRoomDO extends DurableObject<Env> {
     const url = new URL(request.url);
 
     if (request.method === 'POST' && url.pathname === '/init') {
-      const body = (await request.json()) as { code: string; mode?: RoomMode };
+      const body = (await request.json()) as {
+        code: string;
+        mode?: RoomMode;
+        arenaId?: ArenaId;
+      };
       const code = body.code.trim().toUpperCase();
       const mode: RoomMode = body.mode === 'quick' ? 'quick' : 'private';
+      const arenaId = resolveVersusArenaId(body.arenaId);
 
       const activeSockets = this.ctx.getWebSockets();
       if (this.room && (!this.room.isEmpty() || activeSockets.length > 0)) {
@@ -225,16 +258,17 @@ export class GameRoomDO extends DurableObject<Env> {
       const now = Date.now();
       this.ctx.storage.sql.exec('DELETE FROM room_meta');
       this.ctx.storage.sql.exec(
-        'INSERT INTO room_meta (id, code, mode, phase, created_at, finished_state) VALUES (1, ?, ?, ?, ?, NULL)',
+        'INSERT INTO room_meta (id, code, mode, arena_id, phase, created_at, finished_state) VALUES (1, ?, ?, ?, ?, ?, NULL)',
         code,
         mode,
+        arenaId,
         'waiting',
         now
       );
 
-      this.room = this.createRoomCore(code, mode, now);
+      this.room = this.createRoomCore(code, mode, now, arenaId);
       await this.ctx.storage.setAlarm(now + ROOM_IDLE_TTL_MS);
-      return Response.json({ ok: true, code });
+      return Response.json({ ok: true, code, arenaId });
     }
 
     if (request.method === 'GET' && url.pathname === '/info') {
@@ -329,8 +363,9 @@ export class GameRoomDO extends DurableObject<Env> {
 
     if (msg.type === 'CREATE_ROOM') {
       const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
+      const arenaId = typeof msg.arenaId === 'string' ? resolveVersusArenaId(msg.arenaId) : undefined;
       const progression = await this.resolveSeatProgression(userId);
-      this.room.createHost(socket, deck, Boolean(msg.autoReady), userId, progression);
+      this.room.createHost(socket, deck, Boolean(msg.autoReady), userId, progression, arenaId);
       await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
       return;
     }
@@ -375,6 +410,10 @@ export class GameRoomDO extends DurableObject<Env> {
 
     if (msg.type === 'SET_READY') {
       this.room.setReady(team, Boolean(msg.ready));
+    } else if (msg.type === 'SET_ARENA') {
+      if (typeof msg.arenaId === 'string') {
+        this.room.setArena(team, msg.arenaId);
+      }
     } else if (msg.type === 'UPDATE_DECK') {
       if (Array.isArray(msg.deck)) {
         const progression = await this.resolveSeatProgression(userId);

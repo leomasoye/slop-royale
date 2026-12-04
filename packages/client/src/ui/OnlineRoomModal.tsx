@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  getArenaDef,
   getCharacterDef,
+  type ArenaId,
   type RoomMode,
   type RoomPhase,
   type TeamId,
 } from '@slop-royale/shared';
 import type { ConnectionStatus } from '../net/MultiplayerClient';
 import { copyToClipboard } from '../utils/clipboard';
+import { ArenaSelector } from './ArenaSelector';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
 
 interface OnlineRoomModalProps {
   roomCode: string;
   roomMode: RoomMode;
+  roomArenaId: ArenaId;
   roomPhase: RoomPhase;
   playerCount: number;
   myTeam: TeamId;
@@ -26,6 +30,7 @@ interface OnlineRoomModalProps {
   lanIps: string[];
   opponentLeftNotice: boolean;
   onToggleReady: (nextReady: boolean) => void;
+  onSelectArena: (arenaId: ArenaId) => void;
   onOpenDeckBuilder: () => void;
   onCancel: () => void;
   onRetryCreate: () => void;
@@ -48,6 +53,7 @@ function getPingColorClass(pingMs: number): string {
 export function OnlineRoomModal({
   roomCode,
   roomMode,
+  roomArenaId,
   roomPhase,
   playerCount,
   myTeam,
@@ -60,6 +66,7 @@ export function OnlineRoomModal({
   lanIps,
   opponentLeftNotice,
   onToggleReady,
+  onSelectArena,
   onOpenDeckBuilder,
   onCancel,
   onRetryCreate,
@@ -475,6 +482,42 @@ export function OnlineRoomModal({
                   Scanne avec un téléphone pour rejoindre le salon <strong className="text-[#0AC8B9]">{roomCode}</strong>
                 </p>
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Sélecteur d'arène pour Salon Privé */}
+        {!isError && roomMode === 'private' && (
+          <div className="royal-parchment rounded-xl p-3">
+            {myTeam === 0 ? (
+              <ArenaSelector
+                selectedArenaId={roomArenaId}
+                onSelectArena={onSelectArena}
+                disabled={isCountdown || roomPhase !== 'waiting'}
+                compact
+              />
+            ) : (
+              (() => {
+                const arena = getArenaDef(roomArenaId);
+                return (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+                        Arène choisie par l&apos;hôte
+                      </div>
+                      <div className="font-royal font-black text-xs text-[#FAF0D7] truncate">
+                        {arena.name} · {arena.bridges.length} {arena.bridges.length > 1 ? 'ponts' : 'pont'}
+                      </div>
+                    </div>
+                    <span
+                      className="px-2 py-0.5 rounded bg-[#060D1A]/85 border border-[#785A28]/50 text-[10px] font-bold shrink-0"
+                      style={{ color: arena.visualTheme.accentHex }}
+                    >
+                      {arena.visualTheme.badgeLabel}
+                    </span>
+                  </div>
+                );
+              })()
             )}
           </div>
         )}

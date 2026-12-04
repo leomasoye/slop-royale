@@ -1063,6 +1063,85 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'hazard_impact') {
+      const kind = ev.hazardKind ?? 'meteor_strike';
+      const r = ev.radius ?? 68;
+      audioEngine.playHazardImpact(ev.x, kind);
+
+      if (kind === 'meteor_strike') {
+        this.spawnShockwave(ev.x, ev.y, r * 1.25, 0xf97316, 0.44);
+        this.spawnShockwave(ev.x, ev.y, r * 0.85, 0xfef08a, 0.32);
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.35;
+          this.spawnFireBurst(
+            ev.x + Math.cos(a) * 12,
+            ev.y + Math.sin(a) * 12,
+            13 + Math.random() * 5,
+            i % 2 === 0 ? 0xf97316 : 0xfacc15,
+            Math.cos(a) * 52,
+            Math.sin(a) * 52 - 14,
+            0.42,
+            1.4,
+            0.34
+          );
+        }
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'ember_tongue', 0xfef08a, 0xf97316, [75, 195], 6.0, 0.42);
+        this.spawnShapedParticles(ev.x, ev.y, 8, 'stone_chunk', 0x78716c, 0x44403c, [65, 170], 5.6, 0.38);
+        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.min(54, r * 0.78), ev.team);
+        this.spawnDecal(ev.x, ev.y + 4, 'scorch', Math.min(44, r * 0.65), ev.team);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.min(64, r * 0.9), 0xf97316);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8.5);
+        this.addDirectionalKick(0, 1, 6.5);
+        this.triggerZoomPunch(0.022);
+        this.triggerHitstop(0.035);
+      } else if (kind === 'lava_surge') {
+        this.spawnShockwave(ev.x, ev.y, 64, 0xf97316, 0.42);
+        for (let dy = -120; dy <= 120; dy += 60) {
+          this.spawnFireBurst(
+            ev.x + (Math.random() - 0.5) * 24,
+            ev.y + dy,
+            12,
+            0xf97316,
+            (Math.random() - 0.5) * 26,
+            -26,
+            0.42,
+            1.3,
+            0.34
+          );
+          this.spawnShapedParticles(
+            ev.x,
+            ev.y + dy,
+            4,
+            'ember_tongue',
+            0xfef08a,
+            0xea580c,
+            [40, 110],
+            5.0,
+            0.36
+          );
+        }
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+      } else if (kind === 'frost_storm') {
+        this.spawnShockwave(ev.x, ev.y, r, 0x7dd3fc, 0.44);
+        this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xe0f2fe, 0.34);
+        this.spawnShapedParticles(ev.x, ev.y, 16, 'frost_crystal', 0xe0f2fe, 0x38bdf8, [60, 165], 5.2, 0.42);
+        this.spawnDecal(ev.x, ev.y, 'frost', Math.min(72, r * 0.62), ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.2);
+      } else if (kind === 'arcane_lightning') {
+        this.spawnLightningBolt(ev.x, ev.y, r, ev.team);
+        this.triggerSkyFlash(0.45);
+        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xa855f7, 0.4);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'lightning_arc', 0xc084fc, 0x0ac8b9, [80, 190], 5.8, 0.38);
+        this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0xfef08a, 0xc084fc, [60, 150], 5.0, 0.32);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.min(60, r * 0.85), 0xc084fc);
+        this.spawnDecal(ev.x, ev.y + 4, 'scorch', Math.min(44, r * 0.6), ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 7.5);
+        this.triggerZoomPunch(0.02);
+        this.triggerHitstop(0.035);
+      }
+      return;
+    }
+
     if (ev.type === 'flame_geyser') {
       const r = ev.radius ?? 68;
       this.spawnShockwave(ev.x, ev.y, r, 0xf97316, 0.38);

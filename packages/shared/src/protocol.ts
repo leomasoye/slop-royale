@@ -1,3 +1,4 @@
+import type { ArenaId } from './arenas/types.js';
 import type { GameState, TeamId } from './engine/types.js';
 
 export type RoomPhase = 'waiting' | 'countdown' | 'playing' | 'finished';
@@ -7,16 +8,18 @@ export interface RoomInfoResponse {
   exists: boolean;
   code: string;
   mode?: RoomMode;
+  arenaId?: ArenaId;
   phase?: RoomPhase;
   playerCount: number;
   joinable: boolean;
 }
 
 export type ClientMessage =
-  | { type: 'CREATE_ROOM'; deck?: string[]; autoReady?: boolean }
+  | { type: 'CREATE_ROOM'; deck?: string[]; autoReady?: boolean; arenaId?: ArenaId }
   | { type: 'JOIN_ROOM'; code: string; deck?: string[]; sessionToken?: string; autoReady?: boolean }
   | { type: 'RECONNECT'; code: string; sessionToken: string }
   | { type: 'SET_READY'; ready: boolean }
+  | { type: 'SET_ARENA'; arenaId: ArenaId }
   | { type: 'UPDATE_DECK'; deck: string[] }
   | { type: 'PLAY_CARD'; cardId: string; x: number; y: number }
   | { type: 'ACTIVATE_ULTIMATE'; defId: string }
@@ -35,6 +38,7 @@ export type ServerMessage =
       playerCount: number;
       phase: RoomPhase;
       mode: RoomMode;
+      arenaId: ArenaId;
     }
   | {
       type: 'ROOM_JOINED';
@@ -44,11 +48,13 @@ export type ServerMessage =
       playerCount: number;
       phase: RoomPhase;
       mode: RoomMode;
+      arenaId: ArenaId;
     }
   | {
       type: 'ROOM_STATUS';
       code: string;
       mode: RoomMode;
+      arenaId: ArenaId;
       phase: RoomPhase;
       playerCount: number;
       connectedTeams: TeamId[];

@@ -192,6 +192,10 @@ export function toDisplayState(
       team: flipTeam(z.team),
       y: ARENA_HEIGHT - z.y,
     })),
+    hazards: canonical.hazards.map((h) => ({
+      ...h,
+      y: ARENA_HEIGHT - h.y,
+    })),
     fxEvents: canonical.fxEvents.map((fx) => ({
       ...fx,
       team: flipTeam(fx.team),

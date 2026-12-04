@@ -1,3 +1,8 @@
+import { getArenaDef, isValidArenaId } from './arenas/registry.js';
+import type { ArenaId, BridgeRect } from './arenas/types.js';
+
+export type { BridgeRect };
+
 export const ARENA_WIDTH = 540;
 export const ARENA_HEIGHT = 840;
 
@@ -5,14 +10,6 @@ export const RIVER_Y_MIN = 390;
 export const RIVER_Y_MAX = 450;
 
 export type ArenaMode = 'standard' | 'training';
-
-export interface BridgeRect {
-  id: 'left' | 'right' | 'center';
-  x: number;
-  width: number;
-  yMin: number;
-  yMax: number;
-}
 
 export const BRIDGES: readonly BridgeRect[] = [
   { id: 'left', x: 110, width: 76, yMin: 382, yMax: 458 },
@@ -26,9 +23,22 @@ export const TRAINING_BRIDGES: readonly BridgeRect[] = [
 export const TRAINING_TOWER_MAX_HP = 10_000;
 
 export function getArenaBridges(
-  arenaMode: ArenaMode = 'standard'
+  arenaIdOrMode: ArenaId | ArenaMode = 'royal_courtyard'
 ): readonly BridgeRect[] {
-  return arenaMode === 'training' ? TRAINING_BRIDGES : BRIDGES;
+  if (isValidArenaId(arenaIdOrMode)) {
+    return getArenaDef(arenaIdOrMode).bridges;
+  }
+  return arenaIdOrMode === 'training' ? TRAINING_BRIDGES : BRIDGES;
+}
+
+export function getArenaRiverBounds(
+  arenaIdOrMode: ArenaId | ArenaMode = 'royal_courtyard'
+): { yMin: number; yMax: number } {
+  if (isValidArenaId(arenaIdOrMode)) {
+    const arena = getArenaDef(arenaIdOrMode);
+    return { yMin: arena.riverYMin, yMax: arena.riverYMax };
+  }
+  return { yMin: RIVER_Y_MIN, yMax: RIVER_Y_MAX };
 }
 
 export const TOWERS = {

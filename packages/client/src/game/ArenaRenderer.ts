@@ -4,19 +4,19 @@ import {
   ARENA_HEIGHT,
   ARENA_WIDTH,
   DEPLOY_ZONE_PLAYER_0,
-  RIVER_Y_MAX,
-  RIVER_Y_MIN,
   TOWERS,
   clampToDeployZone,
   getAllCharacters,
-  getArenaBridges,
+  getArenaDef,
   getCharacterDef,
   isInsideDeployZone,
   isTowerPoisoned,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
   isUnitStealthed,
-  type ArenaMode,
+  type ArenaDef,
+  type ArenaHazardState,
+  type ArenaId,
   type GameState,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
@@ -24,17 +24,6 @@ import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
 import { VfxLayer } from './VfxLayer';
 
 const INK = 0x1a0f07;
-
-const ARENA_ASSET_URLS = [
-  '/assets/arena/arena-ground.png',
-  '/assets/arena/arena-training-ground.png',
-  '/assets/arena/water-tile.png',
-  '/assets/arena/bridge.png',
-  '/assets/arena/bridge-training.png',
-  '/assets/arena/tower-blue.png',
-  '/assets/arena/tower-red.png',
-  '/assets/arena/tower-training.png',
-];
 
 interface TowerExplosionState {
   active: boolean;
@@ -162,7 +151,8 @@ const MAX_AFTERIMAGES = 24;
 const MAX_RIPPLES = 28;
 
 export class ArenaRenderer {
-  private readonly arenaMode: ArenaMode;
+  private readonly arenaId: ArenaId;
+  private readonly arenaDef: ArenaDef;
   private app: PIXI.Application | null = null;
   private world = new PIXI.Container();
   private waterTiling: PIXI.TilingSprite | null = null;
@@ -176,6 +166,7 @@ export class ArenaRenderer {
   private ghostSpriteDefId: string | null = null;
   private ghostVisualHasTexture = false;
   private ghostLoadingDefId: string | null = null;
+  private hazardsLayer = new PIXI.Graphics();
   private zonesLayer = new PIXI.Graphics();
   private aggroPreviewGfx = new PIXI.Graphics();
   private envRipplesGfx = new PIXI.Graphics();
@@ -198,6 +189,7 @@ export class ArenaRenderer {
 
   private seenProjectileIds = new Set<string>();
   private seenPendingDeployIds = new Set<string>();
+  private seenTelegraphHazardIds = new Set<string>();
   private previewActive = false;
   private previewCardId: string | null = null;
   private previewPos: { x: number; y: number } | null = null;
@@ -217,8 +209,9 @@ export class ArenaRenderer {
   private worldOffsetX = 0;
   private worldOffsetY = 0;
 
-  constructor(arenaMode: ArenaMode = 'standard') {
-    this.arenaMode = arenaMode;
+  constructor(arenaId: ArenaId = 'royal_courtyard') {
+    this.arenaId = arenaId;
+    this.arenaDef = getArenaDef(arenaId);
   }
 
   triggerInvalidPlacementFeedback(x: number, y: number): void {
@@ -230,13 +223,22 @@ export class ArenaRenderer {
       PIXI.loadTextures.config.preferWorkers = false;
     }
 
+    const theme = this.arenaDef.visualTheme;
+    const arenaUrls = [
+      theme.groundUrl,
+      theme.bridgeUrl,
+      theme.riverTileUrl,
+      theme.towerBlueUrl,
+      theme.towerRedUrl,
+    ].filter((u): u is string => Boolean(u));
+
     const unitUrls = getAllCharacters().flatMap((c) =>
       [c.visuals.spriteUrl, c.visuals.spriteFrontUrl, c.visuals.spriteBackUrl].filter(
         (u): u is string => Boolean(u)
       )
     );
 
-    const allUrls = Array.from(new Set([...ARENA_ASSET_URLS, ...unitUrls]));
+    const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls]));
     await Promise.all(
       allUrls.map(async (url) => {
         try {
@@ -314,94 +316,159 @@ export class ArenaRenderer {
   }
 
   private buildArenaLayers(): void {
-    const isTraining = this.arenaMode === 'training';
+    const arena = this.arenaDef;
+    const theme = arena.visualTheme;
+    const isTraining = arena.isTraining;
+    const riverYMin = arena.riverYMin;
+    const riverYMax = arena.riverYMax;
 
-    // 1. Sol peint de la cour royale (ou camp d'entraînement)
-    const groundUrl = isTraining
-      ? '/assets/arena/arena-training-ground.png'
-      : '/assets/arena/arena-ground.png';
-    const groundTex = PIXI.Assets.get<PIXI.Texture>(groundUrl);
+    // 1. Sol peint thématique de l'arène
+    const groundTex = theme.groundUrl
+      ? PIXI.Assets.get<PIXI.Texture>(theme.groundUrl)
+      : undefined;
     if (groundTex && groundTex.width > 0) {
       const groundSprite = new PIXI.Sprite(groundTex);
       groundSprite.width = ARENA_WIDTH;
       groundSprite.height = ARENA_HEIGHT;
+      if (theme.groundTint !== undefined) {
+        groundSprite.tint = theme.groundTint;
+      }
       this.world.addChild(groundSprite);
     } else {
       const fallbackBg = new PIXI.Graphics();
       fallbackBg
         .rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT)
-        .fill({ color: isTraining ? 0xb68b52 : 0x4d7c38 });
+        .fill({ color: theme.groundFallback });
       this.world.addChild(fallbackBg);
     }
 
-    // 2. Douves royales animées + berge 2.5D (pierre taillée ou madriers de chêne en entraînement)
-    const riverHeight = RIVER_Y_MAX - RIVER_Y_MIN;
-    const waterTex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/water-tile.png');
-    if (waterTex && waterTex.width > 0) {
+    if (arena.id === 'volcano_caldera') {
+      const themeOverlay = new PIXI.Graphics();
+      themeOverlay
+        .rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT)
+        .fill({ color: 0x2b120b, alpha: 0.16 });
+      for (const [cx, cy, len] of [
+        [88, 175, 42],
+        [448, 225, 46],
+        [96, 610, 48],
+        [438, 665, 40],
+      ] as const) {
+        themeOverlay
+          .moveTo(cx, cy)
+          .lineTo(cx + len * 0.45, cy + 16)
+          .lineTo(cx + len * 0.9, cy + 6)
+          .stroke({ color: INK, width: 3.5, alpha: 0.55 })
+          .moveTo(cx + 2, cy)
+          .lineTo(cx + len * 0.45, cy + 16)
+          .lineTo(cx + len * 0.9, cy + 6)
+          .stroke({ color: 0xf97316, width: 1.4, alpha: 0.65 });
+      }
+      this.world.addChild(themeOverlay);
+    } else if (arena.id === 'frost_citadel') {
+      const themeOverlay = new PIXI.Graphics();
+      themeOverlay
+        .rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT)
+        .fill({ color: 0xe0f2fe, alpha: 0.14 });
+      for (const [fx, fy, fw, fh] of [
+        [44, 155, 86, 46],
+        [406, 170, 90, 44],
+        [46, 625, 88, 48],
+        [402, 640, 92, 46],
+      ] as const) {
+        themeOverlay
+          .roundRect(fx, fy, fw, fh, 8)
+          .fill({ color: 0xbae6fd, alpha: 0.14 })
+          .stroke({ color: 0x0f172a, width: 1.5, alpha: 0.35 });
+      }
+      this.world.addChild(themeOverlay);
+    } else if (arena.id === 'arcane_spire') {
+      const themeOverlay = new PIXI.Graphics();
+      themeOverlay
+        .rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT)
+        .fill({ color: 0x1e103c, alpha: 0.22 });
+      for (const [rx, ry] of [
+        [270, 225],
+        [270, 615],
+      ] as const) {
+        themeOverlay
+          .circle(rx, ry, 48)
+          .stroke({ color: 0xa855f7, width: 1.6, alpha: 0.38 })
+          .circle(rx, ry, 32)
+          .stroke({ color: 0x0ac8b9, width: 1.2, alpha: 0.32 });
+      }
+      this.world.addChild(themeOverlay);
+    }
+
+    // 2. Canal / Rivière thématique selon riverKind ('water' | 'lava' | 'ice' | 'void')
+    const riverHeight = riverYMax - riverYMin;
+    const riverTex = theme.riverTileUrl
+      ? PIXI.Assets.get<PIXI.Texture>(theme.riverTileUrl)
+      : undefined;
+    if (riverTex && riverTex.width > 0) {
       const tiling = new PIXI.TilingSprite({
-        texture: waterTex,
+        texture: riverTex,
         width: ARENA_WIDTH - 24,
         height: riverHeight,
       });
-      tiling.position.set(12, RIVER_Y_MIN);
+      tiling.position.set(12, riverYMin);
       tiling.tileScale.set(0.35, 0.35);
+      if (theme.riverTint !== undefined) {
+        tiling.tint = theme.riverTint;
+      }
       this.waterTiling = tiling;
       this.world.addChild(tiling);
     } else {
-      const fallbackWater = new PIXI.Graphics();
-      fallbackWater.rect(12, RIVER_Y_MIN, ARENA_WIDTH - 24, riverHeight).fill({ color: 0x0f766e });
-      this.world.addChild(fallbackWater);
+      const riverGfx = new PIXI.Graphics();
+      riverGfx
+        .rect(12, riverYMin, ARENA_WIDTH - 24, riverHeight)
+        .fill({ color: theme.riverColor });
+      if (arena.riverKind === 'ice') {
+        for (let ix = 28; ix < ARENA_WIDTH - 40; ix += 76) {
+          riverGfx
+            .moveTo(ix, riverYMin + 6)
+            .lineTo(ix + 34, riverYMin + riverHeight * 0.55)
+            .lineTo(ix + 18, riverYMax - 6)
+            .stroke({ color: 0xf0f9ff, width: 2, alpha: 0.55 });
+        }
+      } else if (arena.riverKind === 'void') {
+        riverGfx
+          .rect(12, riverYMin + 8, ARENA_WIDTH - 24, riverHeight - 16)
+          .fill({ color: 0x3b0764, alpha: 0.52 });
+      }
+      this.world.addChild(riverGfx);
     }
 
-    // Berge nord 2.5D (mur de pierre ou poutres de chêne) + bordures
+    // Berge nord 2.5D + bordure sud
     const banks = new PIXI.Graphics();
-    if (isTraining) {
-      banks
-        .rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 13)
-        .fill({ color: 0x784421 })
-        .stroke({ color: INK, width: 2 });
-      banks.rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 4).fill({ color: 0xb4682a });
+    banks
+      .rect(12, riverYMin - 7, ARENA_WIDTH - 24, 13)
+      .fill({ color: theme.bankColor })
+      .stroke({ color: INK, width: 2 });
+    banks.rect(12, riverYMin - 7, ARENA_WIDTH - 24, 4).fill({ color: theme.bankTopColor });
+    if (theme.bankStyle === 'wood') {
       for (let bx = 48; bx < ARENA_WIDTH - 24; bx += 36) {
         banks
-          .moveTo(bx, RIVER_Y_MIN - 7)
-          .lineTo(bx, RIVER_Y_MIN + 6)
+          .moveTo(bx, riverYMin - 7)
+          .lineTo(bx, riverYMin + 6)
           .stroke({ color: INK, width: 1.5, alpha: 0.6 });
       }
-      banks
-        .moveTo(12, RIVER_Y_MAX)
-        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX)
-        .stroke({ color: INK, width: 2.5 });
-      banks
-        .moveTo(12, RIVER_Y_MAX - 2)
-        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX - 2)
-        .stroke({ color: 0xfde68a, width: 1.5, alpha: 0.45 });
-    } else {
-      banks
-        .rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 13)
-        .fill({ color: 0x6b6255 })
-        .stroke({ color: INK, width: 2 });
-      banks.rect(12, RIVER_Y_MIN - 7, ARENA_WIDTH - 24, 4).fill({ color: 0xa89f91 });
-      banks
-        .moveTo(12, RIVER_Y_MAX)
-        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX)
-        .stroke({ color: INK, width: 2.5 });
-      banks
-        .moveTo(12, RIVER_Y_MAX - 2)
-        .lineTo(ARENA_WIDTH - 12, RIVER_Y_MAX - 2)
-        .stroke({ color: 0xfef3c7, width: 1.5, alpha: 0.45 });
     }
+    banks
+      .moveTo(12, riverYMax)
+      .lineTo(ARENA_WIDTH - 12, riverYMax)
+      .stroke({ color: INK, width: 2.5 });
+    banks
+      .moveTo(12, riverYMax - 2)
+      .lineTo(ARENA_WIDTH - 12, riverYMax - 2)
+      .stroke({ color: theme.riverHighlight, width: 1.5, alpha: 0.45 });
     this.world.addChild(banks);
     this.world.addChild(this.riverFoam);
 
-    // 3. Pont(s) peint(s) (1 pont central en entraînement, 2 ponts latéraux en standard)
-    const bridges = getArenaBridges(this.arenaMode);
-    const trainingBridgeTex = isTraining
-      ? PIXI.Assets.get<PIXI.Texture>('/assets/arena/bridge-training.png')
+    // 3. Ponts dynamiques (1, 2 ou 3+)
+    const bridges = arena.bridges;
+    const bridgeTex = theme.bridgeUrl
+      ? PIXI.Assets.get<PIXI.Texture>(theme.bridgeUrl)
       : undefined;
-    const bridgeTex =
-      trainingBridgeTex && trainingBridgeTex.width > 0
-        ? trainingBridgeTex
-        : PIXI.Assets.get<PIXI.Texture>('/assets/arena/bridge.png');
     for (const bridge of bridges) {
       const bw = bridge.width + 14;
       const bh = bridge.yMax - bridge.yMin + 14;
@@ -418,6 +485,9 @@ export class ArenaRenderer {
         bSprite.position.set(bridge.x, (bridge.yMin + bridge.yMax) / 2);
         bSprite.width = bw;
         bSprite.height = bh;
+        if (theme.bridgeTint !== undefined) {
+          bSprite.tint = theme.bridgeTint;
+        }
         this.world.addChild(bSprite);
       } else {
         const bFallback = new PIXI.Graphics();
@@ -434,18 +504,19 @@ export class ArenaRenderer {
     this.drawDeployOverlay();
     this.world.addChild(this.deployOverlay);
 
-    // 5. Cadre extérieur (chêne & cuivre en entraînement, obsidienne & or en standard)
+    // 5. Cadre extérieur thématique
     const border = new PIXI.Graphics();
     border
       .roundRect(2, 2, ARENA_WIDTH - 4, ARENA_HEIGHT - 4, 14)
-      .stroke({ color: isTraining ? 0x1c1208 : 0x091428, width: 5 });
+      .stroke({ color: theme.borderOuter, width: 5 });
     border
       .roundRect(5, 5, ARENA_WIDTH - 10, ARENA_HEIGHT - 10, 12)
-      .stroke({ color: isTraining ? 0xd97706 : 0xc8aa6e, width: 2, alpha: 0.85 });
+      .stroke({ color: theme.borderInner, width: 2, alpha: 0.85 });
     this.world.addChild(border);
 
-    // 6. Marques au sol, Zones d'effet, Aperçu tactique, Ondes d'eau/pas, Déploiements, Afterimages, Fantômes de mort, Unités + Donjons Royaux (triés en Y), Barres de vie des tours, Ambiance, VFX et Fantôme
+    // 6. Marques au sol, Hazards, Zones d'effet, Aperçu tactique, Ondes, Déploiements, Afterimages, Fantômes de mort, Unités + Donjons Royaux, Barres de vie des tours, Ambiance, VFX et Fantôme
     this.world.addChild(this.vfxLayer.decalsContainer);
+    this.world.addChild(this.hazardsLayer);
     this.world.addChild(this.zonesLayer);
     this.world.addChild(this.aggroPreviewGfx);
     this.world.addChild(this.envRipplesGfx);
@@ -457,7 +528,7 @@ export class ArenaRenderer {
     this.world.addChild(this.towerHudLayer);
     this.towerVisuals[1] = this.createTowerVisual(1);
     this.towerVisuals[0] = isTraining ? null : this.createTowerVisual(0);
-    this.initAmbientMotes(isTraining);
+    this.initAmbientMotes();
     this.world.addChild(this.ambientLayer);
     this.timeStopOverlay.visible = false;
     this.world.addChild(this.timeStopOverlay);
@@ -472,14 +543,17 @@ export class ArenaRenderer {
     this.world.addChild(this.ghostContainer);
   }
 
-  private initAmbientMotes(isTraining: boolean): void {
+  private initAmbientMotes(): void {
     for (const m of this.ambientMotes) m.gfx.destroy();
     this.ambientMotes = [];
+    const theme = this.arenaDef.visualTheme;
+    const [vxMin, vxMax] = theme.ambientVx;
+    const [vyMin, vyMax] = theme.ambientVy;
     const count = 16;
     for (let i = 0; i < count; i++) {
       const gfx = new PIXI.Graphics();
       const r = 1.4 + (i % 3) * 0.7;
-      const color = isTraining ? (i % 2 === 0 ? 0xfb923c : 0xfef08a) : i % 3 === 0 ? 0xfef9c3 : 0xfde68a;
+      const color = theme.ambientColors[i % theme.ambientColors.length] ?? 0xfef9c3;
       gfx.circle(0, 0, r).fill({ color, alpha: 0.75 });
       const x = Math.random() * ARENA_WIDTH;
       const y = Math.random() * ARENA_HEIGHT;
@@ -487,12 +561,14 @@ export class ArenaRenderer {
       gfx.position.set(x, y);
       gfx.alpha = baseAlpha;
       this.ambientLayer.addChild(gfx);
+      const tX = (i % 4) / 3;
+      const tY = (i % 3) / 2;
       this.ambientMotes.push({
         gfx,
         x,
         y,
-        vx: (isTraining ? 10 : 7) + (i % 4) * 3,
-        vy: (isTraining ? -14 : 6) + ((i % 3) - 1) * 4,
+        vx: vxMin + (vxMax - vxMin) * tX,
+        vy: vyMin + (vyMax - vyMin) * tY,
         phase: Math.random() * Math.PI * 2,
         baseAlpha,
       });
@@ -501,8 +577,9 @@ export class ArenaRenderer {
 
   private drawDeployOverlay(): void {
     const z = DEPLOY_ZONE_PLAYER_0;
+    const riverYMax = this.arenaDef.riverYMax;
     this.deployOverlay.clear();
-    this.deployOverlay.rect(8, 8, ARENA_WIDTH - 16, RIVER_Y_MAX - 8).fill({
+    this.deployOverlay.rect(8, 8, ARENA_WIDTH - 16, riverYMax - 8).fill({
       color: 0x060d1a,
       alpha: 0.42,
     });
@@ -515,7 +592,8 @@ export class ArenaRenderer {
   private createTowerVisual(team: 0 | 1): TowerVisual {
     const cfg = TOWERS[team];
     const r = cfg.radius;
-    const isTrainingTower = this.arenaMode === 'training' && team === 1;
+    const theme = this.arenaDef.visualTheme;
+    const isTrainingTower = this.arenaDef.isTraining && team === 1;
     const container = new PIXI.Container();
     container.position.set(cfg.x, cfg.y);
     container.zIndex = cfg.y;
@@ -530,11 +608,10 @@ export class ArenaRenderer {
     shadow.ellipse(4, 14, r * 1.15, r * 0.72).fill({ color: 0x0f0905, alpha: 0.44 });
     intactGroup.addChild(shadow);
 
-    const texPath = isTrainingTower
-      ? '/assets/arena/tower-training.png'
-      : team === 0
-        ? '/assets/arena/tower-blue.png'
-        : '/assets/arena/tower-red.png';
+    const texPath =
+      team === 0
+        ? (theme.towerBlueUrl ?? '/assets/arena/tower-blue.png')
+        : (theme.towerRedUrl ?? '/assets/arena/tower-red.png');
     let tex = PIXI.Assets.get<PIXI.Texture>(texPath);
     if ((!tex || tex.width <= 0) && isTrainingTower) {
       tex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/tower-red.png');
@@ -955,6 +1032,7 @@ export class ArenaRenderer {
     this.timeStopTickTimer = 0;
     this.seenProjectileIds.clear();
     this.seenPendingDeployIds.clear();
+    this.seenTelegraphHazardIds.clear();
     this.previewActive = false;
     this.previewCardId = null;
     this.previewPos = null;
@@ -970,6 +1048,7 @@ export class ArenaRenderer {
     for (const dg of this.deathGhosts) dg.display.destroy({ children: true });
     this.deathGhosts = [];
 
+    this.hazardsLayer.clear();
     this.zonesLayer.clear();
     this.timeStopOverlay.clear();
     this.timeStopOverlay.visible = false;
@@ -1067,17 +1146,51 @@ export class ArenaRenderer {
     }
     this.seenPendingDeployIds = activePendingIds;
 
-    // Courant doux des douves (figé pendant l'arrêt du temps ou hitstop)
+    // Courant doux du canal thématique (figé pendant l'arrêt du temps ou hitstop)
+    const riverYMin = this.arenaDef.riverYMin;
+    const riverYMax = this.arenaDef.riverYMax;
+    const riverKind = this.arenaDef.riverKind;
     if (this.waterTiling && !isTimeStopped && !frozenByHitstop) {
-      this.waterTiling.tilePosition.x += visualDt * 16;
+      const flowSpeed = riverKind === 'lava' ? 6.5 : 16;
+      this.waterTiling.tilePosition.x += visualDt * flowSpeed;
     }
 
     this.riverFoam.clear();
-    const offset = (envTime * 22) % 72;
-    for (let x = -72 + offset; x < ARENA_WIDTH + 72; x += 72) {
-      this.riverFoam
-        .roundRect(x, RIVER_Y_MIN + 14, 24, 3, 1.5)
-        .fill({ color: 0xfef3c7, alpha: 0.28 });
+    if (riverKind === 'lava') {
+      const offset = (envTime * 11) % 88;
+      for (let x = -88 + offset; x < ARENA_WIDTH + 88; x += 88) {
+        const bubbleR = 3.2 + Math.sin(envTime * 3.5 + x * 0.1) * 1.4;
+        this.riverFoam
+          .roundRect(x, riverYMin + 15, 28, 4, 2)
+          .fill({ color: 0xfef08a, alpha: 0.42 })
+          .circle(x + 42, riverYMin + 34, bubbleR)
+          .fill({ color: 0xfb923c, alpha: 0.72 })
+          .stroke({ color: INK, width: 1.2, alpha: 0.55 });
+      }
+    } else if (riverKind === 'ice') {
+      const glint = 0.25 + 0.15 * Math.sin(envTime * 2.4);
+      for (let x = 32; x < ARENA_WIDTH - 40; x += 92) {
+        this.riverFoam
+          .moveTo(x, riverYMin + 12)
+          .lineTo(x + 18, riverYMin + 24)
+          .stroke({ color: 0xffffff, width: 2, alpha: glint });
+      }
+    } else if (riverKind === 'void') {
+      const offset = (envTime * 14) % 96;
+      for (let x = -96 + offset; x < ARENA_WIDTH + 96; x += 96) {
+        this.riverFoam
+          .circle(x + 24, riverYMin + 22, 2.2)
+          .fill({ color: 0xc084fc, alpha: 0.58 })
+          .circle(x + 68, riverYMin + 40, 1.8)
+          .fill({ color: 0x0ac8b9, alpha: 0.55 });
+      }
+    } else {
+      const offset = (envTime * 22) % 72;
+      for (let x = -72 + offset; x < ARENA_WIDTH + 72; x += 72) {
+        this.riverFoam
+          .roundRect(x, riverYMin + 14, 24, 3, 1.5)
+          .fill({ color: 0xfef3c7, alpha: 0.28 });
+      }
     }
 
     // Mise à jour des 2 Donjons Royaux + séquence d'explosion multi-phases
@@ -1305,7 +1418,7 @@ export class ArenaRenderer {
             color:
               i === 0
                 ? 0x0ac8b9
-                : this.arenaMode === 'training'
+                : this.arenaDef.isTraining
                   ? 0xea580c
                   : 0xe11d48,
           });
@@ -1314,6 +1427,9 @@ export class ArenaRenderer {
       visual.hpText.text =
         tower.maxHp >= 10000 ? roundedHp.toLocaleString('fr-FR') : `${roundedHp}`;
     }
+
+    // Hazards environnementaux (télégraphes & zones actives)
+    this.renderHazards(state.hazards, envTime);
 
     // Zones actives (Vortex de Lantoin)
     this.zonesLayer.clear();
@@ -1494,12 +1610,12 @@ export class ArenaRenderer {
           if (unit.team === 0 && isUnitStealthed(unit)) {
             this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
           } else if (handle.def.targeting.layer === 'ground') {
-            if (unit.y >= RIVER_Y_MIN && unit.y <= RIVER_Y_MAX) {
+            if (unit.y >= riverYMin && unit.y <= riverYMax) {
               this.pushGroundRipple(
                 unit.x + (Math.random() - 0.5) * 18,
                 unit.y + 4,
                 9,
-                0x5eead4,
+                this.arenaDef.visualTheme.rippleColor,
                 0.42,
                 0.45
               );
@@ -1747,6 +1863,108 @@ export class ArenaRenderer {
       this.worldOffsetX - zoomShiftX + vfxRes.shakeX * effectiveScaleX,
       this.worldOffsetY - zoomShiftY + vfxRes.shakeY * effectiveScaleY
     );
+  }
+
+  private renderHazards(hazards: readonly ArenaHazardState[], envTime: number): void {
+    this.hazardsLayer.clear();
+    const activeTelegraphs = new Set<string>();
+
+    for (const h of hazards) {
+      const total = Math.max(0.1, h.duration);
+      const progress = Math.max(0, Math.min(1, 1 - h.remaining / total));
+      const colorMap = {
+        lava_surge: { main: 0xf97316, accent: 0xfef08a },
+        meteor_strike: { main: 0xef4444, accent: 0xfacc15 },
+        frost_storm: { main: 0x38bdf8, accent: 0xe0f2fe },
+        arcane_lightning: { main: 0xa855f7, accent: 0x0ac8b9 },
+      } as const;
+      const palette = colorMap[h.kind];
+
+      if (h.phase === 'telegraph') {
+        activeTelegraphs.add(h.id);
+        if (!this.seenTelegraphHazardIds.has(h.id)) {
+          this.seenTelegraphHazardIds.add(h.id);
+          audioEngine.playHazardTelegraph(h.x, h.kind);
+        }
+
+        const pulse = 0.72 + 0.28 * Math.sin(envTime * 12);
+        if (h.shape === 'circle') {
+          this.hazardsLayer
+            .circle(h.x, h.y, h.radius)
+            .fill({ color: palette.main, alpha: 0.14 + progress * 0.16 })
+            .stroke({ color: INK, width: 4.5, alpha: 0.85 })
+            .circle(h.x, h.y, h.radius)
+            .stroke({ color: palette.accent, width: 2.5, alpha: pulse });
+
+          this.hazardsLayer
+            .circle(h.x, h.y, Math.max(6, h.radius * progress))
+            .fill({ color: palette.accent, alpha: 0.18 })
+            .stroke({ color: palette.main, width: 2, alpha: 0.9 });
+        } else {
+          const left = h.x - h.width * 0.5;
+          const top = h.y - h.height * 0.5;
+          this.hazardsLayer
+            .roundRect(left, top, h.width, h.height, 10)
+            .fill({ color: palette.main, alpha: 0.14 + progress * 0.18 })
+            .stroke({ color: INK, width: 4, alpha: 0.85 })
+            .roundRect(left, top, h.width, h.height, 10)
+            .stroke({ color: palette.accent, width: 2.5, alpha: pulse });
+
+          const fillH = Math.max(8, h.height * progress);
+          this.hazardsLayer
+            .roundRect(left + 4, h.y - fillH * 0.5, h.width - 8, fillH, 6)
+            .fill({ color: palette.accent, alpha: 0.18 });
+        }
+      } else if (h.phase === 'active') {
+        const lifeNorm = Math.max(0, Math.min(1, h.remaining / total));
+        const fade = lifeNorm < 0.25 ? lifeNorm / 0.25 : 1;
+
+        if (h.shape === 'circle') {
+          this.hazardsLayer
+            .circle(h.x, h.y, h.radius)
+            .fill({ color: palette.main, alpha: 0.24 * fade })
+            .stroke({ color: INK, width: 3.5, alpha: 0.75 * fade })
+            .circle(h.x, h.y, h.radius)
+            .stroke({ color: palette.accent, width: 2.2, alpha: 0.88 * fade });
+
+          if (h.kind === 'frost_storm') {
+            for (let k = 0; k < 10; k++) {
+              const a = envTime * 2.8 + (Math.PI * 2 * k) / 10;
+              const dist = h.radius * (0.32 + (k % 3) * 0.22);
+              const fx = h.x + Math.cos(a) * dist;
+              const fy = h.y + Math.sin(a) * dist;
+              this.hazardsLayer
+                .circle(fx, fy, 2.5)
+                .fill({ color: 0xffffff, alpha: 0.85 * fade });
+            }
+          }
+        } else {
+          const left = h.x - h.width * 0.5;
+          const top = h.y - h.height * 0.5;
+          this.hazardsLayer
+            .roundRect(left, top, h.width, h.height, 10)
+            .fill({ color: palette.main, alpha: 0.34 * fade })
+            .stroke({ color: INK, width: 4, alpha: 0.8 * fade })
+            .roundRect(left, top, h.width, h.height, 10)
+            .stroke({ color: palette.accent, width: 2.5, alpha: 0.9 * fade });
+
+          for (let k = 0; k < 5; k++) {
+            const bx = h.x + Math.sin(envTime * 3.2 + k * 1.7) * (h.width * 0.3);
+            const by = top + 24 + ((envTime * 36 + k * 72) % Math.max(40, h.height - 48));
+            this.hazardsLayer
+              .circle(bx, by, 5.5)
+              .fill({ color: palette.accent, alpha: 0.75 * fade })
+              .stroke({ color: INK, width: 1.5, alpha: 0.6 * fade });
+          }
+        }
+      }
+    }
+
+    for (const id of this.seenTelegraphHazardIds) {
+      if (!activeTelegraphs.has(id)) {
+        this.seenTelegraphHazardIds.delete(id);
+      }
+    }
   }
 
   private pushGroundRipple(

@@ -3,7 +3,7 @@ import {
   BOT_TOWER_MAX_HP,
   createInitialGameState,
   generateBotDeck,
-  type ArenaMode,
+  type ArenaId,
   type BotDifficulty,
   type GameState,
   type MatchStatus,
@@ -74,6 +74,7 @@ export default function App() {
   const [hudState, setHudState] = useState<HudSnapshot>(() =>
     extractHud(gameStateRef.current)
   );
+  const [activeArenaId, setActiveArenaId] = useState<ArenaId>('royal_courtyard');
   const [showEndModal, setShowEndModal] = useState(false);
   const [matchKey, setMatchKey] = useState(0);
 
@@ -93,6 +94,7 @@ export default function App() {
   const handleMatchReset = useCallback((nextState: GameState) => {
     clearInputRef.current();
     setShowEndModal(false);
+    setActiveArenaId(nextState.arenaId);
     setMatchKey((k) => k + 1);
     setHudState(extractHud(nextState));
   }, []);
@@ -100,6 +102,7 @@ export default function App() {
   const handleOnlineMatchStart = useCallback((displayState: GameState) => {
     clearInputRef.current();
     setShowEndModal(false);
+    setActiveArenaId(displayState.arenaId);
     setMode('online');
     modeRef.current = 'online';
     setScreen('arena');
@@ -186,8 +189,8 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'arena' || !arenaContainerRef.current) return;
 
-    const arenaMode: ArenaMode = mode === 'training' ? 'training' : 'standard';
-    const renderer = new ArenaRenderer(arenaMode);
+    const arenaId: ArenaId = mode === 'training' ? 'training_camp' : activeArenaId;
+    const renderer = new ArenaRenderer(arenaId);
     rendererRef.current = renderer;
     let mounted = true;
 
@@ -237,6 +240,7 @@ export default function App() {
   }, [
     screen,
     mode,
+    activeArenaId,
     stepLocalFrame,
     getOnlineRenderState,
     clearTransientFeedback,
@@ -304,6 +308,8 @@ export default function App() {
         <LobbyOverlay
           difficulty={localMatch.difficulty}
           onChangeDifficulty={localMatch.setDifficulty}
+          selectedArenaId={localMatch.selectedArenaId}
+          onChangeArenaId={localMatch.setSelectedArenaId}
           activeDeck={activeDeck}
           activeDeckSlot={deckStore.activeIndex}
           onDeckUpdated={onlineMatch.updateOnlineDeck}
@@ -311,7 +317,7 @@ export default function App() {
             audioEngine.playUiClick();
             setMode('solo');
             modeRef.current = 'solo';
-            localMatch.resetSoloMatch(localMatch.difficulty);
+            localMatch.resetSoloMatch(localMatch.difficulty, localMatch.selectedArenaId);
             setScreen('arena');
           }}
           onStartTraining={() => {
@@ -322,7 +328,7 @@ export default function App() {
             setScreen('arena');
           }}
           onStartQuickMatch={onlineMatch.handleStartQuickMatch}
-          onCreateOnlineRoom={onlineMatch.handleCreateOnlineRoom}
+          onCreateOnlineRoom={() => onlineMatch.handleCreateOnlineRoom(localMatch.selectedArenaId)}
           onJoinOnlineRoom={onlineMatch.handleJoinOnlineRoom}
           serverStatus={onlineMatch.serverStatus}
           queueSize={onlineMatch.queueSize}
@@ -342,6 +348,7 @@ export default function App() {
           <OnlineRoomModal
             roomCode={onlineMatch.waitingRoomCode}
             roomMode={onlineMatch.roomMode}
+            roomArenaId={onlineMatch.roomArenaId}
             roomPhase={onlineMatch.roomPhase}
             playerCount={onlineMatch.roomPlayerCount}
             myTeam={onlineMatch.localTeamRef.current}
@@ -354,9 +361,10 @@ export default function App() {
             lanIps={onlineMatch.lanIps}
             opponentLeftNotice={onlineMatch.opponentLeftInRoom}
             onToggleReady={onlineMatch.handleToggleReady}
+            onSelectArena={onlineMatch.handleSetRoomArena}
             onOpenDeckBuilder={() => setDeckBuilderOpen(true)}
             onCancel={exitToMenu}
-            onRetryCreate={onlineMatch.handleCreateOnlineRoom}
+            onRetryCreate={() => onlineMatch.handleCreateOnlineRoom(localMatch.selectedArenaId)}
           />
         )}
         {deckBuilderOpen && (

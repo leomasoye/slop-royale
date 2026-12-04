@@ -1,4 +1,5 @@
 import type {
+  ArenaId,
   ClientMessage,
   GameState,
   RoomInfoResponse,
@@ -36,7 +37,8 @@ export interface MultiplayerCallbacks {
     team: TeamId,
     sessionToken: string,
     mode: RoomMode,
-    phase: RoomPhase
+    phase: RoomPhase,
+    arenaId: ArenaId
   ) => void;
   onRoomJoined?: (
     code: string,
@@ -44,7 +46,8 @@ export interface MultiplayerCallbacks {
     sessionToken: string,
     playerCount: number,
     mode: RoomMode,
-    phase: RoomPhase
+    phase: RoomPhase,
+    arenaId: ArenaId
   ) => void;
   onRoomStatus?: (msg: Extract<ServerMessage, { type: 'ROOM_STATUS' }>) => void;
   onMatchStart?: (state: GameState) => void;
@@ -121,7 +124,10 @@ export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthR
   }
 }
 
-export async function createRoomApi(timeoutMs = 5500): Promise<string> {
+export async function createRoomApi(
+  arenaId?: ArenaId,
+  timeoutMs = 5500
+): Promise<string> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -129,6 +135,8 @@ export async function createRoomApi(timeoutMs = 5500): Promise<string> {
       method: 'POST',
       cache: 'no-store',
       credentials: 'include',
+      headers: arenaId ? { 'Content-Type': 'application/json' } : undefined,
+      body: arenaId ? JSON.stringify({ arenaId }) : undefined,
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -366,7 +374,8 @@ export class MultiplayerClient {
           parsed.team,
           parsed.sessionToken,
           parsed.mode,
-          parsed.phase
+          parsed.phase,
+          parsed.arenaId
         );
       } else if (parsed.type === 'ROOM_JOINED') {
         this.pendingRequest = false;
@@ -382,7 +391,8 @@ export class MultiplayerClient {
           parsed.sessionToken,
           parsed.playerCount,
           parsed.mode,
-          parsed.phase
+          parsed.phase,
+          parsed.arenaId
         );
       } else if (parsed.type === 'ROOM_STATUS') {
         this.callbacks.onRoomStatus?.(parsed);
@@ -460,7 +470,7 @@ export class MultiplayerClient {
     };
   }
 
-  async createRoom(deck?: string[]): Promise<void> {
+  async createRoom(deck?: string[], arenaId?: ArenaId): Promise<void> {
     const seq = ++this.opSeq;
     this.cancelQueueInternal();
     this.activeSession = null;
@@ -468,9 +478,9 @@ export class MultiplayerClient {
     this.callbacks.onStatusChange?.('connecting');
 
     try {
-      const code = await createRoomApi();
+      const code = await createRoomApi(arenaId);
       if (seq !== this.opSeq) return;
-      this.connectRoomAndSend(code, { type: 'CREATE_ROOM', deck });
+      this.connectRoomAndSend(code, { type: 'CREATE_ROOM', deck, arenaId });
     } catch (err) {
       if (seq !== this.opSeq) return;
       this.callbacks.onStatusChange?.('error');
@@ -610,6 +620,12 @@ export class MultiplayerClient {
   setReady(ready: boolean): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const msg: ClientMessage = { type: 'SET_READY', ready };
+    this.ws.send(JSON.stringify(msg));
+  }
+
+  setArena(arenaId: ArenaId): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const msg: ClientMessage = { type: 'SET_ARENA', arenaId };
     this.ws.send(JSON.stringify(msg));
   }
 

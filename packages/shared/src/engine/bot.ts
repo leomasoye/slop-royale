@@ -1,15 +1,18 @@
 import {
   ARENA_HEIGHT,
   ARENA_WIDTH,
-  BRIDGES,
   DEPLOY_DELAY_SEC,
   TOWERS,
   TOWER_ATTACK_INTERVAL,
   TOWER_DAMAGE,
   TOWER_RANGE,
+  getArenaBridges,
+  type BridgeRect,
 } from '../constants.js';
+import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import type { CharacterDef, TargetFilter, TargetLayer } from '../characters/types.js';
+import { isPointInHazard } from './hazards.js';
 import {
   activateUltimate,
   canActivateUltimate,
@@ -153,6 +156,116 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+function getSortedArenaBridges(state: GameState): readonly BridgeRect[] {
+  const bridges = getArenaBridges(state.arenaId);
+  if (bridges.length <= 1) return bridges;
+  return [...bridges].sort((a, b) => a.x - b.x);
+}
+
+function getNearestBridge(state: GameState, x: number): BridgeRect {
+  const bridges = getSortedArenaBridges(state);
+  let best = bridges[0]!;
+  let bestDist = Math.abs(x - best.x);
+  for (let i = 1; i < bridges.length; i++) {
+    const cand = bridges[i]!;
+    const d = Math.abs(x - cand.x);
+    if (d < bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+  return best;
+}
+
+function getOppositeBridge(state: GameState, commitX: number): BridgeRect {
+  const bridges = getSortedArenaBridges(state);
+  let furthest = bridges[0]!;
+  let maxDist = Math.abs(commitX - furthest.x);
+  for (let i = 1; i < bridges.length; i++) {
+    const cand = bridges[i]!;
+    const d = Math.abs(commitX - cand.x);
+    if (d > maxDist) {
+      maxDist = d;
+      furthest = cand;
+    }
+  }
+  return furthest;
+}
+
+function getBridgeForLane(
+  state: GameState,
+  lane: 'left' | 'right',
+  preferCenter = false
+): BridgeRect {
+  const bridges = getSortedArenaBridges(state);
+  if (bridges.length === 1) {
+    return bridges[0]!;
+  }
+  if (preferCenter && bridges.length >= 3) {
+    return bridges[Math.floor(bridges.length / 2)]!;
+  }
+  return lane === 'left' ? bridges[0]! : bridges[bridges.length - 1]!;
+}
+
+export function isPositionHazardousForCard(
+  state: GameState,
+  cardId: string,
+  x: number,
+  y: number
+): boolean {
+  if (state.hazards.length === 0) return false;
+  const arena = getArenaDef(state.arenaId);
+  const rulesById = new Map(arena.hazards.map((r) => [r.id, r] as const));
+  const def = getCharacterDef(cardId);
+  const padding = def.stats.hitRadius + 14;
+
+  for (const hazard of state.hazards) {
+    if (hazard.phase !== 'telegraph' && hazard.phase !== 'active') continue;
+    const rule = rulesById.get(hazard.ruleId);
+    if (rule?.targetLayer === 'ground' && def.targeting.layer !== 'ground') {
+      continue;
+    }
+    if (isPointInHazard(hazard, x, y, padding)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findSafeDeployPosition(
+  state: GameState,
+  cardId: string,
+  x: number,
+  y: number
+): { x: number; y: number } | null {
+  const base = clampToDeployZone(1, x, y);
+  if (!isPositionHazardousForCard(state, cardId, base.x, base.y)) {
+    return base;
+  }
+
+  const dxOffsets = [0, -70, 70, -140, 140, -210, 210];
+  const dyOffsets = [0, -45, 45, -90, 90];
+  let bestPos: { x: number; y: number } | null = null;
+  let bestDist = Number.POSITIVE_INFINITY;
+
+  for (const dx of dxOffsets) {
+    for (const dy of dyOffsets) {
+      if (dx === 0 && dy === 0) continue;
+      const candidate = clampToDeployZone(1, base.x + dx, base.y + dy);
+      if (isPositionHazardousForCard(state, cardId, candidate.x, candidate.y)) {
+        continue;
+      }
+      const dist = Math.hypot(candidate.x - base.x, candidate.y - base.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPos = candidate;
+      }
+    }
+  }
+
+  return bestPos;
+}
+
 function deployWithJitter(
   state: GameState,
   cardId: string,
@@ -162,8 +275,9 @@ function deployWithJitter(
 ): boolean {
   const jx = (Math.random() * 2 - 1) * jitter;
   const jy = (Math.random() * 2 - 1) * jitter * 0.6;
-  const pos = clampToDeployZone(1, x + jx, y + jy);
-  return playCard(state, 1, cardId, pos.x, pos.y);
+  const safe = findSafeDeployPosition(state, cardId, x + jx, y + jy);
+  if (!safe) return false;
+  return playCard(state, 1, cardId, safe.x, safe.y);
 }
 
 function canHitLayer(filter: TargetFilter, layer: TargetLayer): boolean {
@@ -229,6 +343,9 @@ function chooseGodDefensivePosition(
         const d = Math.hypot(dep.x - cx, dep.y - y);
         if (d < 80) score -= (80 - d) * 1.6;
       }
+      if (isPositionHazardousForCard(state, cardRole.def.id, cx, y)) {
+        score -= 500;
+      }
       if (score > bestScore) {
         bestScore = score;
         bestX = cx;
@@ -265,6 +382,7 @@ function chooseGodDefensivePosition(
 }
 
 function chooseDefensivePosition(
+  state: GameState,
   cardRole: CardRole,
   threatRole: CardRole,
   px: number,
@@ -301,7 +419,7 @@ function chooseDefensivePosition(
     };
   }
 
-  const bridgeX = px < 270 ? BRIDGES[0]!.x : BRIDGES[1]!.x;
+  const bridgeX = getNearestBridge(state, px).x;
   return {
     x: (px + bridgeX) * 0.5,
     y: py < 230 ? 185 : Math.min(350, py - 55),
@@ -314,7 +432,9 @@ function chooseOffensivePosition(
   lane: 'left' | 'right',
   profile: BotProfile
 ): { x: number; y: number } {
-  const bridge = lane === 'left' ? BRIDGES[0]! : BRIDGES[1]!;
+  const bridges = getSortedArenaBridges(state);
+  const preferCenter = bridges.length >= 3 && Math.random() < 0.34;
+  const bridge = getBridgeForLane(state, lane, preferCenter);
 
   if (cardRole.isHeavyTank) {
     if (profile.useSlowTankStart && !state.isOvertime && state.timeRemaining > 25) {
@@ -663,7 +783,7 @@ function tryDefensePhase(
     const airInQueue = botPlayer.queue.some((id) => classifyCard(id).hitsAir);
     if (airInQueue && cash >= 6 && difficulty !== 'chill' && affordable.length > 0) {
       const cheapest = [...affordable].sort((a, b) => a.def.cost - b.def.cost)[0]!;
-      const oppX = predicted.x < 270 ? BRIDGES[1]!.x : BRIDGES[0]!.x;
+      const oppX = getOppositeBridge(state, predicted.x).x;
       deployWithJitter(state, cheapest.def.id, oppX, 140, profile.jitter);
       return true;
     }
@@ -720,6 +840,7 @@ function tryDefensePhase(
   const pos = profile.isGod
     ? chooseGodDefensivePosition(state, bestCard, top.role, predicted.x, predicted.y)
     : chooseDefensivePosition(
+        state,
         bestCard,
         top.role,
         predicted.x,
@@ -976,7 +1097,7 @@ function tryGodOppositePunishPhase(
 
   if (commitX === null) return false;
 
-  const oppBridge = commitX < 270 ? BRIDGES[1]! : BRIDGES[0]!;
+  const oppBridge = getOppositeBridge(state, commitX);
   const allowViktor = state.towers[0].hp < 900;
 
   const punishCard = getAffordableRoles(botPlayer.hand, cash)
@@ -1042,7 +1163,7 @@ function tryOppositePunishPhase(
 
   if (!punishCard) return false;
 
-  const oppBridge = commitX < 270 ? BRIDGES[1]! : BRIDGES[0]!;
+  const oppBridge = getOppositeBridge(state, commitX);
   if (deployWithJitter(state, punishCard.def.id, oppBridge.x, 365, profile.jitter)) {
     bot.lastPunishAt = state.elapsed;
     return true;

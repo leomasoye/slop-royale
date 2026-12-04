@@ -1,5 +1,6 @@
 import {
   ARENA_WIDTH,
+  type ArenaHazardKind,
   type ChestTier,
   type ImpactMaterial,
   type ProjectileState,
@@ -1840,6 +1841,182 @@ class SlopAudioEngine {
       }
     } else {
       this.clearAmbienceDrum();
+    }
+  }
+
+  playHazardTelegraph(x: number, kind: ArenaHazardKind): void {
+    if (!this.canPlay(`haz_tele_${kind}`, 220)) return;
+    const pan = this.panFromArenaX(x);
+
+    switch (kind) {
+      case 'lava_surge': {
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'bandpass',
+          freqStart: jitter(240, 0.08),
+          freqEnd: 480,
+          q: 1.4,
+          duration: 0.34,
+          gain: 0.11,
+          pan,
+        });
+        this.playThump({
+          freqStart: 105,
+          freqEnd: 54,
+          duration: 0.24,
+          gain: 0.11,
+          pan,
+        });
+        break;
+      }
+      case 'meteor_strike': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: jitter(1650, 0.07),
+          freqEnd: 420,
+          q: 1.8,
+          duration: 0.38,
+          gain: 0.12,
+          pan,
+        });
+        this.playThump({
+          freqStart: 165,
+          freqEnd: 78,
+          duration: 0.18,
+          gain: 0.08,
+          pan,
+        });
+        break;
+      }
+      case 'frost_storm': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(1250, 0.08),
+          freqEnd: 2400,
+          q: 2.2,
+          duration: 0.36,
+          gain: 0.085,
+          pan,
+        });
+        this.playMetallicPartials({
+          fundamental: jitter(1620, 0.06),
+          ratios: [1, 1.62, 2.41],
+          duration: 0.22,
+          gain: 0.04,
+          pan,
+        });
+        break;
+      }
+      case 'arcane_lightning': {
+        this.playMetallicPartials({
+          fundamental: jitter(780, 0.07),
+          ratios: [1, 1.49, 2.23],
+          duration: 0.26,
+          gain: 0.06,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'highpass',
+          freqStart: 2200,
+          duration: 0.16,
+          gain: 0.07,
+          pan,
+        });
+        break;
+      }
+    }
+  }
+
+  playHazardImpact(x: number, kind: ArenaHazardKind): void {
+    if (!this.canPlay(`haz_imp_${kind}`, 180)) return;
+    const pan = this.panFromArenaX(x);
+
+    switch (kind) {
+      case 'lava_surge': {
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: jitter(780, 0.08),
+          freqEnd: 150,
+          duration: 0.34,
+          gain: 0.16,
+          pan,
+        });
+        this.playThump({
+          freqStart: 135,
+          freqEnd: 42,
+          duration: 0.24,
+          gain: 0.14,
+          pan,
+        });
+        this.vibrate(14);
+        break;
+      }
+      case 'meteor_strike': {
+        this.playThump({
+          freqStart: jitter(145, 0.06),
+          freqEnd: 34,
+          duration: 0.28,
+          gain: 0.22,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'lowpass',
+          freqStart: 1150,
+          freqEnd: 120,
+          duration: 0.28,
+          gain: 0.17,
+          pan,
+        });
+        this.vibrate(22);
+        break;
+      }
+      case 'frost_storm': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(2200, 0.08),
+          freqEnd: 680,
+          q: 1.4,
+          duration: 0.34,
+          gain: 0.12,
+          pan,
+        });
+        this.playMetallicPartials({
+          fundamental: jitter(1880, 0.07),
+          ratios: [1, 1.71, 2.58],
+          duration: 0.24,
+          gain: 0.055,
+          pan,
+        });
+        this.vibrate(12);
+        break;
+      }
+      case 'arcane_lightning': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(3400, 0.08),
+          freqEnd: 520,
+          q: 1.5,
+          duration: 0.2,
+          gain: 0.18,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(190, 0.06),
+          freqEnd: 40,
+          duration: 0.22,
+          gain: 0.18,
+          pan,
+        });
+        this.vibrate(20);
+        break;
+      }
     }
   }
 }

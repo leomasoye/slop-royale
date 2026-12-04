@@ -9,6 +9,7 @@ import {
   playCard,
   stepSimulation,
   stepTrainingBot,
+  type ArenaId,
   type BotDifficulty,
   type BotState,
   type GameState,
@@ -29,19 +30,30 @@ export function useLocalMatch({
   onMatchReset,
 }: UseLocalMatchOptions) {
   const [difficulty, setDifficulty] = useState<BotDifficulty>('normal');
+  const [selectedArenaId, setSelectedArenaId] = useState<ArenaId>('royal_courtyard');
   const difficultyRef = useRef<BotDifficulty>(difficulty);
+  const selectedArenaIdRef = useRef<ArenaId>(selectedArenaId);
   const botStateRef = useRef<BotState>(createBotState());
 
   useEffect(() => {
     difficultyRef.current = difficulty;
   }, [difficulty]);
 
+  useEffect(() => {
+    selectedArenaIdRef.current = selectedArenaId;
+  }, [selectedArenaId]);
+
   const resetSoloMatch = useCallback(
-    (targetDifficulty?: BotDifficulty) => {
+    (targetDifficulty?: BotDifficulty, targetArenaId?: ArenaId) => {
       const diff = targetDifficulty ?? difficultyRef.current;
+      const arenaId = targetArenaId ?? selectedArenaIdRef.current;
       const nextState = createInitialGameState(
         [activeDeckRef.current, generateBotDeck(diff, activeDeckRef.current)],
-        { towerMaxHp: [undefined, BOT_TOWER_MAX_HP[diff]] }
+        {
+          arenaId,
+          arenaSeed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
+          towerMaxHp: [undefined, BOT_TOWER_MAX_HP[diff]],
+        }
       );
       gameStateRef.current = nextState;
       botStateRef.current = createBotState();
@@ -53,6 +65,7 @@ export function useLocalMatch({
 
   const resetTrainingMatch = useCallback(() => {
     const nextState = createInitialGameState([activeDeckRef.current, undefined], {
+      arenaId: 'training_camp',
       arenaMode: 'training',
       towerMaxHp: [undefined, TRAINING_TOWER_MAX_HP],
     });
@@ -93,6 +106,8 @@ export function useLocalMatch({
   return {
     difficulty,
     setDifficulty,
+    selectedArenaId,
+    setSelectedArenaId,
     resetSoloMatch,
     resetTrainingMatch,
     stepLocalFrame,

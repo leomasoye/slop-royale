@@ -14,6 +14,8 @@ import {
   TRAINING_TOWER_MAX_HP,
   type ArenaMode,
 } from '../constants.js';
+import { getArenaDef, resolveArenaId } from '../arenas/registry.js';
+import type { ArenaId } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
 import {
   NORMALIZED_CARD_LEVEL,
@@ -29,6 +31,7 @@ import {
   rotateHandOnPlay,
   sanitizeDeck,
 } from '../deck.js';
+import { createInitialHazardCooldowns } from './hazards.js';
 import type {
   FxEvent,
   GameState,
@@ -181,14 +184,19 @@ export function createInitialGameState(
   decks?: [string[] | undefined, string[] | undefined],
   options?: {
     shuffle?: boolean;
+    arenaId?: ArenaId;
     arenaMode?: ArenaMode;
+    arenaSeed?: number;
     towerMaxHp?: [number | undefined, number | undefined];
     cardLevels?: [Record<string, number> | undefined, Record<string, number> | undefined];
     playerLevels?: [number | undefined, number | undefined];
     normalizeLevels?: boolean;
   }
 ): GameState {
-  const arenaMode: ArenaMode = options?.arenaMode ?? 'standard';
+  const arenaId = resolveArenaId(options?.arenaId, options?.arenaMode);
+  const arena = getArenaDef(arenaId);
+  const arenaMode: ArenaMode = arena.isTraining ? 'training' : 'standard';
+  const arenaSeed = (options?.arenaSeed ?? 0x510b_a12e) >>> 0;
   const normalizeLevels = options?.normalizeLevels ?? arenaMode === 'training';
   const deck0 = sanitizeDeck(decks?.[0]);
   const deck1 = sanitizeDeck(decks?.[1]);
@@ -222,7 +230,12 @@ export function createInitialGameState(
         );
 
   return {
+    arenaId,
     arenaMode,
+    arenaSeed,
+    hazardPrngState: arenaSeed || 1,
+    hazardCooldowns: createInitialHazardCooldowns(arenaId),
+    hazards: [],
     normalizeLevels,
     tick: 0,
     elapsed: 0,

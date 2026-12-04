@@ -3,6 +3,8 @@ import {
   GameRoomCore,
   ROOM_IDLE_TTL_MS,
   generateRoomCode,
+  resolveVersusArenaId,
+  type ArenaId,
   type ClientMessage,
   type RoomInfoResponse,
   type RoomMode,
@@ -76,11 +78,15 @@ export class RoomManager {
     this.sendRaw(ws, { type: 'ERROR', message });
   }
 
-  allocateRoom(mode: RoomMode = 'private'): string {
+  allocateRoom(mode: RoomMode = 'private', arenaId?: ArenaId): string {
+    const resolvedArenaId = resolveVersusArenaId(arenaId);
     for (let attempt = 0; attempt < 25; attempt++) {
       const code = generateRoomCode(6);
       if (!this.rooms.has(code)) {
-        this.rooms.set(code, new GameRoomCore(code, mode));
+        this.rooms.set(
+          code,
+          new GameRoomCore(code, mode, {}, Date.now(), { arenaId: resolvedArenaId })
+        );
         return code;
       }
     }
@@ -129,11 +135,12 @@ export class RoomManager {
       this.detachPrevious(ws, true);
       let code = codeHint?.trim().toUpperCase() || '';
       let room = code ? this.rooms.get(code) : undefined;
+      const arenaId = typeof msg.arenaId === 'string' ? resolveVersusArenaId(msg.arenaId) : undefined;
       if (!room) {
-        code = this.allocateRoom('private');
+        code = this.allocateRoom('private', arenaId);
         room = this.rooms.get(code)!;
       }
-      const seat = room.createHost(socket, msg.deck, msg.autoReady);
+      const seat = room.createHost(socket, msg.deck, msg.autoReady, null, undefined, arenaId);
       this.bindings.set(ws, { code, team: seat.team });
       return;
     }
@@ -178,6 +185,10 @@ export class RoomManager {
 
     if (msg.type === 'SET_READY') {
       room.setReady(binding.team, msg.ready);
+    } else if (msg.type === 'SET_ARENA') {
+      if (typeof msg.arenaId === 'string') {
+        room.setArena(binding.team, msg.arenaId);
+      }
     } else if (msg.type === 'UPDATE_DECK') {
       room.updateDeck(binding.team, msg.deck);
     } else if (msg.type === 'PLAY_CARD') {

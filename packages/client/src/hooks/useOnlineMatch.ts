@@ -4,6 +4,7 @@ import {
   canPlayCard,
   toCanonicalPoint,
   toDisplayState,
+  type ArenaId,
   type GameState,
   type RoomMode,
   type RoomPhase,
@@ -67,6 +68,7 @@ export function useOnlineMatch({
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
   const [roomMode, setRoomMode] = useState<RoomMode>('private');
+  const [roomArenaId, setRoomArenaId] = useState<ArenaId>('royal_courtyard');
   const [roomPhase, setRoomPhase] = useState<RoomPhase>('waiting');
   const [roomPlayerCount, setRoomPlayerCount] = useState(1);
   const [readyTeams, setReadyTeams] = useState<TeamId[]>([]);
@@ -132,7 +134,7 @@ export function useOnlineMatch({
         setQueueStartedAt(null);
         setOnlineAction({ kind: 'joining', code });
       },
-      onRoomCreated: (code, team, _token, modeCreated, phaseCreated) => {
+      onRoomCreated: (code, team, _token, modeCreated, phaseCreated, arenaIdCreated) => {
         localTeamRef.current = team;
         setOnlineAction(null);
         setOnlineError(null);
@@ -140,6 +142,7 @@ export function useOnlineMatch({
         setActiveRoomCode(code);
         setWaitingRoomCode(code);
         setRoomMode(modeCreated);
+        setRoomArenaId(arenaIdCreated);
         setRoomPhase(phaseCreated);
         setRoomPlayerCount(1);
         setReadyTeams([]);
@@ -150,7 +153,7 @@ export function useOnlineMatch({
         setOpponentConnected(true);
         setStoredSession(getStoredSession());
       },
-      onRoomJoined: (code, team, _token, playerCount, modeJoined, phaseJoined) => {
+      onRoomJoined: (code, team, _token, playerCount, modeJoined, phaseJoined, arenaIdJoined) => {
         localTeamRef.current = team;
         setOnlineAction(null);
         setOnlineError(null);
@@ -158,6 +161,7 @@ export function useOnlineMatch({
         setActiveRoomCode(code);
         setWaitingRoomCode(code);
         setRoomMode(modeJoined);
+        setRoomArenaId(arenaIdJoined);
         setRoomPhase(phaseJoined);
         setRoomPlayerCount(playerCount);
         setReadyTeams([]);
@@ -169,6 +173,7 @@ export function useOnlineMatch({
       },
       onRoomStatus: (status) => {
         setRoomMode(status.mode);
+        setRoomArenaId(status.arenaId);
         setRoomPhase(status.phase);
         setRoomPlayerCount(status.playerCount);
         setReadyTeams(status.readyTeams);
@@ -239,12 +244,19 @@ export function useOnlineMatch({
     ensureMpClient().startMatchmaking(activeDeckRef.current);
   }, [activeDeckRef, ensureMpClient]);
 
-  const handleCreateOnlineRoom = useCallback(() => {
-    setOnlineError(null);
-    setQueueStartedAt(null);
-    setOnlineAction({ kind: 'creating' });
-    void ensureMpClient().createRoom(activeDeckRef.current);
-  }, [activeDeckRef, ensureMpClient]);
+  const handleCreateOnlineRoom = useCallback(
+    (arenaId?: ArenaId) => {
+      setOnlineError(null);
+      setQueueStartedAt(null);
+      setOnlineAction({ kind: 'creating' });
+      void ensureMpClient().createRoom(activeDeckRef.current, arenaId);
+    },
+    [activeDeckRef, ensureMpClient]
+  );
+
+  const handleSetRoomArena = useCallback((arenaId: ArenaId) => {
+    mpClientRef.current?.setArena(arenaId);
+  }, []);
 
   const handleJoinOnlineRoom = useCallback(
     (code: string) => {
@@ -307,6 +319,7 @@ export function useOnlineMatch({
       setQueueStartedAt(null);
       setQueueWaitingCount(0);
       setRoomMode('private');
+      setRoomArenaId('royal_courtyard');
       setRoomPhase('waiting');
       setRoomPlayerCount(1);
       setReadyTeams([]);
@@ -416,6 +429,7 @@ export function useOnlineMatch({
     onlineError,
     waitingRoomCode,
     roomMode,
+    roomArenaId,
     roomPhase,
     roomPlayerCount,
     readyTeams,
@@ -431,6 +445,7 @@ export function useOnlineMatch({
     refreshServerHealth,
     handleStartQuickMatch,
     handleCreateOnlineRoom,
+    handleSetRoomArena,
     handleJoinOnlineRoom,
     handleCancelOnlineAction,
     handleToggleReady,

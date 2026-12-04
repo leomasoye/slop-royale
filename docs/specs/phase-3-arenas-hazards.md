@@ -1,6 +1,6 @@
 # Phase 3 — Système d'Arènes, Ponts Variables & Événements Externes
 
-> **Prérequis** : Phase 0 | **Statut** : `[ ]`
+> **Prérequis** : Phase 0 | **Statut** : `[x]`
 
 ## Objectif
 Remplacer `ArenaMode = 'standard' | 'training'` par un système d'arènes complet (`ARENA_REGISTRY`) supportant des ponts différents (1, 2, 3 ponts, largeurs/positions variées), des thèmes visuels propres et des événements environnementaux déterministes (lave, météorites, givre, foudre).

@@ -1,4 +1,9 @@
-import { DECK_SIZE, MATCH_DURATION_SEC, type RoomInfoResponse } from '@slop-royale/shared';
+import {
+  DECK_SIZE,
+  MATCH_DURATION_SEC,
+  resolveVersusArenaId,
+  type RoomInfoResponse,
+} from '@slop-royale/shared';
 import { getSessionTokenFromRequest } from './auth/cookies.js';
 import { handleAuthOrProfileRequest } from './auth/routes.js';
 import { resolveSession } from './auth/service.js';
@@ -118,9 +123,22 @@ export default {
       }
 
       try {
-        const code = await allocateRoomCode(env, 'private');
+        let requestedArenaId: unknown;
+        const contentType = request.headers.get('Content-Type') ?? '';
+        if (contentType.includes('application/json')) {
+          try {
+            const body = (await request.json()) as { arenaId?: unknown } | null;
+            if (body && typeof body === 'object') {
+              requestedArenaId = body.arenaId;
+            }
+          } catch {
+            // Optional JSON body
+          }
+        }
+        const arenaId = resolveVersusArenaId(requestedArenaId);
+        const code = await allocateRoomCode(env, 'private', arenaId);
         return Response.json(
-          { code },
+          { code, arenaId },
           { status: 201, headers: apiHeaders(request, env, isHttps) }
         );
       } catch (err) {

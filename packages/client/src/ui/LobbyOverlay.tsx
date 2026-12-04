@@ -3,6 +3,7 @@ import {
   DECK_SIZE,
   getAverageDeckCost,
   getCharacterDef,
+  type ArenaId,
   type BotDifficulty,
 } from '@slop-royale/shared';
 import type { StoredSession } from '../net/MultiplayerClient';
@@ -14,6 +15,7 @@ import { CardPortrait } from './CardPortrait';
 import { useProfile } from '../context/ProfileContext';
 import { AudioToggleButton } from './AudioToggleButton';
 import { AccountAuthModal, type AccountModalMode } from './AccountAuthModal';
+import { ArenaSelector } from './ArenaSelector';
 import { CardsTabView } from './CardsTabView';
 import { ChestShelfWidget } from './ChestShelfWidget';
 import { LobbyShell, type LobbyTabId } from './LobbyShell';
@@ -29,6 +31,8 @@ export type OnlineAction =
 interface LobbyOverlayProps {
   difficulty: BotDifficulty;
   onChangeDifficulty: (difficulty: BotDifficulty) => void;
+  selectedArenaId: ArenaId;
+  onChangeArenaId: (arenaId: ArenaId) => void;
   activeDeck: string[];
   activeDeckSlot: number;
   onDeckUpdated?: (nextActiveDeck: string[]) => void;
@@ -69,6 +73,8 @@ function formatSearchDuration(seconds: number): string {
 export function LobbyOverlay({
   difficulty,
   onChangeDifficulty,
+  selectedArenaId,
+  onChangeArenaId,
   activeDeck,
   activeDeckSlot,
   onDeckUpdated,
@@ -469,7 +475,7 @@ export function LobbyOverlay({
 
         {/* Panneau Solo contre l'IA */}
         <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
-          <div className="royal-parchment rounded-xl p-3 space-y-2">
+          <div className="royal-parchment rounded-xl p-3 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
                 Combat Solo (IA)
@@ -504,6 +510,12 @@ export function LobbyOverlay({
                 );
               })}
             </div>
+
+            <ArenaSelector
+              selectedArenaId={selectedArenaId}
+              onSelectArena={onChangeArenaId}
+              compact
+            />
           </div>
 
           <button

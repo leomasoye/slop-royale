@@ -1,3 +1,5 @@
+import { resolveVersusArenaId } from '../arenas/registry.js';
+import type { ArenaId } from '../arenas/types.js';
 import { sanitizeDeck } from '../deck.js';
 import { sanitizeStateForViewer } from '../engine/perspective.js';
 import {
@@ -47,6 +49,7 @@ export interface SeatSnapshot {
 export interface GameRoomHooks {
   onSeatStateChange?: (socket: RoomSocket, snapshot: SeatSnapshot) => void;
   onPhaseChange?: (phase: RoomPhase, finishedState?: GameState | null) => void;
+  onArenaChange?: (arenaId: ArenaId) => void;
   onActivity?: () => void;
 }
 
@@ -123,13 +126,14 @@ export class GameRoomCore {
   private disposed = false;
   private hooks: GameRoomHooks;
   private normalizeLevels: boolean;
+  private arenaId: ArenaId;
 
   constructor(
     code: string,
     mode: RoomMode = 'private',
     hooks: GameRoomHooks = {},
     createdAt = Date.now(),
-    options?: { normalizeLevels?: boolean }
+    options?: { normalizeLevels?: boolean; arenaId?: ArenaId }
   ) {
     this.code = code.trim().toUpperCase();
     this.mode = mode;
@@ -137,6 +141,24 @@ export class GameRoomCore {
     this.createdAt = createdAt;
     this.lastActivityAt = createdAt;
     this.normalizeLevels = options?.normalizeLevels ?? true;
+    this.arenaId = resolveVersusArenaId(options?.arenaId);
+  }
+
+  getArenaId(): ArenaId {
+    return this.arenaId;
+  }
+
+  setArena(team: TeamId, arenaId: unknown): boolean {
+    if (team !== 0 || this.mode !== 'private' || this.phase !== 'waiting') {
+      return false;
+    }
+    const nextArenaId = resolveVersusArenaId(arenaId);
+    if (nextArenaId === this.arenaId) return true;
+    this.touchActivity();
+    this.arenaId = nextArenaId;
+    this.hooks.onArenaChange?.(nextArenaId);
+    this.broadcastStatus();
+    return true;
   }
 
   getPhase(): RoomPhase {
@@ -165,6 +187,7 @@ export class GameRoomCore {
       exists: !this.disposed,
       code: this.code,
       mode: this.mode,
+      arenaId: this.arenaId,
       phase: this.phase,
       playerCount,
       joinable,
@@ -290,6 +313,7 @@ export class GameRoomCore {
       type: 'ROOM_STATUS',
       code: this.code,
       mode: this.mode,
+      arenaId: this.arenaId,
       phase: this.phase,
       playerCount: this.getPlayerCount(),
       connectedTeams,
@@ -304,9 +328,17 @@ export class GameRoomCore {
     deck?: string[],
     autoReady = false,
     userId: string | null = null,
-    progression?: SeatProgression
+    progression?: SeatProgression,
+    arenaId?: ArenaId
   ): PlayerSeat {
     this.touchActivity();
+    if (this.mode === 'private' && this.phase === 'waiting' && arenaId !== undefined) {
+      const nextArenaId = resolveVersusArenaId(arenaId);
+      if (nextArenaId !== this.arenaId) {
+        this.arenaId = nextArenaId;
+        this.hooks.onArenaChange?.(nextArenaId);
+      }
+    }
     if (this.seats[0]?.disconnectTimer) {
       clearTimeout(this.seats[0].disconnectTimer);
     }
@@ -333,6 +365,7 @@ export class GameRoomCore {
       playerCount: this.getPlayerCount(),
       phase: this.phase,
       mode: this.mode,
+      arenaId: this.arenaId,
     });
     this.broadcastStatus();
     return seat;
@@ -395,6 +428,7 @@ export class GameRoomCore {
       playerCount: this.getPlayerCount(),
       phase: this.phase,
       mode: this.mode,
+      arenaId: this.arenaId,
     });
 
     this.broadcastStatus();
@@ -443,6 +477,7 @@ export class GameRoomCore {
       playerCount: this.getPlayerCount(),
       phase: this.phase,
       mode: this.mode,
+      arenaId: this.arenaId,
     });
 
     if (this.state && (this.phase === 'playing' || this.phase === 'finished')) {
@@ -555,7 +590,17 @@ export class GameRoomCore {
     this.emitSeatState(s0);
     this.emitSeatState(s1);
 
+    const seedBytes = getRandomBytes(4);
+    const arenaSeed =
+      (((seedBytes[0]! << 24) |
+        (seedBytes[1]! << 16) |
+        (seedBytes[2]! << 8) |
+        seedBytes[3]!) >>>
+        0) || 1;
+
     this.state = createInitialGameState([s0.deck, s1.deck], {
+      arenaId: this.arenaId,
+      arenaSeed,
       cardLevels: [s0.cardLevels, s1.cardLevels],
       playerLevels: [s0.playerLevel, s1.playerLevel],
       normalizeLevels: this.normalizeLevels,

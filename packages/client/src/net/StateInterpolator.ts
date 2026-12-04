@@ -55,10 +55,15 @@ export class StateInterpolator {
 
     const prevP0 = this.prevState.players[0];
     const currP0 = this.currState.players[0];
+    const dtSinceSnapshot = Math.max(0, (now - this.receivedAt) / 1000);
+    const hazards = this.currState.hazards.map((h) => ({
+      ...h,
+      remaining: Math.max(0, h.remaining - dtSinceSnapshot),
+    }));
 
     return {
       ...this.currState,
-      elapsed: this.currState.elapsed + ((now - this.receivedAt) / 1000) * 0.85,
+      elapsed: this.currState.elapsed + dtSinceSnapshot * 0.85,
       players: [
         {
           ...currP0,
@@ -68,6 +73,7 @@ export class StateInterpolator {
       ],
       units,
       projectiles,
+      hazards,
     };
   }
 }
