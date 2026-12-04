@@ -93,6 +93,7 @@ export interface ArenaVisualTheme {
   groundAccent: number;
   bridgeUrl?: string;
   bridgeTint?: number;
+  bridgeStyle?: 'wood' | 'stone';
   riverTileUrl?: string;
   riverTint?: number;
   riverColor: number;

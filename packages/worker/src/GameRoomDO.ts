@@ -7,15 +7,20 @@ import {
   type ArenaId,
   type ClientMessage,
   type GameState,
+  type MatchRewardPayload,
   type RoomMode,
   type RoomPhase,
   type RoomSocket,
   type SeatProgression,
   type SeatSnapshot,
   type ServerMessage,
+  type TeamId,
 } from '@slop-royale/shared';
 import type { Env } from './env.js';
-import { getPlayerMatchProgression } from './progression/service.js';
+import {
+  finalizeMatch,
+  getPlayerMatchProgression,
+} from './progression/service.js';
 import {
   getMessageByteLength,
   MAX_WS_MESSAGE_BYTES,
@@ -30,9 +35,20 @@ type RoomMetaRow = {
   phase: RoomPhase;
   created_at: number;
   finished_state: string | null;
+  card_level_cap: number | null;
+  player_level_cap: number | null;
+  expected_users_json: string | null;
+  match_seq: number | null;
 };
 
 type RoomAttachment = SeatSnapshot | { pendingUserId?: string | null };
+
+function normalizeRoomMode(mode: unknown): RoomMode {
+  if (mode === 'quick' || mode === 'ranked' || mode === 'pve') {
+    return mode;
+  }
+  return 'private';
+}
 
 export class GameRoomDO extends DurableObject<Env> {
   private room: GameRoomCore | null = null;
@@ -40,6 +56,13 @@ export class GameRoomDO extends DurableObject<Env> {
   private rawSockets = new WeakMap<RoomSocket, WebSocket>();
   private socketUserIds = new WeakMap<WebSocket, string | null>();
   private rateLimiter = new SocketRateLimiter();
+  private cardLevelCap: number | null = null;
+  private playerLevelCap: number | null = null;
+  private expectedUserIds: string[] | null = null;
+  private lastRewards: [MatchRewardPayload | null, MatchRewardPayload | null] = [
+    null,
+    null,
+  ];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -53,20 +76,32 @@ export class GameRoomDO extends DurableObject<Env> {
           arena_id TEXT NOT NULL DEFAULT 'royal_courtyard',
           phase TEXT NOT NULL,
           created_at INTEGER NOT NULL,
-          finished_state TEXT
+          finished_state TEXT,
+          card_level_cap INTEGER,
+          player_level_cap INTEGER,
+          expected_users_json TEXT,
+          match_seq INTEGER NOT NULL DEFAULT 0
         )
       `);
-      try {
-        this.ctx.storage.sql.exec(
-          "ALTER TABLE room_meta ADD COLUMN arena_id TEXT NOT NULL DEFAULT 'royal_courtyard'"
-        );
-      } catch {
-        // Column already exists
+      for (const alterSql of [
+        "ALTER TABLE room_meta ADD COLUMN arena_id TEXT NOT NULL DEFAULT 'royal_courtyard'",
+        'ALTER TABLE room_meta ADD COLUMN card_level_cap INTEGER',
+        'ALTER TABLE room_meta ADD COLUMN player_level_cap INTEGER',
+        'ALTER TABLE room_meta ADD COLUMN expected_users_json TEXT',
+        'ALTER TABLE room_meta ADD COLUMN match_seq INTEGER NOT NULL DEFAULT 0',
+      ]) {
+        try {
+          this.ctx.storage.sql.exec(alterSql);
+        } catch {
+          // Column already exists
+        }
       }
 
       const rows = this.ctx.storage.sql
         .exec<RoomMetaRow>(
-          'SELECT code, mode, arena_id, phase, created_at, finished_state FROM room_meta WHERE id = 1'
+          `SELECT code, mode, arena_id, phase, created_at, finished_state,
+                  card_level_cap, player_level_cap, expected_users_json, match_seq
+           FROM room_meta WHERE id = 1`
         )
         .toArray();
 
@@ -79,11 +114,32 @@ export class GameRoomDO extends DurableObject<Env> {
         return;
       }
 
+      this.cardLevelCap =
+        typeof meta.card_level_cap === 'number' ? meta.card_level_cap : null;
+      this.playerLevelCap =
+        typeof meta.player_level_cap === 'number' ? meta.player_level_cap : null;
+      if (meta.expected_users_json) {
+        try {
+          const parsedUsers = JSON.parse(meta.expected_users_json) as unknown;
+          if (Array.isArray(parsedUsers)) {
+            this.expectedUserIds = parsedUsers.filter(
+              (u): u is string => typeof u === 'string' && u.length > 0
+            );
+          }
+        } catch {
+          this.expectedUserIds = null;
+        }
+      }
+
+      const mode = normalizeRoomMode(meta.mode);
       this.room = this.createRoomCore(
         meta.code,
-        meta.mode,
+        mode,
         meta.created_at,
-        resolveVersusArenaId(meta.arena_id)
+        resolveVersusArenaId(meta.arena_id),
+        this.cardLevelCap,
+        this.playerLevelCap,
+        typeof meta.match_seq === 'number' ? meta.match_seq : 0
       );
       let parsedFinished: GameState | null = null;
       if (meta.finished_state) {
@@ -93,7 +149,11 @@ export class GameRoomDO extends DurableObject<Env> {
           parsedFinished = null;
         }
       }
-      this.room.restorePersistedState(meta.phase, parsedFinished);
+      this.room.restorePersistedState(
+        meta.phase,
+        parsedFinished,
+        typeof meta.match_seq === 'number' ? meta.match_seq : 0
+      );
 
       for (const ws of sockets) {
         const snap = ws.deserializeAttachment() as RoomAttachment | null;
@@ -152,7 +212,10 @@ export class GameRoomDO extends DurableObject<Env> {
     code: string,
     mode: RoomMode,
     createdAt: number,
-    arenaId?: ArenaId
+    arenaId?: ArenaId,
+    cardLevelCap: number | null = null,
+    playerLevelCap: number | null = null,
+    matchSeq = 0
   ): GameRoomCore {
     return new GameRoomCore(
       code,
@@ -168,14 +231,27 @@ export class GameRoomDO extends DurableObject<Env> {
             }
           }
         },
-        onPhaseChange: (phase, finishedState) => {
+        onPhaseChange: (phase, finishedState, nextMatchSeq) => {
           const serializedState =
             phase === 'finished' && finishedState ? JSON.stringify(finishedState) : null;
+          const seq = typeof nextMatchSeq === 'number' ? nextMatchSeq : 0;
           this.ctx.storage.sql.exec(
-            'UPDATE room_meta SET phase = ?, finished_state = ? WHERE id = 1',
+            'UPDATE room_meta SET phase = ?, finished_state = ?, match_seq = ? WHERE id = 1',
             phase,
-            serializedState
+            serializedState,
+            seq
           );
+
+          if (phase === 'playing') {
+            this.lastRewards = [null, null];
+          } else if (
+            phase === 'finished' &&
+            finishedState &&
+            finishedState.winner !== null &&
+            (mode === 'ranked' || mode === 'quick')
+          ) {
+            void this.finalizeCompletedMatch(finishedState, Math.max(1, seq));
+          }
         },
         onArenaChange: (nextArenaId) => {
           this.ctx.storage.sql.exec(
@@ -185,8 +261,46 @@ export class GameRoomDO extends DurableObject<Env> {
         },
       },
       createdAt,
-      { arenaId }
+      {
+        arenaId,
+        normalizeLevels: mode !== 'ranked',
+        cardLevelCap,
+        playerLevelCap,
+        matchSeq,
+      }
     );
+  }
+
+  private async finalizeCompletedMatch(
+    finishedState: GameState,
+    matchSeq: number
+  ): Promise<void> {
+    if (!this.room || finishedState.winner === null) return;
+    try {
+      const result = await finalizeMatch(this.env.DB, {
+        roomCode: this.room.code,
+        matchSeq,
+        mode: this.room.mode,
+        arenaId: finishedState.arenaId,
+        p0UserId: this.room.getSeatUserId(0),
+        p1UserId: this.room.getSeatUserId(1),
+        winner: finishedState.winner,
+        durationSec: Math.round(finishedState.elapsed),
+        levelCapApplied:
+          this.room.mode === 'ranked' ? this.cardLevelCap : null,
+      });
+
+      if (result.alreadyFinalized) return;
+
+      for (const team of [0, 1] as const) {
+        const reward = result.rewards[team];
+        if (!reward) continue;
+        this.lastRewards[team] = reward;
+        this.room.sendToTeam(team, { type: 'MATCH_REWARDS', reward });
+      }
+    } catch (err) {
+      console.error('[GameRoomDO.finalizeCompletedMatch]', err);
+    }
   }
 
   private async resolveSeatProgression(userId: string | null): Promise<SeatProgression> {
@@ -240,10 +354,22 @@ export class GameRoomDO extends DurableObject<Env> {
         code: string;
         mode?: RoomMode;
         arenaId?: ArenaId;
+        cardLevelCap?: number | null;
+        playerLevelCap?: number | null;
+        expectedUserIds?: string[];
       };
       const code = body.code.trim().toUpperCase();
-      const mode: RoomMode = body.mode === 'quick' ? 'quick' : 'private';
+      const mode = normalizeRoomMode(body.mode);
       const arenaId = resolveVersusArenaId(body.arenaId);
+      const cardLevelCap =
+        typeof body.cardLevelCap === 'number' ? body.cardLevelCap : null;
+      const playerLevelCap =
+        typeof body.playerLevelCap === 'number' ? body.playerLevelCap : null;
+      const expectedUserIds = Array.isArray(body.expectedUserIds)
+        ? body.expectedUserIds.filter(
+            (u): u is string => typeof u === 'string' && u.length > 0
+          )
+        : null;
 
       const activeSockets = this.ctx.getWebSockets();
       if (this.room && (!this.room.isEmpty() || activeSockets.length > 0)) {
@@ -256,19 +382,39 @@ export class GameRoomDO extends DurableObject<Env> {
       }
 
       const now = Date.now();
+      this.cardLevelCap = cardLevelCap;
+      this.playerLevelCap = playerLevelCap;
+      this.expectedUserIds =
+        expectedUserIds && expectedUserIds.length > 0 ? expectedUserIds : null;
+      this.lastRewards = [null, null];
+
       this.ctx.storage.sql.exec('DELETE FROM room_meta');
       this.ctx.storage.sql.exec(
-        'INSERT INTO room_meta (id, code, mode, arena_id, phase, created_at, finished_state) VALUES (1, ?, ?, ?, ?, ?, NULL)',
+        `INSERT INTO room_meta (
+          id, code, mode, arena_id, phase, created_at, finished_state,
+          card_level_cap, player_level_cap, expected_users_json, match_seq
+        ) VALUES (1, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0)`,
         code,
         mode,
         arenaId,
         'waiting',
-        now
+        now,
+        cardLevelCap,
+        playerLevelCap,
+        this.expectedUserIds ? JSON.stringify(this.expectedUserIds) : null
       );
 
-      this.room = this.createRoomCore(code, mode, now, arenaId);
+      this.room = this.createRoomCore(
+        code,
+        mode,
+        now,
+        arenaId,
+        cardLevelCap,
+        playerLevelCap,
+        0
+      );
       await this.ctx.storage.setAlarm(now + ROOM_IDLE_TTL_MS);
-      return Response.json({ ok: true, code, arenaId });
+      return Response.json({ ok: true, code, arenaId, mode });
     }
 
     if (request.method === 'GET' && url.pathname === '/info') {
@@ -329,7 +475,11 @@ export class GameRoomDO extends DurableObject<Env> {
       return;
     }
 
-    if (!parsed || typeof parsed !== 'object' || typeof (parsed as { type?: unknown }).type !== 'string') {
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof (parsed as { type?: unknown }).type !== 'string'
+    ) {
       this.sendRawError(ws, 'Message invalide.');
       return;
     }
@@ -337,7 +487,11 @@ export class GameRoomDO extends DurableObject<Env> {
     const msg = parsed as ClientMessage;
 
     if (msg.type === 'PING') {
-      if (ws.readyState === WebSocket.OPEN && typeof msg.t === 'number' && Number.isFinite(msg.t)) {
+      if (
+        ws.readyState === WebSocket.OPEN &&
+        typeof msg.t === 'number' &&
+        Number.isFinite(msg.t)
+      ) {
         const pong: ServerMessage = { type: 'PONG', t: msg.t };
         ws.send(JSON.stringify(pong));
       }
@@ -350,10 +504,7 @@ export class GameRoomDO extends DurableObject<Env> {
       } else {
         const rawCode =
           'code' in msg && typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
-        this.sendRawError(
-          ws,
-          `Salon "${rawCode}" introuvable ou expiré.`
-        );
+        this.sendRawError(ws, `Salon "${rawCode}" introuvable ou expiré.`);
       }
       return;
     }
@@ -363,9 +514,17 @@ export class GameRoomDO extends DurableObject<Env> {
 
     if (msg.type === 'CREATE_ROOM') {
       const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
-      const arenaId = typeof msg.arenaId === 'string' ? resolveVersusArenaId(msg.arenaId) : undefined;
+      const arenaId =
+        typeof msg.arenaId === 'string' ? resolveVersusArenaId(msg.arenaId) : undefined;
       const progression = await this.resolveSeatProgression(userId);
-      this.room.createHost(socket, deck, Boolean(msg.autoReady), userId, progression, arenaId);
+      this.room.createHost(
+        socket,
+        deck,
+        Boolean(msg.autoReady),
+        userId,
+        progression,
+        arenaId
+      );
       await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
       return;
     }
@@ -374,6 +533,33 @@ export class GameRoomDO extends DurableObject<Env> {
       const deck = Array.isArray(msg.deck) ? msg.deck : undefined;
       const sessionToken =
         typeof msg.sessionToken === 'string' ? msg.sessionToken : undefined;
+
+      if (this.room.mode === 'ranked' && !sessionToken) {
+        if (!userId) {
+          this.room.sendError(
+            socket,
+            'Un profil actif est requis pour rejoindre un duel classé.'
+          );
+          return;
+        }
+        if (this.expectedUserIds && !this.expectedUserIds.includes(userId)) {
+          this.room.sendError(
+            socket,
+            'Ce salon classé est réservé aux joueurs appariés.'
+          );
+          return;
+        }
+        const s0User = this.room.getSeatUserId(0);
+        const s1User = this.room.getSeatUserId(1);
+        if (s0User === userId || s1User === userId) {
+          this.room.sendError(
+            socket,
+            'Tu occupes déjà une place dans ce salon classé.'
+          );
+          return;
+        }
+      }
+
       const progression = await this.resolveSeatProgression(userId);
       const result = this.room.join(
         socket,
@@ -400,6 +586,12 @@ export class GameRoomDO extends DurableObject<Env> {
       if ('error' in result) {
         this.room.sendError(socket, result.error);
         return;
+      }
+      if (this.room.getPhase() === 'finished') {
+        const reward = this.lastRewards[result.team];
+        if (reward) {
+          this.room.sendToTeam(result.team, { type: 'MATCH_REWARDS', reward });
+        }
       }
       await this.ctx.storage.setAlarm(Date.now() + ROOM_IDLE_TTL_MS);
       return;

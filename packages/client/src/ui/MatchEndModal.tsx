@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
+  CHEST_TIER_LABELS,
   getCharacterDef,
+  getLeagueById,
+  type MatchRewardPayload,
+  type PlayerChestState,
   type PlayerMatchStats,
+  type RoomMode,
   type TeamId,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { CardPortrait } from './CardPortrait';
+import {
+  ChestIcon,
+  RoyalGoldIcon,
+  TranscendentCrystalIcon,
+} from './CurrencyIcons';
+import { LeagueBadge } from './LeagueBadge';
 
 function useCountUp(
   target: number,
@@ -76,6 +87,12 @@ interface MatchEndModalProps {
   enemyStats: PlayerMatchStats;
   isTraining?: boolean;
   isOnline?: boolean;
+  roomMode?: RoomMode;
+  matchReward?: MatchRewardPayload | null;
+  openedChestIds?: readonly string[];
+  openingChestId?: string | null;
+  onOpenRewardChest?: (chest: PlayerChestState) => void;
+  onQueueRankedAgain?: () => void;
   myRematchVoted?: boolean;
   opponentRematchVoted?: boolean;
   opponentConnected?: boolean;
@@ -113,6 +130,12 @@ export function MatchEndModal({
   enemyStats,
   isTraining = false,
   isOnline = false,
+  roomMode = 'private',
+  matchReward = null,
+  openedChestIds = [],
+  openingChestId = null,
+  onOpenRewardChest,
+  onQueueRankedAgain,
   myRematchVoted = false,
   opponentRematchVoted = false,
   opponentConnected = true,
@@ -121,6 +144,8 @@ export function MatchEndModal({
 }: MatchEndModalProps) {
   const isVictory = winner === 0;
   const isDraw = winner === 'draw';
+  const isRankedMatch = isOnline && roomMode === 'ranked';
+  const isRewardEligibleOnline = isOnline && (roomMode === 'ranked' || roomMode === 'quick');
   const [barsReady, setBarsReady] = useState(false);
   const [mvpRevealed, setMvpRevealed] = useState(false);
   const [unitMetric, setUnitMetric] = useState<'damage' | 'tanked' | 'heal'>('damage');
@@ -130,6 +155,21 @@ export function MatchEndModal({
     const id = window.requestAnimationFrame(() => setBarsReady(true));
     return () => window.cancelAnimationFrame(id);
   }, [isVictory, isDraw]);
+
+  useEffect(() => {
+    if (!matchReward) return;
+    if (matchReward.promoted) {
+      const t = window.setTimeout(() => audioEngine.playLeaguePromotion(), 240);
+      return () => window.clearTimeout(t);
+    }
+    if (matchReward.trophyDelta !== 0) {
+      const t = window.setTimeout(
+        () => audioEngine.playTrophyDelta(matchReward.trophyDelta > 0),
+        220
+      );
+      return () => window.clearTimeout(t);
+    }
+  }, [matchReward]);
 
   const endedByTimeout = !isTraining && myHp > 0 && enemyHp > 0;
   const title = isTraining
@@ -153,13 +193,22 @@ export function MatchEndModal({
 
   const rematchLabel = isTraining
     ? 'Recommencer'
-    : !isOnline
-      ? 'Revanche'
-      : myRematchVoted
-        ? 'En attente (1/2)…'
-        : opponentRematchVoted
-          ? 'Accepter (1/2)'
-          : 'Revanche';
+    : isRankedMatch
+      ? 'Nouveau Classé'
+      : !isOnline
+        ? 'Revanche'
+        : myRematchVoted
+          ? 'En attente (1/2)…'
+          : opponentRematchVoted
+            ? 'Accepter (1/2)'
+            : 'Revanche';
+
+  const earnedChests: PlayerChestState[] = matchReward
+    ? [
+        ...(matchReward.grantedChest ? [matchReward.grantedChest] : []),
+        ...matchReward.grantedMilestoneChests,
+      ]
+    : [];
 
   const myPct = Math.max(0, Math.min(100, (myHp / myMaxHp) * 100));
   const enemyPct = Math.max(0, Math.min(100, (enemyHp / enemyMaxHp) * 100));
@@ -416,6 +465,144 @@ export function MatchEndModal({
 
         {/* Zone scrollable des statistiques pour mobile */}
         <div className="max-h-[48vh] overflow-y-auto pr-0.5 space-y-2.5">
+          {/* Récompenses Classées / Partie Rapide */}
+          {isRewardEligibleOnline && !matchReward && (
+            <div className="royal-parchment rounded-xl p-2.5 text-center text-xs text-[#C8AA6E] animate-pulse">
+              Calcul des récompenses du duel…
+            </div>
+          )}
+
+          {matchReward && (
+            <div className="royal-parchment rounded-xl p-2.5 space-y-2 border-[#C8AA6E]/70">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-royal font-black text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+                  {matchReward.mode === 'ranked'
+                    ? 'Récompenses Classées'
+                    : 'Récompenses Partie Rapide'}
+                </span>
+                {matchReward.levelCapApplied && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#050B16] border border-[#785A28]/60 font-royal font-bold text-[8.5px] text-[#A09B8C]">
+                    Plafond Niv. {matchReward.levelCapApplied}
+                  </span>
+                )}
+              </div>
+
+              {matchReward.promoted && (
+                <div className="royal-gold-btn hex-shimmer rounded-lg py-1.5 px-2.5 flex items-center justify-between gap-2">
+                  <span className="font-royal font-black text-[10px] uppercase tracking-wider">
+                    Promotion · {getLeagueById(matchReward.newLeagueId).name} !
+                  </span>
+                  {matchReward.promotionCrystals > 0 && (
+                    <span className="inline-flex items-center gap-0.5 font-royal font-black text-[10px]">
+                      +{matchReward.promotionCrystals}
+                      <TranscendentCrystalIcon className="w-3 h-3" />
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {matchReward.mode === 'ranked' && (
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-[#050B16]/85 border border-[#785A28]/55 px-2.5 py-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <LeagueBadge leagueId={matchReward.newLeagueId} size="xs" />
+                    <span className="font-royal font-black text-xs text-[#FAF0D7] tabular-nums">
+                      🏆 <CountUpStat value={matchReward.newTrophies} delayMs={100} />
+                    </span>
+                  </div>
+                  <span
+                    className={[
+                      'font-royal font-black text-sm tabular-nums',
+                      matchReward.trophyDelta > 0
+                        ? 'text-[#0AC8B9]'
+                        : matchReward.trophyDelta < 0
+                          ? 'text-[#FB7185]'
+                          : 'text-[#A09B8C]',
+                    ].join(' ')}
+                  >
+                    {matchReward.trophyDelta > 0 ? '+' : ''}
+                    {matchReward.trophyDelta} 🏆
+                  </span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {matchReward.royalGold > 0 && (
+                  <span className="px-2 py-1 rounded-lg royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[11px] text-[#FACC15] tabular-nums">
+                    <RoyalGoldIcon className="w-3.5 h-3.5" />
+                    <span>
+                      +<CountUpStat value={matchReward.royalGold} delayMs={140} />
+                    </span>
+                  </span>
+                )}
+                {matchReward.xp > 0 && (
+                  <span className="px-2 py-1 rounded-lg royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[11px] text-[#0AC8B9] tabular-nums">
+                    <span>
+                      +<CountUpStat value={matchReward.xp} delayMs={160} /> XP
+                    </span>
+                  </span>
+                )}
+                {matchReward.leveledUpPlayer && (
+                  <span className="px-2 py-1 rounded-lg bg-[#0A323C] border border-[#0AC8B9] font-royal font-black text-[10px] uppercase text-[#CDFAFA]">
+                    Niveau {matchReward.newPlayerLevel} !
+                  </span>
+                )}
+                {matchReward.dailyCapReached && (
+                  <span className="text-[10px] text-[#A09B8C]">
+                    Plafond quotidien Partie Rapide atteint.
+                  </span>
+                )}
+              </div>
+
+              {earnedChests.length > 0 && (
+                <div className="space-y-1.5 pt-0.5">
+                  {earnedChests.map((chest) => {
+                    const isOpened = openedChestIds.includes(chest.id);
+                    const isOpening = openingChestId === chest.id;
+                    return (
+                      <div
+                        key={chest.id}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-[#050B16]/90 border border-[#C8AA6E]/55 px-2.5 py-1.5"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <ChestIcon tier={chest.tier} opened={isOpened} className="w-6 h-6 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="font-royal font-black text-[10.5px] text-[#FAF0D7] truncate">
+                              {CHEST_TIER_LABELS[chest.tier]}
+                            </div>
+                            <div className="text-[9.5px] text-[#0AC8B9]">
+                              {chest.source === 'player_level_milestone'
+                                ? 'Palier de Niveau'
+                                : 'Récompense Classée'}
+                            </div>
+                          </div>
+                        </div>
+                        {isOpened ? (
+                          <span className="font-royal font-bold text-[10px] uppercase text-[#A09B8C]">
+                            Ouvert ✓
+                          </span>
+                        ) : (
+                          onOpenRewardChest && (
+                            <button
+                              type="button"
+                              disabled={isOpening}
+                              onClick={() => {
+                                audioEngine.playUiClick();
+                                onOpenRewardChest(chest);
+                              }}
+                              className="px-2.5 py-1 rounded-lg royal-gold-btn font-royal font-black text-[10px] uppercase cursor-pointer disabled:opacity-50 shrink-0"
+                            >
+                              {isOpening ? '…' : 'Ouvrir'}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Récapitulatif PV Donjons + Durée */}
           <div className="royal-parchment rounded-xl p-2.5 space-y-2">
             <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
@@ -674,7 +861,7 @@ export function MatchEndModal({
             </div>
           )}
 
-          {isOnline && (
+          {isOnline && !isRankedMatch && (
             <div className="pt-0.5 text-center text-xs font-semibold text-[#C8AA6E]">
               {!opponentConnected
                 ? 'Ton adversaire a quitté le salon.'
@@ -700,10 +887,18 @@ export function MatchEndModal({
           </button>
           <button
             type="button"
-            disabled={isOnline && (myRematchVoted || !opponentConnected)}
+            disabled={
+              isRankedMatch
+                ? false
+                : isOnline && (myRematchVoted || !opponentConnected)
+            }
             onClick={() => {
               audioEngine.playUiClick();
-              onRematch();
+              if (isRankedMatch && onQueueRankedAgain) {
+                onQueueRankedAgain();
+              } else {
+                onRematch();
+              }
             }}
             className="py-2.5 px-3 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >

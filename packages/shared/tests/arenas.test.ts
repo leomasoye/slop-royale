@@ -359,4 +359,17 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(frostDist).toBeGreaterThan(0);
     expect(frostDist / normalDist).toBeCloseTo(0.6, 2);
   });
+
+  it('configures volcano_caldera with a wide stone bridge, central lava surges, and boosted meteor damage', () => {
+    const volcano = getArenaDef('volcano_caldera');
+    expect(volcano.bridges).toHaveLength(1);
+    expect(volcano.bridges[0]!.width).toBeGreaterThanOrEqual(130);
+    expect(volcano.visualTheme.bridgeStyle).toBe('stone');
+
+    const lavaRule = volcano.hazards.find((h) => h.kind === 'lava_surge');
+    expect(lavaRule?.bandSideXs).toContain(270);
+
+    const meteorRule = volcano.hazards.find((h) => h.kind === 'meteor_strike');
+    expect(meteorRule?.impactDamage).toBeGreaterThan(165);
+  });
 });

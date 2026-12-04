@@ -18,6 +18,7 @@ interface OnlineRoomModalProps {
   roomCode: string;
   roomMode: RoomMode;
   roomArenaId: ArenaId;
+  roomLevelCap?: number | null;
   roomPhase: RoomPhase;
   playerCount: number;
   myTeam: TeamId;
@@ -54,6 +55,7 @@ export function OnlineRoomModal({
   roomCode,
   roomMode,
   roomArenaId,
+  roomLevelCap = null,
   roomPhase,
   playerCount,
   myTeam,
@@ -184,7 +186,7 @@ export function OnlineRoomModal({
     readyHint = 'Tous les joueurs sont prêts ! Prépare-toi au duel…';
   } else if (opponentLeftNotice) {
     readyHint = 'Ton adversaire a quitté le salon.';
-  } else if (roomMode === 'quick' && playerCount < 2) {
+  } else if ((roomMode === 'quick' || roomMode === 'ranked') && playerCount < 2) {
     readyHint = 'Connexion de ton adversaire au salon…';
   } else if (playerCount < 2) {
     readyHint = 'Envoie le lien ou le QR code, puis clique sur « Je suis Prêt ! ».';
@@ -238,11 +240,13 @@ export function OnlineRoomModal({
             <div className="flex items-center justify-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#0AC8B9] animate-ping" />
               <h2 className="font-royal font-black text-base uppercase tracking-wider text-[#F0E6D2]">
-                {roomMode === 'quick'
-                  ? 'Partie Rapide · Trouvé !'
-                  : playerCount === 2
-                    ? `Salon ${roomCode} · 2/2`
-                    : `Salon ${roomCode} · Prêt`}
+                {roomMode === 'ranked'
+                  ? 'Duel Classé · Trouvé !'
+                  : roomMode === 'quick'
+                    ? 'Partie Rapide · Trouvé !'
+                    : playerCount === 2
+                      ? `Salon ${roomCode} · 2/2`
+                      : `Salon ${roomCode} · Prêt`}
               </h2>
             </div>
             <p className="text-xs font-semibold text-[#CDFAFA]/90">
@@ -256,7 +260,11 @@ export function OnlineRoomModal({
         {/* Barre méta : Mode + Ping */}
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
-            {roomMode === 'quick' ? 'Matchmaking 1v1' : `Salon privé · ${roomCode}`}
+            {roomMode === 'ranked'
+              ? `Match Classé${roomLevelCap ? ` · Plafond Niv. ${roomLevelCap}` : ''}`
+              : roomMode === 'quick'
+                ? 'Matchmaking 1v1'
+                : `Salon privé · ${roomCode}`}
           </span>
           {pingMs !== null && (
             <span
@@ -485,6 +493,30 @@ export function OnlineRoomModal({
             )}
           </div>
         )}
+
+        {/* Arène du duel classé (lecture seule) */}
+        {!isError && roomMode === 'ranked' && (() => {
+          const arena = getArenaDef(roomArenaId);
+          return (
+            <div className="royal-parchment rounded-xl p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+                  Arène du Duel Classé
+                </div>
+                <div className="font-royal font-black text-xs text-[#FAF0D7] truncate">
+                  {arena.name} · {arena.bridges.length}{' '}
+                  {arena.bridges.length > 1 ? 'ponts' : 'pont'}
+                </div>
+              </div>
+              <span
+                className="px-2 py-0.5 rounded bg-[#060D1A]/85 border border-[#785A28]/50 text-[10px] font-bold shrink-0"
+                style={{ color: arena.visualTheme.accentHex }}
+              >
+                {arena.visualTheme.badgeLabel}
+              </span>
+            </div>
+          );
+        })()}
 
         {/* Sélecteur d'arène pour Salon Privé */}
         {!isError && roomMode === 'private' && (

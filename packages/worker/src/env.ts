@@ -8,10 +8,17 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
 }
 
+export interface AllocateRoomOptions {
+  cardLevelCap?: number | null;
+  playerLevelCap?: number | null;
+  expectedUserIds?: [string, string];
+}
+
 export async function allocateRoomCode(
   env: Env,
   mode: RoomMode,
-  arenaId?: ArenaId
+  arenaId?: ArenaId,
+  options?: AllocateRoomOptions
 ): Promise<string> {
   for (let attempt = 0; attempt < 15; attempt++) {
     const code = generateRoomCode(6);
@@ -19,7 +26,14 @@ export async function allocateRoomCode(
     const res = await stub.fetch('https://do/init', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, mode, arenaId }),
+      body: JSON.stringify({
+        code,
+        mode,
+        arenaId,
+        cardLevelCap: options?.cardLevelCap ?? null,
+        playerLevelCap: options?.playerLevelCap ?? null,
+        expectedUserIds: options?.expectedUserIds,
+      }),
     });
     if (res.ok) {
       return code;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   getAllCharacters,
   getCharacterDef,
+  getLeagueForTrophies,
   getPlayerXpProgress,
   getTowerMaxHpForPlayerLevel,
 } from '@slop-royale/shared';
@@ -11,6 +12,7 @@ import type { AccountModalMode } from './AccountAuthModal';
 import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
+import { LeagueBadge } from './LeagueBadge';
 
 interface ProfileTabViewProps {
   activeDeckSlot: number;
@@ -148,6 +150,7 @@ export function ProfileTabView({
                   <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-black text-[10px] text-[#C8AA6E]">
                     Niv. {profile.level}
                   </span>
+                  <LeagueBadge leagueId={getLeagueForTrophies(profile.trophies).id} size="xs" />
                   {profile.isGuest ? (
                     <span className="px-2 py-0.5 rounded-full bg-[#1C1408] border border-[#FACC15]/55 font-royal font-bold text-[10px] uppercase text-[#FEF08A]">
                       Invité

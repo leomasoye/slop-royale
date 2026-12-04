@@ -2041,6 +2041,50 @@ class SlopAudioEngine {
       }
     }
   }
+
+  playTrophyDelta(positive: boolean): void {
+    if (!this.canPlay('trophy_delta', 180)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (positive) {
+      this.playMetallicPartials({
+        fundamental: 587.33,
+        ratios: [1, 1.25, 1.5],
+        duration: 0.24,
+        gain: 0.08,
+      });
+      this.vibrate(12);
+    } else {
+      this.playThump({
+        freqStart: 185,
+        freqEnd: 78,
+        duration: 0.2,
+        gain: 0.09,
+      });
+    }
+  }
+
+  playLeaguePromotion(): void {
+    if (!this.canPlay('league_promo', 600)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.playMetallicPartials({
+      fundamental: 523.25,
+      ratios: [1, 1.25, 1.5, 2],
+      duration: 0.55,
+      gain: 0.11,
+    });
+    this.playNoiseBurst({
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: 1400,
+      freqEnd: 2800,
+      q: 1.8,
+      duration: 0.3,
+      gain: 0.06,
+    });
+    this.vibrate([16, 28, 24]);
+  }
 }
 
 export const audioEngine = new SlopAudioEngine();

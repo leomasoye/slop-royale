@@ -9,6 +9,7 @@ import {
   stepSimulation,
 } from '../engine/simulation.js';
 import type { GameState, MatchStatus, TeamId } from '../engine/types.js';
+import { capCardLevels, capPlayerLevel } from '../progression/ranked.js';
 import type {
   RoomInfoResponse,
   RoomMode,
@@ -48,7 +49,11 @@ export interface SeatSnapshot {
 
 export interface GameRoomHooks {
   onSeatStateChange?: (socket: RoomSocket, snapshot: SeatSnapshot) => void;
-  onPhaseChange?: (phase: RoomPhase, finishedState?: GameState | null) => void;
+  onPhaseChange?: (
+    phase: RoomPhase,
+    finishedState?: GameState | null,
+    matchSeq?: number
+  ) => void;
   onArenaChange?: (arenaId: ArenaId) => void;
   onActivity?: () => void;
 }
@@ -127,21 +132,54 @@ export class GameRoomCore {
   private hooks: GameRoomHooks;
   private normalizeLevels: boolean;
   private arenaId: ArenaId;
+  private cardLevelCap: number | null;
+  private playerLevelCap: number | null;
+  private matchSeq: number;
 
   constructor(
     code: string,
     mode: RoomMode = 'private',
     hooks: GameRoomHooks = {},
     createdAt = Date.now(),
-    options?: { normalizeLevels?: boolean; arenaId?: ArenaId }
+    options?: {
+      normalizeLevels?: boolean;
+      arenaId?: ArenaId;
+      cardLevelCap?: number | null;
+      playerLevelCap?: number | null;
+      matchSeq?: number;
+    }
   ) {
     this.code = code.trim().toUpperCase();
     this.mode = mode;
     this.hooks = hooks;
     this.createdAt = createdAt;
     this.lastActivityAt = createdAt;
-    this.normalizeLevels = options?.normalizeLevels ?? true;
+    this.normalizeLevels = options?.normalizeLevels ?? mode !== 'ranked';
     this.arenaId = resolveVersusArenaId(options?.arenaId);
+    this.cardLevelCap =
+      typeof options?.cardLevelCap === 'number' ? options.cardLevelCap : null;
+    this.playerLevelCap =
+      typeof options?.playerLevelCap === 'number' ? options.playerLevelCap : null;
+    this.matchSeq =
+      typeof options?.matchSeq === 'number' && Number.isFinite(options.matchSeq)
+        ? Math.max(0, Math.floor(options.matchSeq))
+        : 0;
+  }
+
+  getMatchSeq(): number {
+    return this.matchSeq;
+  }
+
+  getCardLevelCap(): number | null {
+    return this.cardLevelCap;
+  }
+
+  getPlayerLevelCap(): number | null {
+    return this.playerLevelCap;
+  }
+
+  sendToTeam(team: TeamId, msg: ServerMessage): void {
+    this.sendTo(this.seats[team], msg);
   }
 
   getArenaId(): ArenaId {
@@ -179,10 +217,11 @@ export class GameRoomCore {
 
   getInfo(): RoomInfoResponse {
     const playerCount = this.getPlayerCount();
+    const isMatchmakingRoom = this.mode === 'quick' || this.mode === 'ranked';
     const joinable =
       !this.disposed &&
       this.phase === 'waiting' &&
-      (this.mode === 'quick' ? playerCount < 2 : Boolean(this.seats[0]) && !this.seats[1]);
+      (isMatchmakingRoom ? playerCount < 2 : Boolean(this.seats[0]) && !this.seats[1]);
     return {
       exists: !this.disposed,
       code: this.code,
@@ -203,8 +242,15 @@ export class GameRoomCore {
   /**
    * Restores a hibernated room's finished state and phase before rehydrating sockets.
    */
-  restorePersistedState(phase: RoomPhase, finishedState?: GameState | null): void {
+  restorePersistedState(
+    phase: RoomPhase,
+    finishedState?: GameState | null,
+    matchSeq?: number
+  ): void {
     this.phase = phase === 'playing' || phase === 'countdown' ? 'waiting' : phase;
+    if (typeof matchSeq === 'number' && Number.isFinite(matchSeq)) {
+      this.matchSeq = Math.max(0, Math.floor(matchSeq));
+    }
     if (this.phase === 'finished' && finishedState) {
       this.state = finishedState;
     }
@@ -259,7 +305,11 @@ export class GameRoomCore {
   private setPhase(next: RoomPhase): void {
     if (this.phase === next) return;
     this.phase = next;
-    this.hooks.onPhaseChange?.(next, next === 'finished' ? this.state : null);
+    this.hooks.onPhaseChange?.(
+      next,
+      next === 'finished' ? this.state : null,
+      this.matchSeq
+    );
   }
 
   private sendTo(seat: PlayerSeat | null, msg: ServerMessage): void {
@@ -320,6 +370,7 @@ export class GameRoomCore {
       readyTeams,
       countdownSec: this.countdownSec,
       rematchVotes: Array.from(this.rematchVotes),
+      levelCap: this.normalizeLevels ? null : this.cardLevelCap,
     });
   }
 
@@ -366,6 +417,7 @@ export class GameRoomCore {
       phase: this.phase,
       mode: this.mode,
       arenaId: this.arenaId,
+      levelCap: this.normalizeLevels ? null : this.cardLevelCap,
     });
     this.broadcastStatus();
     return seat;
@@ -394,7 +446,7 @@ export class GameRoomCore {
 
     let targetTeam: TeamId | null = null;
     if (!this.seats[0]) {
-      if (this.mode === 'quick') {
+      if (this.mode === 'quick' || this.mode === 'ranked') {
         targetTeam = 0;
       } else {
         return { error: `Salon "${this.code}" introuvable ou expiré.` };
@@ -429,6 +481,7 @@ export class GameRoomCore {
       phase: this.phase,
       mode: this.mode,
       arenaId: this.arenaId,
+      levelCap: this.normalizeLevels ? null : this.cardLevelCap,
     });
 
     this.broadcastStatus();
@@ -478,6 +531,7 @@ export class GameRoomCore {
       phase: this.phase,
       mode: this.mode,
       arenaId: this.arenaId,
+      levelCap: this.normalizeLevels ? null : this.cardLevelCap,
     });
 
     if (this.state && (this.phase === 'playing' || this.phase === 'finished')) {
@@ -582,6 +636,7 @@ export class GameRoomCore {
     const s1 = this.seats[1];
     if (!s0 || !s1) return;
 
+    this.matchSeq += 1;
     this.stopCountdownInterval();
     this.countdownSec = null;
     this.rematchVotes.clear();
@@ -598,11 +653,28 @@ export class GameRoomCore {
         seedBytes[3]!) >>>
         0) || 1;
 
+    const cardLevels0 =
+      !this.normalizeLevels && this.cardLevelCap !== null
+        ? capCardLevels(s0.cardLevels, this.cardLevelCap)
+        : s0.cardLevels;
+    const cardLevels1 =
+      !this.normalizeLevels && this.cardLevelCap !== null
+        ? capCardLevels(s1.cardLevels, this.cardLevelCap)
+        : s1.cardLevels;
+    const playerLevel0 =
+      !this.normalizeLevels && this.playerLevelCap !== null
+        ? capPlayerLevel(s0.playerLevel, this.playerLevelCap)
+        : s0.playerLevel;
+    const playerLevel1 =
+      !this.normalizeLevels && this.playerLevelCap !== null
+        ? capPlayerLevel(s1.playerLevel, this.playerLevelCap)
+        : s1.playerLevel;
+
     this.state = createInitialGameState([s0.deck, s1.deck], {
       arenaId: this.arenaId,
       arenaSeed,
-      cardLevels: [s0.cardLevels, s1.cardLevels],
-      playerLevels: [s0.playerLevel, s1.playerLevel],
+      cardLevels: [cardLevels0, cardLevels1],
+      playerLevels: [playerLevel0, playerLevel1],
       normalizeLevels: this.normalizeLevels,
     });
     this.setPhase('playing');
@@ -656,6 +728,7 @@ export class GameRoomCore {
   }
 
   handleRematchVote(team: TeamId): void {
+    if (this.mode === 'ranked' || this.mode === 'pve') return;
     if (this.phase !== 'finished' || !this.state || this.state.status !== 'finished') return;
     const seat = this.seats[team];
     if (!seat || !seat.connected) return;

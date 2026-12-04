@@ -490,7 +490,9 @@ export class ArenaRenderer {
         .fill({ color: 0x092427, alpha: 0.42 });
       this.world.addChild(waterShadow);
 
-      if (bridgeTex && bridgeTex.width > 0) {
+      if (theme.bridgeStyle === 'stone') {
+        this.world.addChild(this.drawStoneBridge(bridge, arena.riverKind));
+      } else if (bridgeTex && bridgeTex.width > 0) {
         const bSprite = new PIXI.Sprite(bridgeTex);
         bSprite.anchor.set(0.5);
         bSprite.position.set(bridge.x, (bridge.yMin + bridge.yMax) / 2);
@@ -588,6 +590,87 @@ export class ArenaRenderer {
         baseAlpha,
       });
     }
+  }
+
+  private drawStoneBridge(
+    bridge: { x: number; width: number; yMin: number; yMax: number },
+    riverKind: 'water' | 'lava' | 'ice' | 'void'
+  ): PIXI.Graphics {
+    const g = new PIXI.Graphics();
+    const x0 = bridge.x - bridge.width / 2;
+    const y0 = bridge.yMin - 3;
+    const w = bridge.width;
+    const h = bridge.yMax - bridge.yMin + 6;
+    const parapetW = 9;
+
+    // 1. Base stone deck
+    g.roundRect(x0, y0, w, h, 5)
+      .fill({ color: 0x57534e })
+      .stroke({ color: INK, width: 2.8 });
+
+    // Subtle ember/river rim glow along the top & bottom arch lip
+    if (riverKind === 'lava') {
+      g.rect(x0 + parapetW, y0 + 2, w - parapetW * 2, 3)
+        .fill({ color: 0xf97316, alpha: 0.25 });
+      g.rect(x0 + parapetW, y0 + h - 5, w - parapetW * 2, 3)
+        .fill({ color: 0xf97316, alpha: 0.35 });
+    }
+
+    // 2. Ashlar stone slabs (staggered rows with golden-hour top-left highlight)
+    const deckX = x0 + parapetW;
+    const deckW = w - parapetW * 2;
+    const rows = 4;
+    const rowH = (h - 6) / rows;
+    const slabPalette = [0x68635d, 0x5c5752, 0x726c65, 0x625d57];
+
+    for (let r = 0; r < rows; r++) {
+      const sy = y0 + 3 + r * rowH;
+      const cols = r % 2 === 0 ? 4 : 3;
+      const colW = deckW / cols;
+      for (let c = 0; c < cols; c++) {
+        const sx = deckX + c * colW;
+        const color = slabPalette[(r * 3 + c) % slabPalette.length]!;
+        g.roundRect(sx + 1.5, sy + 1.5, colW - 3, rowH - 3, 2.5)
+          .fill({ color })
+          .stroke({ color: INK, width: 1.4, alpha: 0.75 });
+        // Top-left bevel highlight
+        g.moveTo(sx + 3, sy + rowH - 4)
+          .lineTo(sx + 3, sy + 3)
+          .lineTo(sx + colW - 4, sy + 3)
+          .stroke({ color: 0xa8a29e, width: 1.3, alpha: 0.55 });
+      }
+    }
+
+    // 3. Left & right sculpted stone parapets (curbs + corner pillars)
+    for (const side of [-1, 1] as const) {
+      const px = side === -1 ? x0 - 2 : x0 + w - parapetW + 2;
+      g.roundRect(px, y0 - 2, parapetW, h + 4, 3)
+        .fill({ color: 0x78716c })
+        .stroke({ color: INK, width: 2.2 });
+
+      // Inner bevel highlight on parapet
+      g.rect(px + 2, y0, 2.5, h)
+        .fill({ color: 0xd6d3d1, alpha: 0.45 });
+
+      // Stone block joints along parapet
+      for (let j = 1; j <= 3; j++) {
+        const jy = y0 + (h * j) / 4;
+        g.moveTo(px + 1, jy)
+          .lineTo(px + parapetW - 1, jy)
+          .stroke({ color: INK, width: 1.5, alpha: 0.8 });
+      }
+
+      // Corner stone bollards (top & bottom)
+      for (const py of [y0 - 4, y0 + h - 7]) {
+        g.roundRect(px - 1.5, py, parapetW + 3, 11, 3)
+          .fill({ color: 0x8c847d })
+          .stroke({ color: INK, width: 2.2 });
+        g.rect(px + 0.5, py + 1.5, parapetW - 1, 3)
+          .fill({ color: 0xe7e5e4, alpha: 0.5 });
+      }
+    }
+
+    return g;
   }
 
   private drawDeployOverlay(): void {

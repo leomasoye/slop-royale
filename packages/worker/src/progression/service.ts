@@ -1,18 +1,33 @@
 import {
   CARD_MAX_LEVEL,
   CHARACTER_REGISTRY,
+  LEAGUES,
   PLAYER_LEVEL_MILESTONE_CHESTS,
+  QUICK_DAILY_REWARD_CAP,
+  QUICK_MATCH_REWARDS,
+  RANKED_DAILY_CHEST_CAP,
+  RANKED_MATCH_REWARDS,
   STARTER_CARD_IDS,
+  calculateRankedTrophyDeltas,
   canUpgradeCard,
   getCardUpgradeCost,
+  getLeagueById,
+  getLeagueForTrophies,
+  getLeagueIndex,
   getPlayerLevelFromXp,
+  type ArenaId,
   type CardUpgradeCost,
   type ChestCardReward,
   type ChestOpenReward,
   type ChestTier,
   type DailyChestStatus,
+  type LeagueDef,
+  type MatchOutcome,
+  type MatchRewardPayload,
   type PlayerCardState,
   type PlayerChestState,
+  type RoomMode,
+  type TeamId,
 } from '@slop-royale/shared';
 import { cryptoRng, rollChestRewards } from './loot.js';
 
@@ -781,5 +796,412 @@ export async function upgradePlayerCard(
       leveledUpPlayer: nextPlayerLevel > userRow.level,
       grantedMilestoneChests,
     },
+  };
+}
+
+interface UserMatchRow {
+  id: string;
+  trophies: number;
+  best_trophies: number;
+  league_id: string;
+  xp: number;
+  level: number;
+  royal_gold: number;
+  transcendent_crystals: number;
+}
+
+export interface FinalizeMatchInput {
+  roomCode: string;
+  matchSeq: number;
+  mode: RoomMode;
+  arenaId: ArenaId;
+  p0UserId: string | null;
+  p1UserId: string | null;
+  winner: TeamId | 'draw';
+  durationSec: number;
+  levelCapApplied?: number | null;
+  now?: number;
+}
+
+export interface FinalizeMatchResult {
+  matchId: string;
+  alreadyFinalized: boolean;
+  rewards: [MatchRewardPayload | null, MatchRewardPayload | null];
+}
+
+function getUtcDayStartMs(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0);
+}
+
+async function countDailyLedgerEntries(
+  db: D1Database,
+  userId: string,
+  reason: string,
+  utcDayStartMs: number
+): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS cnt
+       FROM reward_ledger
+       WHERE user_id = ? AND reason = ? AND created_at >= ?`
+    )
+    .bind(userId, reason, utcDayStartMs)
+    .first<{ cnt: number }>();
+  return typeof row?.cnt === 'number' ? row.cnt : 0;
+}
+
+async function grantLeaguePromotionReward(
+  db: D1Database,
+  userId: string,
+  league: LeagueDef,
+  nowMs: number
+): Promise<number> {
+  if (league.promotionCrystals <= 0) return 0;
+  const idempotencyKey = `milestone:league-reached:${userId}:${league.id}`;
+  const payloadJson = JSON.stringify({
+    leagueId: league.id,
+    crystals: league.promotionCrystals,
+  });
+
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO reward_ledger (
+            idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+          ) VALUES (?, ?, 'league_promotion', 0, ?, 0, ?, ?)`
+        )
+        .bind(idempotencyKey, userId, league.promotionCrystals, payloadJson, nowMs),
+      db
+        .prepare(
+          `UPDATE users
+           SET transcendent_crystals = transcendent_crystals + ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(league.promotionCrystals, nowMs, userId),
+    ]);
+    return league.promotionCrystals;
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return 0;
+    }
+    throw err;
+  }
+}
+
+function getOutcomeForTeam(team: TeamId, winner: TeamId | 'draw'): MatchOutcome {
+  if (winner === 'draw') return 'draw';
+  return winner === team ? 'victory' : 'defeat';
+}
+
+export async function finalizeMatch(
+  db: D1Database,
+  input: FinalizeMatchInput
+): Promise<FinalizeMatchResult> {
+  const nowMs = input.now ?? Date.now();
+  const safeSeq = Math.max(1, Math.floor(input.matchSeq));
+  const matchId = `match:${input.roomCode.trim().toUpperCase()}:${safeSeq}`;
+
+  if (input.mode !== 'ranked' && input.mode !== 'quick') {
+    return {
+      matchId,
+      alreadyFinalized: false,
+      rewards: [null, null],
+    };
+  }
+
+  const p0Id = input.p0UserId;
+  const p1Id =
+    input.p1UserId && input.p1UserId !== p0Id ? input.p1UserId : null;
+
+  const [seasonRow, p0Row, p1Row] = await Promise.all([
+    db
+      .prepare('SELECT id FROM seasons WHERE is_active = 1 ORDER BY starts_at DESC LIMIT 1')
+      .first<{ id: string }>(),
+    p0Id
+      ? db
+          .prepare(
+            `SELECT id, trophies, best_trophies, league_id, xp, level, royal_gold, transcendent_crystals
+             FROM users WHERE id = ?`
+          )
+          .bind(p0Id)
+          .first<UserMatchRow>()
+      : Promise.resolve(null),
+    p1Id
+      ? db
+          .prepare(
+            `SELECT id, trophies, best_trophies, league_id, xp, level, royal_gold, transcendent_crystals
+             FROM users WHERE id = ?`
+          )
+          .bind(p1Id)
+          .first<UserMatchRow>()
+      : Promise.resolve(null),
+  ]);
+
+  const seasonId = seasonRow?.id ?? 'season-1';
+  const utcDayStartMs = getUtcDayStartMs(nowMs);
+  const participants: Array<{ team: TeamId; user: UserMatchRow | null }> = [
+    { team: 0, user: p0Row ?? null },
+    { team: 1, user: p1Row ?? null },
+  ];
+
+  const trophyCalc =
+    input.mode === 'ranked'
+      ? calculateRankedTrophyDeltas(
+          p0Row?.trophies ?? 0,
+          p1Row?.trophies ?? 0,
+          input.winner
+        )
+      : {
+          p0Delta: 0,
+          p1Delta: 0,
+          p0NewTrophies: p0Row?.trophies ?? 0,
+          p1NewTrophies: p1Row?.trophies ?? 0,
+        };
+
+  const p0Delta = p0Row ? trophyCalc.p0Delta : 0;
+  const p1Delta = p1Row ? trophyCalc.p1Delta : 0;
+
+  const winnerTeamCol = input.winner === 'draw' ? null : input.winner;
+  const durationSec = Math.max(0, Math.round(input.durationSec));
+
+  const batch: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO matches (
+          id, mode, arena_id, season_id, p0_user_id, p1_user_id, winner_team,
+          p0_trophy_delta, p1_trophy_delta, duration_sec, finished_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        matchId,
+        input.mode,
+        input.arenaId,
+        seasonId,
+        p0Row?.id ?? null,
+        p1Row?.id ?? null,
+        winnerTeamCol,
+        p0Delta,
+        p1Delta,
+        durationSec,
+        nowMs
+      ),
+  ];
+
+  interface PlannedParticipant {
+    team: TeamId;
+    user: UserMatchRow;
+    outcome: MatchOutcome;
+    previousTrophies: number;
+    newTrophies: number;
+    trophyDelta: number;
+    prevLeague: LeagueDef;
+    newLeague: LeagueDef;
+    royalGold: number;
+    xp: number;
+    nextLevel: number;
+    dailyCapReached: boolean;
+    eligibleForChest: boolean;
+  }
+
+  const planned: PlannedParticipant[] = [];
+
+  for (const { team, user } of participants) {
+    if (!user) continue;
+    const outcome = getOutcomeForTeam(team, input.winner);
+    const prevLeague = getLeagueById(user.league_id);
+
+    let newTrophies = user.trophies;
+    let trophyDelta = 0;
+    let newLeague = prevLeague;
+    let royalGold = 0;
+    let xp = 0;
+    let dailyCapReached = false;
+    let eligibleForChest = false;
+
+    if (input.mode === 'ranked') {
+      newTrophies =
+        team === 0 ? trophyCalc.p0NewTrophies : trophyCalc.p1NewTrophies;
+      trophyDelta = newTrophies - user.trophies;
+      newLeague = getLeagueForTrophies(newTrophies);
+      const base = RANKED_MATCH_REWARDS[outcome];
+      royalGold = base.royalGold;
+      xp = base.xp;
+
+      if (outcome === 'victory') {
+        const chestCountToday = await countDailyLedgerEntries(
+          db,
+          user.id,
+          'grant_chest:ranked_victory',
+          utcDayStartMs
+        );
+        eligibleForChest = chestCountToday < RANKED_DAILY_CHEST_CAP;
+      }
+    } else {
+      const quickCountToday = await countDailyLedgerEntries(
+        db,
+        user.id,
+        'match_reward:quick',
+        utcDayStartMs
+      );
+      if (quickCountToday < QUICK_DAILY_REWARD_CAP) {
+        const base = QUICK_MATCH_REWARDS[outcome];
+        royalGold = base.royalGold;
+        xp = base.xp;
+      } else {
+        dailyCapReached = true;
+      }
+    }
+
+    const nextXp = user.xp + xp;
+    const nextLevel = getPlayerLevelFromXp(nextXp);
+    const nextBestTrophies = Math.max(user.best_trophies, newTrophies);
+    const nextGold = user.royal_gold + royalGold;
+    const reason =
+      input.mode === 'ranked' ? 'match_reward:ranked' : 'match_reward:quick';
+    const ledgerKey = `${matchId}:p${team}`;
+    const payloadJson = JSON.stringify({
+      matchId,
+      mode: input.mode,
+      arenaId: input.arenaId,
+      outcome,
+      trophyDelta,
+      newTrophies,
+    });
+
+    batch.push(
+      db
+        .prepare(
+          `INSERT INTO reward_ledger (
+            idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(ledgerKey, user.id, reason, royalGold, 0, xp, payloadJson, nowMs),
+      db
+        .prepare(
+          `UPDATE users
+           SET trophies = ?, best_trophies = ?, league_id = ?,
+               royal_gold = ?, xp = ?, level = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(
+          newTrophies,
+          nextBestTrophies,
+          newLeague.id,
+          nextGold,
+          nextXp,
+          nextLevel,
+          nowMs,
+          user.id
+        )
+    );
+
+    planned.push({
+      team,
+      user,
+      outcome,
+      previousTrophies: user.trophies,
+      newTrophies,
+      trophyDelta,
+      prevLeague,
+      newLeague,
+      royalGold,
+      xp,
+      nextLevel,
+      dailyCapReached,
+      eligibleForChest,
+    });
+  }
+
+  try {
+    await db.batch(batch);
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return {
+        matchId,
+        alreadyFinalized: true,
+        rewards: [null, null],
+      };
+    }
+    throw err;
+  }
+
+  const rewards: [MatchRewardPayload | null, MatchRewardPayload | null] = [
+    null,
+    null,
+  ];
+
+  for (const p of planned) {
+    let grantedChest: PlayerChestState | null = null;
+    if (input.mode === 'ranked' && p.eligibleForChest) {
+      const chestRes = await grantChest(
+        db,
+        p.user.id,
+        p.newLeague.victoryChestTier,
+        'ranked_victory',
+        `match-chest:${matchId}:${p.user.id}`,
+        nowMs
+      );
+      if (chestRes.granted && chestRes.chest) {
+        grantedChest = chestRes.chest;
+      }
+    }
+
+    const grantedMilestoneChests = await grantMilestoneChestsForLevelRange(
+      db,
+      p.user.id,
+      p.user.level,
+      p.nextLevel,
+      nowMs
+    );
+
+    let promotionCrystals = 0;
+    const prevIdx = getLeagueIndex(p.prevLeague.id);
+    const newIdx = getLeagueIndex(p.newLeague.id);
+    const promoted = input.mode === 'ranked' && newIdx > prevIdx;
+    if (promoted) {
+      for (let idx = prevIdx + 1; idx <= newIdx; idx++) {
+        const league = LEAGUES[idx];
+        if (!league) continue;
+        promotionCrystals += await grantLeaguePromotionReward(
+          db,
+          p.user.id,
+          league,
+          nowMs
+        );
+      }
+    }
+
+    rewards[p.team] = {
+      matchId,
+      mode: input.mode as 'ranked' | 'quick',
+      arenaId: input.arenaId,
+      outcome: p.outcome,
+      trophyDelta: p.trophyDelta,
+      previousTrophies: p.previousTrophies,
+      newTrophies: p.newTrophies,
+      previousLeagueId: p.prevLeague.id,
+      newLeagueId: p.newLeague.id,
+      promoted,
+      promotionCrystals,
+      royalGold: p.royalGold,
+      xp: p.xp,
+      leveledUpPlayer: p.nextLevel > p.user.level,
+      newPlayerLevel: p.nextLevel,
+      grantedChest,
+      grantedMilestoneChests,
+      dailyCapReached: p.dailyCapReached,
+      levelCapApplied:
+        input.mode === 'ranked' && typeof input.levelCapApplied === 'number'
+          ? input.levelCapApplied
+          : null,
+    };
+  }
+
+  return {
+    matchId,
+    alreadyFinalized: false,
+    rewards,
   };
 }

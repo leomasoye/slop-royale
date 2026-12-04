@@ -9,6 +9,7 @@ import { handleAuthOrProfileRequest } from './auth/routes.js';
 import { resolveSession } from './auth/service.js';
 import { allocateRoomCode, type Env } from './env.js';
 import { handleProgressionRequest } from './progression/routes.js';
+import { handleRankedRequest } from './ranked/routes.js';
 import {
   applySecurityHeaders,
   checkHttpRateLimit,
@@ -78,14 +79,29 @@ export default {
       return progressionResponse;
     }
 
+    const rankedResponse = await handleRankedRequest(request, env);
+    if (rankedResponse) {
+      return rankedResponse;
+    }
+
     if (url.pathname === '/health') {
       let queueSize = 0;
+      let quickQueueSize = 0;
+      let rankedQueueSize = 0;
       try {
         const mm = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
         const res = await mm.fetch('https://do/stats');
         if (res.ok) {
-          const data = (await res.json()) as { queueSize?: number };
+          const data = (await res.json()) as {
+            queueSize?: number;
+            quickQueueSize?: number;
+            rankedQueueSize?: number;
+          };
           queueSize = typeof data.queueSize === 'number' ? data.queueSize : 0;
+          quickQueueSize =
+            typeof data.quickQueueSize === 'number' ? data.quickQueueSize : 0;
+          rankedQueueSize =
+            typeof data.rankedQueueSize === 'number' ? data.rankedQueueSize : 0;
         }
       } catch {
         queueSize = 0;
@@ -99,6 +115,8 @@ export default {
           deckSize: DECK_SIZE,
           matchDurationSec: MATCH_DURATION_SEC,
           queueSize,
+          quickQueueSize,
+          rankedQueueSize,
         },
         { headers: apiHeaders(request, env, isHttps) }
       );

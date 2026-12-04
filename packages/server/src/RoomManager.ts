@@ -253,6 +253,10 @@ export class RoomManager {
     }
 
     if (msg.type === 'QUEUE_JOIN') {
+      if (msg.mode === 'ranked') {
+        this.sendError(ws, 'Le mode Classé nécessite le serveur Cloudflare Worker.');
+        return;
+      }
       if (!this.queue.some((e) => e.ws === ws)) {
         this.queue.push({ ws, deck: msg.deck, joinedAt: Date.now() });
       }

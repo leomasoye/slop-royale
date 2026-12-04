@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const useNodeServer = process.argv.includes('--node');
 
@@ -37,6 +37,13 @@ function launch(name, script) {
   });
 
   return child;
+}
+
+if (!useNodeServer) {
+  spawnSync('npm', ['run', 'db:migrate:local', '--workspace=@slop-royale/worker'], {
+    shell: true,
+    stdio: 'inherit',
+  });
 }
 
 const backendProc = launch(

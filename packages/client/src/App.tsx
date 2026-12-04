@@ -5,8 +5,10 @@ import {
   generateBotDeck,
   type ArenaId,
   type BotDifficulty,
+  type ChestOpenReward,
   type GameState,
   type MatchStatus,
+  type PlayerChestState,
   type TeamId,
 } from '@slop-royale/shared';
 import { ArenaRenderer } from './game/ArenaRenderer';
@@ -18,6 +20,7 @@ import { useOnlineMatch } from './hooks/useOnlineMatch';
 import { useProfile } from './context/ProfileContext';
 import { AudioToggleButton } from './ui/AudioToggleButton';
 import { CashBar } from './ui/CashBar';
+import { ChestOpeningModal } from './ui/ChestOpeningModal';
 import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
 import { LobbyOverlay } from './ui/LobbyOverlay';
@@ -50,8 +53,13 @@ function formatElapsedClock(seconds: number): string {
 export default function App() {
   const [screen, setScreen] = useState<'lobby' | 'arena'>('lobby');
   const [mode, setMode] = useState<MatchMode>('solo');
-  const { profile, deckStore, saveDecks, upgradeCard } = useProfile();
+  const { profile, deckStore, saveDecks, upgradeCard, openChest, refreshProfile } =
+    useProfile();
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
+  const [openingChestReward, setOpeningChestReward] =
+    useState<ChestOpenReward | null>(null);
+  const [openingChestId, setOpeningChestId] = useState<string | null>(null);
+  const [openedRewardChestIds, setOpenedRewardChestIds] = useState<string[]>([]);
 
   const activeDeck = deckStore.decks[deckStore.activeIndex]!;
   const activeDeckRef = useRef<string[]>(activeDeck);
@@ -102,6 +110,8 @@ export default function App() {
   const handleOnlineMatchStart = useCallback((displayState: GameState) => {
     clearInputRef.current();
     setShowEndModal(false);
+    setOpenedRewardChestIds([]);
+    setOpeningChestReward(null);
     setActiveArenaId(displayState.arenaId);
     setMode('online');
     modeRef.current = 'online';
@@ -123,6 +133,9 @@ export default function App() {
     gameStateRef,
     rendererRef,
     onOnlineMatchStart: handleOnlineMatchStart,
+    onMatchRewards: () => {
+      void refreshProfile();
+    },
   });
 
   const {
@@ -167,10 +180,43 @@ export default function App() {
     audioEngine.playUiClick();
     audioEngine.setTimeStop(false);
     clearInputState();
-    leaveOnlineSession(modeRef.current === 'online');
+    const wasOnline = modeRef.current === 'online';
+    leaveOnlineSession(wasOnline);
     setShowEndModal(false);
+    setOpeningChestReward(null);
     setScreen('lobby');
-  }, [clearInputState, leaveOnlineSession]);
+    if (wasOnline) {
+      void refreshProfile();
+    }
+  }, [clearInputState, leaveOnlineSession, refreshProfile]);
+
+  const handleQueueRankedAgain = useCallback(() => {
+    audioEngine.setTimeStop(false);
+    clearInputState();
+    leaveOnlineSession(true);
+    setShowEndModal(false);
+    setOpeningChestReward(null);
+    setScreen('lobby');
+    void refreshProfile();
+    onlineMatch.handleStartRankedMatch();
+  }, [clearInputState, leaveOnlineSession, onlineMatch, refreshProfile]);
+
+  const handleOpenRewardChest = useCallback(
+    async (chest: PlayerChestState) => {
+      if (openingChestId) return;
+      setOpeningChestId(chest.id);
+      try {
+        const res = await openChest(chest.id);
+        setOpenedRewardChestIds((prev) =>
+          prev.includes(chest.id) ? prev : [...prev, chest.id]
+        );
+        setOpeningChestReward(res.reward);
+      } finally {
+        setOpeningChestId(null);
+      }
+    },
+    [openChest, openingChestId]
+  );
 
   const handleActivateUltimate = useCallback(
     (defId: string) => {
@@ -328,11 +374,15 @@ export default function App() {
             setScreen('arena');
           }}
           onStartQuickMatch={onlineMatch.handleStartQuickMatch}
+          onStartRankedMatch={onlineMatch.handleStartRankedMatch}
           onCreateOnlineRoom={() => onlineMatch.handleCreateOnlineRoom(localMatch.selectedArenaId)}
           onJoinOnlineRoom={onlineMatch.handleJoinOnlineRoom}
           serverStatus={onlineMatch.serverStatus}
           queueSize={onlineMatch.queueSize}
+          quickQueueSize={onlineMatch.quickQueueSize}
+          rankedQueueSize={onlineMatch.rankedQueueSize}
           queueWaitingCount={onlineMatch.queueWaitingCount}
+          queueSearchWindow={onlineMatch.queueSearchWindow}
           queueStartedAt={onlineMatch.queueStartedAt}
           onRetryServerCheck={() => void onlineMatch.refreshServerHealth()}
           onlineAction={onlineMatch.onlineAction}
@@ -349,6 +399,7 @@ export default function App() {
             roomCode={onlineMatch.waitingRoomCode}
             roomMode={onlineMatch.roomMode}
             roomArenaId={onlineMatch.roomArenaId}
+            roomLevelCap={onlineMatch.roomLevelCap}
             roomPhase={onlineMatch.roomPhase}
             playerCount={onlineMatch.roomPlayerCount}
             myTeam={onlineMatch.localTeamRef.current}
@@ -478,6 +529,11 @@ export default function App() {
             title={`Salon ${onlineMatch.activeRoomCode ?? ''}${onlineMatch.pingMs !== null ? ` · ${onlineMatch.pingMs} ms` : ''}`}
             className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center gap-1.5 font-royal font-bold text-[10px] uppercase text-[#F0E6D2]"
           >
+            {onlineMatch.roomMode === 'ranked' && (
+              <span className="px-1 py-0.5 rounded bg-[#2D2207] border border-[#FACC15]/70 text-[8.5px] font-black text-[#FACC15]">
+                CLASSÉ
+              </span>
+            )}
             <span
               className={[
                 'w-2 h-2 rounded-full',
@@ -642,6 +698,14 @@ export default function App() {
           enemyStats={hudState.enemyStats}
           isTraining={mode === 'training'}
           isOnline={mode === 'online'}
+          roomMode={onlineMatch.roomMode}
+          matchReward={onlineMatch.matchReward}
+          openedChestIds={openedRewardChestIds}
+          openingChestId={openingChestId}
+          onOpenRewardChest={(chest) => {
+            void handleOpenRewardChest(chest);
+          }}
+          onQueueRankedAgain={handleQueueRankedAgain}
           myRematchVoted={myRematchVoted}
           opponentRematchVoted={opponentRematchVoted}
           opponentConnected={onlineMatch.opponentConnected}
@@ -655,6 +719,13 @@ export default function App() {
             }
           }}
           onMenu={exitToMenu}
+        />
+      )}
+
+      {openingChestReward && (
+        <ChestOpeningModal
+          reward={openingChestReward}
+          onClose={() => setOpeningChestReward(null)}
         />
       )}
     </div>

@@ -6,6 +6,8 @@ import {
   toDisplayState,
   type ArenaId,
   type GameState,
+  type MatchRewardPayload,
+  type QueueMode,
   type RoomMode,
   type RoomPhase,
   type TeamId,
@@ -48,6 +50,7 @@ interface UseOnlineMatchOptions {
   gameStateRef: MutableRefObject<GameState>;
   rendererRef: MutableRefObject<ArenaRenderer | null>;
   onOnlineMatchStart: (displayState: GameState) => void;
+  onMatchRewards?: (reward: MatchRewardPayload) => void;
 }
 
 export function useOnlineMatch({
@@ -56,11 +59,15 @@ export function useOnlineMatch({
   gameStateRef,
   rendererRef,
   onOnlineMatchStart,
+  onMatchRewards,
 }: UseOnlineMatchOptions) {
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [lanIps, setLanIps] = useState<string[]>([]);
   const [queueSize, setQueueSize] = useState(0);
+  const [quickQueueSize, setQuickQueueSize] = useState(0);
+  const [rankedQueueSize, setRankedQueueSize] = useState(0);
   const [queueWaitingCount, setQueueWaitingCount] = useState(0);
+  const [queueSearchWindow, setQueueSearchWindow] = useState<number | null>(null);
   const [queueStartedAt, setQueueStartedAt] = useState<number | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('idle');
   const [pingMs, setPingMs] = useState<number | null>(null);
@@ -69,6 +76,7 @@ export function useOnlineMatch({
   const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
   const [roomMode, setRoomMode] = useState<RoomMode>('private');
   const [roomArenaId, setRoomArenaId] = useState<ArenaId>('royal_courtyard');
+  const [roomLevelCap, setRoomLevelCap] = useState<number | null>(null);
   const [roomPhase, setRoomPhase] = useState<RoomPhase>('waiting');
   const [roomPlayerCount, setRoomPlayerCount] = useState(1);
   const [readyTeams, setReadyTeams] = useState<TeamId[]>([]);
@@ -78,6 +86,7 @@ export function useOnlineMatch({
   const [opponentDisconnectSec, setOpponentDisconnectSec] = useState<number | null>(null);
   const [rematchVotes, setRematchVotes] = useState<TeamId[]>([]);
   const [opponentConnected, setOpponentConnected] = useState(true);
+  const [matchReward, setMatchReward] = useState<MatchRewardPayload | null>(null);
   const [storedSession, setStoredSession] = useState<StoredSession | null>(() =>
     getStoredSession()
   );
@@ -89,6 +98,8 @@ export function useOnlineMatch({
   const localTeamRef = useRef<TeamId>(0);
   const onOnlineMatchStartRef = useRef(onOnlineMatchStart);
   onOnlineMatchStartRef.current = onOnlineMatchStart;
+  const onMatchRewardsRef = useRef(onMatchRewards);
+  onMatchRewardsRef.current = onMatchRewards;
 
   const refreshServerHealth = useCallback(async () => {
     setServerStatus((prev) => (prev === 'online' ? prev : 'checking'));
@@ -98,6 +109,8 @@ export function useOnlineMatch({
       setLanIps(res.lanIps);
     }
     setQueueSize(res.queueSize ?? 0);
+    setQuickQueueSize(res.quickQueueSize ?? 0);
+    setRankedQueueSize(res.rankedQueueSize ?? 0);
   }, []);
 
   useEffect(() => {
@@ -111,6 +124,8 @@ export function useOnlineMatch({
         setLanIps(res.lanIps);
       }
       setQueueSize(res.queueSize ?? 0);
+      setQuickQueueSize(res.quickQueueSize ?? 0);
+      setRankedQueueSize(res.rankedQueueSize ?? 0);
     });
     return () => {
       active = false;
@@ -127,22 +142,34 @@ export function useOnlineMatch({
       onPingUpdate: (rtt) => {
         setPingMs(rtt);
       },
-      onQueueStatus: (_position, waitingCount) => {
+      onQueueStatus: (_position, waitingCount, _queueMode, searchWindow) => {
         setQueueWaitingCount(waitingCount);
+        setQueueSearchWindow(typeof searchWindow === 'number' ? searchWindow : null);
       },
       onMatchFound: (code) => {
         setQueueStartedAt(null);
+        setQueueSearchWindow(null);
         setOnlineAction({ kind: 'joining', code });
       },
-      onRoomCreated: (code, team, _token, modeCreated, phaseCreated, arenaIdCreated) => {
+      onRoomCreated: (
+        code,
+        team,
+        _token,
+        modeCreated,
+        phaseCreated,
+        arenaIdCreated,
+        levelCap
+      ) => {
         localTeamRef.current = team;
         setOnlineAction(null);
         setOnlineError(null);
         setQueueStartedAt(null);
+        setQueueSearchWindow(null);
         setActiveRoomCode(code);
         setWaitingRoomCode(code);
         setRoomMode(modeCreated);
         setRoomArenaId(arenaIdCreated);
+        setRoomLevelCap(typeof levelCap === 'number' ? levelCap : null);
         setRoomPhase(phaseCreated);
         setRoomPlayerCount(1);
         setReadyTeams([]);
@@ -151,17 +178,29 @@ export function useOnlineMatch({
         setOpponentDisconnectSec(null);
         setRematchVotes([]);
         setOpponentConnected(true);
+        setMatchReward(null);
         setStoredSession(getStoredSession());
       },
-      onRoomJoined: (code, team, _token, playerCount, modeJoined, phaseJoined, arenaIdJoined) => {
+      onRoomJoined: (
+        code,
+        team,
+        _token,
+        playerCount,
+        modeJoined,
+        phaseJoined,
+        arenaIdJoined,
+        levelCap
+      ) => {
         localTeamRef.current = team;
         setOnlineAction(null);
         setOnlineError(null);
         setQueueStartedAt(null);
+        setQueueSearchWindow(null);
         setActiveRoomCode(code);
         setWaitingRoomCode(code);
         setRoomMode(modeJoined);
         setRoomArenaId(arenaIdJoined);
+        setRoomLevelCap(typeof levelCap === 'number' ? levelCap : null);
         setRoomPhase(phaseJoined);
         setRoomPlayerCount(playerCount);
         setReadyTeams([]);
@@ -174,6 +213,7 @@ export function useOnlineMatch({
       onRoomStatus: (status) => {
         setRoomMode(status.mode);
         setRoomArenaId(status.arenaId);
+        setRoomLevelCap(typeof status.levelCap === 'number' ? status.levelCap : null);
         setRoomPhase(status.phase);
         setRoomPlayerCount(status.playerCount);
         setReadyTeams(status.readyTeams);
@@ -196,6 +236,7 @@ export function useOnlineMatch({
         setOnlineAction(null);
         setOnlineError(null);
         setQueueStartedAt(null);
+        setQueueSearchWindow(null);
         setWaitingRoomCode(null);
         setRoomPhase('playing');
         setReadyTeams([]);
@@ -204,12 +245,17 @@ export function useOnlineMatch({
         setOpponentDisconnectSec(null);
         setRematchVotes([]);
         setOpponentConnected(true);
+        setMatchReward(null);
         onOnlineMatchStartRef.current(display);
       },
       onSnapshot: (canonicalState) => {
         const display = toDisplayState(canonicalState, localTeamRef.current);
         interpolatorRef.current.pushSnapshot(display, performance.now());
         gameStateRef.current = display;
+      },
+      onMatchRewards: (reward) => {
+        setMatchReward(reward);
+        onMatchRewardsRef.current?.(reward);
       },
       onOpponentDisconnected: (graceSeconds) => {
         setOpponentDisconnectSec(graceSeconds);
@@ -236,13 +282,26 @@ export function useOnlineMatch({
     return client;
   }, [gameStateRef, rendererRef, refreshServerHealth]);
 
+  const startQueue = useCallback(
+    (queueMode: QueueMode) => {
+      setOnlineError(null);
+      setMatchReward(null);
+      setQueueWaitingCount(1);
+      setQueueSearchWindow(queueMode === 'ranked' ? 100 : null);
+      setQueueStartedAt(Date.now());
+      setOnlineAction({ kind: 'matchmaking', mode: queueMode });
+      ensureMpClient().startMatchmaking(activeDeckRef.current, queueMode);
+    },
+    [activeDeckRef, ensureMpClient]
+  );
+
   const handleStartQuickMatch = useCallback(() => {
-    setOnlineError(null);
-    setQueueWaitingCount(1);
-    setQueueStartedAt(Date.now());
-    setOnlineAction({ kind: 'matchmaking' });
-    ensureMpClient().startMatchmaking(activeDeckRef.current);
-  }, [activeDeckRef, ensureMpClient]);
+    startQueue('quick');
+  }, [startQueue]);
+
+  const handleStartRankedMatch = useCallback(() => {
+    startQueue('ranked');
+  }, [startQueue]);
 
   const handleCreateOnlineRoom = useCallback(
     (arenaId?: ArenaId) => {
@@ -281,8 +340,11 @@ export function useOnlineMatch({
     setOnlineError(null);
     setQueueStartedAt(null);
     setQueueWaitingCount(0);
+    setQueueSearchWindow(null);
     setWaitingRoomCode(null);
     setActiveRoomCode(null);
+    setRoomLevelCap(null);
+    setMatchReward(null);
     setStoredSession(null);
     setPingMs(null);
   }, [onlineAction]);
@@ -318,8 +380,10 @@ export function useOnlineMatch({
       setOnlineError(null);
       setQueueStartedAt(null);
       setQueueWaitingCount(0);
+      setQueueSearchWindow(null);
       setRoomMode('private');
       setRoomArenaId('royal_courtyard');
+      setRoomLevelCap(null);
       setRoomPhase('waiting');
       setRoomPlayerCount(1);
       setReadyTeams([]);
@@ -330,6 +394,7 @@ export function useOnlineMatch({
       setPingMs(null);
       setOpponentDisconnectSec(null);
       setRematchVotes([]);
+      setMatchReward(null);
     },
     [waitingRoomCode, onlineAction]
   );
@@ -421,7 +486,10 @@ export function useOnlineMatch({
     serverStatus,
     lanIps,
     queueSize,
+    quickQueueSize,
+    rankedQueueSize,
     queueWaitingCount,
+    queueSearchWindow,
     queueStartedAt,
     connectionStatus,
     pingMs,
@@ -430,6 +498,7 @@ export function useOnlineMatch({
     waitingRoomCode,
     roomMode,
     roomArenaId,
+    roomLevelCap,
     roomPhase,
     roomPlayerCount,
     readyTeams,
@@ -439,11 +508,13 @@ export function useOnlineMatch({
     opponentDisconnectSec,
     rematchVotes,
     opponentConnected,
+    matchReward,
     storedSession,
     initialJoinCode,
     localTeamRef,
     refreshServerHealth,
     handleStartQuickMatch,
+    handleStartRankedMatch,
     handleCreateOnlineRoom,
     handleSetRoomArena,
     handleJoinOnlineRoom,

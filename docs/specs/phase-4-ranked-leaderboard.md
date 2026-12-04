@@ -1,6 +1,6 @@
 # Phase 4 — Mode Ranked, Matchmaking par Trophées & Classement
 
-> **Prérequis** : Phases 1, 2, 3 | **Statut** : `[ ]`
+> **Prérequis** : Phases 1, 2, 3 | **Statut** : `[x]`
 
 ## Objectif
 Lancer la compétition 1v1 classée avec matchmaking par trophées, ligues à plafond de niveau, récompenses automatiques en fin de match et classement global, sans altérer la Partie Rapide non classée ni les Salons Privés.

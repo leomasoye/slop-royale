@@ -76,6 +76,28 @@ export interface RewardLedgerRow {
   created_at: number;
 }
 
+export interface SeasonRow {
+  id: string;
+  name: string;
+  starts_at: number;
+  ends_at: number;
+  is_active: number;
+}
+
+export interface MatchRow {
+  id: string;
+  mode: string;
+  arena_id: string;
+  season_id: string | null;
+  p0_user_id: string | null;
+  p1_user_id: string | null;
+  winner_team: number | null;
+  p0_trophy_delta: number;
+  p1_trophy_delta: number;
+  duration_sec: number;
+  finished_at: number;
+}
+
 function cloneMap<K, V extends object>(src: Map<K, V>): Map<K, V> {
   const out = new Map<K, V>();
   for (const [k, v] of src) {
@@ -93,6 +115,19 @@ export class InMemoryD1 {
   playerChests = new Map<string, PlayerChestRow>();
   dailyClaims = new Map<string, DailyClaimRow>();
   rewardLedger = new Map<string, RewardLedgerRow>();
+  seasons = new Map<string, SeasonRow>([
+    [
+      'season-1',
+      {
+        id: 'season-1',
+        name: 'Saison 1 — L’Avènement Royal',
+        starts_at: 1767225600000,
+        ends_at: 1798761600000,
+        is_active: 1,
+      },
+    ],
+  ]);
+  matches = new Map<string, MatchRow>();
 
   prepare(sql: string): D1PreparedStatement {
     const db = this;
@@ -143,6 +178,8 @@ export class InMemoryD1 {
       playerChests: cloneMap(this.playerChests),
       dailyClaims: cloneMap(this.dailyClaims),
       rewardLedger: cloneMap(this.rewardLedger),
+      seasons: cloneMap(this.seasons),
+      matches: cloneMap(this.matches),
     };
 
     const out: D1Result<T>[] = [];
@@ -169,6 +206,8 @@ export class InMemoryD1 {
       this.playerChests = snap.playerChests;
       this.dailyClaims = snap.dailyClaims;
       this.rewardLedger = snap.rewardLedger;
+      this.seasons = snap.seasons;
+      this.matches = snap.matches;
       throw err;
     }
   }
@@ -725,6 +764,180 @@ export class InMemoryD1 {
         });
       }
       return { results: [] };
+    }
+
+    // Ranked & match finalization queries
+    if (sql.startsWith('SELECT id FROM seasons WHERE is_active = 1')) {
+      const active = Array.from(this.seasons.values())
+        .filter((s) => s.is_active === 1)
+        .sort((a, b) => b.starts_at - a.starts_at);
+      return { results: active[0] ? [{ id: active[0].id }] : [] };
+    }
+
+    if (sql.startsWith('SELECT id, name, starts_at, ends_at, is_active FROM seasons WHERE is_active = 1')) {
+      const active = Array.from(this.seasons.values())
+        .filter((s) => s.is_active === 1)
+        .sort((a, b) => b.starts_at - a.starts_at);
+      return { results: active[0] ? [{ ...active[0] }] : [] };
+    }
+
+    if (sql.startsWith('SELECT id, trophies, best_trophies, league_id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      return { results: u ? [{ ...u }] : [] };
+    }
+
+    if (sql.startsWith('SELECT trophies FROM users WHERE id = ?')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      return { results: u ? [{ trophies: u.trophies }] : [] };
+    }
+
+    if (sql.startsWith('SELECT COUNT(*) AS cnt FROM reward_ledger WHERE user_id = ? AND reason = ? AND created_at >= ?')) {
+      const [userId, reason, minCreated] = params as [string, string, number];
+      let cnt = 0;
+      for (const row of this.rewardLedger.values()) {
+        if (row.user_id === userId && row.reason === reason && row.created_at >= minCreated) {
+          cnt += 1;
+        }
+      }
+      return { results: [{ cnt }] };
+    }
+
+    if (sql.startsWith('UPDATE users SET transcendent_crystals = transcendent_crystals + ?, updated_at = ? WHERE id = ?')) {
+      const [deltaCrystals, updatedAt, id] = params as [number, number, string];
+      const u = this.users.get(id);
+      if (u) {
+        u.transcendent_crystals += deltaCrystals;
+        u.updated_at = updatedAt;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET trophies = ?, best_trophies = ?, league_id = ?, royal_gold = ?, xp = ?, level = ?, updated_at = ? WHERE id = ?')) {
+      const [trophies, best_trophies, league_id, royal_gold, xp, level, updated_at, id] =
+        params as [number, number, string, number, number, number, number, string];
+      const u = this.users.get(id);
+      if (u) {
+        u.trophies = trophies;
+        u.best_trophies = best_trophies;
+        u.league_id = league_id;
+        u.royal_gold = royal_gold;
+        u.xp = xp;
+        u.level = level;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO matches')) {
+      const [
+        id,
+        mode,
+        arena_id,
+        season_id,
+        p0_user_id,
+        p1_user_id,
+        winner_team,
+        p0_trophy_delta,
+        p1_trophy_delta,
+        duration_sec,
+        finished_at,
+      ] = params as [
+        string,
+        string,
+        string,
+        string | null,
+        string | null,
+        string | null,
+        number | null,
+        number,
+        number,
+        number,
+        number,
+      ];
+      if (this.matches.has(id)) {
+        throw new Error('UNIQUE constraint failed: matches.id');
+      }
+      this.matches.set(id, {
+        id,
+        mode,
+        arena_id,
+        season_id,
+        p0_user_id,
+        p1_user_id,
+        winner_team,
+        p0_trophy_delta,
+        p1_trophy_delta,
+        duration_sec,
+        finished_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT id, display_name, avatar_id, is_guest, trophies, best_trophies, league_id, level, updated_at FROM users ORDER BY trophies DESC')) {
+      const limit = params[0] as number;
+      const rows = Array.from(this.users.values())
+        .sort((a, b) => b.trophies - a.trophies || a.updated_at - b.updated_at)
+        .slice(0, limit)
+        .map((u) => ({ ...u }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('SELECT COUNT(*) AS total FROM users')) {
+      return { results: [{ total: this.users.size }] };
+    }
+
+    if (sql.startsWith('SELECT id, display_name, avatar_id, is_guest, trophies, best_trophies, league_id, level, updated_at FROM users WHERE id = ?')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      return { results: u ? [{ ...u }] : [] };
+    }
+
+    if (sql.startsWith('SELECT COUNT(*) AS higher_count FROM users WHERE trophies > ?')) {
+      const [trophies, , updatedAt] = params as [number, number, number];
+      let higher_count = 0;
+      for (const u of this.users.values()) {
+        if (u.trophies > trophies || (u.trophies === trophies && u.updated_at < updatedAt)) {
+          higher_count += 1;
+        }
+      }
+      return { results: [{ higher_count }] };
+    }
+
+    if (sql.startsWith('SELECT id, mode, arena_id, season_id, p0_user_id, p1_user_id, winner_team, p0_trophy_delta, p1_trophy_delta, duration_sec, finished_at FROM matches WHERE p0_user_id = ? OR p1_user_id = ?')) {
+      const [u0, u1, limit] = params as [string, string, number];
+      const rows = Array.from(this.matches.values())
+        .filter((m) => m.p0_user_id === u0 || m.p1_user_id === u1)
+        .sort((a, b) => b.finished_at - a.finished_at)
+        .slice(0, limit)
+        .map((m) => ({ ...m }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('SELECT id, display_name, avatar_id, league_id FROM users WHERE id IN (')) {
+      const idSet = new Set(params as string[]);
+      const rows = Array.from(this.users.values())
+        .filter((u) => idSet.has(u.id))
+        .map((u) => ({
+          id: u.id,
+          display_name: u.display_name,
+          avatar_id: u.avatar_id,
+          league_id: u.league_id,
+        }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith("SELECT p0_user_id, p1_user_id FROM matches WHERE (p0_user_id = ? OR p1_user_id = ?) AND mode = 'ranked'")) {
+      const [u0, u1] = params as [string, string];
+      const rows = Array.from(this.matches.values())
+        .filter((m) => m.mode === 'ranked' && (m.p0_user_id === u0 || m.p1_user_id === u1))
+        .sort((a, b) => b.finished_at - a.finished_at);
+      return {
+        results: rows[0]
+          ? [{ p0_user_id: rows[0].p0_user_id, p1_user_id: rows[0].p1_user_id }]
+          : [],
+      };
     }
 
     throw new Error(`Unhandled SQL in test mock: ${sql}`);

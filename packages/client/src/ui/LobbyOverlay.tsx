@@ -3,8 +3,10 @@ import {
   DECK_SIZE,
   getAverageDeckCost,
   getCharacterDef,
+  getLeagueForTrophies,
   type ArenaId,
   type BotDifficulty,
+  type QueueMode,
 } from '@slop-royale/shared';
 import type { StoredSession } from '../net/MultiplayerClient';
 import { audioEngine } from '../audio/AudioEngine';
@@ -19,14 +21,16 @@ import { ArenaSelector } from './ArenaSelector';
 import { CardsTabView } from './CardsTabView';
 import { ChestShelfWidget } from './ChestShelfWidget';
 import { LobbyShell, type LobbyTabId } from './LobbyShell';
+import { LeagueBadge } from './LeagueBadge';
 import { ProfileBanner } from './ProfileBanner';
 import { ProfileTabView } from './ProfileTabView';
+import { RankedTabView } from './RankedTabView';
 
 export type OnlineAction =
   | { kind: 'creating' }
   | { kind: 'joining'; code: string }
   | { kind: 'reconnecting'; code: string }
-  | { kind: 'matchmaking' };
+  | { kind: 'matchmaking'; mode: QueueMode };
 
 interface LobbyOverlayProps {
   difficulty: BotDifficulty;
@@ -39,11 +43,15 @@ interface LobbyOverlayProps {
   onStartSolo: () => void;
   onStartTraining: () => void;
   onStartQuickMatch: () => void;
+  onStartRankedMatch: () => void;
   onCreateOnlineRoom: () => void;
   onJoinOnlineRoom: (code: string) => void;
   serverStatus: 'checking' | 'online' | 'offline';
   queueSize: number;
+  quickQueueSize: number;
+  rankedQueueSize: number;
   queueWaitingCount: number;
+  queueSearchWindow: number | null;
   queueStartedAt: number | null;
   onRetryServerCheck: () => void;
   onlineAction: OnlineAction | null;
@@ -81,11 +89,15 @@ export function LobbyOverlay({
   onStartSolo,
   onStartTraining,
   onStartQuickMatch,
+  onStartRankedMatch,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
   serverStatus,
   queueSize,
+  quickQueueSize,
+  rankedQueueSize,
   queueWaitingCount,
+  queueSearchWindow,
   queueStartedAt,
   onRetryServerCheck,
   onlineAction,
@@ -106,8 +118,12 @@ export function LobbyOverlay({
     (profile?.cards ?? []).map((c) => [c.cardId, c.level] as const)
   );
   const avgCost = getAverageDeckCost(activeDeck);
+  const myTrophies = profile?.trophies ?? 0;
+  const myLeague = getLeagueForTrophies(myTrophies);
   const isBusy = onlineAction !== null;
   const isMatchmaking = onlineAction?.kind === 'matchmaking';
+  const matchmakingMode: QueueMode =
+    onlineAction?.kind === 'matchmaking' ? onlineAction.mode : 'quick';
 
   useEffect(() => {
     if (onlineAction !== null || onlineError !== null) {
@@ -341,9 +357,16 @@ export function LobbyOverlay({
             <div className="royal-parchment rounded-xl p-3.5 space-y-3 border-[#0AC8B9]/65">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#0AC8B9] animate-ping shrink-0" />
+                  <span
+                    className={[
+                      'w-2.5 h-2.5 rounded-full animate-ping shrink-0',
+                      matchmakingMode === 'ranked' ? 'bg-[#FACC15]' : 'bg-[#0AC8B9]',
+                    ].join(' ')}
+                  />
                   <span className="font-royal font-black text-xs uppercase tracking-wider text-[#CDFAFA] truncate">
-                    Recherche d&apos;adversaire…
+                    {matchmakingMode === 'ranked'
+                      ? 'Recherche Duel Classé…'
+                      : 'Recherche Partie Rapide…'}
                   </span>
                 </div>
                 <span className="px-2 py-0.5 rounded royal-stone-bar font-royal font-black text-xs text-[#FACC15] tabular-nums shrink-0">
@@ -351,10 +374,23 @@ export function LobbyOverlay({
                 </span>
               </div>
 
+              {matchmakingMode === 'ranked' && (
+                <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                  <LeagueBadge leagueId={myLeague.id} size="xs" />
+                  <span className="font-royal font-bold text-[#FACC15] tabular-nums">
+                    Fenêtre ±{queueSearchWindow ?? 100} 🏆
+                  </span>
+                </div>
+              )}
+
               <p className="text-[11px] text-[#A09B8C] leading-snug">
-                {queueWaitingCount > 1
-                  ? `${queueWaitingCount} joueurs dans la file — création du duel…`
-                  : 'Dès qu’un autre joueur lance une Partie Rapide, le duel démarre automatiquement.'}
+                {matchmakingMode === 'ranked'
+                  ? queueWaitingCount > 1
+                    ? `${queueWaitingCount} duellistes en file classée — appariement par trophées…`
+                    : 'Recherche d’un adversaire proche en trophées. La fenêtre s’élargit automatiquement.'
+                  : queueWaitingCount > 1
+                    ? `${queueWaitingCount} joueurs dans la file — création du duel…`
+                    : 'Dès qu’un autre joueur lance une Partie Rapide, le duel démarre automatiquement.'}
               </p>
 
               <div className="grid grid-cols-2 gap-2">
@@ -379,28 +415,61 @@ export function LobbyOverlay({
             </div>
           ) : (
             <>
-              {/* Boutons principaux : Partie Rapide + Défier un Ami */}
+              {/* Bouton principal : Partie Classée (Ranked) */}
+              <button
+                type="button"
+                disabled={isBusy || !profile}
+                onClick={onStartRankedMatch}
+                className="w-full py-2.5 px-3 rounded-xl royal-gold-btn hex-shimmer flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <div className="flex items-center gap-2 min-w-0 text-left">
+                  <LeagueBadge leagueId={myLeague.id} size="sm" showLabel={false} />
+                  <div className="min-w-0">
+                    <div className="font-royal font-black text-xs uppercase tracking-wide leading-tight">
+                      Partie Classée (Ranked)
+                    </div>
+                    <div className="text-[10px] font-bold text-[#3B2414] leading-tight truncate">
+                      {myLeague.name} · {myTrophies} 🏆 · Cartes max Niv. {myLeague.cardLevelCap}
+                    </div>
+                  </div>
+                </div>
+                {rankedQueueSize > 0 ? (
+                  <span className="px-2 py-0.5 rounded-full bg-[#091428]/90 border border-[#C8AA6E] font-royal font-black text-[9.5px] text-[#FAF0D7] tabular-nums shrink-0">
+                    {rankedQueueSize} en file
+                  </span>
+                ) : (
+                  <span className="font-royal font-black text-[10px] uppercase tracking-wider shrink-0">
+                    Jouer →
+                  </span>
+                )}
+              </button>
+
+              {/* Boutons secondaires : Partie Rapide (Détente) + Défier un Ami */}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={onStartQuickMatch}
-                  className="py-3 px-2.5 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase tracking-wide cursor-pointer disabled:opacity-60"
+                  className="py-2.5 px-2.5 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase tracking-wide cursor-pointer disabled:opacity-60 flex flex-col items-center justify-center leading-tight"
                 >
-                  Partie Rapide
+                  <span>Partie Rapide</span>
+                  <span className="text-[9px] font-sans font-semibold text-[#0AC8B9] normal-case mt-0.5">
+                    Détente · 0 🏆
+                    {quickQueueSize > 0 ? ` (${quickQueueSize})` : ''}
+                  </span>
                 </button>
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={onCreateOnlineRoom}
-                  className="py-3 px-2.5 rounded-xl royal-blue-btn font-royal font-black text-xs uppercase tracking-wide cursor-pointer disabled:opacity-60"
+                  className="py-2.5 px-2.5 rounded-xl royal-blue-btn font-royal font-black text-[11px] uppercase tracking-wide cursor-pointer disabled:opacity-60 flex flex-col items-center justify-center leading-tight"
                 >
-                  Défier un Ami
+                  <span>Défier un Ami</span>
+                  <span className="text-[9px] font-sans font-semibold text-[#CDFAFA]/85 normal-case mt-0.5">
+                    Salon privé &amp; QR
+                  </span>
                 </button>
               </div>
-              <p className="text-center text-[11px] text-[#A09B8C] -mt-1">
-                Matchmaking auto en 1 clic ou salon privé par lien &amp; QR code
-              </p>
 
               {/* Séparateur clair */}
               <div className="flex items-center gap-2">
@@ -588,35 +657,11 @@ export function LobbyOverlay({
       )}
 
       {activeTab === 'ranked' && (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
-                Arène Classée
-              </h2>
-              <p className="text-xs text-[#A09B8C]">
-                Ligues royales, trophées &amp; classement mondial
-              </p>
-            </div>
-            <AudioToggleButton />
-          </div>
-
-          <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
-            <div className="royal-parchment rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-royal font-black text-xs uppercase text-[#C8AA6E]">
-                  Saison Classée &amp; Ligues
-                </span>
-                <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
-                  Phase 4
-                </span>
-              </div>
-              <p className="text-xs text-[#A09B8C] leading-relaxed">
-                La file Ranked par trophées, les ligues avec plafonds de niveau et le classement en direct seront activés en Phase 4. La Partie Rapide 1v1 est accessible dans l&apos;onglet Bataille.
-              </p>
-            </div>
-          </div>
-        </>
+        <RankedTabView
+          serverStatus={serverStatus}
+          isBusy={isBusy}
+          onStartRankedMatch={onStartRankedMatch}
+        />
       )}
 
       {activeTab === 'profile' && (

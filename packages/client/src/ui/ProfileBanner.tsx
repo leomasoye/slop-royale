@@ -1,9 +1,14 @@
-import { getCharacterDef, getPlayerXpProgress } from '@slop-royale/shared';
+import {
+  getCharacterDef,
+  getLeagueForTrophies,
+  getPlayerXpProgress,
+} from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
+import { LeagueBadge } from './LeagueBadge';
 
 interface ProfileBannerProps {
   onOpenProfileTab: () => void;
@@ -133,6 +138,17 @@ export function ProfileBanner({
       {profile && (
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#785A28]/35">
           <div className="flex items-center gap-1.5 min-w-0">
+            <LeagueBadge
+              leagueId={getLeagueForTrophies(profile.trophies).id}
+              size="xs"
+              showLabel={false}
+            />
+            <span
+              title="Trophées"
+              className="px-1.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[10px] text-[#FAF0D7] tabular-nums"
+            >
+              <span>🏆 {profile.trophies}</span>
+            </span>
             <span
               title="Or Royal"
               className="px-2 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[10px] text-[#FACC15] tabular-nums"

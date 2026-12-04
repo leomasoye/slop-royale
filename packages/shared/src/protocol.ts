@@ -1,8 +1,10 @@
 import type { ArenaId } from './arenas/types.js';
 import type { GameState, TeamId } from './engine/types.js';
+import type { MatchRewardPayload } from './progression/ranked.js';
 
 export type RoomPhase = 'waiting' | 'countdown' | 'playing' | 'finished';
-export type RoomMode = 'private' | 'quick';
+export type RoomMode = 'private' | 'quick' | 'ranked' | 'pve';
+export type QueueMode = 'quick' | 'ranked';
 
 export interface RoomInfoResponse {
   exists: boolean;
@@ -26,7 +28,7 @@ export type ClientMessage =
   | { type: 'REMATCH_VOTE' }
   | { type: 'LEAVE_ROOM' }
   | { type: 'PING'; t: number }
-  | { type: 'QUEUE_JOIN'; deck?: string[] }
+  | { type: 'QUEUE_JOIN'; mode?: QueueMode; deck?: string[] }
   | { type: 'QUEUE_LEAVE' };
 
 export type ServerMessage =
@@ -39,6 +41,7 @@ export type ServerMessage =
       phase: RoomPhase;
       mode: RoomMode;
       arenaId: ArenaId;
+      levelCap?: number | null;
     }
   | {
       type: 'ROOM_JOINED';
@@ -49,6 +52,7 @@ export type ServerMessage =
       phase: RoomPhase;
       mode: RoomMode;
       arenaId: ArenaId;
+      levelCap?: number | null;
     }
   | {
       type: 'ROOM_STATUS';
@@ -61,12 +65,26 @@ export type ServerMessage =
       readyTeams: TeamId[];
       countdownSec: number | null;
       rematchVotes: TeamId[];
+      levelCap?: number | null;
     }
   | { type: 'MATCH_START'; state: GameState }
   | { type: 'SNAPSHOT'; state: GameState }
+  | { type: 'MATCH_REWARDS'; reward: MatchRewardPayload }
   | { type: 'OPPONENT_DISCONNECTED'; graceSeconds: number }
   | { type: 'OPPONENT_RECONNECTED' }
   | { type: 'PONG'; t: number }
-  | { type: 'QUEUE_STATUS'; position: number; waitingCount: number }
-  | { type: 'MATCH_FOUND'; code: string; team: TeamId }
+  | {
+      type: 'QUEUE_STATUS';
+      mode?: QueueMode;
+      position: number;
+      waitingCount: number;
+      searchWindow?: number | null;
+    }
+  | {
+      type: 'MATCH_FOUND';
+      code: string;
+      team: TeamId;
+      mode?: QueueMode;
+      arenaId?: ArenaId;
+    }
   | { type: 'ERROR'; message: string };

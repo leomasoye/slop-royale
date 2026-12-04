@@ -2,6 +2,8 @@ import type {
   ArenaId,
   ClientMessage,
   GameState,
+  MatchRewardPayload,
+  QueueMode,
   RoomInfoResponse,
   RoomMode,
   RoomPhase,
@@ -17,13 +19,15 @@ const HEARTBEAT_TIMEOUT_MS = 16000;
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
-export interface ServerHealthResult {
-  online: boolean;
-  runtime?: 'cloudflare' | 'node';
-  activeRooms?: number;
-  queueSize?: number;
-  lanIps?: string[];
-}
+  export interface ServerHealthResult {
+    online: boolean;
+    runtime?: 'cloudflare' | 'node';
+    activeRooms?: number;
+    queueSize?: number;
+    quickQueueSize?: number;
+    rankedQueueSize?: number;
+    lanIps?: string[];
+  }
 
 export interface StoredSession {
   code: string;
@@ -38,7 +42,8 @@ export interface MultiplayerCallbacks {
     sessionToken: string,
     mode: RoomMode,
     phase: RoomPhase,
-    arenaId: ArenaId
+    arenaId: ArenaId,
+    levelCap?: number | null
   ) => void;
   onRoomJoined?: (
     code: string,
@@ -47,16 +52,28 @@ export interface MultiplayerCallbacks {
     playerCount: number,
     mode: RoomMode,
     phase: RoomPhase,
-    arenaId: ArenaId
+    arenaId: ArenaId,
+    levelCap?: number | null
   ) => void;
   onRoomStatus?: (msg: Extract<ServerMessage, { type: 'ROOM_STATUS' }>) => void;
   onMatchStart?: (state: GameState) => void;
   onSnapshot?: (state: GameState) => void;
+  onMatchRewards?: (reward: MatchRewardPayload) => void;
   onOpponentDisconnected?: (graceSeconds: number) => void;
   onOpponentReconnected?: () => void;
   onPingUpdate?: (rttMs: number | null) => void;
-  onQueueStatus?: (position: number, waitingCount: number) => void;
-  onMatchFound?: (code: string, team: TeamId) => void;
+  onQueueStatus?: (
+    position: number,
+    waitingCount: number,
+    mode?: QueueMode,
+    searchWindow?: number | null
+  ) => void;
+  onMatchFound?: (
+    code: string,
+    team: TeamId,
+    mode?: QueueMode,
+    arenaId?: ArenaId
+  ) => void;
   onError?: (message: string) => void;
   onConnectionChange?: (connected: boolean) => void;
   onStatusChange?: (status: ConnectionStatus) => void;
@@ -107,6 +124,8 @@ export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthR
       runtime?: 'cloudflare' | 'node';
       activeRooms?: number;
       queueSize?: number;
+      quickQueueSize?: number;
+      rankedQueueSize?: number;
       lanIps?: string[];
     };
     if (data?.ok !== true) return { online: false };
@@ -115,6 +134,10 @@ export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthR
       runtime: data.runtime,
       activeRooms: typeof data.activeRooms === 'number' ? data.activeRooms : undefined,
       queueSize: typeof data.queueSize === 'number' ? data.queueSize : undefined,
+      quickQueueSize:
+        typeof data.quickQueueSize === 'number' ? data.quickQueueSize : undefined,
+      rankedQueueSize:
+        typeof data.rankedQueueSize === 'number' ? data.rankedQueueSize : undefined,
       lanIps: Array.isArray(data.lanIps) ? data.lanIps : undefined,
     };
   } catch {
@@ -375,7 +398,8 @@ export class MultiplayerClient {
           parsed.sessionToken,
           parsed.mode,
           parsed.phase,
-          parsed.arenaId
+          parsed.arenaId,
+          parsed.levelCap
         );
       } else if (parsed.type === 'ROOM_JOINED') {
         this.pendingRequest = false;
@@ -392,7 +416,8 @@ export class MultiplayerClient {
           parsed.playerCount,
           parsed.mode,
           parsed.phase,
-          parsed.arenaId
+          parsed.arenaId,
+          parsed.levelCap
         );
       } else if (parsed.type === 'ROOM_STATUS') {
         this.callbacks.onRoomStatus?.(parsed);
@@ -401,6 +426,8 @@ export class MultiplayerClient {
         this.callbacks.onMatchStart?.(parsed.state);
       } else if (parsed.type === 'SNAPSHOT') {
         this.callbacks.onSnapshot?.(parsed.state);
+      } else if (parsed.type === 'MATCH_REWARDS') {
+        this.callbacks.onMatchRewards?.(parsed.reward);
       } else if (parsed.type === 'OPPONENT_DISCONNECTED') {
         this.callbacks.onOpponentDisconnected?.(parsed.graceSeconds);
       } else if (parsed.type === 'OPPONENT_RECONNECTED') {
@@ -519,7 +546,7 @@ export class MultiplayerClient {
     });
   }
 
-  startMatchmaking(deck?: string[]): void {
+  startMatchmaking(deck?: string[], mode: QueueMode = 'quick'): void {
     this.opSeq += 1;
     this.leaveRoom();
     this.cancelQueueInternal();
@@ -542,7 +569,7 @@ export class MultiplayerClient {
       if (this.queueWs !== qws) return;
       this.clearQueueConnectTimer();
       this.callbacks.onStatusChange?.('connected');
-      qws.send(JSON.stringify({ type: 'QUEUE_JOIN', deck } satisfies ClientMessage));
+      qws.send(JSON.stringify({ type: 'QUEUE_JOIN', mode, deck } satisfies ClientMessage));
 
       this.clearQueueHeartbeatTimer();
       const sendQueuePing = () => {
@@ -566,14 +593,19 @@ export class MultiplayerClient {
         const rtt = Math.max(1, Date.now() - parsed.t);
         this.callbacks.onPingUpdate?.(rtt);
       } else if (parsed.type === 'QUEUE_STATUS') {
-        this.callbacks.onQueueStatus?.(parsed.position, parsed.waitingCount);
+        this.callbacks.onQueueStatus?.(
+          parsed.position,
+          parsed.waitingCount,
+          parsed.mode,
+          parsed.searchWindow
+        );
       } else if (parsed.type === 'MATCH_FOUND') {
         this.intentionalQueueClose = true;
         this.clearQueueConnectTimer();
         this.clearQueueHeartbeatTimer();
         this.safeCloseSocket(qws);
         this.queueWs = null;
-        this.callbacks.onMatchFound?.(parsed.code, parsed.team);
+        this.callbacks.onMatchFound?.(parsed.code, parsed.team, parsed.mode, parsed.arenaId);
         this.joinRoom(parsed.code, deck, undefined, true);
       } else if (parsed.type === 'ERROR') {
         this.cancelQueueInternal();
