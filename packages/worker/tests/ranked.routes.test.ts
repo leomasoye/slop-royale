@@ -96,7 +96,9 @@ describe('ranked finalization, leaderboard & match history', () => {
     expect(r0.levelCapApplied).toBe(4);
 
     expect(r1.outcome).toBe('defeat');
-    expect(r1.trophyDelta).toBeLessThan(0);
+    expect(r1.trophyDelta).toBeGreaterThanOrEqual(4);
+    expect(r1.trophyDelta).toBeLessThanOrEqual(8);
+    expect(r1.newTrophies).toBe(310 + r1.trophyDelta);
     expect(r1.grantedChest).toBeNull();
     expect(r1.royalGold).toBe(12);
     expect(r1.xp).toBe(10);
@@ -243,6 +245,6 @@ describe('ranked finalization, leaderboard & match history', () => {
     expect(histBody.matches[0]?.outcome).toBe('defeat');
     expect(histBody.matches[0]?.arenaId).toBe('frost_citadel');
     expect(histBody.matches[0]?.opponent.userId).toBe(p0.userId);
-    expect(histBody.matches[0]?.trophyDelta).toBeLessThan(0);
+    expect(histBody.matches[0]?.trophyDelta).toBeGreaterThanOrEqual(4);
   });
 });

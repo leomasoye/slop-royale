@@ -328,16 +328,14 @@ export function calculateRankedTrophyDeltas(
 
   if (winner === 0) {
     const gain = Math.max(12, Math.min(42, Math.round(K * (1 - E0))));
-    const baseLoss = Math.max(10, Math.min(38, Math.round(K * E1)));
-    const loss = r1 < 300 ? Math.round(baseLoss * 0.5) : baseLoss;
+    const defeatGain = Math.max(4, Math.min(8, Math.round(10 * (1 - E1))));
     p0NewTrophies = r0 + gain;
-    p1NewTrophies = Math.max(0, r1 - loss);
+    p1NewTrophies = r1 + defeatGain;
   } else if (winner === 1) {
     const gain = Math.max(12, Math.min(42, Math.round(K * (1 - E1))));
-    const baseLoss = Math.max(10, Math.min(38, Math.round(K * E0)));
-    const loss = r0 < 300 ? Math.round(baseLoss * 0.5) : baseLoss;
+    const defeatGain = Math.max(4, Math.min(8, Math.round(10 * (1 - E0))));
     p1NewTrophies = r1 + gain;
-    p0NewTrophies = Math.max(0, r0 - loss);
+    p0NewTrophies = r0 + defeatGain;
   } else {
     const shift =
       Math.abs(r0 - r1) < 50

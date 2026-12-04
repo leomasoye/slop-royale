@@ -68,22 +68,23 @@ describe('ranked progression & matchmaking', () => {
     expect(capPlayerLevel(2, 4)).toBe(2);
   });
 
-  it('computes Elo/trophy deltas with floor at 0, beginner protection, and draws', () => {
-    // Equal ratings above 300: +24 / -24
+  it('computes Elo/trophy deltas with defeat consolation gain and draws', () => {
+    // Equal ratings: +24 for winner, +5 for loser
     const eq = calculateRankedTrophyDeltas(1000, 1000, 0);
     expect(eq.p0Delta).toBe(24);
-    expect(eq.p1Delta).toBe(-24);
+    expect(eq.p1Delta).toBe(5);
     expect(eq.p0NewTrophies).toBe(1024);
-    expect(eq.p1NewTrophies).toBe(976);
+    expect(eq.p1NewTrophies).toBe(1005);
 
-    // Below 300 loser protection (50% loss) and floor at 0
+    // Even at 0 or low trophies, defeat still grants small trophy gain (4..8)
     const low = calculateRankedTrophyDeltas(150, 150, 0);
     expect(low.p0Delta).toBe(24);
-    expect(low.p1Delta).toBe(-12);
+    expect(low.p1Delta).toBe(5);
 
-    const floor = calculateRankedTrophyDeltas(100, 5, 0);
-    expect(floor.p1NewTrophies).toBe(0);
-    expect(floor.p1Delta).toBe(-5);
+    const zeroStart = calculateRankedTrophyDeltas(100, 0, 0);
+    expect(zeroStart.p1Delta).toBeGreaterThanOrEqual(4);
+    expect(zeroStart.p1Delta).toBeLessThanOrEqual(8);
+    expect(zeroStart.p1NewTrophies).toBe(zeroStart.p1Delta);
 
     // Upset grants more than beating a weaker opponent
     const upset = calculateRankedTrophyDeltas(800, 1100, 0);
