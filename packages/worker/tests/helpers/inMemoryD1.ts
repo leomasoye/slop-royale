@@ -139,6 +139,25 @@ export class InMemoryD1 {
       clear_count: number;
     }
   >();
+  questProgress = new Map<
+    string,
+    {
+      user_id: string;
+      quest_id: string;
+      period_key: string;
+      progress: number;
+      updated_at: number;
+    }
+  >();
+  questClaims = new Map<
+    string,
+    {
+      user_id: string;
+      quest_id: string;
+      period_key: string;
+      claimed_at: number;
+    }
+  >();
 
   prepare(sql: string): D1PreparedStatement {
     const db = this;
@@ -192,6 +211,8 @@ export class InMemoryD1 {
       seasons: cloneMap(this.seasons),
       matches: cloneMap(this.matches),
       pveProgress: cloneMap(this.pveProgress),
+      questProgress: cloneMap(this.questProgress),
+      questClaims: cloneMap(this.questClaims),
     };
 
     const out: D1Result<T>[] = [];
@@ -221,6 +242,8 @@ export class InMemoryD1 {
       this.seasons = snap.seasons;
       this.matches = snap.matches;
       this.pveProgress = snap.pveProgress;
+      this.questProgress = snap.questProgress;
+      this.questClaims = snap.questClaims;
       throw err;
     }
   }
@@ -1027,6 +1050,71 @@ export class InMemoryD1 {
         row.first_cleared_at = row.first_cleared_at ?? first_cleared_at;
         row.clear_count += 1;
       }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, quest_id, period_key, progress, updated_at FROM player_quest_progress WHERE user_id = ? AND period_key = ?')) {
+      const [userId, periodKey] = params as [string, string];
+      const rows = Array.from(this.questProgress.values())
+        .filter((r) => r.user_id === userId && r.period_key === periodKey)
+        .map((r) => ({ ...r }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('INSERT INTO player_quest_progress')) {
+      const [user_id, quest_id, period_key, progress, updated_at] =
+        params as [string, string, string, number, number];
+      const key = `${user_id}:${quest_id}:${period_key}`;
+      if (this.questProgress.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_quest_progress');
+      }
+      this.questProgress.set(key, {
+        user_id,
+        quest_id,
+        period_key,
+        progress,
+        updated_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE player_quest_progress')) {
+      const [progress, updated_at, user_id, quest_id, period_key] =
+        params as [number, number, string, string, string];
+      const key = `${user_id}:${quest_id}:${period_key}`;
+      const row = this.questProgress.get(key);
+      if (row) {
+        row.progress = progress;
+        row.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, quest_id, period_key, claimed_at FROM player_quest_claims WHERE user_id = ? AND period_key IN (?, \'permanent\')')) {
+      const [userId, periodDate] = params as [string, string];
+      const rows = Array.from(this.questClaims.values())
+        .filter(
+          (r) =>
+            r.user_id === userId &&
+            (r.period_key === periodDate || r.period_key === 'permanent')
+        )
+        .map((r) => ({ ...r }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('INSERT INTO player_quest_claims')) {
+      const [user_id, quest_id, period_key, claimed_at] =
+        params as [string, string, string, number];
+      const key = `${user_id}:${quest_id}:${period_key}`;
+      if (this.questClaims.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_quest_claims');
+      }
+      this.questClaims.set(key, {
+        user_id,
+        quest_id,
+        period_key,
+        claimed_at,
+      });
       return { results: [] };
     }
 

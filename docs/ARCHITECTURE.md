@@ -23,6 +23,7 @@ slop royale/
 - `src/arenas/` : `types.ts` & `registry.ts` (`ARENA_REGISTRY` — 6 arènes : `royal_courtyard`, `training_camp`, `volcano_caldera`, `frost_citadel` à 3 ponts, `arcane_spire`, et `goblin_glade` pour la campagne PvE ; règles de hazards incluant `boss_slam`, thèmes visuels et `resolveVersusArenaId`).
 - `src/characters/types.ts` & `src/characters/registry.ts` : 11 personnages (`tagi`, `leoy`, `aleix`, `viktor`, `drogon`, `saasha`, `antonn`, `al`, `lantoin`, `elza`, `yso`) enrichis avec `starterCard`, `unlockArenaId` et `STARTER_CARD_IDS`.
 - `src/pve/` : `types.ts`, `enemies.ts` (`PVE_ENEMY_REGISTRY` : `goblin_scout`, `goblin_spear`, `goblin_brute`, `goblin_boss` « Grog, Roi des Gobelins »), `stages.ts` (Chapitre I « Clairière des Gobelins », 5 niveaux : 4 `wave_defense` + 1 `boss_raid` chronométré 120 s, `computePveStars`, `isPveStageUnlocked`, `PVE_DAILY_REPEAT_REWARD_CAP = 8`).
+- `src/quests/` : `types.ts` & `registry.ts` (`QUEST_REGISTRY` : 4 quêtes journalières réinitialisées à 00:00 UTC + 6 exploits permanents dont `milestone_goblin_glade_100` à 15/15 étoiles PvE, `isDifficultyAtLeast`).
 - `src/progression/` : types (`types.ts`), courbes (`scaling.ts` — XP joueur `1..15`, PV/dégâts tour, stats cartes `1..10` × `1.08^(lv-1)`, coûts d'amélioration, coffres de paliers) et compétitif (`ranked.ts` — 6 ligues Bois → Transcendante avec caps de niveau, calcul Elo/trophées, sélection d'arène par moyenne de trophées, fenêtres matchmaking `±100/±250/±500`, anti-rematch 30 s).
 - `src/deck.ts` : validation et normalisation (`isValidDeck(deck, ownedCardIds?)`, `sanitizeDeck(deck, ownedCardIds?)`), pioche/rotation (`createStartingHandAndQueue`, `rotateHandOnPlay`), decks bot (`generateBotDeck`).
 - `src/profile.ts` : types `PlayerProfile` (incluant `cards`, `dailyChest`, `unopenedChests`) / `AuthMeResponse` / `DeckSlotsPayload` et validateurs purs (`validateDeckSlotsPayload` avec vérification d'ownership).
@@ -41,7 +42,7 @@ slop royale/
   - `toDisplayState(state, viewerTeam)` / `toCanonicalPoint(...)` : miroir vertical pour le joueur 1 (incluant `hazards`).
 - `src/net/GameRoomCore.ts` : machine à états de salon (`waiting` → `countdown` → `playing` → `finished`), ticks 20 Hz (`TICK_MS = 50`), reconnexion par jeton 192 bits, `userId` associé à chaque siège (`getSeatUserId`), sélection d'arène `arenaId` (`setArena`) + `arenaSeed` aléatoire au démarrage, filtrage de deck par `SeatProgression`, `normalizeLevels` (désactivé en `ranked`), plafonds `cardLevelCap` / `playerLevelCap` par ligue, `matchSeq` et désactivation de `REMATCH_VOTE` en `ranked`/`pve`.
 - `src/protocol.ts` : messages WS `ClientMessage` / `ServerMessage` (incluant `arenaId`, `SET_ARENA`, `QUEUE_JOIN.mode`, `levelCap`, `MATCH_REWARDS`), `RoomMode = 'private' | 'quick' | 'ranked' | 'pve'`, `QueueMode = 'quick' | 'ranked'`.
-- `tests/` : suite Vitest (`arenas.test.ts`, `deck.test.ts`, `perspective.test.ts`, `profile.test.ts`, `progression.test.ts`, `pve.test.ts`, `ranked.test.ts`, `simulation.test.ts`).
+- `tests/` : suite Vitest (`arenas.test.ts`, `deck.test.ts`, `perspective.test.ts`, `profile.test.ts`, `progression.test.ts`, `pve.test.ts`, `quests.test.ts`, `ranked.test.ts`, `simulation.test.ts`).
 
 ### `packages/worker`
 - `wrangler.jsonc` : `ASSETS` (`run_worker_first: ["/ws", "/ws/*", "/api/*", "/health"]`), Durable Objects SQLite `GameRoomDO` et `MatchmakerDO`, binding D1 `DB` (`slop-royale-db`, `migrations_dir: "migrations"`).
@@ -52,6 +53,7 @@ slop royale/
   - `0003_progression.sql` : tables `player_cards`, `player_chests`, `player_daily_claims`, `reward_ledger` (`schema_version = '0003_progression'`).
   - `0004_ranked.sql` : tables `seasons`, `matches` (seed `season-1`), index `idx_users_trophies_rank`, `idx_matches_p0_finished`, `idx_matches_p1_finished` (`schema_version = '0004_ranked'`).
   - `0005_pve.sql` : table `player_pve_progress`, index `idx_pve_progress_user` (`schema_version = '0005_pve'`).
+  - `0006_quests.sql` : tables `player_quest_progress`, `player_quest_claims` (`schema_version = '0006_quests'`).
 - `src/progression/` :
   - `loot.ts` : tables de loot pondérées (`wooden`, `silver`, `gold`, `obsidian`) via `crypto.getRandomValues`.
   - `service.ts` : `claimDailyWoodenChest`, `openPlayerChest`, `upgradePlayerCard`, `grantChest`, `getPlayerMatchProgression`, `finalizeMatch` (idempotent via `match:<roomCode>:<matchSeq>`, trophées/ligues/coffres/cristaux de promotion en `ranked`, bonus journalier plafonné en `quick`).
@@ -59,6 +61,9 @@ slop royale/
 - `src/pve/` :
   - `service.ts` : `getPlayerPveStages`, `canUserStartPveStage`, `finalizePveStage` (1re victoire idempotente via `pve-first-clear:<userId>:<stageId>` avec Or Royal, Cristaux Transcendants, XP et Coffre, plus répétitions plafonnées/jour).
   - `routes.ts` : endpoints `GET /api/pve/stages` et `POST /api/pve/start` (auth obligatoire, `Origin` strict, rate limiting IP, allocation `GameRoomDO` en mode `'pve'`).
+- `src/quests/` :
+  - `service.ts` : `getPlayerQuests`, `recordMatchQuestProgress` (hooké dans `finalizeMatch` et `finalizePveStage`), `claimQuestReward` (idempotent via `quest-claim:<userId>:<questId>:<periodKey>`).
+  - `routes.ts` : endpoints `GET /api/quests`, `POST /api/quests/solo-report`, `POST /api/quests/:questId/claim` avec `Origin` strict, cookies `HttpOnly`, et rate limiting IP.
 - `src/ranked/` :
   - `service.ts` : `getActiveSeason`, `getLeaderboard` (Top 100 + rang exact), `getMatchHistory` (20 derniers matchs), `getPlayerRankedQueueInfo`.
   - `routes.ts` : endpoints `GET /api/leaderboard` et `GET /api/matches/history` avec `Cache-Control: no-store, private` et rate limiting IP.
@@ -71,7 +76,7 @@ slop royale/
 - `src/GameRoomDO.ts` : enveloppe Durable Object avec hibernation WS (`serializeAttachment`), conservation de `userId` (`X-Slop-User-Id`), vérification d'ownership des cartes via `getPlayerMatchProgression`, plafonds `cardLevelCap`/`playerLevelCap` et `expectedUserIds` en `ranked`, appel interne à `finalizeMatch` à la fin du duel + envoi `MATCH_REWARDS`, et persistance SQLite locale de la room (`room_meta`).
 - `src/MatchmakerDO.ts` : files séparées `quick` (FIFO) et `ranked` (appariement par trophées à fenêtre élargie `±100/±250/±500`, `alarm()` toutes les 2 s, anti-rematch consécutif 30 s via table SQLite `recent_opponents`, validation d'ownership du deck, sélection d'arène & cap par ligue).
 - `src/security.ts` : CSP stricte, CORS vérifié par `Origin` (`Access-Control-Allow-Credentials: true`), `isValidMutationOrigin` sur mutations HTTP, `SocketRateLimiter`, `checkHttpRateLimit`, taille max WS `4096` octets.
-- `tests/` : suite Vitest (`auth.crypto.test.ts`, `auth.security.test.ts`, `auth.routes.test.ts`, `progression.routes.test.ts`, `pve.routes.test.ts`, `ranked.routes.test.ts`).
+- `tests/` : suite Vitest (`auth.crypto.test.ts`, `auth.security.test.ts`, `auth.routes.test.ts`, `progression.routes.test.ts`, `pve.routes.test.ts`, `quests.routes.test.ts`, `ranked.routes.test.ts`).
 
 ### `packages/client`
 - `src/App.tsx` : chef d'orchestre léger (~380 lignes) combinant les hooks métier, la boucle `requestAnimationFrame` et le HUD d'arène.
@@ -88,10 +93,10 @@ slop royale/
 - `src/ui/ArenaSelector.tsx` & `src/ui/OnlineRoomModal.tsx` : sélecteur d'arène pour **Solo vs IA** et **Salon Privé** (hôte modifiable en attente, invité en lecture seule).
 - `src/ui/DeckWorkshop.tsx`, `src/ui/CardsTabView.tsx` & `src/ui/DeckBuilderModal.tsx` : atelier Collection & Decks (cartes verrouillées grisées avec condition, barre de copies `X/Y`, stats scalées par niveau, bouton Améliorer en Or Royal).
 - `src/ui/ChestShelfWidget.tsx`, `src/ui/ChestOpeningModal.tsx` & `src/ui/CurrencyIcons.tsx` : Coffre en Bois Quotidien, réserve de coffres à ouverture instantanée, animation de révélation carte par carte, icônes Or Royal & Cristaux Transcendants.
-- `src/ui/ProfileBanner.tsx`, `src/ui/ProfileTabView.tsx` & `src/ui/AccountAuthModal.tsx` : bandeau profil avec Or Royal, Cristaux et barre XP dans le lobby, vue Profil complète et modal Liaison/Connexion/Édition.
+- `src/ui/ProfileBanner.tsx`, `src/ui/ProfileTabView.tsx`, `src/ui/QuestsBannerWidget.tsx`, `src/ui/QuestsTabView.tsx` & `src/ui/AccountAuthModal.tsx` : bandeau profil avec Or Royal, Cristaux et barre XP dans le lobby, encart Quêtes Royales sous le profil, page dédiée Quêtes (journalières avec timer UTC + exploits permanents), vue Profil complète et modal Liaison/Connexion/Édition.
 - `src/game/ArenaRenderer.ts` : rendu PixiJS 8 de l'arène piloté par `arenaId` (`getArenaDef`), **préchargement lazy** des seules textures de l'arène jouée, rendu thématique `riverKind` (`water`/`lava`/`ice`/`void`), ponts variables (1, 2, 3+) et zones de hazards (`telegraph` + `active`).
 - `src/game/VfxLayer.ts`, `src/game/UnitSpriteFactory.ts`, `src/audio/AudioEngine.ts` : VFX encrés (incluant `hazard_impact`), sprites et foley Web Audio (incluant coffres, améliorations, télégraphes et impacts de hazards).
-- `src/net/apiBase.ts`, `src/net/authApi.ts`, `src/net/progressionApi.ts`, `src/net/rankedApi.ts`, `src/net/MultiplayerClient.ts` & `src/net/StateInterpolator.ts` : API auth/profil/progression/ranked (`credentials: 'include'`), gestion WS room + matchmaking (`quick`/`ranked`), `MATCH_REWARDS`, heartbeat, reconnexion.
+- `src/net/apiBase.ts`, `src/net/authApi.ts`, `src/net/progressionApi.ts`, `src/net/pveApi.ts`, `src/net/questsApi.ts`, `src/net/rankedApi.ts`, `src/net/MultiplayerClient.ts` & `src/net/StateInterpolator.ts` : API auth/profil/progression/pve/quests/ranked (`credentials: 'include'`), gestion WS room + matchmaking (`quick`/`ranked`), `MATCH_REWARDS`, heartbeat, reconnexion.
 - `src/storage/deckStorage.ts` : cache local des 3 slots de decks en `localStorage` (`slop_royale_decks_v1`).
 - `vite.config.ts` : PWA Workbox avec `navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/health/, /^\/auth/]`.
 

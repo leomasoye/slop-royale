@@ -19,6 +19,7 @@ import {
   grantMilestoneChestsForLevelRange,
   isUniqueConstraintError,
 } from '../progression/service.js';
+import { recordMatchQuestProgress } from '../quests/service.js';
 
 interface UserPveRow {
   id: string;
@@ -238,6 +239,16 @@ export async function finalizePveStage(
   const league = getLeagueById(user.league_id);
 
   if (input.winner !== 0) {
+    try {
+      await recordMatchQuestProgress(db, {
+        userId: user.id,
+        mode: 'pve',
+        outcome: 'defeat',
+        now: nowMs,
+      });
+    } catch {
+      // Quest tracking must never fail PvE finalization
+    }
     return {
       matchId,
       alreadyFinalized: false,
@@ -427,6 +438,17 @@ export async function finalizePveStage(
     nextLevel,
     nowMs
   );
+
+  try {
+    await recordMatchQuestProgress(db, {
+      userId: user.id,
+      mode: 'pve',
+      outcome: 'victory',
+      now: nowMs,
+    });
+  } catch {
+    // Quest tracking must never fail PvE finalization
+  }
 
   return {
     matchId,

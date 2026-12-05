@@ -25,6 +25,8 @@ import { LeagueBadge } from './LeagueBadge';
 import { ProfileBanner } from './ProfileBanner';
 import { ProfileTabView } from './ProfileTabView';
 import { PveTabView } from './PveTabView';
+import { QuestsBannerWidget } from './QuestsBannerWidget';
+import { QuestsTabView } from './QuestsTabView';
 import { RankedTabView } from './RankedTabView';
 
 export type OnlineAction =
@@ -115,6 +117,7 @@ export function LobbyOverlay({
   onDismissStoredSession,
 }: LobbyOverlayProps) {
   const [activeTab, setActiveTab] = useState<LobbyTabId>('battle');
+  const [questsReturnTab, setQuestsReturnTab] = useState<'battle' | 'profile'>('battle');
   const [accountModalMode, setAccountModalMode] = useState<AccountModalMode | null>(null);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [searchElapsedSec, setSearchElapsedSec] = useState(0);
@@ -168,6 +171,13 @@ export function LobbyOverlay({
               onOpenProfileTab={() => setActiveTab('profile')}
               onOpenBindModal={() => setAccountModalMode('bind')}
               onOpenLoginModal={() => setAccountModalMode('login')}
+            />
+
+            <QuestsBannerWidget
+              onOpenQuests={() => {
+                setQuestsReturnTab('battle');
+                setActiveTab('quests');
+              }}
             />
 
             <ChestShelfWidget />
@@ -651,7 +661,15 @@ export function LobbyOverlay({
         <ProfileTabView
           activeDeckSlot={activeDeckSlot}
           onOpenAuthModal={(m) => setAccountModalMode(m)}
+          onOpenQuests={() => {
+            setQuestsReturnTab('profile');
+            setActiveTab('quests');
+          }}
         />
+      )}
+
+      {activeTab === 'quests' && (
+        <QuestsTabView onBack={() => setActiveTab(questsReturnTab)} />
       )}
     </LobbyShell>
       {accountModalMode && (

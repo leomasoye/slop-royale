@@ -19,6 +19,7 @@ import { useArenaInput } from './hooks/useArenaInput';
 import { useLocalMatch } from './hooks/useLocalMatch';
 import { useOnlineMatch } from './hooks/useOnlineMatch';
 import { useProfile } from './context/ProfileContext';
+import { reportSoloQuestApi } from './net/questsApi';
 import { AudioToggleButton } from './ui/AudioToggleButton';
 import { CashBar } from './ui/CashBar';
 import { ChestOpeningModal } from './ui/ChestOpeningModal';
@@ -87,6 +88,7 @@ export default function App() {
   const [activeArenaId, setActiveArenaId] = useState<ArenaId>('royal_courtyard');
   const [showEndModal, setShowEndModal] = useState(false);
   const [matchKey, setMatchKey] = useState(0);
+  const reportedSoloMatchKeyRef = useRef<number>(-1);
 
   // Déverrouillage AudioContext dès la première interaction utilisateur
   useEffect(() => {
@@ -357,6 +359,43 @@ export default function App() {
 
     return () => window.clearTimeout(timer);
   }, [hudState.status, hudState.winner, hasTowerExplosion]);
+
+  useEffect(() => {
+    if (
+      mode !== 'solo' ||
+      hudState.status !== 'finished' ||
+      hudState.winner === null ||
+      !profile ||
+      reportedSoloMatchKeyRef.current === matchKey
+    ) {
+      return;
+    }
+    const durationSec = Math.round(gameStateRef.current.elapsed);
+    if (durationSec < 10) return;
+
+    reportedSoloMatchKeyRef.current = matchKey;
+    const outcome =
+      hudState.winner === 0
+        ? 'victory'
+        : hudState.winner === 1
+          ? 'defeat'
+          : 'draw';
+
+    void reportSoloQuestApi({
+      difficulty: localMatch.difficulty,
+      outcome,
+      durationSec,
+    }).catch(() => {
+      // Silent fallback if server is unavailable
+    });
+  }, [
+    mode,
+    hudState.status,
+    hudState.winner,
+    profile,
+    matchKey,
+    localMatch.difficulty,
+  ]);
 
   const { announcement, finalCountdown } = useMatchPhaseAlerts({
     active:

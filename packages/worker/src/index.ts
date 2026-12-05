@@ -10,6 +10,7 @@ import { resolveSession } from './auth/service.js';
 import { allocateRoomCode, type Env } from './env.js';
 import { handleProgressionRequest } from './progression/routes.js';
 import { handlePveRequest } from './pve/routes.js';
+import { handleQuestsRequest } from './quests/routes.js';
 import { handleRankedRequest } from './ranked/routes.js';
 import {
   applySecurityHeaders,
@@ -88,6 +89,11 @@ export default {
     const pveResponse = await handlePveRequest(request, env);
     if (pveResponse) {
       return pveResponse;
+    }
+
+    const questsResponse = await handleQuestsRequest(request, env);
+    if (questsResponse) {
+      return questsResponse;
     }
 
     if (url.pathname === '/health') {

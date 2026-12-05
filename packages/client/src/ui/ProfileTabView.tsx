@@ -13,15 +13,18 @@ import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
 import { LeagueBadge } from './LeagueBadge';
+import { QuestsBannerWidget } from './QuestsBannerWidget';
 
 interface ProfileTabViewProps {
   activeDeckSlot: number;
   onOpenAuthModal: (mode: AccountModalMode) => void;
+  onOpenQuests: () => void;
 }
 
 export function ProfileTabView({
   activeDeckSlot,
   onOpenAuthModal,
+  onOpenQuests,
 }: ProfileTabViewProps) {
   const {
     status,
@@ -266,6 +269,8 @@ export function ProfileTabView({
               </div>
             )}
           </div>
+
+          <QuestsBannerWidget onOpenQuests={onOpenQuests} />
 
           <div className="royal-wood-panel rounded-2xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">

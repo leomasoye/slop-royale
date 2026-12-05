@@ -30,6 +30,7 @@ import {
   type TeamId,
 } from '@slop-royale/shared';
 import { cryptoRng, rollChestRewards } from './loot.js';
+import { recordMatchQuestProgress } from '../quests/service.js';
 
 export type ProgressionServiceResult<T> =
   | { ok: true; value: T }
@@ -1197,6 +1198,17 @@ export async function finalizeMatch(
           ? input.levelCapApplied
           : null,
     };
+
+    try {
+      await recordMatchQuestProgress(db, {
+        userId: p.user.id,
+        mode: input.mode as 'ranked' | 'quick',
+        outcome: p.outcome,
+        now: nowMs,
+      });
+    } catch {
+      // Quest tracking must never fail match finalization
+    }
   }
 
   return {

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { audioEngine } from '../audio/AudioEngine';
 
-export type LobbyTabId = 'battle' | 'cards' | 'pve' | 'ranked' | 'profile';
+export type LobbyTabId = 'battle' | 'cards' | 'pve' | 'ranked' | 'profile' | 'quests';
 
 interface LobbyTabDef {
-  id: LobbyTabId;
+  id: Exclude<LobbyTabId, 'quests'>;
   label: string;
 }
 
@@ -22,7 +22,7 @@ interface LobbyShellProps {
   children: ReactNode;
 }
 
-function TabIcon({ id, active }: { id: LobbyTabId; active: boolean }) {
+function TabIcon({ id, active }: { id: Exclude<LobbyTabId, 'quests'>; active: boolean }) {
   const stroke = active ? '#091428' : '#C8AA6E';
   const accent = active ? '#091428' : '#0AC8B9';
 
