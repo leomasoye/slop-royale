@@ -118,6 +118,13 @@ export function isUnitPoisoned(unit: UnitState): boolean {
   return unit.poisonTimer > 0;
 }
 
+export function isUnitFadingOut(unit: UnitState): boolean {
+  return (
+    (unit.fadeOutTimer ?? 0) > 0 ||
+    (unit.fadeOutDuration !== undefined && (unit.fadeOutTimer ?? 0) <= 0)
+  );
+}
+
 export function isTowerPoisoned(tower: TowerState): boolean {
   return tower.poisonTimer > 0;
 }
@@ -223,11 +230,20 @@ export function createInitialGameState(
   const tower0 =
     arenaMode === 'training'
       ? { ...createTower(0, 1, 0), range: 0 }
-      : createTower(
-          0,
-          options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
-          getTowerDamageForPlayerLevel(playerLevel0)
-        );
+      : pveStage
+        ? {
+            ...createTower(
+              0,
+              options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
+              0
+            ),
+            range: 0,
+          }
+        : createTower(
+            0,
+            options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
+            getTowerDamageForPlayerLevel(playerLevel0)
+          );
   const tower1 = pveStage
     ? { ...createTower(1, 1, 0), hp: 0, range: 0 }
     : arenaMode === 'training'
@@ -262,6 +278,10 @@ export function createInitialGameState(
         bossPhase: 1,
         timeLimitSec: pveStage.timeLimitSec,
         nextWaveIndex: 0,
+        nextWaveCountdown:
+          pveStage.kind === 'wave_defense'
+            ? (pveStage.waves?.[0]?.delaySec ?? 3)
+            : 0,
         waveClearPauseTimer: 0,
         activeSpawnGroups: [],
         bossPhaseTriggered: [false, false],
@@ -592,6 +612,9 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
 export function cleanupDeadUnits(state: GameState): void {
   const survivingUnits: UnitState[] = [];
   for (const u of state.units) {
+    if (u.fadeOutDuration !== undefined && (u.fadeOutTimer ?? 0) <= 0) {
+      continue;
+    }
     if (u.hp <= 0) {
       const def = getCharacterDef(u.defId);
       pushFx(state, {

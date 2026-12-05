@@ -93,6 +93,9 @@ export interface UnitState {
   bossPhase?: 1 | 2 | 3;
   pveStatMult?: number;
   bossSlamCooldown?: number;
+  bossSpikeCooldown?: number;
+  fadeOutTimer?: number;
+  fadeOutDuration?: number;
 }
 
 export interface ProjectileState {
@@ -113,7 +116,8 @@ export interface ProjectileState {
     | 'lantoin_heal'
     | 'lantoin_vortex_orb'
     | 'elza_frost'
-    | 'goblin_spear';
+    | 'goblin_spear'
+    | 'boss_spike';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;

@@ -101,6 +101,7 @@ export interface PveState {
   bossPhase: 1 | 2 | 3;
   timeLimitSec: number;
   nextWaveIndex: number;
+  nextWaveCountdown: number;
   waveClearPauseTimer: number;
   activeSpawnGroups: PveActiveSpawnGroup[];
   bossPhaseTriggered: [boolean, boolean];

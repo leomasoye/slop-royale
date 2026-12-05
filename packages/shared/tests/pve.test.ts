@@ -6,6 +6,8 @@ import {
   getCharacterDef,
   getPveStageDef,
   isPveStageUnlocked,
+  isUnitFadingOut,
+  playCard,
   sanitizeStateForViewer,
   stepSimulation,
   toDisplayState,
@@ -47,6 +49,8 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(state.arenaId).toBe('goblin_glade');
     expect(state.pveState?.kind).toBe('wave_defense');
     expect(state.pveState?.totalWaves).toBe(3);
+    expect(state.towers[0].range).toBe(0);
+    expect(state.towers[0].damage).toBe(0);
     expect(state.towers[1].hp).toBe(0);
 
     // Advance 4.5s to trigger Wave 1
@@ -145,5 +149,98 @@ describe('PvE campaign, wave defense & boss raid', () => {
     const display = toDisplayState(sanitized, 0);
     expect(display.pveState?.stageId).toBe('goblin_glade_5');
     expect(display.pveState?.bossHp).toBeGreaterThan(0);
+  });
+
+  it('waits 5s between waves after clearing enemies and fades out allied troops past the bridge in wave_defense', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'goblin_glade_1',
+    });
+
+    // Advance until Wave 1 finishes spawning and clear all enemies
+    for (let i = 0; i < 160; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.pveState?.currentWave).toBe(1);
+    for (const u of state.units) {
+      if (u.team === 1) u.hp = 0;
+    }
+    stepSimulation(state, 0.05);
+
+    // Inter-wave pause should now be active (~5s)
+    expect(state.pveState?.nextWaveCountdown).toBeGreaterThan(4.5);
+    expect(state.pveState?.currentWave).toBe(1);
+
+    // Deploy an allied troop and place it just past the north end of the bridge
+    state.players[0].cash = 10;
+    const cardId = state.players[0].hand[0]!;
+    expect(playCard(state, 0, cardId, 118, 490)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const ally = state.units.find((u) => u.team === 0);
+    expect(ally).toBeDefined();
+    ally!.y = 370; // past riverYMin (390) - 16 = 374
+    stepSimulation(state, 0.05);
+    expect(isUnitFadingOut(ally!)).toBe(true);
+    expect(ally!.fadeOutTimer).toBeGreaterThan(0);
+
+    // Advance 1s: ally fades out completely without emitting a death FX
+    const deathCountBefore = state.fxEvents.filter((fx) => fx.type === 'death').length;
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.units.some((u) => u.id === ally!.id)).toBe(false);
+    const deathCountAfter = state.fxEvents.filter((fx) => fx.type === 'death').length;
+    expect(deathCountAfter).toBe(deathCountBefore);
+
+    // Advance remaining inter-wave pause until Wave 2 triggers
+    for (let i = 0; i < 80; i++) {
+      stepSimulation(state, 0.05);
+      if (state.pveState?.currentWave === 2) break;
+    }
+    expect(state.pveState?.currentWave).toBe(2);
+  });
+
+  it('does not fade out allied troops crossing the bridge in boss_raid', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'goblin_glade_5',
+    });
+    state.players[0].cash = 10;
+    const cardId = state.players[0].hand[0]!;
+    expect(playCard(state, 0, cardId, 118, 490)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const ally = state.units.find((u) => u.team === 0)!;
+    ally.y = 360;
+    stepSimulation(state, 0.05);
+    expect(isUnitFadingOut(ally)).toBe(false);
+  });
+
+  it('allows Boss Grog to target air units like Drogon and fire boss_spike projectiles at range', () => {
+    const state = createInitialGameState([['drogon', 'tagi', 'leoy', 'aleix'], []], {
+      pveStageId: 'goblin_glade_5',
+      shuffle: false,
+    });
+    const boss = state.units.find((u) => u.isBoss)!;
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'drogon', boss.x, 480)).toBe(true);
+    for (let i = 0; i < 25; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const drogon = state.units.find((u) => u.defId === 'drogon');
+    expect(drogon).toBeDefined();
+    drogon!.y = boss.y + 110;
+    const initialDrogonHp = drogon!.hp;
+
+    let sawSpike = false;
+    for (let i = 0; i < 60; i++) {
+      stepSimulation(state, 0.05);
+      if (state.projectiles.some((p) => p.style === 'boss_spike')) {
+        sawSpike = true;
+      }
+    }
+    expect(sawSpike).toBe(true);
+    expect(drogon!.hp).toBeLessThan(initialDrogonHp);
   });
 });

@@ -7,7 +7,7 @@ import {
 } from '../constants.js';
 import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
-import { isUnitFrozenByTimeStop } from './state.js';
+import { isUnitFadingOut, isUnitFrozenByTimeStop } from './state.js';
 import type { GameState, UnitState } from './types.js';
 
 export function getNavigationTarget(
@@ -72,13 +72,13 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
   const units = state.units;
   for (let i = 0; i < units.length; i++) {
     const a = units[i]!;
-    if (a.hp <= 0) continue;
+    if (a.hp <= 0 || isUnitFadingOut(a)) continue;
     const defA = getCharacterDef(a.defId);
     const aFrozen = isUnitFrozenByTimeStop(state, a);
 
     for (let j = i + 1; j < units.length; j++) {
       const b = units[j]!;
-      if (b.hp <= 0) continue;
+      if (b.hp <= 0 || isUnitFadingOut(b)) continue;
       const defB = getCharacterDef(b.defId);
       if (defA.targeting.layer !== defB.targeting.layer) continue;
 

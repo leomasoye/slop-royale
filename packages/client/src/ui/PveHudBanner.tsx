@@ -80,21 +80,32 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
   }
 
   // Défense par vagues
+  const showWaveCountdown =
+    !pveState.allWavesSpawned && pveState.nextWaveCountdown > 0;
+
   return (
     <>
       <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
         <div className="royal-wood-panel rounded-xl px-3 py-1 flex items-center justify-between gap-2 border border-[#785A28]/80">
-          <div className="flex items-center gap-2">
-            <span className="px-1.5 py-0.5 rounded bg-[#14532D] border border-[#4ADE80]/70 font-royal font-black text-[9.5px] uppercase text-[#DCFCE7]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-1.5 py-0.5 rounded bg-[#14532D] border border-[#4ADE80]/70 font-royal font-black text-[9.5px] uppercase text-[#DCFCE7] shrink-0">
               Vague {Math.max(1, pveState.currentWave)} / {Math.max(1, pveState.totalWaves)}
             </span>
             <span className="text-[11px] font-semibold text-[#F0E6D2] truncate">
               {pveState.title}
             </span>
           </div>
-          <span className="font-royal font-bold text-[10.5px] text-[#FACC15] tabular-nums shrink-0">
-            Gobelins : {pveState.enemiesRemaining}
-          </span>
+          {showWaveCountdown ? (
+            <span className="px-2 py-0.5 rounded bg-[#0A323C] border border-[#0AC8B9]/75 font-royal font-black text-[10px] text-[#67E8F9] tabular-nums shrink-0 animate-pulse">
+              {pveState.currentWave === 0
+                ? `Vague 1 dans ${Math.ceil(pveState.nextWaveCountdown)}s`
+                : `Prochaine vague : ${Math.ceil(pveState.nextWaveCountdown)}s`}
+            </span>
+          ) : (
+            <span className="font-royal font-bold text-[10.5px] text-[#FACC15] tabular-nums shrink-0">
+              Gobelins : {pveState.enemiesRemaining}
+            </span>
+          )}
         </div>
       </div>
 

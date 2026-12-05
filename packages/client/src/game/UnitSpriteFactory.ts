@@ -41,6 +41,7 @@ export interface UnitVisualHandle {
   lastX: number;
   lastY: number;
   lastFacingLeft: boolean;
+  isFadingOut: boolean;
   def: CharacterDef;
 }
 
@@ -735,6 +736,7 @@ export class UnitSpriteFactory {
       lastX: unit.x,
       lastY: unit.y,
       lastFacingLeft: unit.facingLeft,
+      isFadingOut: false,
       def,
     };
   }
@@ -1108,7 +1110,28 @@ export class UnitSpriteFactory {
     // Rendu des états Ultimes (Tagi, Viktor, Aleix, Drogon, Léoy) et stase temporelle
     handle.ultOverlay.clear();
     handle.ultOverlay.visible = false;
-    handle.container.alpha = 1;
+
+    if (
+      unit.fadeOutDuration !== undefined &&
+      unit.fadeOutDuration > 0 &&
+      unit.fadeOutTimer !== undefined
+    ) {
+      const fadeAlpha = Math.max(
+        0,
+        Math.min(1, unit.fadeOutTimer / unit.fadeOutDuration)
+      );
+      handle.container.alpha = fadeAlpha;
+      handle.isFadingOut = true;
+      handle.hpFill.visible = false;
+      handle.hpTrailFill.visible = false;
+      handle.hpShieldFill.visible = false;
+    } else {
+      handle.container.alpha = 1;
+      handle.isFadingOut = false;
+      handle.hpFill.visible = true;
+      handle.hpTrailFill.visible = true;
+      handle.hpShieldFill.visible = true;
+    }
 
     if (unit.isBoss) {
       const phaseColor =

@@ -1580,6 +1580,33 @@ export class VfxLayer {
           ])
           .fill({ color: isPoisonArrow ? 0xd9f99d : 0xe2e8f0 })
           .stroke({ color: isPoisonArrow ? 0x15803d : INK, width: 1.5 });
+      } else if (proj.style === 'boss_spike') {
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 34, proj.y - dy * 34)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xdc2626, width: 10, alpha: 0.48 });
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 24, proj.y - dy * 24)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xfacc15, width: 4.5, alpha: 0.8 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 16,
+            proj.y + dy * 16,
+            proj.x - dx * 10 + nx * 8.5,
+            proj.y - dy * 10 + ny * 8.5,
+            proj.x - dx * 4,
+            proj.y - dy * 4,
+            proj.x - dx * 10 - nx * 8.5,
+            proj.y - dy * 10 - ny * 8.5,
+          ])
+          .fill({ color: 0xcbd5e1 })
+          .stroke({ color: INK, width: 2.6 });
+        this.projectilesGfx
+          .circle(proj.x + dx * 5, proj.y + dy * 5, 3.8)
+          .fill({ color: 0xfef08a });
       } else if (proj.style === 'goblin_spear') {
         const nx = -dy;
         const ny = dx;

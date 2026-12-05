@@ -44,19 +44,56 @@ function getUtcDayStartMs(nowMs = Date.now()): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0);
 }
 
+function isMissingPveTableError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('no such table') && msg.includes('player_pve_progress');
+}
+
+async function ensurePveProgressTable(db: D1Database): Promise<void> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS player_pve_progress (
+        user_id TEXT NOT NULL,
+        stage_id TEXT NOT NULL,
+        best_stars INTEGER NOT NULL DEFAULT 0,
+        best_time_sec INTEGER NOT NULL DEFAULT 0,
+        first_cleared_at INTEGER,
+        clear_count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, stage_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE INDEX IF NOT EXISTS idx_pve_progress_user ON player_pve_progress(user_id)`
+    )
+    .run();
+}
+
 async function loadUserPveProgressRows(
   db: D1Database,
   userId: string
 ): Promise<PveProgressRow[]> {
-  const res = await db
-    .prepare(
-      `SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count
-       FROM player_pve_progress
-       WHERE user_id = ?`
-    )
-    .bind(userId)
-    .all<PveProgressRow>();
-  return res.results ?? [];
+  const query = () =>
+    db
+      .prepare(
+        `SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count
+         FROM player_pve_progress
+         WHERE user_id = ?`
+      )
+      .bind(userId)
+      .all<PveProgressRow>();
+
+  try {
+    const res = await query();
+    return res.results ?? [];
+  } catch (err) {
+    if (!isMissingPveTableError(err)) throw err;
+    await ensurePveProgressTable(db);
+    const res = await query();
+    return res.results ?? [];
+  }
 }
 
 async function countTodayPveRepeatRewards(
@@ -235,14 +272,24 @@ export async function finalizePveStage(
   const stars = Math.max(1, computePveStars(stage, input.finishedState));
   const durationSec = Math.max(1, Math.round(input.finishedState.elapsed));
 
-  const existingProgress = await db
-    .prepare(
-      `SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count
-       FROM player_pve_progress
-       WHERE user_id = ? AND stage_id = ?`
-    )
-    .bind(user.id, stage.id)
-    .first<PveProgressRow>();
+  const queryProgress = () =>
+    db
+      .prepare(
+        `SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count
+         FROM player_pve_progress
+         WHERE user_id = ? AND stage_id = ?`
+      )
+      .bind(user.id, stage.id)
+      .first<PveProgressRow>();
+
+  let existingProgress: PveProgressRow | null = null;
+  try {
+    existingProgress = await queryProgress();
+  } catch (err) {
+    if (!isMissingPveTableError(err)) throw err;
+    await ensurePveProgressTable(db);
+    existingProgress = await queryProgress();
+  }
 
   const isFirstClear =
     !existingProgress || existingProgress.first_cleared_at === null;

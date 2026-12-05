@@ -88,6 +88,7 @@ function drawTowerCracks(gfx: PIXI.Graphics, progress: number, radius: number): 
 
 interface TowerVisual {
   container: PIXI.Container;
+  hudContainer: PIXI.Container;
   intactGroup: PIXI.Container;
   rubbleGroup: PIXI.Container;
   rubbleEmber: PIXI.Graphics;
@@ -898,6 +899,7 @@ export class ArenaRenderer {
     this.towerHudLayer.addChild(hudContainer);
     return {
       container,
+      hudContainer,
       intactGroup,
       rubbleGroup,
       rubbleEmber,
@@ -1193,6 +1195,7 @@ export class ArenaRenderer {
   }
 
   sync(state: GameState, dt: number): void {
+    if (!this.app) return;
     const frozenByHitstop = this.hitstopTimer > 0;
     if (frozenByHitstop) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -1305,9 +1308,11 @@ export class ArenaRenderer {
 
       if (i === 1 && state.pveState) {
         visual.container.visible = false;
+        visual.hudContainer.visible = false;
         continue;
       }
       visual.container.visible = true;
+      visual.hudContainer.visible = true;
 
       const teamId = i as 0 | 1;
       const shouldExplode = tower.hp <= 0;
@@ -1830,7 +1835,7 @@ export class ArenaRenderer {
     for (const [id, handle] of this.unitHandles) {
       if (!activeIds.has(id)) {
         // Projection de mort cartoon (fantôme éjecté 0.28s)
-        if (!frozenByHitstop && handle.container.alpha > 0.05) {
+        if (!frozenByHitstop && !handle.isFadingOut && handle.container.alpha > 0.05) {
           while (this.deathGhosts.length >= MAX_DEATH_GHOSTS) {
             const old = this.deathGhosts.shift();
             old?.display.destroy({ children: true });

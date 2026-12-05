@@ -5,6 +5,8 @@ import { nextHazardRandom } from './hazards.js';
 import { pushFx, spawnPveUnit } from './state.js';
 import type { GameState } from './types.js';
 
+export const PVE_INTER_WAVE_DELAY_SEC = 5.0;
+
 function resolveLaneX(
   state: GameState,
   lane: PveLane,
@@ -77,16 +79,28 @@ export function stepWaveDirector(state: GameState, dt: number): void {
     const aliveEnemies = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
     const noActiveSpawns = pve.activeSpawnGroups.length === 0;
 
-    if (state.elapsed >= nextWave.delaySec) {
-      triggerWave(state, nextWave);
-    } else if (pve.nextWaveIndex > 0 && noActiveSpawns && aliveEnemies === 0) {
-      pve.waveClearPauseTimer += dt;
-      if (pve.waveClearPauseTimer >= 2.0) {
+    if (pve.nextWaveIndex === 0) {
+      pve.nextWaveCountdown = Math.max(0, pve.nextWaveCountdown - dt);
+      if (pve.nextWaveCountdown <= 0) {
+        triggerWave(state, nextWave);
+      }
+    } else if (noActiveSpawns && aliveEnemies === 0) {
+      if (pve.waveClearPauseTimer === 0) {
+        pve.waveClearPauseTimer = 1;
+        pve.nextWaveCountdown = PVE_INTER_WAVE_DELAY_SEC;
+      } else {
+        pve.nextWaveCountdown = Math.max(0, pve.nextWaveCountdown - dt);
+      }
+      if (pve.nextWaveCountdown <= 0) {
+        pve.waveClearPauseTimer = 0;
         triggerWave(state, nextWave);
       }
     } else {
       pve.waveClearPauseTimer = 0;
+      pve.nextWaveCountdown = 0;
     }
+  } else {
+    pve.nextWaveCountdown = 0;
   }
 
   const stillActive = [];

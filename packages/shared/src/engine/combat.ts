@@ -10,6 +10,7 @@ import { getScaledCharacterStats } from '../progression/scaling.js';
 import {
   applySlow,
   ensureUnitStats,
+  isUnitFadingOut,
   isUnitStealthed,
   pushFx,
 } from './state.js';
@@ -112,6 +113,22 @@ export function acquireUnitTarget(
           isTower: false,
         };
       }
+      if (state.pveState.kind === 'wave_defense') {
+        const bridges = getArenaDef(state.arenaId).bridges;
+        let nearest = bridges[0];
+        for (const b of bridges) {
+          if (!nearest || Math.abs(unit.x - b.x) < Math.abs(unit.x - nearest.x)) {
+            nearest = b;
+          }
+        }
+        return {
+          id: 'retreat_north',
+          x: nearest?.x ?? 270,
+          y: 260,
+          radius: 10,
+          isTower: false,
+        };
+      }
     }
     return enemyTowerTarget;
   }
@@ -145,7 +162,14 @@ export function acquireUnitTarget(
   let bestScore = Number.POSITIVE_INFINITY;
 
   for (const other of state.units) {
-    if (other.team !== enemyTeam || other.hp <= 0 || isUnitStealthed(other)) continue;
+    if (
+      other.team !== enemyTeam ||
+      other.hp <= 0 ||
+      isUnitStealthed(other) ||
+      isUnitFadingOut(other)
+    ) {
+      continue;
+    }
     const otherDef = getCharacterDef(other.defId);
     if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
       continue;
@@ -159,7 +183,8 @@ export function acquireUnitTarget(
     if (dist > maxAggro) continue;
 
     // Légère préférence pour la cible actuelle pour éviter les changements incessants
-    const score = unit.targetId === other.id ? dist - 14 : dist;
+    const stickyBonus = unit.isBoss ? 45 : 14;
+    const score = unit.targetId === other.id ? dist - stickyBonus : dist;
     if (score < bestScore) {
       bestScore = score;
       bestTarget = {
@@ -201,10 +226,10 @@ export function acquireUnitTarget(
         }
       }
       return {
-        id: 'rally_point',
+        id: 'retreat_north',
         x: nearest?.x ?? 270,
-        y: 335,
-        radius: 8,
+        y: 260,
+        radius: 10,
         isTower: false,
       };
     }
@@ -240,7 +265,8 @@ export function acquireHealTarget(
       other.team !== unit.team ||
       other.id === unit.id ||
       other.hp <= 0 ||
-      other.hp >= other.maxHp
+      other.hp >= other.maxHp ||
+      isUnitFadingOut(other)
     ) {
       continue;
     }
@@ -291,7 +317,8 @@ export function findSecondaryTargetsInRange(
       other.team !== enemyTeam ||
       other.hp <= 0 ||
       other.id === primaryTargetId ||
-      isUnitStealthed(other)
+      isUnitStealthed(other) ||
+      isUnitFadingOut(other)
     ) {
       continue;
     }
@@ -823,6 +850,31 @@ export function stepUnitDash(
   return true;
 }
 
+export function fireBossSpike(
+  state: GameState,
+  boss: UnitState,
+  target: ResolvedTarget,
+  effDamage: number
+): void {
+  const shotAngle = Math.atan2(target.y - boss.y, target.x - boss.x);
+  state.projectiles.push({
+    id: `p_${state.nextEntityId++}`,
+    team: boss.team,
+    sourceKind: 'unit',
+    sourceDefId: boss.defId,
+    style: 'boss_spike',
+    x: boss.x + Math.cos(shotAngle) * 14,
+    y: boss.y - 22 + Math.sin(shotAngle) * 14,
+    targetX: target.x,
+    targetY: target.y,
+    targetId: target.id,
+    speed: 290,
+    damage: Math.max(1, Math.round(effDamage * 0.72)),
+    splashRadius: 28,
+    targetFilter: 'all',
+  });
+}
+
 export function stepUnitInRangeAttack(
   state: GameState,
   unit: UnitState,
@@ -1023,6 +1075,41 @@ export function stepUnitInRangeAttack(
           };
           state.projectiles.push(proj);
         }
+      } else if (unit.isBoss && !target.isTower) {
+        const targetUnit = state.units.find((u) => u.id === target.id);
+        const targetIsAir = targetUnit
+          ? getCharacterDef(targetUnit.defId).targeting.layer === 'air'
+          : false;
+        const distNow = Math.max(
+          0,
+          Math.hypot(target.x - unit.x, target.y - unit.y) -
+            target.radius -
+            def.stats.hitRadius
+        );
+        if (targetIsAir || distNow > def.stats.range + 6) {
+          fireBossSpike(state, unit, target, effDamage);
+        } else {
+          const impactX =
+            centerDist > 0.001
+              ? target.x - (dxTarget / centerDist) * (target.radius * 0.45)
+              : target.x;
+          const impactY =
+            centerDist > 0.001
+              ? target.y - (dyTarget / centerDist) * (target.radius * 0.45)
+              : target.y;
+          applyDamage(
+            state,
+            unit.team,
+            target.id,
+            impactX,
+            impactY,
+            effDamage,
+            def.behaviors?.splashRadius ?? 0,
+            def.targeting.targets,
+            unit.defId,
+            { isProjectile: false }
+          );
+        }
       } else {
         let finalDamage = effDamage;
         const ramp = def.behaviors?.rampDamage;
@@ -1072,6 +1159,7 @@ export function stepTowers(state: GameState, dt: number): void {
   for (const tower of state.towers) {
     if (tower.hp <= 0) continue;
     if (state.arenaMode === 'training' && tower.team === 0) continue;
+    if (state.pveState) continue;
 
     if (tower.poisonTimer > 0 && tower.poisonTeam !== null) {
       tower.poisonTimer = Math.max(0, tower.poisonTimer - dt);
@@ -1105,7 +1193,7 @@ export function stepTowers(state: GameState, dt: number): void {
     let nearestDist = Number.POSITIVE_INFINITY;
 
     for (const u of state.units) {
-      if (u.team !== enemyTeam || u.hp <= 0 || isUnitStealthed(u)) continue;
+      if (u.team !== enemyTeam || u.hp <= 0 || isUnitStealthed(u) || isUnitFadingOut(u)) continue;
       const def = getCharacterDef(u.defId);
       const dist = Math.hypot(u.x - tower.x, u.y - tower.y) - def.stats.hitRadius;
       if (dist <= tower.range && dist < nearestDist) {

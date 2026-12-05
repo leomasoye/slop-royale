@@ -5,6 +5,7 @@ import { getScaledCharacterStats } from '../progression/scaling.js';
 import {
   acquireHealTarget,
   acquireUnitTarget,
+  fireBossSpike,
   stepProjectiles,
   stepTowers,
   stepUnitDash,
@@ -20,6 +21,7 @@ import {
 import {
   cleanupDeadUnits,
   isUnitDrogonInferno,
+  isUnitFadingOut,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
   stepPendingDeploys,
@@ -42,6 +44,7 @@ export {
   isInsideDeployZone,
   isTowerPoisoned,
   isUnitDrogonInferno,
+  isUnitFadingOut,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
   isUnitPoisoned,
@@ -89,14 +92,38 @@ export function stepSimulation(state: GameState, dt: number): void {
   // 2. Déploiements en attente (les cartes posées pendant l'arrêt du temps se matérialisent puis sont figées)
   stepPendingDeploys(state, clampedDt);
 
-  const arenaSlowMult = getArenaDef(state.arenaId).globalSlowFactor ?? 1;
+  const arenaDef = getArenaDef(state.arenaId);
+  const arenaSlowMult = arenaDef.globalSlowFactor ?? 1;
+  const isWaveDefense = state.pveState?.kind === 'wave_defense';
+  const bridgeExitY = arenaDef.riverYMin - 16;
 
   // 3. Ciblage, combat et déplacement des unités
   for (const unit of state.units) {
-    if (unit.hp <= 0) continue;
+    if (unit.hp <= 0 && !isUnitFadingOut(unit)) continue;
 
     unit.hitFlash = Math.max(0, unit.hitFlash - clampedDt);
     unit.spawnAge += clampedDt;
+
+    if (isWaveDefense && unit.team === 0 && unit.fadeOutDuration === undefined && unit.y < bridgeExitY) {
+      unit.fadeOutDuration = 0.85;
+      unit.fadeOutTimer = 0.85;
+      unit.isWindingUp = false;
+      unit.windupTimer = 0;
+      unit.tauntTimer = 0;
+      unit.tauntTargetId = null;
+      unit.targetId = null;
+    }
+
+    if (unit.fadeOutDuration !== undefined) {
+      const defFade = getCharacterDef(unit.defId);
+      unit.fadeOutTimer = Math.max(0, (unit.fadeOutTimer ?? 0) - clampedDt);
+      unit.vx = 0;
+      unit.vy = -defFade.stats.moveSpeed * 0.55;
+      unit.y += unit.vy * clampedDt;
+      unit.animState = 'walk';
+      unit.facingUp = true;
+      continue;
+    }
 
     if (isUnitFrozenByTimeStop(state, unit)) {
       unit.vx = 0;
@@ -105,6 +132,7 @@ export function stepSimulation(state: GameState, dt: number): void {
     }
 
     unit.attackCooldown = Math.max(0, unit.attackCooldown - clampedDt);
+    unit.bossSpikeCooldown = Math.max(0, (unit.bossSpikeCooldown ?? 0) - clampedDt);
     unit.ultTimer = Math.max(0, unit.ultTimer - clampedDt);
     if (unit.ultTimer <= 0 && unit.shieldHp > 0) {
       unit.shieldHp = 0;
@@ -159,9 +187,19 @@ export function stepSimulation(state: GameState, dt: number): void {
     const dyTarget = target.y - unit.y;
     const centerDist = Math.hypot(dxTarget, dyTarget);
     const effectiveDist = Math.max(0, centerDist - target.radius - def.stats.hitRadius);
+    const bossTargetIsAir =
+      Boolean(unit.isBoss) &&
+      !target.isTower &&
+      state.units.some(
+        (u) =>
+          u.id === target.id &&
+          getCharacterDef(u.defId).targeting.layer === 'air'
+      );
     const effectiveRange = healTarget
       ? (def.behaviors?.healRange ?? def.stats.range)
-      : def.stats.range;
+      : bossTargetIsAir
+        ? 300
+        : def.stats.range;
 
     if (
       stepUnitPounce(
@@ -181,7 +219,11 @@ export function stepSimulation(state: GameState, dt: number): void {
       continue;
     }
 
-    if (target.id !== 'rally_point' && effectiveDist <= effectiveRange) {
+    if (
+      target.id !== 'rally_point' &&
+      target.id !== 'retreat_north' &&
+      effectiveDist <= effectiveRange
+    ) {
       unit.pounceWalkTimer = 0;
       if (unit.defId === 'antonn' && unit.ultAntonnReady) {
         unit.ultAntonnReady = false;
@@ -207,6 +249,19 @@ export function stepSimulation(state: GameState, dt: number): void {
     }
 
     // Hors de portée : annule un windup interrompu et marche vers la cible
+    if (
+      unit.isBoss &&
+      !target.isTower &&
+      target.id !== 'rally_point' &&
+      target.id !== 'retreat_north' &&
+      effectiveDist <= 300 &&
+      (unit.bossSpikeCooldown ?? 0) <= 0
+    ) {
+      fireBossSpike(state, unit, target, effDamage);
+      unit.bossSpikeCooldown =
+        unit.bossPhase === 3 ? 1.4 : unit.bossPhase === 2 ? 1.75 : 2.1;
+    }
+
     stepUnitMovement(
       state,
       unit,
