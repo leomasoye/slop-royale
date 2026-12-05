@@ -1,0 +1,413 @@
+import {
+  PVE_CHAPTERS,
+  PVE_DAILY_REPEAT_REWARD_CAP,
+  PVE_STAGES,
+  computePveStars,
+  getLeagueById,
+  getPlayerLevelFromXp,
+  getPveStageDef,
+  isPveStageUnlocked,
+  type GameState,
+  type MatchRewardPayload,
+  type PlayerChestState,
+  type PveStageProgress,
+  type PveStagesResponse,
+  type TeamId,
+} from '@slop-royale/shared';
+import {
+  grantChest,
+  grantMilestoneChestsForLevelRange,
+  isUniqueConstraintError,
+} from '../progression/service.js';
+
+interface UserPveRow {
+  id: string;
+  trophies: number;
+  league_id: string;
+  xp: number;
+  level: number;
+  royal_gold: number;
+  transcendent_crystals: number;
+}
+
+interface PveProgressRow {
+  user_id: string;
+  stage_id: string;
+  best_stars: number;
+  best_time_sec: number;
+  first_cleared_at: number | null;
+  clear_count: number;
+}
+
+function getUtcDayStartMs(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0);
+}
+
+async function loadUserPveProgressRows(
+  db: D1Database,
+  userId: string
+): Promise<PveProgressRow[]> {
+  const res = await db
+    .prepare(
+      `SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count
+       FROM player_pve_progress
+       WHERE user_id = ?`
+    )
+    .bind(userId)
+    .all<PveProgressRow>();
+  return res.results ?? [];
+}
+
+async function countTodayPveRepeatRewards(
+  db: D1Database,
+  userId: string,
+  nowMs: number
+): Promise<number> {
+  const dayStart = getUtcDayStartMs(nowMs);
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS cnt
+       FROM reward_ledger
+       WHERE user_id = ? AND reason = 'pve_repeat' AND created_at >= ?`
+    )
+    .bind(userId, dayStart)
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0);
+}
+
+export async function getPlayerPveStages(
+  db: D1Database,
+  userId: string | null,
+  nowMs = Date.now()
+): Promise<PveStagesResponse> {
+  const progressByStage = new Map<string, PveStageProgress>();
+  const clearedIds = new Set<string>();
+  let repeatUsedToday = 0;
+
+  if (userId) {
+    const [rows, usedCount] = await Promise.all([
+      loadUserPveProgressRows(db, userId),
+      countTodayPveRepeatRewards(db, userId, nowMs),
+    ]);
+    repeatUsedToday = usedCount;
+    for (const r of rows) {
+      progressByStage.set(r.stage_id, {
+        stageId: r.stage_id,
+        bestStars: r.best_stars,
+        bestTimeSec: r.best_time_sec,
+        firstClearedAt: r.first_cleared_at ?? null,
+        clearCount: r.clear_count,
+      });
+      if (r.first_cleared_at !== null || r.clear_count > 0) {
+        clearedIds.add(r.stage_id);
+      }
+    }
+  }
+
+  let totalStars = 0;
+  const stages = PVE_STAGES.map((stage) => {
+    const prog = progressByStage.get(stage.id);
+    const bestStars = prog?.bestStars ?? 0;
+    const cleared = Boolean(prog && (prog.firstClearedAt !== null || prog.clearCount > 0));
+    totalStars += bestStars;
+    return {
+      ...stage,
+      unlocked: isPveStageUnlocked(stage.id, clearedIds),
+      cleared,
+      bestStars,
+      bestTimeSec: prog?.bestTimeSec ?? 0,
+      clearCount: prog?.clearCount ?? 0,
+    };
+  });
+
+  return {
+    chapters: PVE_CHAPTERS,
+    stages,
+    totalStars,
+    maxStars: PVE_STAGES.length * 3,
+    repeatRewardsRemainingToday: Math.max(
+      0,
+      PVE_DAILY_REPEAT_REWARD_CAP - repeatUsedToday
+    ),
+    dailyRepeatRewardCap: PVE_DAILY_REPEAT_REWARD_CAP,
+  };
+}
+
+export async function canUserStartPveStage(
+  db: D1Database,
+  userId: string,
+  stageId: string
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const stage = getPveStageDef(stageId);
+  if (!stage) {
+    return { ok: false, status: 400, error: 'Niveau PvE introuvable.' };
+  }
+  const rows = await loadUserPveProgressRows(db, userId);
+  const clearedIds = new Set(
+    rows
+      .filter((r) => r.first_cleared_at !== null || r.clear_count > 0)
+      .map((r) => r.stage_id)
+  );
+  if (!isPveStageUnlocked(stage.id, clearedIds)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Termine d’abord le niveau précédent pour débloquer celui-ci.',
+    };
+  }
+  return { ok: true };
+}
+
+export interface FinalizePveInput {
+  roomCode: string;
+  matchSeq: number;
+  userId: string | null;
+  stageId: string;
+  winner: TeamId | 'draw';
+  finishedState: GameState;
+  now?: number;
+}
+
+export interface FinalizePveResult {
+  matchId: string;
+  alreadyFinalized: boolean;
+  reward: MatchRewardPayload | null;
+}
+
+export async function finalizePveStage(
+  db: D1Database,
+  input: FinalizePveInput
+): Promise<FinalizePveResult> {
+  const nowMs = input.now ?? Date.now();
+  const matchId = `pve-match:${input.roomCode.toUpperCase()}:${input.matchSeq}`;
+  const stage = getPveStageDef(input.stageId);
+  if (!stage || !input.userId) {
+    return { matchId, alreadyFinalized: false, reward: null };
+  }
+
+  const user = await db
+    .prepare(
+      `SELECT id, trophies, league_id, xp, level, royal_gold, transcendent_crystals
+       FROM users WHERE id = ?`
+    )
+    .bind(input.userId)
+    .first<UserPveRow>();
+
+  if (!user) {
+    return { matchId, alreadyFinalized: false, reward: null };
+  }
+
+  const league = getLeagueById(user.league_id);
+
+  if (input.winner !== 0) {
+    return {
+      matchId,
+      alreadyFinalized: false,
+      reward: {
+        matchId,
+        mode: 'pve',
+        arenaId: stage.arenaId,
+        outcome: 'defeat',
+        trophyDelta: 0,
+        previousTrophies: user.trophies,
+        newTrophies: user.trophies,
+        previousLeagueId: league.id,
+        newLeagueId: league.id,
+        promoted: false,
+        promotionCrystals: 0,
+        royalGold: 0,
+        xp: 0,
+        leveledUpPlayer: false,
+        newPlayerLevel: user.level,
+        grantedChest: null,
+        grantedMilestoneChests: [],
+        dailyCapReached: false,
+        levelCapApplied: null,
+        pveStageId: stage.id,
+        pveStars: 0,
+        pveIsFirstClear: false,
+        transcendentCrystals: 0,
+      },
+    };
+  }
+
+  const stars = Math.max(1, computePveStars(stage, input.finishedState));
+  const durationSec = Math.max(1, Math.round(input.finishedState.elapsed));
+
+  const existingProgress = await db
+    .prepare(
+      `SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count
+       FROM player_pve_progress
+       WHERE user_id = ? AND stage_id = ?`
+    )
+    .bind(user.id, stage.id)
+    .first<PveProgressRow>();
+
+  const isFirstClear =
+    !existingProgress || existingProgress.first_cleared_at === null;
+
+  let royalGold = 0;
+  let transcendentCrystals = 0;
+  let xp = 0;
+  let dailyCapReached = false;
+
+  if (isFirstClear) {
+    royalGold = stage.firstClearRewards.royalGold;
+    transcendentCrystals = stage.firstClearRewards.transcendentCrystals;
+    xp = stage.firstClearRewards.xp;
+  } else {
+    const usedToday = await countTodayPveRepeatRewards(db, user.id, nowMs);
+    if (usedToday < PVE_DAILY_REPEAT_REWARD_CAP) {
+      royalGold = stage.repeatRewards.royalGold;
+      xp = stage.repeatRewards.xp;
+    } else {
+      dailyCapReached = true;
+    }
+  }
+
+  const nextGold = user.royal_gold + royalGold;
+  const nextCrystals = user.transcendent_crystals + transcendentCrystals;
+  const nextXp = user.xp + xp;
+  const nextLevel = getPlayerLevelFromXp(nextXp);
+
+  const batch: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO reward_ledger (
+          idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        matchId,
+        user.id,
+        isFirstClear ? 'pve_first_clear_match' : 'pve_repeat',
+        royalGold,
+        transcendentCrystals,
+        xp,
+        JSON.stringify({ stageId: stage.id, stars, durationSec, isFirstClear }),
+        nowMs
+      ),
+  ];
+
+  if (isFirstClear) {
+    batch.push(
+      db
+        .prepare(
+          `INSERT INTO reward_ledger (
+            idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+          ) VALUES (?, ?, 'pve_first_clear', ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          `pve-first-clear:${user.id}:${stage.id}`,
+          user.id,
+          royalGold,
+          transcendentCrystals,
+          xp,
+          JSON.stringify({ stageId: stage.id }),
+          nowMs
+        )
+    );
+  }
+
+  if (!existingProgress) {
+    batch.push(
+      db
+        .prepare(
+          `INSERT INTO player_pve_progress (
+            user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count
+          ) VALUES (?, ?, ?, ?, ?, 1)`
+        )
+        .bind(user.id, stage.id, stars, durationSec, nowMs)
+    );
+  } else {
+    const bestStars = Math.max(existingProgress.best_stars, stars);
+    const bestTimeSec =
+      existingProgress.best_time_sec > 0
+        ? Math.min(existingProgress.best_time_sec, durationSec)
+        : durationSec;
+    batch.push(
+      db
+        .prepare(
+          `UPDATE player_pve_progress
+           SET best_stars = ?, best_time_sec = ?,
+               first_cleared_at = COALESCE(first_cleared_at, ?),
+               clear_count = clear_count + 1
+           WHERE user_id = ? AND stage_id = ?`
+        )
+        .bind(bestStars, bestTimeSec, nowMs, user.id, stage.id)
+    );
+  }
+
+  batch.push(
+    db
+      .prepare(
+        `UPDATE users
+         SET royal_gold = ?, transcendent_crystals = ?, xp = ?, level = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(nextGold, nextCrystals, nextXp, nextLevel, nowMs, user.id)
+  );
+
+  try {
+    await db.batch(batch);
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return { matchId, alreadyFinalized: true, reward: null };
+    }
+    throw err;
+  }
+
+  let grantedChest: PlayerChestState | null = null;
+  if (isFirstClear && stage.firstClearRewards.chestTier) {
+    const chestRes = await grantChest(
+      db,
+      user.id,
+      stage.firstClearRewards.chestTier,
+      `pve_first_clear:${stage.id}`,
+      `pve-chest:${user.id}:${stage.id}`,
+      nowMs
+    );
+    if (chestRes.granted && chestRes.chest) {
+      grantedChest = chestRes.chest;
+    }
+  }
+
+  const grantedMilestoneChests = await grantMilestoneChestsForLevelRange(
+    db,
+    user.id,
+    user.level,
+    nextLevel,
+    nowMs
+  );
+
+  return {
+    matchId,
+    alreadyFinalized: false,
+    reward: {
+      matchId,
+      mode: 'pve',
+      arenaId: stage.arenaId,
+      outcome: 'victory',
+      trophyDelta: 0,
+      previousTrophies: user.trophies,
+      newTrophies: user.trophies,
+      previousLeagueId: league.id,
+      newLeagueId: league.id,
+      promoted: false,
+      promotionCrystals: 0,
+      royalGold,
+      xp,
+      leveledUpPlayer: nextLevel > user.level,
+      newPlayerLevel: nextLevel,
+      grantedChest,
+      grantedMilestoneChests,
+      dailyCapReached,
+      levelCapApplied: null,
+      pveStageId: stage.id,
+      pveStars: stars,
+      pveIsFirstClear: isFirstClear,
+      transcendentCrystals,
+    },
+  };
+}

@@ -5,6 +5,7 @@ import {
   type GameState,
   type MatchStatus,
   type PlayerMatchStats,
+  type PveState,
   type TeamId,
   type TimeStopState,
 } from '@slop-royale/shared';
@@ -31,6 +32,7 @@ export interface HudSnapshot {
   ultimates: UltimateHudItem[];
   myStats: PlayerMatchStats;
   enemyStats: PlayerMatchStats;
+  pveState: PveState | null;
 }
 
 export function extractHud(state: GameState): HudSnapshot {
@@ -81,5 +83,6 @@ export function extractHud(state: GameState): HudSnapshot {
     ultimates,
     myStats: player.stats,
     enemyStats: state.players[1].stats,
+    pveState: state.pveState ?? null,
   };
 }

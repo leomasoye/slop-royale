@@ -9,6 +9,7 @@ import {
   getAllCharacters,
   getArenaDef,
   getCharacterDef,
+  getPveEnemyDefs,
   isInsideDeployZone,
   isTowerPoisoned,
   isUnitFrozenByTimeStop,
@@ -243,7 +244,11 @@ export class ArenaRenderer {
       theme.towerRedUrl,
     ].filter((u): u is string => Boolean(u));
 
-    const unitUrls = getAllCharacters().flatMap((c) =>
+    const unitDefs =
+      this.arenaId === 'goblin_glade'
+        ? [...getAllCharacters(), ...getPveEnemyDefs()]
+        : getAllCharacters();
+    const unitUrls = unitDefs.flatMap((c) =>
       [c.visuals.spriteUrl, c.visuals.spriteFrontUrl, c.visuals.spriteBackUrl].filter(
         (u): u is string => Boolean(u)
       )
@@ -1298,6 +1303,12 @@ export class ArenaRenderer {
       const visual = this.towerVisuals[i];
       if (!visual) continue;
 
+      if (i === 1 && state.pveState) {
+        visual.container.visible = false;
+        continue;
+      }
+      visual.container.visible = true;
+
       const teamId = i as 0 | 1;
       const shouldExplode = tower.hp <= 0;
 
@@ -2069,6 +2080,7 @@ export class ArenaRenderer {
         meteor_strike: { main: 0xef4444, accent: 0xfacc15 },
         frost_storm: { main: 0x38bdf8, accent: 0xe0f2fe },
         arcane_lightning: { main: 0xa855f7, accent: 0x0ac8b9 },
+        boss_slam: { main: 0xef4444, accent: 0xfacc15 },
       } as const;
       const palette = colorMap[h.kind];
 

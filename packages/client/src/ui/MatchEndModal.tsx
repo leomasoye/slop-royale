@@ -6,6 +6,7 @@ import {
   type MatchRewardPayload,
   type PlayerChestState,
   type PlayerMatchStats,
+  type PveState,
   type RoomMode,
   type TeamId,
 } from '@slop-royale/shared';
@@ -93,6 +94,10 @@ interface MatchEndModalProps {
   openingChestId?: string | null;
   onOpenRewardChest?: (chest: PlayerChestState) => void;
   onQueueRankedAgain?: () => void;
+  pveState?: PveState | null;
+  nextPveStageId?: string | null;
+  onRetryPveStage?: () => void;
+  onNextPveStage?: (stageId: string) => void;
   myRematchVoted?: boolean;
   opponentRematchVoted?: boolean;
   opponentConnected?: boolean;
@@ -136,6 +141,10 @@ export function MatchEndModal({
   openingChestId = null,
   onOpenRewardChest,
   onQueueRankedAgain,
+  pveState = null,
+  nextPveStageId = null,
+  onRetryPveStage,
+  onNextPveStage,
   myRematchVoted = false,
   opponentRematchVoted = false,
   opponentConnected = true,
@@ -145,7 +154,9 @@ export function MatchEndModal({
   const isVictory = winner === 0;
   const isDraw = winner === 'draw';
   const isRankedMatch = isOnline && roomMode === 'ranked';
-  const isRewardEligibleOnline = isOnline && (roomMode === 'ranked' || roomMode === 'quick');
+  const isPveMatch = isOnline && (roomMode === 'pve' || Boolean(pveState));
+  const isRewardEligibleOnline =
+    isOnline && (roomMode === 'ranked' || roomMode === 'quick' || roomMode === 'pve');
   const [barsReady, setBarsReady] = useState(false);
   const [mvpRevealed, setMvpRevealed] = useState(false);
   const [unitMetric, setUnitMetric] = useState<'damage' | 'tanked' | 'heal'>('damage');
@@ -181,27 +192,39 @@ export function MatchEndModal({
         : 'DÉFAITE';
   const subtitle = isTraining
     ? `La tour d'entraînement (${enemyMaxHp.toLocaleString('fr-FR')} PV) s'est effondrée !`
-    : isVictory
-      ? endedByTimeout
-        ? 'Temps écoulé — ton donjon conserve plus de PV.'
-        : 'Le donjon adverse s’effondre dans la lueur arcanique.'
-      : isDraw
-        ? 'Temps écoulé — égalité parfaite entre les deux bastions.'
-        : endedByTimeout
-          ? 'Temps écoulé — le donjon adverse conserve plus de PV.'
-          : 'Ton donjon est tombé. Rassemble tes forces !';
+    : isPveMatch
+      ? isVictory
+        ? pveState?.kind === 'boss_raid'
+          ? 'Grog, Roi des Gobelins est vaincu dans sa clairière !'
+          : 'Toutes les vagues gobelines ont été repoussées !'
+        : myHp <= 0
+          ? 'Ton donjon est tombé face à la horde gobeline !'
+          : 'Temps écoulé avant la défaite du Roi Gobelin !'
+      : isVictory
+        ? endedByTimeout
+          ? 'Temps écoulé — ton donjon conserve plus de PV.'
+          : 'Le donjon adverse s’effondre dans la lueur arcanique.'
+        : isDraw
+          ? 'Temps écoulé — égalité parfaite entre les deux bastions.'
+          : endedByTimeout
+            ? 'Temps écoulé — le donjon adverse conserve plus de PV.'
+            : 'Ton donjon est tombé. Rassemble tes forces !';
 
   const rematchLabel = isTraining
     ? 'Recommencer'
-    : isRankedMatch
-      ? 'Nouveau Classé'
-      : !isOnline
-        ? 'Revanche'
-        : myRematchVoted
-          ? 'En attente (1/2)…'
-          : opponentRematchVoted
-            ? 'Accepter (1/2)'
-            : 'Revanche';
+    : isPveMatch
+      ? isVictory && nextPveStageId && onNextPveStage
+        ? 'Niveau Suivant'
+        : 'Rejouer'
+      : isRankedMatch
+        ? 'Nouveau Classé'
+        : !isOnline
+          ? 'Revanche'
+          : myRematchVoted
+            ? 'En attente (1/2)…'
+            : opponentRematchVoted
+              ? 'Accepter (1/2)'
+              : 'Revanche';
 
   const earnedChests: PlayerChestState[] = matchReward
     ? [
@@ -478,14 +501,46 @@ export function MatchEndModal({
                 <span className="font-royal font-black text-[10px] uppercase tracking-wider text-[#C8AA6E]">
                   {matchReward.mode === 'ranked'
                     ? 'Récompenses Classées'
-                    : 'Récompenses Partie Rapide'}
+                    : matchReward.mode === 'pve'
+                      ? 'Récompenses Solo PvE'
+                      : 'Récompenses Partie Rapide'}
                 </span>
+                {matchReward.mode === 'pve' && matchReward.pveIsFirstClear && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#14532D] border border-[#4ADE80]/80 font-royal font-black text-[8.5px] uppercase text-[#DCFCE7]">
+                    1re Victoire !
+                  </span>
+                )}
                 {matchReward.levelCapApplied && (
                   <span className="px-1.5 py-0.5 rounded bg-[#050B16] border border-[#785A28]/60 font-royal font-bold text-[8.5px] text-[#A09B8C]">
                     Plafond Niv. {matchReward.levelCapApplied}
                   </span>
                 )}
               </div>
+
+              {matchReward.mode === 'pve' &&
+                typeof matchReward.pveStars === 'number' &&
+                matchReward.pveStars > 0 && (
+                  <div className="flex items-center justify-center gap-2 py-1">
+                    {[1, 2, 3].map((starIdx) => {
+                      const filled = starIdx <= (matchReward.pveStars ?? 0);
+                      return (
+                        <svg
+                          key={starIdx}
+                          viewBox="0 0 24 24"
+                          className={[
+                            'w-7 h-7 transition-transform duration-300',
+                            filled
+                              ? 'text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.7)] scale-110'
+                              : 'text-[#1E293B]',
+                          ].join(' ')}
+                          fill="currentColor"
+                        >
+                          <path d="M12 2.5l2.9 6.02 6.64.96-4.8 4.68 1.13 6.6L12 17.65l-5.87 3.11 1.13-6.6-4.8-4.68 6.64-.96L12 2.5z" />
+                        </svg>
+                      );
+                    })}
+                  </div>
+                )}
 
               {matchReward.promoted && (
                 <div className="royal-gold-btn hex-shimmer rounded-lg py-1.5 px-2.5 flex items-center justify-between gap-2">
@@ -534,6 +589,14 @@ export function MatchEndModal({
                     </span>
                   </span>
                 )}
+                {(matchReward.transcendentCrystals ?? 0) > 0 && (
+                  <span className="px-2 py-1 rounded-lg royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[11px] text-[#67E8F9] tabular-nums">
+                    <TranscendentCrystalIcon className="w-3.5 h-3.5" />
+                    <span>
+                      +<CountUpStat value={matchReward.transcendentCrystals ?? 0} delayMs={150} />
+                    </span>
+                  </span>
+                )}
                 {matchReward.xp > 0 && (
                   <span className="px-2 py-1 rounded-lg royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[11px] text-[#0AC8B9] tabular-nums">
                     <span>
@@ -572,7 +635,9 @@ export function MatchEndModal({
                             <div className="text-[9.5px] text-[#0AC8B9]">
                               {chest.source === 'player_level_milestone'
                                 ? 'Palier de Niveau'
-                                : 'Récompense Classée'}
+                                : chest.source.startsWith('pve_')
+                                  ? 'Coffre Solo PvE'
+                                  : 'Récompense Classée'}
                             </div>
                           </div>
                         </div>
@@ -861,7 +926,7 @@ export function MatchEndModal({
             </div>
           )}
 
-          {isOnline && !isRankedMatch && (
+          {isOnline && !isRankedMatch && !isPveMatch && (
             <div className="pt-0.5 text-center text-xs font-semibold text-[#C8AA6E]">
               {!opponentConnected
                 ? 'Ton adversaire a quitté le salon.'
@@ -888,13 +953,21 @@ export function MatchEndModal({
           <button
             type="button"
             disabled={
-              isRankedMatch
+              isRankedMatch || isPveMatch
                 ? false
                 : isOnline && (myRematchVoted || !opponentConnected)
             }
             onClick={() => {
               audioEngine.playUiClick();
-              if (isRankedMatch && onQueueRankedAgain) {
+              if (isPveMatch) {
+                if (isVictory && nextPveStageId && onNextPveStage) {
+                  onNextPveStage(nextPveStageId);
+                } else if (onRetryPveStage) {
+                  onRetryPveStage();
+                } else {
+                  onMenu();
+                }
+              } else if (isRankedMatch && onQueueRankedAgain) {
                 onQueueRankedAgain();
               } else {
                 onRematch();

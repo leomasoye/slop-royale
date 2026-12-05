@@ -887,6 +887,17 @@ class SlopAudioEngine {
         gain: 0.045,
         pan,
       });
+    } else if (style === 'goblin_spear') {
+      this.playNoiseBurst({
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: jitter(1450, 0.08),
+        freqEnd: 720,
+        q: 1.5,
+        duration: 0.08,
+        gain: 0.06,
+        pan,
+      });
     } else if (style === 'tower_shell') {
       this.playThump({
         freqStart: jitter(155, 0.06),
@@ -1971,6 +1982,16 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'boss_slam': {
+        this.playThump({
+          freqStart: jitter(110, 0.06),
+          freqEnd: 46,
+          duration: 0.28,
+          gain: 0.14,
+          pan,
+        });
+        break;
+      }
     }
   }
 
@@ -2059,6 +2080,26 @@ class SlopAudioEngine {
           pan,
         });
         this.vibrate(20);
+        break;
+      }
+      case 'boss_slam': {
+        this.playThump({
+          freqStart: jitter(125, 0.06),
+          freqEnd: 32,
+          duration: 0.34,
+          gain: 0.24,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: 900,
+          freqEnd: 110,
+          duration: 0.28,
+          gain: 0.18,
+          pan,
+        });
+        this.vibrate(24);
         break;
       }
     }

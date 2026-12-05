@@ -1,0 +1,124 @@
+import { getArenaDef } from '../arenas/registry.js';
+import { getPveStageDef } from '../pve/stages.js';
+import type { PveLane, PveWaveDef } from '../pve/types.js';
+import { nextHazardRandom } from './hazards.js';
+import { pushFx, spawnPveUnit } from './state.js';
+import type { GameState } from './types.js';
+
+function resolveLaneX(
+  state: GameState,
+  lane: PveLane,
+  laneToggle: number
+): number {
+  const bridges = getArenaDef(state.arenaId).bridges;
+  const leftX = bridges[0]?.x ?? 118;
+  const rightX = bridges[bridges.length - 1]?.x ?? 422;
+  const centerX = bridges[Math.floor(bridges.length / 2)]?.x ?? 270;
+
+  let baseX = centerX;
+  if (lane === 'left') {
+    baseX = leftX;
+  } else if (lane === 'right') {
+    baseX = rightX;
+  } else if (lane === 'both') {
+    baseX = laneToggle % 2 === 0 ? leftX : rightX;
+  }
+
+  const jitter = (nextHazardRandom(state) - 0.5) * 34;
+  return Math.max(48, Math.min(492, baseX + jitter));
+}
+
+function triggerWave(state: GameState, wave: PveWaveDef): void {
+  const pve = state.pveState;
+  if (!pve) return;
+
+  pve.currentWave += 1;
+  pve.nextWaveIndex += 1;
+  pve.waveBannerTitle = wave.title;
+  pve.waveBannerTimer = 2.6;
+  pve.waveClearPauseTimer = 0;
+
+  for (const s of wave.spawns) {
+    pve.activeSpawnGroups.push({
+      defId: s.defId,
+      lane: s.lane,
+      remaining: s.count,
+      intervalSec: Math.max(0.25, s.intervalSec),
+      timer: 0,
+      statMultiplier: s.statMultiplier ?? 1,
+      laneToggle: 0,
+    });
+  }
+
+  pushFx(state, {
+    type: 'wave_banner',
+    x: 270,
+    y: 260,
+    team: 1,
+  });
+}
+
+export function stepWaveDirector(state: GameState, dt: number): void {
+  const pve = state.pveState;
+  if (!pve || pve.kind !== 'wave_defense') return;
+
+  if (pve.waveBannerTimer > 0) {
+    pve.waveBannerTimer = Math.max(0, pve.waveBannerTimer - dt);
+    if (pve.waveBannerTimer === 0) {
+      pve.waveBannerTitle = null;
+    }
+  }
+
+  const stage = getPveStageDef(pve.stageId);
+  const waves = stage?.waves ?? [];
+
+  if (pve.nextWaveIndex < waves.length) {
+    const nextWave = waves[pve.nextWaveIndex]!;
+    const aliveEnemies = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+    const noActiveSpawns = pve.activeSpawnGroups.length === 0;
+
+    if (state.elapsed >= nextWave.delaySec) {
+      triggerWave(state, nextWave);
+    } else if (pve.nextWaveIndex > 0 && noActiveSpawns && aliveEnemies === 0) {
+      pve.waveClearPauseTimer += dt;
+      if (pve.waveClearPauseTimer >= 2.0) {
+        triggerWave(state, nextWave);
+      }
+    } else {
+      pve.waveClearPauseTimer = 0;
+    }
+  }
+
+  const stillActive = [];
+  for (const group of pve.activeSpawnGroups) {
+    group.timer -= dt;
+    while (group.remaining > 0 && group.timer <= 0) {
+      const x = resolveLaneX(state, group.lane, group.laneToggle);
+      const y = 92 + nextHazardRandom(state) * 32;
+      spawnPveUnit(state, group.defId, x, y, group.statMultiplier, false);
+      group.remaining -= 1;
+      group.laneToggle += 1;
+      group.timer += group.intervalSec;
+    }
+    if (group.remaining > 0) {
+      stillActive.push(group);
+    }
+  }
+  pve.activeSpawnGroups = stillActive;
+
+  const futureWaveEnemies = waves
+    .slice(pve.nextWaveIndex)
+    .reduce(
+      (acc, w) => acc + w.spawns.reduce((sAcc, s) => sAcc + s.count, 0),
+      0
+    );
+  const queuedInGroup = pve.activeSpawnGroups.reduce(
+    (acc, g) => acc + g.remaining,
+    0
+  );
+  const aliveOnField = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+
+  pve.enemiesRemaining = aliveOnField + queuedInGroup + futureWaveEnemies;
+  pve.allWavesSpawned =
+    pve.nextWaveIndex >= waves.length && pve.activeSpawnGroups.length === 0;
+}

@@ -1,4 +1,5 @@
 import type { CharacterDef } from './types.js';
+import { PVE_ENEMY_REGISTRY } from '../pve/enemies.js';
 
 export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
   tagi: {
@@ -764,7 +765,7 @@ export const DEFAULT_DECK_IDS: readonly string[] = [
 ];
 
 export function getCharacterDef(id: string): CharacterDef {
-  const def = CHARACTER_REGISTRY[id];
+  const def = CHARACTER_REGISTRY[id] ?? PVE_ENEMY_REGISTRY[id];
   if (!def) {
     throw new Error(`Unknown character definition: ${id}`);
   }

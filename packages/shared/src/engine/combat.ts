@@ -3,6 +3,7 @@ import {
   ARENA_WIDTH,
   TOWER_PROJECTILE_SPEED,
 } from '../constants.js';
+import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import type { TargetFilter, TargetLayer } from '../characters/types.js';
 import { getScaledCharacterStats } from '../progression/scaling.js';
@@ -97,6 +98,21 @@ export function acquireUnitTarget(
   };
 
   if (def.targeting.targets === 'buildings') {
+    if (state.pveState && unit.team === 0) {
+      const boss = state.pveState.bossUnitId
+        ? state.units.find((u) => u.id === state.pveState!.bossUnitId && u.hp > 0)
+        : undefined;
+      if (boss) {
+        const bossDef = getCharacterDef(boss.defId);
+        return {
+          id: boss.id,
+          x: boss.x,
+          y: boss.y,
+          radius: bossDef.stats.hitRadius,
+          isTower: false,
+        };
+      }
+    }
     return enemyTowerTarget;
   }
 
@@ -156,7 +172,55 @@ export function acquireUnitTarget(
     }
   }
 
-  return bestTarget ?? enemyTowerTarget;
+  if (bestTarget) {
+    return bestTarget;
+  }
+
+  if (state.pveState) {
+    if (unit.team === 0) {
+      if (state.pveState.kind === 'boss_raid' && state.pveState.bossUnitId) {
+        const boss = state.units.find(
+          (u) => u.id === state.pveState!.bossUnitId && u.hp > 0
+        );
+        if (boss) {
+          const bossDef = getCharacterDef(boss.defId);
+          return {
+            id: boss.id,
+            x: boss.x,
+            y: boss.y,
+            radius: bossDef.stats.hitRadius,
+            isTower: false,
+          };
+        }
+      }
+      const bridges = getArenaDef(state.arenaId).bridges;
+      let nearest = bridges[0];
+      for (const b of bridges) {
+        if (!nearest || Math.abs(unit.x - b.x) < Math.abs(unit.x - nearest.x)) {
+          nearest = b;
+        }
+      }
+      return {
+        id: 'rally_point',
+        x: nearest?.x ?? 270,
+        y: 335,
+        radius: 8,
+        isTower: false,
+      };
+    }
+
+    if (unit.team === 1 && unit.isBoss) {
+      return {
+        id: 'rally_point',
+        x: 270,
+        y: 235,
+        radius: 12,
+        isTower: false,
+      };
+    }
+  }
+
+  return enemyTowerTarget;
 }
 
 export function acquireHealTarget(
@@ -912,22 +976,27 @@ export function stepUnitInRangeAttack(
                     ? 'lantoin_bolt'
                     : baseProjId === 'elza_frost'
                       ? 'elza_frost'
-                      : 'tagi_orb';
+                      : baseProjId === 'goblin_spear'
+                        ? 'goblin_spear'
+                        : 'tagi_orb';
           const speed =
             baseProjId === 'saasha_arrow'
               ? 430
               : baseProjId === 'antonn_spear'
                 ? 390
-                : baseProjId === 'lantoin_bolt'
-                  ? 360
-                  : baseProjId === 'elza_frost'
-                    ? 340
-                    : baseProjId === 'drogon_fireball'
+                : baseProjId === 'goblin_spear'
+                  ? 370
+                  : baseProjId === 'lantoin_bolt'
+                    ? 360
+                    : baseProjId === 'elza_frost'
                       ? 340
-                      : 310;
+                      : baseProjId === 'drogon_fireball'
+                        ? 340
+                        : 310;
+          const baseDmg = Math.round(scaled.damage * (unit.pveStatMult ?? 1));
           const dmg = isPoisonShot
-            ? Math.round(scaled.damage * (def.ultimate?.damageMultiplier ?? 1.4))
-            : scaled.damage;
+            ? Math.round(baseDmg * (def.ultimate?.damageMultiplier ?? 1.4))
+            : baseDmg;
 
           const proj: ProjectileState = {
             id: `p_${state.nextEntityId++}`,

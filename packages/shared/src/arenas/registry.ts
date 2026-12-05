@@ -277,6 +277,47 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       badgeLabel: 'Éclairs · Portails',
     },
   },
+
+  goblin_glade: {
+    id: 'goblin_glade',
+    name: 'Clairière des Gobelins',
+    description:
+      'Une clairière forestière envahie par des tribus gobelines : deux ponts de bois rustique au-dessus d’un ruisseau verdoyant.',
+    requiredTrophies: 0,
+    isTraining: false,
+    selectableInVersus: false,
+    riverYMin: 390,
+    riverYMax: 450,
+    riverKind: 'water',
+    bridges: [
+      { id: 'left', x: 118, width: 80, yMin: 382, yMax: 458 },
+      { id: 'right', x: 422, width: 80, yMin: 382, yMax: 458 },
+    ],
+    hazards: [],
+    visualTheme: {
+      groundUrl: '/assets/arena/arena-goblin-glade.png',
+      groundFallback: 0x2e5e2e,
+      groundAccent: 0x4ade80,
+      bridgeUrl: '/assets/arena/bridge-training.png',
+      riverTileUrl: '/assets/arena/water-tile.png',
+      riverTint: 0x16a34a,
+      riverColor: 0x0f766e,
+      riverHighlight: 0x86efac,
+      bankStyle: 'wood',
+      bankColor: 0x5c3a1e,
+      bankTopColor: 0x8b5a2b,
+      towerBlueUrl: '/assets/arena/tower-blue.png',
+      towerRedUrl: '/assets/arena/tower-red.png',
+      borderOuter: 0x0b1f14,
+      borderInner: 0xc8aa6e,
+      ambientColors: [0x86efac, 0xfef08a, 0x4ade80],
+      ambientVx: [5, 14],
+      ambientVy: [-10, 6],
+      rippleColor: 0x86efac,
+      accentHex: '#22C55E',
+      badgeLabel: 'Clairière · PvE',
+    },
+  },
 };
 
 export function isValidArenaId(id: unknown): id is ArenaId {
@@ -309,7 +350,7 @@ export function resolveArenaId(
 }
 
 export function resolveVersusArenaId(arenaId?: unknown): ArenaId {
-  if (isValidArenaId(arenaId) && !ARENA_REGISTRY[arenaId].isTraining) {
+  if (isValidArenaId(arenaId) && ARENA_REGISTRY[arenaId].selectableInVersus) {
     return arenaId;
   }
   return DEFAULT_ARENA_ID;

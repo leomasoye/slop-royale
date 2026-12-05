@@ -6,6 +6,7 @@ import type {
 } from '../arenas/types.js';
 import type { ArenaMode } from '../constants.js';
 import type { TargetFilter } from '../characters/types.js';
+import type { PveState } from '../pve/types.js';
 
 export type TeamId = 0 | 1;
 export type UnitAnimState = 'idle' | 'walk' | 'attack' | 'die';
@@ -88,6 +89,10 @@ export interface UnitState {
   dashDamage: number;
   dashWidth: number;
   dashHitIds: string[];
+  isBoss?: boolean;
+  bossPhase?: 1 | 2 | 3;
+  pveStatMult?: number;
+  bossSlamCooldown?: number;
 }
 
 export interface ProjectileState {
@@ -107,7 +112,8 @@ export interface ProjectileState {
     | 'lantoin_bolt'
     | 'lantoin_heal'
     | 'lantoin_vortex_orb'
-    | 'elza_frost';
+    | 'elza_frost'
+    | 'goblin_spear';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;
@@ -157,7 +163,9 @@ export interface FxEvent {
     | 'yso_toss'
     | 'hazard_impact'
     | 'portal_teleport'
-    | 'pauwl_dash';
+    | 'pauwl_dash'
+    | 'boss_roar'
+    | 'wave_banner';
   x: number;
   y: number;
   team: TeamId;
@@ -269,6 +277,7 @@ export interface GameState {
   fxEvents: FxEvent[];
   nextEntityId: number;
   nextFxId: number;
+  pveState?: PveState | null;
 }
 
 export interface PlayCardCommand {

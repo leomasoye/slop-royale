@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BOT_TOWER_MAX_HP,
+  PVE_STAGES,
   createInitialGameState,
   generateBotDeck,
   type ArenaId,
@@ -27,6 +28,7 @@ import { LobbyOverlay } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
 import { MatchPhaseOverlay, useMatchPhaseAlerts } from './ui/MatchPhaseOverlay';
 import { OnlineRoomModal } from './ui/OnlineRoomModal';
+import { PveHudBanner } from './ui/PveHudBanner';
 import { UltimateBar } from './ui/UltimateBar';
 
 const DIFFICULTY_BADGES: Record<BotDifficulty, { label: string; colorClass: string }> = {
@@ -201,6 +203,21 @@ export default function App() {
     onlineMatch.handleStartRankedMatch();
   }, [clearInputState, leaveOnlineSession, onlineMatch, refreshProfile]);
 
+  const handleLaunchPveStage = useCallback(
+    (stageId: string) => {
+      audioEngine.setTimeStop(false);
+      clearInputState();
+      if (modeRef.current === 'online') {
+        onlineMatch.leaveOnlineSession(true);
+      }
+      setShowEndModal(false);
+      setOpeningChestReward(null);
+      setScreen('lobby');
+      void onlineMatch.handleStartPveStage(stageId);
+    },
+    [clearInputState, onlineMatch]
+  );
+
   const handleOpenRewardChest = useCallback(
     async (chest: PlayerChestState) => {
       if (openingChestId) return;
@@ -294,8 +311,9 @@ export default function App() {
     syncPreview,
   ]);
 
-  const hasTowerExplosion =
-    mode === 'training'
+  const hasTowerExplosion = hudState.pveState
+    ? hudState.myHp <= 0
+    : mode === 'training'
       ? hudState.enemyHp <= 0
       : hudState.myHp <= 0 || hudState.enemyHp <= 0;
 
@@ -341,7 +359,11 @@ export default function App() {
   }, [hudState.status, hudState.winner, hasTowerExplosion]);
 
   const { announcement, finalCountdown } = useMatchPhaseAlerts({
-    active: screen === 'arena' && mode !== 'training' && hudState.status === 'playing',
+    active:
+      screen === 'arena' &&
+      mode !== 'training' &&
+      hudState.pveState?.kind !== 'wave_defense' &&
+      hudState.status === 'playing',
     matchKey,
     timeRemaining: hudState.timeRemaining,
     isOvertime: hudState.isOvertime,
@@ -375,6 +397,8 @@ export default function App() {
           }}
           onStartQuickMatch={onlineMatch.handleStartQuickMatch}
           onStartRankedMatch={onlineMatch.handleStartRankedMatch}
+          onStartPveStage={(stageId) => void onlineMatch.handleStartPveStage(stageId)}
+          pveError={onlineMatch.pveLaunchError}
           onCreateOnlineRoom={() => onlineMatch.handleCreateOnlineRoom(localMatch.selectedArenaId)}
           onJoinOnlineRoom={onlineMatch.handleJoinOnlineRoom}
           serverStatus={onlineMatch.serverStatus}
@@ -446,8 +470,9 @@ export default function App() {
     );
   }
 
+  const isPveWaveDefense = hudState.pveState?.kind === 'wave_defense';
   const displayedClock =
-    mode === 'training'
+    mode === 'training' || isPveWaveDefense
       ? formatElapsedClock(hudState.elapsed)
       : hudState.isOvertime
         ? formatClock(hudState.overtimeRemaining)
@@ -482,6 +507,10 @@ export default function App() {
           {mode === 'training' ? (
             <span className="font-royal font-bold text-[10px] text-[#FACC15] uppercase">
               Entraînement
+            </span>
+          ) : isPveWaveDefense ? (
+            <span className="font-royal font-bold text-[10px] text-[#4ADE80] uppercase">
+              Solo PvE
             </span>
           ) : hudState.isOvertime ? (
             <span className="px-1.5 py-0.5 rounded royal-crimson-banner font-royal font-black text-[9.5px] text-[#FFE4E6] uppercase animate-pulse">
@@ -532,6 +561,11 @@ export default function App() {
             {onlineMatch.roomMode === 'ranked' && (
               <span className="px-1 py-0.5 rounded bg-[#2D2207] border border-[#FACC15]/70 text-[8.5px] font-black text-[#FACC15]">
                 CLASSÉ
+              </span>
+            )}
+            {onlineMatch.roomMode === 'pve' && (
+              <span className="px-1 py-0.5 rounded bg-[#052E16] border border-[#4ADE80]/70 text-[8.5px] font-black text-[#86EFAC]">
+                PVE
               </span>
             )}
             <span
@@ -645,6 +679,11 @@ export default function App() {
         </div>
       )}
 
+      {/* Bandeau PvE (Vagues ou Barre de vie du Boss) */}
+      {hudState.pveState && hudState.status === 'playing' && (
+        <PveHudBanner pveState={hudState.pveState} />
+      )}
+
       {/* Canvas PixiJS de l'arène + Indicateurs de phase */}
       <div className="flex-1 min-h-0 w-full relative">
         <main
@@ -706,6 +745,22 @@ export default function App() {
             void handleOpenRewardChest(chest);
           }}
           onQueueRankedAgain={handleQueueRankedAgain}
+          pveState={hudState.pveState}
+          nextPveStageId={(() => {
+            if (!hudState.pveState) return null;
+            const cur = PVE_STAGES.find((s) => s.id === hudState.pveState?.stageId);
+            if (!cur) return null;
+            const next = PVE_STAGES.find(
+              (s) => s.chapterId === cur.chapterId && s.order === cur.order + 1
+            );
+            return next?.id ?? null;
+          })()}
+          onRetryPveStage={
+            hudState.pveState
+              ? () => handleLaunchPveStage(hudState.pveState!.stageId)
+              : undefined
+          }
+          onNextPveStage={handleLaunchPveStage}
           myRematchVoted={myRematchVoted}
           opponentRematchVoted={opponentRematchVoted}
           opponentConnected={onlineMatch.opponentConnected}

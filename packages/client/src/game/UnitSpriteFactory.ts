@@ -625,7 +625,9 @@ export class UnitSpriteFactory {
     const frontPath = def.visuals.spriteFrontUrl ?? def.visuals.spriteUrl;
     const backPath = def.visuals.spriteBackUrl;
     const frontTex = frontPath ? PIXI.Assets.get<PIXI.Texture>(frontPath) ?? null : null;
-    const backTex = backPath ? PIXI.Assets.get<PIXI.Texture>(backPath) ?? null : null;
+    const backTex = backPath
+      ? (PIXI.Assets.get<PIXI.Texture>(backPath) ?? frontTex)
+      : frontTex;
 
     let mainSprite: PIXI.Sprite | null = null;
     let flashSprite: PIXI.Sprite | null = null;
@@ -1107,6 +1109,22 @@ export class UnitSpriteFactory {
     handle.ultOverlay.clear();
     handle.ultOverlay.visible = false;
     handle.container.alpha = 1;
+
+    if (unit.isBoss) {
+      const phaseColor =
+        unit.bossPhase === 3
+          ? 0xef4444
+          : unit.bossPhase === 2
+            ? 0xf59e0b
+            : 0x22c55e;
+      const pulse = 0.72 + 0.28 * Math.sin(elapsed * 5.2);
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, 5, r * 1.45, r * 0.72)
+        .stroke({ color: phaseColor, width: 3.2, alpha: 0.75 * pulse })
+        .circle(0, -r * 0.85, r * 1.28)
+        .stroke({ color: 0xfacc15, width: 2.0, alpha: 0.45 * pulse });
+    }
 
     if (unit.defId === 'viktor' && unit.ultTimer > 0) {
       const stealthed = isUnitStealthed(unit);

@@ -1,0 +1,422 @@
+import { useEffect, useState } from 'react';
+import {
+  CHEST_TIER_LABELS,
+  getCharacterDef,
+  type PveStageView,
+  type PveStagesResponse,
+} from '@slop-royale/shared';
+import { audioEngine } from '../audio/AudioEngine';
+import { useProfile } from '../context/ProfileContext';
+import { fetchPveStagesApi } from '../net/pveApi';
+import { AudioToggleButton } from './AudioToggleButton';
+import { CardPortrait } from './CardPortrait';
+import {
+  ChestIcon,
+  RoyalGoldIcon,
+  TranscendentCrystalIcon,
+} from './CurrencyIcons';
+
+interface PveTabViewProps {
+  activeDeck: string[];
+  serverStatus: 'checking' | 'online' | 'offline';
+  isBusy: boolean;
+  pveError: string | null;
+  onStartPveStage: (stageId: string) => void;
+}
+
+function StarRow({ stars, max = 3, size = 'sm' }: { stars: number; max?: number; size?: 'sm' | 'md' }) {
+  const px = size === 'md' ? 'w-4 h-4' : 'w-3.5 h-3.5';
+  return (
+    <div className="flex items-center gap-0.5" aria-label={`${stars} sur ${max} étoiles`}>
+      {Array.from({ length: max }).map((_, idx) => {
+        const filled = idx < stars;
+        return (
+          <svg
+            key={idx}
+            viewBox="0 0 24 24"
+            className={`${px} ${filled ? 'text-[#FACC15] drop-shadow-[0_0_4px_rgba(250,204,21,0.55)]' : 'text-[#334155]'}`}
+            fill="currentColor"
+          >
+            <path d="M12 2.5l2.9 6.02 6.64.96-4.8 4.68 1.13 6.6L12 17.65l-5.87 3.11 1.13-6.6-4.8-4.68 6.64-.96L12 2.5z" />
+          </svg>
+        );
+      })}
+    </div>
+  );
+}
+
+export function PveTabView({
+  activeDeck,
+  serverStatus,
+  isBusy,
+  pveError,
+  onStartPveStage,
+}: PveTabViewProps) {
+  const { profile } = useProfile();
+  const [data, setData] = useState<PveStagesResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedStageId, setSelectedStageId] = useState<string>('goblin_glade_1');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    void fetchPveStagesApi()
+      .then((res) => {
+        if (!active) return;
+        setData(res);
+        // Sélectionner automatiquement le dernier niveau débloqué non encore complété (ou le dernier débloqué)
+        const nextTarget =
+          res.stages.find((s) => s.unlocked && !s.cleared) ??
+          [...res.stages].reverse().find((s) => s.unlocked) ??
+          res.stages[0];
+        if (nextTarget) {
+          setSelectedStageId(nextTarget.id);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de charger la campagne PvE.'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile?.id, profile?.xp]);
+
+  const stages = data?.stages ?? [];
+  const selectedStage: PveStageView | undefined =
+    stages.find((s) => s.id === selectedStageId) ?? stages[0];
+  const chapter = data?.chapters[0];
+  const totalStars = data?.totalStars ?? 0;
+  const maxStars = data?.maxStars ?? 15;
+  const progressPct = Math.round((totalStars / Math.max(1, maxStars)) * 100);
+
+  return (
+    <div className="space-y-3">
+      {/* En-tête Chapitre */}
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
+            Campagne Solo PvE
+          </h2>
+          <p className="text-xs text-[#A09B8C]">
+            {chapter?.subtitle ?? 'Repoussez les tribus vertes et terrassez leur roi'}
+          </p>
+        </div>
+        <AudioToggleButton />
+      </div>
+
+      {/* Bannière Chapitre I : Clairière des Gobelins */}
+      <div className="royal-wood-panel rounded-2xl p-3.5 relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 opacity-20 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 85% 20%, rgba(34, 197, 94, 0.45), transparent 60%)',
+          }}
+        />
+        <div className="relative flex items-center justify-between gap-2 mb-2">
+          <div>
+            <span className="inline-block px-2 py-0.5 rounded bg-[#052E16]/90 border border-[#22C55E]/60 font-royal font-bold text-[9.5px] uppercase tracking-wider text-[#86EFAC] mb-1">
+              Chapitre I · Arène PvE
+            </span>
+            <h3 className="font-royal font-black text-sm text-[#FAF0D7] uppercase tracking-wide">
+              Clairière des Gobelins
+            </h3>
+          </div>
+          <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
+            <StarRow stars={1} max={1} size="md" />
+            <span className="font-royal font-black text-xs text-[#FACC15] tabular-nums">
+              {totalStars} / {maxStars}
+            </span>
+          </div>
+        </div>
+
+        <div className="h-2 rounded-full bg-[#060D1A] border border-[#785A28]/70 overflow-hidden">
+          <div
+            className="h-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#FACC15] transition-all duration-500"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        {data && (
+          <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#A09B8C]">
+            <span>Niveaux de cartes actifs (sans plafond)</span>
+            <span className="tabular-nums text-[#C8AA6E] font-semibold">
+              Bonus répétition : {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap} auj.
+            </span>
+          </div>
+        )}
+      </div>
+
+      {loading && (
+        <div className="royal-wood-panel rounded-2xl p-5 text-center text-xs text-[#A09B8C]">
+          Chargement de la Clairière des Gobelins…
+        </div>
+      )}
+
+      {!loading && loadError && (
+        <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs text-[#FFE4E6] font-semibold">
+          {loadError}
+        </div>
+      )}
+
+      {!loading && stages.length > 0 && (
+        <>
+          {/* Parcours des 5 niveaux */}
+          <div className="space-y-2 relative">
+            {stages.map((stage) => {
+              const isSelected = stage.id === selectedStage?.id;
+              const isBoss = stage.kind === 'boss_raid';
+              const locked = !stage.unlocked;
+
+              return (
+                <button
+                  key={stage.id}
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    setSelectedStageId(stage.id);
+                  }}
+                  className={[
+                    'w-full text-left rounded-2xl p-3 transition-all cursor-pointer border relative overflow-hidden',
+                    isSelected
+                      ? isBoss
+                        ? 'bg-[#2A0E16]/95 border-[#FB7185] shadow-[0_0_16px_rgba(244,63,94,0.28)]'
+                        : 'bg-[#0C1D2E]/95 border-[#FACC15] shadow-[0_0_14px_rgba(250,204,21,0.22)]'
+                      : locked
+                        ? 'bg-[#070E1C]/80 border-[#1E293B] opacity-70'
+                        : 'royal-parchment border-[#785A28]/75 hover:border-[#C8AA6E]',
+                  ].join(' ')}
+                >
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={[
+                          'w-9 h-9 rounded-xl flex items-center justify-center font-royal font-black text-sm shrink-0 border',
+                          locked
+                            ? 'bg-[#0F172A] border-[#334155] text-[#64748B]'
+                            : isBoss
+                              ? 'bg-[#7F1D1D] border-[#FACC15] text-[#FEF08A]'
+                              : stage.cleared
+                                ? 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]'
+                                : 'bg-[#1E3A5F] border-[#C8AA6E] text-[#FAF0D7]',
+                        ].join(' ')}
+                      >
+                        {locked ? '🔒' : isBoss ? '👑' : stage.order}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-royal font-black text-xs sm:text-[13px] text-[#FAF0D7] truncate">
+                            {stage.title}
+                          </span>
+                          {isBoss && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#7F1D1D]/90 border border-[#FB7185]/70 font-royal font-black text-[8.5px] uppercase text-[#FFE4E6] shrink-0">
+                              Boss · 2:00
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 text-[10.5px] text-[#A09B8C]">
+                          <span>
+                            {isBoss
+                              ? 'Raid Boss multi-phases'
+                              : `Défense · ${stage.waves?.length ?? 0} vagues`}
+                          </span>
+                          <span>•</span>
+                          <span className="text-[#C8AA6E]">
+                            Niv. rec. {stage.recommendedLevel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <StarRow stars={stage.bestStars} />
+                      {!stage.cleared && stage.unlocked && (
+                        <span className="text-[9.5px] font-bold text-[#4ADE80] uppercase tracking-wide">
+                          1re Victoire +💎
+                        </span>
+                      )}
+                      {stage.cleared && (
+                        <span className="text-[9.5px] font-semibold text-[#94A3B8]">
+                          Terminé ×{stage.clearCount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Fiche de briefing du niveau sélectionné */}
+          {selectedStage && (
+            <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h4 className="font-royal font-black text-sm uppercase tracking-wider text-[#FAF0D7]">
+                    {selectedStage.title}
+                  </h4>
+                  <p className="text-xs text-[#CBD5E1] mt-0.5 leading-relaxed">
+                    {selectedStage.description}
+                  </p>
+                </div>
+              </div>
+
+              {/* Ennemis rencontrés */}
+              <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
+                <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+                  Forces Gobelines
+                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectedStage.enemyPreviewIds.map((enemyId) => {
+                    const enemy = getCharacterDef(enemyId);
+                    return (
+                      <div
+                        key={enemyId}
+                        className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#091428]/85 border border-[#785A28]/60"
+                      >
+                        {enemy.visuals.spriteFrontUrl && (
+                          <img
+                            src={enemy.visuals.spriteFrontUrl}
+                            alt={enemy.name}
+                            className="w-6 h-6 object-contain"
+                          />
+                        )}
+                        <span className="text-[11px] font-semibold text-[#F0E6D2]">
+                          {enemy.name}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Récompenses */}
+              <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+                    {selectedStage.cleared
+                      ? 'Récompense de répétition'
+                      : 'Récompense 1re Victoire'}
+                  </span>
+                  {selectedStage.cleared && (
+                    <span className="text-[10px] text-[#94A3B8]">
+                      1re victoire déjà obtenue
+                    </span>
+                  )}
+                </div>
+
+                {!selectedStage.cleared ? (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15]">
+                      <RoyalGoldIcon className="w-3.5 h-3.5" />
+                      +{selectedStage.firstClearRewards.royalGold} Or
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#0AC8B9]/60 text-xs font-bold text-[#67E8F9]">
+                      <TranscendentCrystalIcon className="w-3.5 h-3.5" />
+                      +{selectedStage.firstClearRewards.transcendentCrystals} Cristaux
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0]">
+                      +{selectedStage.firstClearRewards.xp} XP
+                    </span>
+                    {selectedStage.firstClearRewards.chestTier && (
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#F59E0B]/60 text-xs font-bold text-[#FDE68A]">
+                        <ChestIcon
+                          tier={selectedStage.firstClearRewards.chestTier}
+                          className="w-4 h-4"
+                        />
+                        {CHEST_TIER_LABELS[selectedStage.firstClearRewards.chestTier]}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15]">
+                      <RoyalGoldIcon className="w-3.5 h-3.5" />
+                      +{selectedStage.repeatRewards.royalGold} Or
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0]">
+                      +{selectedStage.repeatRewards.xp} XP
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Aperçu du deck actif */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#A09B8C]">
+                  Deck actif :
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {activeDeck.map((cardId) => {
+                    const cardDef = getCharacterDef(cardId);
+                    const cardLv =
+                      profile?.cards.find((c) => c.cardId === cardId)?.level ?? 1;
+                    return (
+                      <div key={cardId} className="relative w-8.5 h-8.5">
+                        <CardPortrait
+                          cardArt={cardDef.visuals.cardArt}
+                          alt={cardDef.name}
+                          badge={cardDef.visuals.placeholder.badge}
+                          sizes="36px"
+                          className="w-8.5 h-8.5 rounded-lg border border-[#C8AA6E]/70 object-cover"
+                        />
+                        <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#091428] border border-[#C8AA6E]/80 text-[8.5px] font-royal font-black text-[#FACC15]">
+                          {cardLv}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {pveError && (
+                <div className="royal-crimson-banner rounded-lg px-3 py-1.5 text-xs text-[#FFE4E6] font-semibold">
+                  {pveError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={!selectedStage.unlocked || serverStatus !== 'online' || isBusy}
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  onStartPveStage(selectedStage.id);
+                }}
+                className={[
+                  'w-full py-3 px-4 rounded-xl font-royal font-black text-sm uppercase tracking-wider transition-all',
+                  !selectedStage.unlocked || serverStatus !== 'online' || isBusy
+                    ? 'royal-stone-bar text-[#64748B] opacity-70 cursor-not-allowed'
+                    : selectedStage.kind === 'boss_raid'
+                      ? 'royal-god-btn hex-shimmer cursor-pointer'
+                      : 'royal-gold-btn hex-shimmer cursor-pointer',
+                ].join(' ')}
+              >
+                {!selectedStage.unlocked
+                  ? 'Niveau Verrouillé'
+                  : serverStatus !== 'online'
+                    ? 'Serveur requis pour PvE'
+                    : isBusy
+                      ? 'Connexion à l’arène…'
+                      : selectedStage.kind === 'boss_raid'
+                        ? 'Affronter le Roi Grog'
+                        : 'Lancer l’Assaut'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

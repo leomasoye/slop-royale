@@ -1,4 +1,4 @@
-import { resolveVersusArenaId } from '../arenas/registry.js';
+import { resolveArenaId, resolveVersusArenaId } from '../arenas/registry.js';
 import type { ArenaId } from '../arenas/types.js';
 import { sanitizeDeck } from '../deck.js';
 import { sanitizeStateForViewer } from '../engine/perspective.js';
@@ -135,6 +135,7 @@ export class GameRoomCore {
   private cardLevelCap: number | null;
   private playerLevelCap: number | null;
   private matchSeq: number;
+  private pveStageId: string | null;
 
   constructor(
     code: string,
@@ -147,6 +148,7 @@ export class GameRoomCore {
       cardLevelCap?: number | null;
       playerLevelCap?: number | null;
       matchSeq?: number;
+      pveStageId?: string | null;
     }
   ) {
     this.code = code.trim().toUpperCase();
@@ -154,8 +156,16 @@ export class GameRoomCore {
     this.hooks = hooks;
     this.createdAt = createdAt;
     this.lastActivityAt = createdAt;
-    this.normalizeLevels = options?.normalizeLevels ?? mode !== 'ranked';
-    this.arenaId = resolveVersusArenaId(options?.arenaId);
+    this.normalizeLevels =
+      options?.normalizeLevels ?? (mode !== 'ranked' && mode !== 'pve');
+    this.arenaId =
+      mode === 'pve'
+        ? resolveArenaId(options?.arenaId)
+        : resolveVersusArenaId(options?.arenaId);
+    this.pveStageId =
+      typeof options?.pveStageId === 'string' && options.pveStageId.length > 0
+        ? options.pveStageId
+        : null;
     this.cardLevelCap =
       typeof options?.cardLevelCap === 'number' ? options.cardLevelCap : null;
     this.playerLevelCap =
@@ -446,11 +456,13 @@ export class GameRoomCore {
 
     let targetTeam: TeamId | null = null;
     if (!this.seats[0]) {
-      if (this.mode === 'quick' || this.mode === 'ranked') {
+      if (this.mode === 'quick' || this.mode === 'ranked' || this.mode === 'pve') {
         targetTeam = 0;
       } else {
         return { error: `Salon "${this.code}" introuvable ou expiré.` };
       }
+    } else if (this.mode === 'pve') {
+      return { error: 'Cette instance PvE est réservée à un seul joueur.' };
     } else if (!this.seats[1]) {
       targetTeam = 1;
     } else {
@@ -583,6 +595,12 @@ export class GameRoomCore {
   private checkStartCountdown(): void {
     if (this.disposed || this.phase !== 'waiting') return;
     const s0 = this.seats[0];
+    if (this.mode === 'pve') {
+      if (s0?.connected && s0.ready) {
+        this.startMatch();
+      }
+      return;
+    }
     const s1 = this.seats[1];
     if (!s0 || !s1 || !s0.connected || !s1.connected) return;
     if (!s0.ready || !s1.ready) return;
@@ -634,16 +652,19 @@ export class GameRoomCore {
   private startMatch(): void {
     const s0 = this.seats[0];
     const s1 = this.seats[1];
-    if (!s0 || !s1) return;
+    if (!s0) return;
+    if (this.mode !== 'pve' && !s1) return;
 
     this.matchSeq += 1;
     this.stopCountdownInterval();
     this.countdownSec = null;
     this.rematchVotes.clear();
     s0.ready = false;
-    s1.ready = false;
     this.emitSeatState(s0);
-    this.emitSeatState(s1);
+    if (s1) {
+      s1.ready = false;
+      this.emitSeatState(s1);
+    }
 
     const seedBytes = getRandomBytes(4);
     const arenaSeed =
@@ -657,25 +678,28 @@ export class GameRoomCore {
       !this.normalizeLevels && this.cardLevelCap !== null
         ? capCardLevels(s0.cardLevels, this.cardLevelCap)
         : s0.cardLevels;
-    const cardLevels1 =
-      !this.normalizeLevels && this.cardLevelCap !== null
+    const cardLevels1 = s1
+      ? !this.normalizeLevels && this.cardLevelCap !== null
         ? capCardLevels(s1.cardLevels, this.cardLevelCap)
-        : s1.cardLevels;
+        : s1.cardLevels
+      : {};
     const playerLevel0 =
       !this.normalizeLevels && this.playerLevelCap !== null
         ? capPlayerLevel(s0.playerLevel, this.playerLevelCap)
         : s0.playerLevel;
-    const playerLevel1 =
-      !this.normalizeLevels && this.playerLevelCap !== null
+    const playerLevel1 = s1
+      ? !this.normalizeLevels && this.playerLevelCap !== null
         ? capPlayerLevel(s1.playerLevel, this.playerLevelCap)
-        : s1.playerLevel;
+        : s1.playerLevel
+      : 1;
 
-    this.state = createInitialGameState([s0.deck, s1.deck], {
+    this.state = createInitialGameState([s0.deck, s1?.deck], {
       arenaId: this.arenaId,
       arenaSeed,
       cardLevels: [cardLevels0, cardLevels1],
       playerLevels: [playerLevel0, playerLevel1],
       normalizeLevels: this.normalizeLevels,
+      pveStageId: this.mode === 'pve' ? (this.pveStageId ?? undefined) : undefined,
     });
     this.setPhase('playing');
     this.broadcastState('MATCH_START');
@@ -798,7 +822,7 @@ export class GameRoomCore {
       return;
     }
 
-    if (intentional || !this.state || this.state.status !== 'playing') {
+    if (intentional || this.mode === 'pve' || !this.state || this.state.status !== 'playing') {
       if (this.state && this.state.status === 'playing') {
         this.state.status = 'finished';
         this.state.winner = otherTeam;

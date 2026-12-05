@@ -24,6 +24,7 @@ import { LobbyShell, type LobbyTabId } from './LobbyShell';
 import { LeagueBadge } from './LeagueBadge';
 import { ProfileBanner } from './ProfileBanner';
 import { ProfileTabView } from './ProfileTabView';
+import { PveTabView } from './PveTabView';
 import { RankedTabView } from './RankedTabView';
 
 export type OnlineAction =
@@ -44,6 +45,8 @@ interface LobbyOverlayProps {
   onStartTraining: () => void;
   onStartQuickMatch: () => void;
   onStartRankedMatch: () => void;
+  onStartPveStage: (stageId: string) => void;
+  pveError?: string | null;
   onCreateOnlineRoom: () => void;
   onJoinOnlineRoom: (code: string) => void;
   serverStatus: 'checking' | 'online' | 'offline';
@@ -90,6 +93,8 @@ export function LobbyOverlay({
   onStartTraining,
   onStartQuickMatch,
   onStartRankedMatch,
+  onStartPveStage,
+  pveError,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
   serverStatus,
@@ -625,35 +630,13 @@ export function LobbyOverlay({
       {activeTab === 'cards' && <CardsTabView onDeckUpdated={onDeckUpdated} />}
 
       {activeTab === 'pve' && (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
-                Campagne Solo PvE
-              </h2>
-              <p className="text-xs text-[#A09B8C]">
-                Défense par vagues &amp; Grands Boss de donjon
-              </p>
-            </div>
-            <AudioToggleButton />
-          </div>
-
-          <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
-            <div className="royal-parchment rounded-xl p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-royal font-black text-xs uppercase text-[#C8AA6E]">
-                  Épreuves &amp; Boss Chronométrés
-                </span>
-                <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#FACC15]">
-                  Phase 5
-                </span>
-              </div>
-              <p className="text-xs text-[#A09B8C] leading-relaxed">
-                Les vagues PvE et boss multi-phases server-authoritative arriveront après les arènes et la progression. Retrouve le Duel vs IA et le Camp d&apos;Entraînement dans l&apos;onglet Bataille.
-              </p>
-            </div>
-          </div>
-        </>
+        <PveTabView
+          activeDeck={activeDeck}
+          serverStatus={serverStatus}
+          isBusy={isBusy}
+          pveError={pveError ?? null}
+          onStartPveStage={onStartPveStage}
+        />
       )}
 
       {activeTab === 'ranked' && (

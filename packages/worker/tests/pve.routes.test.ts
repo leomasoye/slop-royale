@@ -1,0 +1,201 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  PVE_DAILY_REPEAT_REWARD_CAP,
+  createInitialGameState,
+  type AuthMeResponse,
+  type PveStagesResponse,
+} from '@slop-royale/shared';
+import { SESSION_COOKIE_NAME } from '../src/auth/cookies.js';
+import { handleAuthOrProfileRequest } from '../src/auth/routes.js';
+import type { Env } from '../src/env.js';
+import { handlePveRequest } from '../src/pve/routes.js';
+import { finalizePveStage } from '../src/pve/service.js';
+import { resetHttpRateLimitsForTests } from '../src/security.js';
+import { InMemoryD1 } from './helpers/inMemoryD1.js';
+
+function extractCookieToken(res: Response): string | null {
+  const setCookie = res.headers.get('Set-Cookie');
+  if (!setCookie) return null;
+  const match = new RegExp(`${SESSION_COOKIE_NAME}=([a-f0-9]+)`).exec(setCookie);
+  return match?.[1] ?? null;
+}
+
+async function createGuestUser(env: Env): Promise<{ userId: string; token: string }> {
+  const res = await handleAuthOrProfileRequest(
+    new Request('https://sloproyale.gg/api/auth/guest', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://sloproyale.gg',
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    }),
+    env
+  );
+  expect(res?.status).toBe(201);
+  const token = extractCookieToken(res!)!;
+  const body = (await res!.json()) as AuthMeResponse;
+  return { userId: body.profile!.id, token };
+}
+
+describe('PvE routes, unlock gating & idempotent rewards', () => {
+  let db: InMemoryD1;
+  let env: Env;
+  let player: { userId: string; token: string };
+
+  beforeEach(async () => {
+    resetHttpRateLimitsForTests();
+    db = new InMemoryD1();
+    env = {
+      ASSETS: {} as Fetcher,
+      GAME_ROOM: {
+        idFromName: () => ({} as DurableObjectId),
+        get: () =>
+          ({
+            fetch: async () => Response.json({ ok: true }),
+          }) as unknown as DurableObjectStub,
+      } as unknown as DurableObjectNamespace,
+      MATCHMAKER: {} as DurableObjectNamespace,
+      DB: db as unknown as D1Database,
+    };
+    player = await createGuestUser(env);
+  });
+
+  it('lists 5 stages with only stage 1 unlocked initially and blocks locked stages on /api/pve/start', async () => {
+    const stagesRes = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/stages', {
+        method: 'GET',
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${player.token}` },
+      }),
+      env
+    );
+    expect(stagesRes?.status).toBe(200);
+    const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
+    expect(stagesBody.stages).toHaveLength(5);
+    expect(stagesBody.stages[0]?.unlocked).toBe(true);
+    expect(stagesBody.stages[1]?.unlocked).toBe(false);
+
+    // Unauthenticated start -> 401
+    const unauthStart = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/start', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ stageId: 'goblin_glade_1' }),
+      }),
+      env
+    );
+    expect(unauthStart?.status).toBe(401);
+
+    // Locked stage 2 -> 403
+    const lockedStart = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/start', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ stageId: 'goblin_glade_2' }),
+      }),
+      env
+    );
+    expect(lockedStart?.status).toBe(403);
+
+    // Unlocked stage 1 -> 201
+    const okStart = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/start', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ stageId: 'goblin_glade_1' }),
+      }),
+      env
+    );
+    expect(okStart?.status).toBe(201);
+  });
+
+  it('grants first-clear rewards once, unlocks next stage, and caps daily repeat rewards', async () => {
+    const winState = createInitialGameState(undefined, {
+      pveStageId: 'goblin_glade_1',
+    });
+    winState.status = 'finished';
+    winState.winner = 0;
+    winState.elapsed = 45;
+
+    const first = await finalizePveStage(env.DB, {
+      roomCode: 'PVE001',
+      matchSeq: 1,
+      userId: player.userId,
+      stageId: 'goblin_glade_1',
+      winner: 0,
+      finishedState: winState,
+      now: 1_700_000_000_000,
+    });
+
+    expect(first.alreadyFinalized).toBe(false);
+    expect(first.reward?.pveIsFirstClear).toBe(true);
+    expect(first.reward?.royalGold).toBe(60);
+    expect(first.reward?.transcendentCrystals).toBe(1);
+    expect(first.reward?.grantedChest?.tier).toBe('wooden');
+    expect(first.reward?.pveStars).toBe(3);
+
+    // Duplicate finalization of same match -> idempotent
+    const dup = await finalizePveStage(env.DB, {
+      roomCode: 'PVE001',
+      matchSeq: 1,
+      userId: player.userId,
+      stageId: 'goblin_glade_1',
+      winner: 0,
+      finishedState: winState,
+      now: 1_700_000_000_000,
+    });
+    expect(dup.alreadyFinalized).toBe(true);
+
+    // Stage 2 is now unlocked
+    const stagesRes = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/stages', {
+        method: 'GET',
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${player.token}` },
+      }),
+      env
+    );
+    const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
+    expect(stagesBody.stages[0]?.cleared).toBe(true);
+    expect(stagesBody.stages[1]?.unlocked).toBe(true);
+
+    // Repeat clears up to cap
+    for (let i = 1; i <= PVE_DAILY_REPEAT_REWARD_CAP; i++) {
+      const rep = await finalizePveStage(env.DB, {
+        roomCode: `PVE10${i}`,
+        matchSeq: 1,
+        userId: player.userId,
+        stageId: 'goblin_glade_1',
+        winner: 0,
+        finishedState: winState,
+        now: 1_700_000_000_000 + i * 1000,
+      });
+      expect(rep.reward?.pveIsFirstClear).toBe(false);
+      expect(rep.reward?.royalGold).toBe(15);
+      expect(rep.reward?.transcendentCrystals).toBe(0);
+    }
+
+    // Over daily cap -> 0 gold/xp
+    const overCap = await finalizePveStage(env.DB, {
+      roomCode: 'PVE999',
+      matchSeq: 1,
+      userId: player.userId,
+      stageId: 'goblin_glade_1',
+      winner: 0,
+      finishedState: winState,
+      now: 1_700_000_090_000,
+    });
+    expect(overCap.reward?.dailyCapReached).toBe(true);
+    expect(overCap.reward?.royalGold).toBe(0);
+  });
+});

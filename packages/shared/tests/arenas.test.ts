@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 5 initial arenas and filters versus arenas properly', () => {
+  it('exposes the 6 arenas (including goblin_glade PvE) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -32,12 +32,15 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'volcano_caldera',
       'frost_citadel',
       'arcane_spire',
+      'goblin_glade',
     ]);
 
     const versus = getSelectableVersusArenas();
     expect(versus.map((a) => a.id)).not.toContain('training_camp');
+    expect(versus.map((a) => a.id)).not.toContain('goblin_glade');
     expect(versus).toHaveLength(4);
     expect(resolveVersusArenaId('training_camp')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('goblin_glade')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
     expect(getArenaBridges('training_camp')).toHaveLength(1);

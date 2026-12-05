@@ -10,7 +10,24 @@ import type { GameState } from './types.js';
 
 export function stepClockAndCash(state: GameState, dt: number): void {
   state.elapsed += dt;
-  if (state.arenaMode === 'training') {
+  if (state.pveState) {
+    if (state.pveState.kind === 'boss_raid') {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      state.cashMultiplier =
+        state.timeRemaining <= 20
+          ? 3
+          : state.timeRemaining <= 45
+            ? 2
+            : 1;
+      state.isDoubleCash = state.cashMultiplier >= 2;
+    } else {
+      const isFinalWave =
+        state.pveState.totalWaves > 0 &&
+        state.pveState.currentWave >= state.pveState.totalWaves;
+      state.cashMultiplier = isFinalWave ? 2 : 1;
+      state.isDoubleCash = isFinalWave;
+    }
+  } else if (state.arenaMode === 'training') {
     state.cashMultiplier = 1;
     state.isDoubleCash = false;
   } else if (!state.isOvertime) {
@@ -52,6 +69,42 @@ export function evaluateWinConditions(
   state: GameState,
   isTimeStopped: boolean
 ): void {
+  if (state.pveState) {
+    if (state.towers[0].hp <= 0) {
+      pushFx(state, {
+        type: 'tower_destroy',
+        x: state.towers[0].x,
+        y: state.towers[0].y,
+        team: 1,
+        radius: state.towers[0].radius * 1.9,
+      });
+      state.status = 'finished';
+      state.winner = 1;
+      return;
+    }
+
+    if (state.pveState.kind === 'wave_defense') {
+      const hasAliveEnemy = state.units.some((u) => u.team === 1 && u.hp > 0);
+      if (state.pveState.allWavesSpawned && !hasAliveEnemy) {
+        state.status = 'finished';
+        state.winner = 0;
+      }
+      return;
+    }
+
+    if (state.pveState.bossHp <= 0) {
+      state.status = 'finished';
+      state.winner = 0;
+      return;
+    }
+
+    if (!isTimeStopped && state.timeRemaining <= 0) {
+      state.status = 'finished';
+      state.winner = 1;
+    }
+    return;
+  }
+
   if (state.arenaMode === 'training') {
     if (state.towers[1].hp <= 0) {
       pushFx(state, {

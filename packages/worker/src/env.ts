@@ -11,7 +11,8 @@ export interface Env {
 export interface AllocateRoomOptions {
   cardLevelCap?: number | null;
   playerLevelCap?: number | null;
-  expectedUserIds?: [string, string];
+  expectedUserIds?: string[];
+  pveStageId?: string | null;
 }
 
 export async function allocateRoomCode(
@@ -33,6 +34,7 @@ export async function allocateRoomCode(
         cardLevelCap: options?.cardLevelCap ?? null,
         playerLevelCap: options?.playerLevelCap ?? null,
         expectedUserIds: options?.expectedUserIds,
+        pveStageId: options?.pveStageId ?? null,
       }),
     });
     if (res.ok) {

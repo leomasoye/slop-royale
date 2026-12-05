@@ -280,7 +280,7 @@ export async function grantChest(
   };
 }
 
-async function grantMilestoneChestsForLevelRange(
+export async function grantMilestoneChestsForLevelRange(
   db: D1Database,
   userId: string,
   prevLevel: number,

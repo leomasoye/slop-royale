@@ -150,10 +150,11 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
 
 export function stepUnitKnockback(unit: UnitState, dt: number): boolean {
   if (unit.knockbackTimer <= 0) return false;
-  const kbStep = Math.min(dt, unit.knockbackTimer);
+  const bossResist = unit.isBoss ? 0.2 : 1;
+  const kbStep = Math.min(dt, unit.knockbackTimer) * bossResist;
   unit.x += unit.knockbackVx * kbStep;
   unit.y += unit.knockbackVy * kbStep;
-  unit.knockbackTimer = Math.max(0, unit.knockbackTimer - dt);
+  unit.knockbackTimer = Math.max(0, unit.knockbackTimer - dt * (unit.isBoss ? 4 : 1));
   unit.isWindingUp = false;
   unit.windupTimer = 0;
   unit.vx = 0;

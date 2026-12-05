@@ -31,6 +31,8 @@ import {
 import { evaluateWinConditions, stepClockAndCash } from './winCondition.js';
 import { stepHazards, stepPortals } from './hazards.js';
 import { stepZones } from './zones.js';
+import { stepWaveDirector } from './waveDirector.js';
+import { stepBossAi } from './bossAi.js';
 import type { GameState } from './types.js';
 
 export {
@@ -46,6 +48,7 @@ export {
   isUnitShielded,
   isUnitStealthed,
   playCard,
+  spawnPveUnit,
 } from './state.js';
 export {
   activateUltimate,
@@ -142,9 +145,10 @@ export function stepSimulation(state: GameState, dt: number): void {
       def.stats.moveSpeed *
       (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1) *
       slowMult;
+    const baseDamage = Math.round(scaled.damage * (unit.pveStatMult ?? 1));
     const effDamage = leoyUlt
-      ? Math.round(scaled.damage * (def.ultimate?.damageMultiplier ?? 2.15))
-      : scaled.damage;
+      ? Math.round(baseDamage * (def.ultimate?.damageMultiplier ?? 2.15))
+      : baseDamage;
 
     const healTarget =
       unit.tauntTimer > 0 ? null : acquireHealTarget(state, unit);
@@ -177,7 +181,7 @@ export function stepSimulation(state: GameState, dt: number): void {
       continue;
     }
 
-    if (effectiveDist <= effectiveRange) {
+    if (target.id !== 'rally_point' && effectiveDist <= effectiveRange) {
       unit.pounceWalkTimer = 0;
       if (unit.defId === 'antonn' && unit.ultAntonnReady) {
         unit.ultAntonnReady = false;
@@ -214,8 +218,10 @@ export function stepSimulation(state: GameState, dt: number): void {
     );
   }
 
-  // 3b. Zones actives (Vortex de Lantoin / Blizzard d'Elza) & Hazards d'arène
+  // 3b. Zones actives (Vortex de Lantoin / Blizzard d'Elza), Hazards d'arène & PvE
   if (!isTimeStopped) {
+    stepWaveDirector(state, clampedDt);
+    stepBossAi(state, clampedDt);
     stepZones(state, clampedDt);
     stepHazards(state, clampedDt);
     stepPortals(state, clampedDt);

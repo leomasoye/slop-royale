@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Vue d'Ensemble du Monorepo (État Actuel — Post-Phase 4)
+## 1. Vue d'Ensemble du Monorepo (État Actuel — Post-Phase 5)
 
 ```text
 slop royale/
@@ -20,8 +20,9 @@ slop royale/
 
 ### `packages/shared`
 - `src/constants.ts` : dimensions arène (`540×840`), rivière (`390..450`), `ArenaMode = 'standard' | 'training'`, ponts fallback (`BRIDGES`, `TRAINING_BRIDGES`) et `getArenaBridges(arenaIdOrMode)` / `getArenaRiverBounds(arenaIdOrMode)`, constantes économie combat (`MAX_CASH = 10`, `DECK_SIZE = 4`, `HAND_SIZE = 3`).
-- `src/arenas/` : `types.ts` & `registry.ts` (`ARENA_REGISTRY` — 5 arènes : `royal_courtyard`, `training_camp`, `volcano_caldera`, `frost_citadel` à 3 ponts, `arcane_spire` ; règles de hazards, thèmes visuels et `resolveVersusArenaId`).
+- `src/arenas/` : `types.ts` & `registry.ts` (`ARENA_REGISTRY` — 6 arènes : `royal_courtyard`, `training_camp`, `volcano_caldera`, `frost_citadel` à 3 ponts, `arcane_spire`, et `goblin_glade` pour la campagne PvE ; règles de hazards incluant `boss_slam`, thèmes visuels et `resolveVersusArenaId`).
 - `src/characters/types.ts` & `src/characters/registry.ts` : 11 personnages (`tagi`, `leoy`, `aleix`, `viktor`, `drogon`, `saasha`, `antonn`, `al`, `lantoin`, `elza`, `yso`) enrichis avec `starterCard`, `unlockArenaId` et `STARTER_CARD_IDS`.
+- `src/pve/` : `types.ts`, `enemies.ts` (`PVE_ENEMY_REGISTRY` : `goblin_scout`, `goblin_spear`, `goblin_brute`, `goblin_boss` « Grog, Roi des Gobelins »), `stages.ts` (Chapitre I « Clairière des Gobelins », 5 niveaux : 4 `wave_defense` + 1 `boss_raid` chronométré 120 s, `computePveStars`, `isPveStageUnlocked`, `PVE_DAILY_REPEAT_REWARD_CAP = 8`).
 - `src/progression/` : types (`types.ts`), courbes (`scaling.ts` — XP joueur `1..15`, PV/dégâts tour, stats cartes `1..10` × `1.08^(lv-1)`, coûts d'amélioration, coffres de paliers) et compétitif (`ranked.ts` — 6 ligues Bois → Transcendante avec caps de niveau, calcul Elo/trophées, sélection d'arène par moyenne de trophées, fenêtres matchmaking `±100/±250/±500`, anti-rematch 30 s).
 - `src/deck.ts` : validation et normalisation (`isValidDeck(deck, ownedCardIds?)`, `sanitizeDeck(deck, ownedCardIds?)`), pioche/rotation (`createStartingHandAndQueue`, `rotateHandOnPlay`), decks bot (`generateBotDeck`).
 - `src/profile.ts` : types `PlayerProfile` (incluant `cards`, `dailyChest`, `unopenedChests`) / `AuthMeResponse` / `DeckSlotsPayload` et validateurs purs (`validateDeckSlotsPayload` avec vérification d'ownership).
@@ -31,15 +32,16 @@ slop royale/
   - `combat.ts` : ciblage (`acquireUnitTarget`, `acquireHealTarget`, `findSecondaryTargetsInRange`), dégâts/soins, pounce, tours (`stepTowers`), projectiles (`stepProjectiles`).
   - `ultimates.ts` : activation et effets spéciaux (`activateUltimate`, `canActivateUltimate`, `getUltimateTargetUnit`, `triggerAntonnLightning`).
   - `zones.ts` : zones actives (`stepZones` — vortex de Lantoin, blizzard d'Elza).
-  - `hazards.ts` : moteur déterministe de hazards environnementaux (`nextHazardRandom` PRNG Mulberry32 sur `arenaSeed`, cycle `telegraph` 1.8 s → `active` → `expired`, `lava_surge`, `meteor_strike`, `frost_storm`, `arcane_lightning`).
-  - `winCondition.ts` : horloge/bronze (`stepClockAndCash`) et conditions de victoire/mort subite (`evaluateWinConditions`).
+  - `hazards.ts` : moteur déterministe de hazards environnementaux (`nextHazardRandom` PRNG Mulberry32 sur `arenaSeed`, cycle `telegraph` 1.8 s → `active` → `expired`, `lava_surge`, `meteor_strike`, `frost_storm`, `arcane_lightning`, `boss_slam`).
+  - `waveDirector.ts` & `bossAi.ts` : directeur de vagues PvE (`stepWaveDirector`) et IA de Grand Boss multi-phases (`stepBossAi` à 66 % et 33 % PV avec invocation de sbires et `boss_slam`).
+  - `winCondition.ts` : horloge/bronze (`stepClockAndCash`) et conditions de victoire/mort subite/PvE (`evaluateWinConditions`).
 - `src/engine/bot.ts` : IA 4 difficultés (`chill`, `normal`, `hard`, `god`), sélection dynamique de ponts (`getNearestBridge`, `getOppositeBridge`, `getBridgeForLane` pour 1, 2 ou 3+ ponts) et évitement des hazards (`isPositionHazardousForCard`, `findSafeDeployPosition`).
 - `src/engine/perspective.ts` :
   - `sanitizeStateForViewer(state, viewerTeam)` : masque l'économie/main/deck/stats adverses et les unités camouflées.
   - `toDisplayState(state, viewerTeam)` / `toCanonicalPoint(...)` : miroir vertical pour le joueur 1 (incluant `hazards`).
 - `src/net/GameRoomCore.ts` : machine à états de salon (`waiting` → `countdown` → `playing` → `finished`), ticks 20 Hz (`TICK_MS = 50`), reconnexion par jeton 192 bits, `userId` associé à chaque siège (`getSeatUserId`), sélection d'arène `arenaId` (`setArena`) + `arenaSeed` aléatoire au démarrage, filtrage de deck par `SeatProgression`, `normalizeLevels` (désactivé en `ranked`), plafonds `cardLevelCap` / `playerLevelCap` par ligue, `matchSeq` et désactivation de `REMATCH_VOTE` en `ranked`/`pve`.
 - `src/protocol.ts` : messages WS `ClientMessage` / `ServerMessage` (incluant `arenaId`, `SET_ARENA`, `QUEUE_JOIN.mode`, `levelCap`, `MATCH_REWARDS`), `RoomMode = 'private' | 'quick' | 'ranked' | 'pve'`, `QueueMode = 'quick' | 'ranked'`.
-- `tests/` : suite Vitest (`arenas.test.ts`, `deck.test.ts`, `perspective.test.ts`, `profile.test.ts`, `progression.test.ts`, `ranked.test.ts`, `simulation.test.ts`).
+- `tests/` : suite Vitest (`arenas.test.ts`, `deck.test.ts`, `perspective.test.ts`, `profile.test.ts`, `progression.test.ts`, `pve.test.ts`, `ranked.test.ts`, `simulation.test.ts`).
 
 ### `packages/worker`
 - `wrangler.jsonc` : `ASSETS` (`run_worker_first: ["/ws", "/ws/*", "/api/*", "/health"]`), Durable Objects SQLite `GameRoomDO` et `MatchmakerDO`, binding D1 `DB` (`slop-royale-db`, `migrations_dir: "migrations"`).
@@ -49,10 +51,14 @@ slop royale/
   - `0002_accounts.sql` : tables `users`, `auth_credentials`, `sessions`, `player_decks`.
   - `0003_progression.sql` : tables `player_cards`, `player_chests`, `player_daily_claims`, `reward_ledger` (`schema_version = '0003_progression'`).
   - `0004_ranked.sql` : tables `seasons`, `matches` (seed `season-1`), index `idx_users_trophies_rank`, `idx_matches_p0_finished`, `idx_matches_p1_finished` (`schema_version = '0004_ranked'`).
+  - `0005_pve.sql` : table `player_pve_progress`, index `idx_pve_progress_user` (`schema_version = '0005_pve'`).
 - `src/progression/` :
   - `loot.ts` : tables de loot pondérées (`wooden`, `silver`, `gold`, `obsidian`) via `crypto.getRandomValues`.
   - `service.ts` : `claimDailyWoodenChest`, `openPlayerChest`, `upgradePlayerCard`, `grantChest`, `getPlayerMatchProgression`, `finalizeMatch` (idempotent via `match:<roomCode>:<matchSeq>`, trophées/ligues/coffres/cristaux de promotion en `ranked`, bonus journalier plafonné en `quick`).
   - `routes.ts` : endpoints `GET /api/progression`, `POST /api/chests/daily/claim`, `POST /api/chests/:id/open`, `POST /api/cards/:cardId/upgrade` avec `Origin` strict, cookies `HttpOnly`, et rate limiting IP.
+- `src/pve/` :
+  - `service.ts` : `getPlayerPveStages`, `canUserStartPveStage`, `finalizePveStage` (1re victoire idempotente via `pve-first-clear:<userId>:<stageId>` avec Or Royal, Cristaux Transcendants, XP et Coffre, plus répétitions plafonnées/jour).
+  - `routes.ts` : endpoints `GET /api/pve/stages` et `POST /api/pve/start` (auth obligatoire, `Origin` strict, rate limiting IP, allocation `GameRoomDO` en mode `'pve'`).
 - `src/ranked/` :
   - `service.ts` : `getActiveSeason`, `getLeaderboard` (Top 100 + rang exact), `getMatchHistory` (20 derniers matchs), `getPlayerRankedQueueInfo`.
   - `routes.ts` : endpoints `GET /api/leaderboard` et `GET /api/matches/history` avec `Cache-Control: no-store, private` et rate limiting IP.
@@ -65,7 +71,7 @@ slop royale/
 - `src/GameRoomDO.ts` : enveloppe Durable Object avec hibernation WS (`serializeAttachment`), conservation de `userId` (`X-Slop-User-Id`), vérification d'ownership des cartes via `getPlayerMatchProgression`, plafonds `cardLevelCap`/`playerLevelCap` et `expectedUserIds` en `ranked`, appel interne à `finalizeMatch` à la fin du duel + envoi `MATCH_REWARDS`, et persistance SQLite locale de la room (`room_meta`).
 - `src/MatchmakerDO.ts` : files séparées `quick` (FIFO) et `ranked` (appariement par trophées à fenêtre élargie `±100/±250/±500`, `alarm()` toutes les 2 s, anti-rematch consécutif 30 s via table SQLite `recent_opponents`, validation d'ownership du deck, sélection d'arène & cap par ligue).
 - `src/security.ts` : CSP stricte, CORS vérifié par `Origin` (`Access-Control-Allow-Credentials: true`), `isValidMutationOrigin` sur mutations HTTP, `SocketRateLimiter`, `checkHttpRateLimit`, taille max WS `4096` octets.
-- `tests/` : suite Vitest (`auth.crypto.test.ts`, `auth.security.test.ts`, `auth.routes.test.ts`, `progression.routes.test.ts`, `ranked.routes.test.ts`).
+- `tests/` : suite Vitest (`auth.crypto.test.ts`, `auth.security.test.ts`, `auth.routes.test.ts`, `progression.routes.test.ts`, `pve.routes.test.ts`, `ranked.routes.test.ts`).
 
 ### `packages/client`
 - `src/App.tsx` : chef d'orchestre léger (~380 lignes) combinant les hooks métier, la boucle `requestAnimationFrame` et le HUD d'arène.
@@ -76,6 +82,7 @@ slop royale/
   - `useArenaInput.ts` (sélection, drag/drop cartes, preview ghost, feedback invalide)
 - `src/context/ProfileContext.tsx` : bootstrap `/api/auth/me` + création invité sans friction, migration `slop_royale_decks_v1`, synchronisation cloud des 3 decks et du profil, repli hors-ligne.
 - `src/ui/LobbyShell.tsx` & `src/ui/LobbyOverlay.tsx` : shell de navigation par onglets (**Bataille · Cartes · Solo PvE · Classement · Profil**) en Obsidienne & Or Forgé Hextech, boutons distincts **Partie Classée (Ranked)**, **Partie Rapide (Détente)** et **Défier un Ami**.
+- `src/ui/PveTabView.tsx` & `src/ui/PveHudBanner.tsx` : carte du Chapitre I « Clairière des Gobelins » (5 niveaux, étoiles, récompenses 1re victoire, aperçu gobelins/boss) et HUD PvE en combat (bandeau vagues + barre de vie épique du Boss multi-phases).
 - `src/ui/RankedTabView.tsx` & `src/ui/LeagueBadge.tsx` : onglet **Classement** (Top 100 + rang exact, Route des Ligues & Arènes, Historique des 20 derniers matchs) et écussons héraldiques par ligue.
 - `src/ui/MatchEndModal.tsx` : récapitulatif post-match avec MVP, stats comparatives, delta de trophées animé, bannière Promotion, Or Royal/XP et ouverture instantanée de coffre gagné.
 - `src/ui/ArenaSelector.tsx` & `src/ui/OnlineRoomModal.tsx` : sélecteur d'arène pour **Solo vs IA** et **Salon Privé** (hôte modifiable en attente, invité en lecture seule).

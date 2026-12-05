@@ -1,0 +1,112 @@
+import type { PveState } from '@slop-royale/shared';
+
+interface PveHudBannerProps {
+  pveState: PveState;
+}
+
+export function PveHudBanner({ pveState }: PveHudBannerProps) {
+  if (pveState.kind === 'boss_raid') {
+    const pct = Math.max(
+      0,
+      Math.min(100, (pveState.bossHp / Math.max(1, pveState.bossMaxHp)) * 100)
+    );
+    const barColor =
+      pveState.bossPhase === 3
+        ? 'from-[#991B1B] via-[#EF4444] to-[#FCA5A5]'
+        : pveState.bossPhase === 2
+          ? 'from-[#B45309] via-[#F59E0B] to-[#FDE047]'
+          : 'from-[#15803D] via-[#22C55E] to-[#86EFAC]';
+
+    return (
+      <>
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#C8AA6E]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs">👑</span>
+                <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
+                  {pveState.bossName ?? 'Grand Boss'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={[
+                    'px-1.5 py-0.5 rounded font-royal font-black text-[9px] uppercase border',
+                    pveState.bossPhase === 3
+                      ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse'
+                      : pveState.bossPhase === 2
+                        ? 'bg-[#78350F] border-[#FBBF24] text-[#FEF3C7]'
+                        : 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]',
+                  ].join(' ')}
+                >
+                  Phase {pveState.bossPhase}/3
+                </span>
+                <span className="font-royal font-black text-[11px] text-[#F0E6D2] tabular-nums">
+                  {Math.ceil(pveState.bossHp).toLocaleString('fr-FR')} /{' '}
+                  {pveState.bossMaxHp.toLocaleString('fr-FR')}
+                </span>
+              </div>
+            </div>
+
+            <div className="relative h-3 rounded-full bg-[#060D1A] border border-[#785A28] overflow-hidden">
+              <div
+                className={`h-full bg-gradient-to-r ${barColor} transition-all duration-150`}
+                style={{ width: `${pct}%` }}
+              />
+              {/* Marqueurs de phases à 33 % et 66 % */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 bottom-0 left-[33.3%] w-0.5 bg-[#060D1A]/90"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute top-0 bottom-0 left-[66.6%] w-0.5 bg-[#060D1A]/90"
+              />
+            </div>
+          </div>
+        </div>
+
+        {pveState.waveBannerTimer > 0 && pveState.waveBannerTitle && (
+          <div className="pointer-events-none fixed inset-x-0 top-28 z-20 flex justify-center px-4">
+            <div className="royal-crimson-banner rounded-xl px-4 py-1.5 border border-[#FACC15]/80 shadow-[0_0_20px_rgba(239,68,68,0.55)] animate-pulse">
+              <span className="font-royal font-black text-xs uppercase tracking-widest text-[#FEF9C3]">
+                {pveState.waveBannerTitle}
+              </span>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // Défense par vagues
+  return (
+    <>
+      <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+        <div className="royal-wood-panel rounded-xl px-3 py-1 flex items-center justify-between gap-2 border border-[#785A28]/80">
+          <div className="flex items-center gap-2">
+            <span className="px-1.5 py-0.5 rounded bg-[#14532D] border border-[#4ADE80]/70 font-royal font-black text-[9.5px] uppercase text-[#DCFCE7]">
+              Vague {Math.max(1, pveState.currentWave)} / {Math.max(1, pveState.totalWaves)}
+            </span>
+            <span className="text-[11px] font-semibold text-[#F0E6D2] truncate">
+              {pveState.title}
+            </span>
+          </div>
+          <span className="font-royal font-bold text-[10.5px] text-[#FACC15] tabular-nums shrink-0">
+            Gobelins : {pveState.enemiesRemaining}
+          </span>
+        </div>
+      </div>
+
+      {pveState.waveBannerTimer > 0 && pveState.waveBannerTitle && (
+        <div className="pointer-events-none fixed inset-x-0 top-28 z-20 flex justify-center px-4">
+          <div className="royal-wood-panel rounded-xl px-4 py-1.5 border border-[#FACC15]/85 shadow-[0_0_18px_rgba(250,204,21,0.35)]">
+            <span className="font-royal font-black text-xs uppercase tracking-widest text-[#FAF0D7]">
+              {pveState.waveBannerTitle}
+            </span>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -128,6 +128,17 @@ export class InMemoryD1 {
     ],
   ]);
   matches = new Map<string, MatchRow>();
+  pveProgress = new Map<
+    string,
+    {
+      user_id: string;
+      stage_id: string;
+      best_stars: number;
+      best_time_sec: number;
+      first_cleared_at: number | null;
+      clear_count: number;
+    }
+  >();
 
   prepare(sql: string): D1PreparedStatement {
     const db = this;
@@ -180,6 +191,7 @@ export class InMemoryD1 {
       rewardLedger: cloneMap(this.rewardLedger),
       seasons: cloneMap(this.seasons),
       matches: cloneMap(this.matches),
+      pveProgress: cloneMap(this.pveProgress),
     };
 
     const out: D1Result<T>[] = [];
@@ -208,6 +220,7 @@ export class InMemoryD1 {
       this.rewardLedger = snap.rewardLedger;
       this.seasons = snap.seasons;
       this.matches = snap.matches;
+      this.pveProgress = snap.pveProgress;
       throw err;
     }
   }
@@ -938,6 +951,83 @@ export class InMemoryD1 {
           ? [{ p0_user_id: rows[0].p0_user_id, p1_user_id: rows[0].p1_user_id }]
           : [],
       };
+    }
+
+    if (sql.startsWith("SELECT COUNT(*) AS cnt FROM reward_ledger WHERE user_id = ? AND reason = 'pve_repeat' AND created_at >= ?")) {
+      const [userId, minCreated] = params as [string, number];
+      let cnt = 0;
+      for (const row of this.rewardLedger.values()) {
+        if (row.user_id === userId && row.reason === 'pve_repeat' && row.created_at >= minCreated) {
+          cnt += 1;
+        }
+      }
+      return { results: [{ cnt }] };
+    }
+
+    if (sql.startsWith('SELECT id, trophies, league_id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      return { results: u ? [{ ...u }] : [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET royal_gold = ?, transcendent_crystals = ?, xp = ?, level = ?, updated_at = ? WHERE id = ?')) {
+      const [royal_gold, transcendent_crystals, xp, level, updated_at, id] =
+        params as [number, number, number, number, number, string];
+      const u = this.users.get(id);
+      if (u) {
+        u.royal_gold = royal_gold;
+        u.transcendent_crystals = transcendent_crystals;
+        u.xp = xp;
+        u.level = level;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count FROM player_pve_progress WHERE user_id = ? AND stage_id = ?')) {
+      const [userId, stageId] = params as [string, string];
+      const row = this.pveProgress.get(`${userId}:${stageId}`);
+      return { results: row ? [{ ...row }] : [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, stage_id, best_stars, best_time_sec, first_cleared_at, clear_count FROM player_pve_progress WHERE user_id = ?')) {
+      const [userId] = params as [string];
+      const rows = Array.from(this.pveProgress.values())
+        .filter((r) => r.user_id === userId)
+        .map((r) => ({ ...r }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('INSERT INTO player_pve_progress')) {
+      const [user_id, stage_id, best_stars, best_time_sec, first_cleared_at] =
+        params as [string, string, number, number, number | null];
+      const key = `${user_id}:${stage_id}`;
+      if (this.pveProgress.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_pve_progress');
+      }
+      this.pveProgress.set(key, {
+        user_id,
+        stage_id,
+        best_stars,
+        best_time_sec,
+        first_cleared_at,
+        clear_count: 1,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE player_pve_progress')) {
+      const [best_stars, best_time_sec, first_cleared_at, user_id, stage_id] =
+        params as [number, number, number, string, string];
+      const key = `${user_id}:${stage_id}`;
+      const row = this.pveProgress.get(key);
+      if (row) {
+        row.best_stars = best_stars;
+        row.best_time_sec = best_time_sec;
+        row.first_cleared_at = row.first_cleared_at ?? first_cleared_at;
+        row.clear_count += 1;
+      }
+      return { results: [] };
     }
 
     throw new Error(`Unhandled SQL in test mock: ${sql}`);

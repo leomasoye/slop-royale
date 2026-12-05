@@ -1057,6 +1057,18 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'boss_roar') {
+      const r = ev.radius ?? 120;
+      this.spawnShockwave(ev.x, ev.y, r, 0xef4444, 0.48);
+      this.spawnShockwave(ev.x, ev.y, r * 0.65, 0xfacc15, 0.36);
+      this.spawnShapedParticles(ev.x, ev.y, 14, 'stone_chunk', 0xf59e0b, 0xef4444, [75, 190], 6.0, 0.45);
+      this.spawnComicImpactLines(ev.x, ev.y, 70, 0xef4444);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 8.5);
+      this.triggerZoomPunch(0.024);
+      audioEngine.playHazardImpact(ev.x, 'boss_slam');
+      return;
+    }
+
     if (ev.type === 'heal') {
       this.spawnShockwave(ev.x, ev.y, 24, 0x10b981, 0.28);
       this.spawnShapedParticles(ev.x, ev.y, 6, 'sanctuary_petal', 0x4ade80, 0xfef08a, [35, 90], 4.6, 0.3);
@@ -1144,6 +1156,16 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 16, 'frost_crystal', 0xe0f2fe, 0x38bdf8, [60, 165], 5.2, 0.42);
         this.spawnDecal(ev.x, ev.y, 'frost', Math.min(72, r * 0.62), ev.team);
         this.shakeIntensity = Math.max(this.shakeIntensity, 3.2);
+      } else if (kind === 'boss_slam') {
+        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xef4444, 0.42);
+        this.spawnShockwave(ev.x, ev.y, r * 0.75, 0xfacc15, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'stone_chunk', 0x78716c, 0xef4444, [70, 185], 5.8, 0.4);
+        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.min(56, r * 0.75), ev.team);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.min(62, r * 0.85), 0xfacc15);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8.0);
+        this.addDirectionalKick(0, 1, 6.0);
+        this.triggerZoomPunch(0.02);
+        this.triggerHitstop(0.03);
       } else if (kind === 'arcane_lightning') {
         this.spawnLightningBolt(ev.x, ev.y, r, ev.team);
         this.triggerSkyFlash(0.45);
@@ -1558,6 +1580,24 @@ export class VfxLayer {
           ])
           .fill({ color: isPoisonArrow ? 0xd9f99d : 0xe2e8f0 })
           .stroke({ color: isPoisonArrow ? 0x15803d : INK, width: 1.5 });
+      } else if (proj.style === 'goblin_spear') {
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 15, proj.y - dy * 15)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x78350f, width: 3.2 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 7,
+            proj.y + dy * 7,
+            proj.x - dx * 2 + nx * 4,
+            proj.y - dy * 2 + ny * 4,
+            proj.x - dx * 2 - nx * 4,
+            proj.y - dy * 2 - ny * 4,
+          ])
+          .fill({ color: 0xfef3c7 })
+          .stroke({ color: INK, width: 1.5 });
       } else if (proj.style === 'antonn_spear') {
         const nx = -dy;
         const ny = dx;

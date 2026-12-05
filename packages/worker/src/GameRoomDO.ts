@@ -3,6 +3,7 @@ import {
   GameRoomCore,
   ROOM_IDLE_TTL_MS,
   STARTER_CARD_IDS,
+  resolveArenaId,
   resolveVersusArenaId,
   type ArenaId,
   type ClientMessage,
@@ -21,6 +22,7 @@ import {
   finalizeMatch,
   getPlayerMatchProgression,
 } from './progression/service.js';
+import { finalizePveStage } from './pve/service.js';
 import {
   getMessageByteLength,
   MAX_WS_MESSAGE_BYTES,
@@ -39,6 +41,7 @@ type RoomMetaRow = {
   player_level_cap: number | null;
   expected_users_json: string | null;
   match_seq: number | null;
+  pve_stage_id: string | null;
 };
 
 type RoomAttachment = SeatSnapshot | { pendingUserId?: string | null };
@@ -59,6 +62,8 @@ export class GameRoomDO extends DurableObject<Env> {
   private cardLevelCap: number | null = null;
   private playerLevelCap: number | null = null;
   private expectedUserIds: string[] | null = null;
+  private pveStageId: string | null = null;
+  private pveDisposeTimer: ReturnType<typeof setTimeout> | null = null;
   private lastRewards: [MatchRewardPayload | null, MatchRewardPayload | null] = [
     null,
     null,
@@ -80,7 +85,8 @@ export class GameRoomDO extends DurableObject<Env> {
           card_level_cap INTEGER,
           player_level_cap INTEGER,
           expected_users_json TEXT,
-          match_seq INTEGER NOT NULL DEFAULT 0
+          match_seq INTEGER NOT NULL DEFAULT 0,
+          pve_stage_id TEXT
         )
       `);
       for (const alterSql of [
@@ -89,6 +95,7 @@ export class GameRoomDO extends DurableObject<Env> {
         'ALTER TABLE room_meta ADD COLUMN player_level_cap INTEGER',
         'ALTER TABLE room_meta ADD COLUMN expected_users_json TEXT',
         'ALTER TABLE room_meta ADD COLUMN match_seq INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE room_meta ADD COLUMN pve_stage_id TEXT',
       ]) {
         try {
           this.ctx.storage.sql.exec(alterSql);
@@ -100,7 +107,7 @@ export class GameRoomDO extends DurableObject<Env> {
       const rows = this.ctx.storage.sql
         .exec<RoomMetaRow>(
           `SELECT code, mode, arena_id, phase, created_at, finished_state,
-                  card_level_cap, player_level_cap, expected_users_json, match_seq
+                  card_level_cap, player_level_cap, expected_users_json, match_seq, pve_stage_id
            FROM room_meta WHERE id = 1`
         )
         .toArray();
@@ -132,14 +139,21 @@ export class GameRoomDO extends DurableObject<Env> {
       }
 
       const mode = normalizeRoomMode(meta.mode);
+      this.pveStageId =
+        typeof meta.pve_stage_id === 'string' && meta.pve_stage_id.length > 0
+          ? meta.pve_stage_id
+          : null;
       this.room = this.createRoomCore(
         meta.code,
         mode,
         meta.created_at,
-        resolveVersusArenaId(meta.arena_id),
+        mode === 'pve'
+          ? resolveArenaId(meta.arena_id ?? undefined)
+          : resolveVersusArenaId(meta.arena_id ?? undefined),
         this.cardLevelCap,
         this.playerLevelCap,
-        typeof meta.match_seq === 'number' ? meta.match_seq : 0
+        typeof meta.match_seq === 'number' ? meta.match_seq : 0,
+        this.pveStageId
       );
       let parsedFinished: GameState | null = null;
       if (meta.finished_state) {
@@ -215,7 +229,8 @@ export class GameRoomDO extends DurableObject<Env> {
     arenaId?: ArenaId,
     cardLevelCap: number | null = null,
     playerLevelCap: number | null = null,
-    matchSeq = 0
+    matchSeq = 0,
+    pveStageId: string | null = null
   ): GameRoomCore {
     return new GameRoomCore(
       code,
@@ -247,10 +262,13 @@ export class GameRoomDO extends DurableObject<Env> {
           } else if (
             phase === 'finished' &&
             finishedState &&
-            finishedState.winner !== null &&
-            (mode === 'ranked' || mode === 'quick')
+            finishedState.winner !== null
           ) {
-            void this.finalizeCompletedMatch(finishedState, Math.max(1, seq));
+            if (mode === 'ranked' || mode === 'quick') {
+              void this.finalizeCompletedMatch(finishedState, Math.max(1, seq));
+            } else if (mode === 'pve') {
+              void this.finalizeCompletedPveMatch(finishedState, Math.max(1, seq));
+            }
           }
         },
         onArenaChange: (nextArenaId) => {
@@ -263,12 +281,50 @@ export class GameRoomDO extends DurableObject<Env> {
       createdAt,
       {
         arenaId,
-        normalizeLevels: mode !== 'ranked',
+        normalizeLevels: mode !== 'ranked' && mode !== 'pve',
         cardLevelCap,
         playerLevelCap,
         matchSeq,
+        pveStageId,
       }
     );
+  }
+
+  private async finalizeCompletedPveMatch(
+    finishedState: GameState,
+    matchSeq: number
+  ): Promise<void> {
+    if (!this.room || finishedState.winner === null || !this.pveStageId) return;
+    try {
+      const result = await finalizePveStage(this.env.DB, {
+        roomCode: this.room.code,
+        matchSeq,
+        userId: this.room.getSeatUserId(0),
+        stageId: this.pveStageId,
+        winner: finishedState.winner,
+        finishedState,
+      });
+
+      if (!result.alreadyFinalized && result.reward) {
+        this.lastRewards[0] = result.reward;
+        this.room.sendToTeam(0, { type: 'MATCH_REWARDS', reward: result.reward });
+      }
+    } catch (err) {
+      console.error('[GameRoomDO.finalizeCompletedPveMatch]', err);
+    } finally {
+      if (this.pveDisposeTimer) {
+        clearTimeout(this.pveDisposeTimer);
+      }
+      this.pveDisposeTimer = setTimeout(() => {
+        this.pveDisposeTimer = null;
+        if (this.room && this.room.mode === 'pve' && this.room.getPhase() === 'finished') {
+          this.room.dispose();
+          this.room = null;
+          this.ctx.storage.sql.exec('DELETE FROM room_meta');
+          void this.ctx.storage.deleteAlarm();
+        }
+      }, 2000);
+    }
   }
 
   private async finalizeCompletedMatch(
@@ -357,10 +413,14 @@ export class GameRoomDO extends DurableObject<Env> {
         cardLevelCap?: number | null;
         playerLevelCap?: number | null;
         expectedUserIds?: string[];
+        pveStageId?: string | null;
       };
       const code = body.code.trim().toUpperCase();
       const mode = normalizeRoomMode(body.mode);
-      const arenaId = resolveVersusArenaId(body.arenaId);
+      const arenaId =
+        mode === 'pve'
+          ? resolveArenaId(body.arenaId)
+          : resolveVersusArenaId(body.arenaId);
       const cardLevelCap =
         typeof body.cardLevelCap === 'number' ? body.cardLevelCap : null;
       const playerLevelCap =
@@ -370,6 +430,10 @@ export class GameRoomDO extends DurableObject<Env> {
             (u): u is string => typeof u === 'string' && u.length > 0
           )
         : null;
+      const pveStageId =
+        typeof body.pveStageId === 'string' && body.pveStageId.length > 0
+          ? body.pveStageId
+          : null;
 
       const activeSockets = this.ctx.getWebSockets();
       if (this.room && (!this.room.isEmpty() || activeSockets.length > 0)) {
@@ -386,14 +450,15 @@ export class GameRoomDO extends DurableObject<Env> {
       this.playerLevelCap = playerLevelCap;
       this.expectedUserIds =
         expectedUserIds && expectedUserIds.length > 0 ? expectedUserIds : null;
+      this.pveStageId = pveStageId;
       this.lastRewards = [null, null];
 
       this.ctx.storage.sql.exec('DELETE FROM room_meta');
       this.ctx.storage.sql.exec(
         `INSERT INTO room_meta (
           id, code, mode, arena_id, phase, created_at, finished_state,
-          card_level_cap, player_level_cap, expected_users_json, match_seq
-        ) VALUES (1, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0)`,
+          card_level_cap, player_level_cap, expected_users_json, match_seq, pve_stage_id
+        ) VALUES (1, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, ?)`,
         code,
         mode,
         arenaId,
@@ -401,7 +466,8 @@ export class GameRoomDO extends DurableObject<Env> {
         now,
         cardLevelCap,
         playerLevelCap,
-        this.expectedUserIds ? JSON.stringify(this.expectedUserIds) : null
+        this.expectedUserIds ? JSON.stringify(this.expectedUserIds) : null,
+        this.pveStageId
       );
 
       this.room = this.createRoomCore(
@@ -411,7 +477,8 @@ export class GameRoomDO extends DurableObject<Env> {
         arenaId,
         cardLevelCap,
         playerLevelCap,
-        0
+        0,
+        this.pveStageId
       );
       await this.ctx.storage.setAlarm(now + ROOM_IDLE_TTL_MS);
       return Response.json({ ok: true, code, arenaId, mode });
@@ -534,18 +601,18 @@ export class GameRoomDO extends DurableObject<Env> {
       const sessionToken =
         typeof msg.sessionToken === 'string' ? msg.sessionToken : undefined;
 
-      if (this.room.mode === 'ranked' && !sessionToken) {
+      if ((this.room.mode === 'ranked' || this.room.mode === 'pve') && !sessionToken) {
         if (!userId) {
           this.room.sendError(
             socket,
-            'Un profil actif est requis pour rejoindre un duel classé.'
+            'Un profil actif est requis pour rejoindre cette partie.'
           );
           return;
         }
         if (this.expectedUserIds && !this.expectedUserIds.includes(userId)) {
           this.room.sendError(
             socket,
-            'Ce salon classé est réservé aux joueurs appariés.'
+            'Ce salon est réservé au joueur apparié.'
           );
           return;
         }
@@ -554,7 +621,7 @@ export class GameRoomDO extends DurableObject<Env> {
         if (s0User === userId || s1User === userId) {
           this.room.sendError(
             socket,
-            'Tu occupes déjà une place dans ce salon classé.'
+            'Tu occupes déjà une place dans ce salon.'
           );
           return;
         }

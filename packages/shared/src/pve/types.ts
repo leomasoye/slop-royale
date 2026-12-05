@@ -1,0 +1,138 @@
+import type { ArenaId } from '../arenas/types.js';
+import type { ChestTier } from '../progression/types.js';
+
+export type PveStageKind = 'wave_defense' | 'boss_raid';
+export type PveLane = 'left' | 'right' | 'center' | 'both';
+
+export interface PveWaveSpawn {
+  defId: string;
+  lane: PveLane;
+  count: number;
+  intervalSec: number;
+  statMultiplier?: number;
+}
+
+export interface PveWaveDef {
+  title: string;
+  delaySec: number;
+  spawns: readonly PveWaveSpawn[];
+}
+
+export interface PveBossPhaseTrigger {
+  phase: 2 | 3;
+  hpThresholdRatio: number;
+  bannerTitle: string;
+  slamIntervalSec: number;
+  slamDamage: number;
+  spawns: readonly PveWaveSpawn[];
+}
+
+export interface PveBossDef {
+  defId: string;
+  name: string;
+  statMultiplier: number;
+  baseSlamIntervalSec: number;
+  baseSlamDamage: number;
+  phases: readonly PveBossPhaseTrigger[];
+}
+
+export interface PveRewardBundle {
+  royalGold: number;
+  transcendentCrystals: number;
+  xp: number;
+  chestTier?: ChestTier | null;
+}
+
+export interface PveRepeatRewardBundle {
+  royalGold: number;
+  xp: number;
+}
+
+export interface PveChapterDef {
+  id: string;
+  order: number;
+  title: string;
+  subtitle: string;
+  arenaId: ArenaId;
+  accentHex: string;
+}
+
+export interface PveStageDef {
+  id: string;
+  chapterId: string;
+  order: number;
+  title: string;
+  description: string;
+  kind: PveStageKind;
+  arenaId: ArenaId;
+  timeLimitSec: number;
+  recommendedLevel: number;
+  enemyPreviewIds: readonly string[];
+  waves?: readonly PveWaveDef[];
+  boss?: PveBossDef;
+  firstClearRewards: PveRewardBundle;
+  repeatRewards: PveRepeatRewardBundle;
+}
+
+export interface PveActiveSpawnGroup {
+  defId: string;
+  lane: PveLane;
+  remaining: number;
+  intervalSec: number;
+  timer: number;
+  statMultiplier: number;
+  laneToggle: number;
+}
+
+export interface PveState {
+  stageId: string;
+  kind: PveStageKind;
+  title: string;
+  currentWave: number;
+  totalWaves: number;
+  allWavesSpawned: boolean;
+  enemiesRemaining: number;
+  waveBannerTitle: string | null;
+  waveBannerTimer: number;
+  bossUnitId: string | null;
+  bossName: string | null;
+  bossHp: number;
+  bossMaxHp: number;
+  bossPhase: 1 | 2 | 3;
+  timeLimitSec: number;
+  nextWaveIndex: number;
+  waveClearPauseTimer: number;
+  activeSpawnGroups: PveActiveSpawnGroup[];
+  bossPhaseTriggered: [boolean, boolean];
+}
+
+export interface PveStageProgress {
+  stageId: string;
+  bestStars: number;
+  bestTimeSec: number;
+  firstClearedAt: number | null;
+  clearCount: number;
+}
+
+export interface PveStageView extends PveStageDef {
+  unlocked: boolean;
+  cleared: boolean;
+  bestStars: number;
+  bestTimeSec: number;
+  clearCount: number;
+}
+
+export interface PveStagesResponse {
+  chapters: readonly PveChapterDef[];
+  stages: PveStageView[];
+  totalStars: number;
+  maxStars: number;
+  repeatRewardsRemainingToday: number;
+  dailyRepeatRewardCap: number;
+}
+
+export interface PveStartResponse {
+  code: string;
+  stageId: string;
+  arenaId: ArenaId;
+}

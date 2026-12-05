@@ -232,7 +232,7 @@ export function stepPortals(state: GameState, dt: number): void {
 
 export function stepHazards(state: GameState, dt: number): void {
   const arena = getArenaDef(state.arenaId);
-  if (arena.hazards.length === 0) return;
+  if (arena.hazards.length === 0 && state.hazards.length === 0) return;
 
   const rulesById = new Map<string, ArenaHazardRule>();
   for (const rule of arena.hazards) {
@@ -253,7 +253,29 @@ export function stepHazards(state: GameState, dt: number): void {
 
   const activeHazards: ArenaHazardState[] = [];
   for (const hazard of state.hazards) {
-    const rule = rulesById.get(hazard.ruleId);
+    let rule = rulesById.get(hazard.ruleId);
+    let onlyTeam0 = false;
+    if (!rule && hazard.kind === 'boss_slam') {
+      const dmgMatch = /_d(\d+)$/.exec(hazard.ruleId);
+      const impactDamage = dmgMatch ? Number(dmgMatch[1]) : 165;
+      rule = {
+        id: hazard.ruleId,
+        kind: 'boss_slam',
+        shape: 'circle',
+        initialDelay: 0,
+        interval: 99,
+        telegraphDuration: 1.8,
+        activeDuration: 0.45,
+        radius: hazard.radius,
+        impactDamage,
+        dps: 0,
+        tickInterval: 0.5,
+        slowFactor: 0.65,
+        slowDuration: 0.9,
+        targetLayer: 'ground',
+      };
+      onlyTeam0 = true;
+    }
     if (!rule) continue;
 
     hazard.remaining -= dt;
@@ -279,6 +301,7 @@ export function stepHazards(state: GameState, dt: number): void {
       if (!hazard.impactApplied && rule.impactDamage > 0) {
         hazard.impactApplied = true;
         for (const u of state.units) {
+          if (onlyTeam0 && u.team !== 0) continue;
           if (!isUnitAffectedByHazard(hazard, rule, u)) continue;
           applyHazardDamageToUnit(state, u, rule.impactDamage);
           if (rule.slowFactor && rule.slowFactor < 1) {

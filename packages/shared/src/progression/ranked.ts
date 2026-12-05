@@ -155,7 +155,7 @@ export const DEFAULT_SEASON: SeasonInfo = {
 
 export interface MatchRewardPayload {
   matchId: string;
-  mode: 'ranked' | 'quick';
+  mode: 'ranked' | 'quick' | 'pve';
   arenaId: ArenaId;
   outcome: MatchOutcome;
   trophyDelta: number;
@@ -173,6 +173,10 @@ export interface MatchRewardPayload {
   grantedMilestoneChests: PlayerChestState[];
   dailyCapReached: boolean;
   levelCapApplied: number | null;
+  pveStageId?: string;
+  pveStars?: number;
+  pveIsFirstClear?: boolean;
+  transcendentCrystals?: number;
 }
 
 export interface LeaderboardEntry {

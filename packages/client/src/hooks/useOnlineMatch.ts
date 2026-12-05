@@ -23,6 +23,7 @@ import {
   type StoredSession,
 } from '../net/MultiplayerClient';
 import { StateInterpolator } from '../net/StateInterpolator';
+import { startPveStageApi } from '../net/pveApi';
 import type { OnlineAction } from '../ui/LobbyOverlay';
 import { extractRoomCode } from '../utils/clipboard';
 
@@ -87,6 +88,8 @@ export function useOnlineMatch({
   const [rematchVotes, setRematchVotes] = useState<TeamId[]>([]);
   const [opponentConnected, setOpponentConnected] = useState(true);
   const [matchReward, setMatchReward] = useState<MatchRewardPayload | null>(null);
+  const [activePveStageId, setActivePveStageId] = useState<string | null>(null);
+  const [pveLaunchError, setPveLaunchError] = useState<string | null>(null);
   const [storedSession, setStoredSession] = useState<StoredSession | null>(() =>
     getStoredSession()
   );
@@ -197,7 +200,7 @@ export function useOnlineMatch({
         setQueueStartedAt(null);
         setQueueSearchWindow(null);
         setActiveRoomCode(code);
-        setWaitingRoomCode(code);
+        setWaitingRoomCode(modeJoined === 'pve' ? null : code);
         setRoomMode(modeJoined);
         setRoomArenaId(arenaIdJoined);
         setRoomLevelCap(typeof levelCap === 'number' ? levelCap : null);
@@ -303,6 +306,28 @@ export function useOnlineMatch({
     startQueue('ranked');
   }, [startQueue]);
 
+  const handleStartPveStage = useCallback(
+    async (stageId: string) => {
+      setPveLaunchError(null);
+      setOnlineError(null);
+      setOnlineAction({ kind: 'joining', code: 'PVE' });
+      try {
+        const res = await startPveStageApi(stageId);
+        setActivePveStageId(res.stageId);
+        const client = ensureMpClient();
+        await client.joinRoom(res.code, activeDeckRef.current, undefined, true);
+      } catch (err) {
+        setOnlineAction(null);
+        setPveLaunchError(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de lancer le niveau PvE.'
+        );
+      }
+    },
+    [ensureMpClient, activeDeckRef]
+  );
+
   const handleCreateOnlineRoom = useCallback(
     (arenaId?: ArenaId) => {
       setOnlineError(null);
@@ -395,6 +420,8 @@ export function useOnlineMatch({
       setOpponentDisconnectSec(null);
       setRematchVotes([]);
       setMatchReward(null);
+      setActivePveStageId(null);
+      setPveLaunchError(null);
     },
     [waitingRoomCode, onlineAction]
   );
@@ -509,12 +536,15 @@ export function useOnlineMatch({
     rematchVotes,
     opponentConnected,
     matchReward,
+    activePveStageId,
+    pveLaunchError,
     storedSession,
     initialJoinCode,
     localTeamRef,
     refreshServerHealth,
     handleStartQuickMatch,
     handleStartRankedMatch,
+    handleStartPveStage,
     handleCreateOnlineRoom,
     handleSetRoomArena,
     handleJoinOnlineRoom,

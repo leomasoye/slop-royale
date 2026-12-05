@@ -39,11 +39,11 @@
 | **Phase 2** — Progression, Cartes & Coffres | [x] | Phase 1 | XP/niveaux joueur & cartes, Or Royal, Cristaux Transcendants, coffre bois quotidien + coffres instantanés | [phase-2-progression-chests.md](./specs/phase-2-progression-chests.md) |
 | **Phase 3** — Arènes, Ponts & Hazards | [x] | Phase 0 | Registre d'arènes, ponts variables, lave/météorites déterministes, bot adaptatif, lazy Pixi | [phase-3-arenas-hazards.md](./specs/phase-3-arenas-hazards.md) |
 | **Phase 4** — Ranked & Classement | [x] | Phases 1, 2, 3 | File `ranked` par trophées, ligues & caps de niveau, leaderboard, historique | [phase-4-ranked-leaderboard.md](./specs/phase-4-ranked-leaderboard.md) |
-| **Phase 5** — Mode Solo PvE & Boss | [ ] | Phases 2, 3 | Défense par vagues & Boss multi-phases chronométrés sur `GameRoomDO` (`pve`) | [phase-5-solo-pve-bosses.md](./specs/phase-5-solo-pve-bosses.md) |
+| **Phase 5** — Mode Solo PvE & Boss | [x] | Phases 2, 3 | Défense par vagues & Boss multi-phases chronométrés sur `GameRoomDO` (`pve`) | [phase-5-solo-pve-bosses.md](./specs/phase-5-solo-pve-bosses.md) |
 | **Phase 6** — Saisons & Audits Qualité | [ ] | Phases 4, 5 | Audits visuel/audio/game-feel/sécurité, rollover saisons Ranked, équilibrage | [phase-6-polish-seasons.md](./specs/phase-6-polish-seasons.md) |
 
 ---
 
 ## Prochaine Action Recommandée
 
-- Démarrer la **Phase 5** ([phase-5-solo-pve-bosses.md](./specs/phase-5-solo-pve-bosses.md)).
+- Démarrer la **Phase 6** ([phase-6-polish-seasons.md](./specs/phase-6-polish-seasons.md)).

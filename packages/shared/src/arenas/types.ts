@@ -3,7 +3,8 @@ export type ArenaId =
   | 'training_camp'
   | 'volcano_caldera'
   | 'frost_citadel'
-  | 'arcane_spire';
+  | 'arcane_spire'
+  | 'goblin_glade';
 
 export type RiverKind = 'water' | 'lava' | 'ice' | 'void';
 
@@ -13,7 +14,8 @@ export type ArenaHazardKind =
   | 'lava_surge'
   | 'meteor_strike'
   | 'frost_storm'
-  | 'arcane_lightning';
+  | 'arcane_lightning'
+  | 'boss_slam';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 

@@ -17,6 +17,8 @@ import {
 import { getArenaDef, resolveArenaId } from '../arenas/registry.js';
 import type { ArenaId } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
+import { getPveStageDef } from '../pve/stages.js';
+import type { PveState } from '../pve/types.js';
 import {
   NORMALIZED_CARD_LEVEL,
   NORMALIZED_PLAYER_LEVEL,
@@ -191,13 +193,19 @@ export function createInitialGameState(
     cardLevels?: [Record<string, number> | undefined, Record<string, number> | undefined];
     playerLevels?: [number | undefined, number | undefined];
     normalizeLevels?: boolean;
+    pveStageId?: string;
   }
 ): GameState {
-  const arenaId = resolveArenaId(options?.arenaId, options?.arenaMode);
+  const pveStage = options?.pveStageId ? getPveStageDef(options.pveStageId) : undefined;
+  const arenaId = pveStage
+    ? pveStage.arenaId
+    : resolveArenaId(options?.arenaId, options?.arenaMode);
   const arena = getArenaDef(arenaId);
   const arenaMode: ArenaMode = arena.isTraining ? 'training' : 'standard';
   const arenaSeed = (options?.arenaSeed ?? 0x510b_a12e) >>> 0;
-  const normalizeLevels = options?.normalizeLevels ?? arenaMode === 'training';
+  const normalizeLevels = pveStage
+    ? (options?.normalizeLevels ?? false)
+    : (options?.normalizeLevels ?? arenaMode === 'training');
   const deck0 = sanitizeDeck(decks?.[0]);
   const deck1 = sanitizeDeck(decks?.[1]);
   const playerLevel0 = normalizeLevels
@@ -220,8 +228,9 @@ export function createInitialGameState(
           options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
           getTowerDamageForPlayerLevel(playerLevel0)
         );
-  const tower1 =
-    arenaMode === 'training'
+  const tower1 = pveStage
+    ? { ...createTower(1, 1, 0), hp: 0, range: 0 }
+    : arenaMode === 'training'
       ? createTower(1, options?.towerMaxHp?.[1] ?? TRAINING_TOWER_MAX_HP, TOWER_DAMAGE)
       : createTower(
           1,
@@ -229,7 +238,37 @@ export function createInitialGameState(
           getTowerDamageForPlayerLevel(playerLevel1)
         );
 
-  return {
+  const pveState: PveState | null = pveStage
+    ? {
+        stageId: pveStage.id,
+        kind: pveStage.kind,
+        title: pveStage.title,
+        currentWave: 0,
+        totalWaves: pveStage.waves?.length ?? 0,
+        allWavesSpawned: pveStage.kind === 'boss_raid',
+        enemiesRemaining:
+          pveStage.kind === 'wave_defense'
+            ? (pveStage.waves ?? []).reduce(
+                (acc, w) => acc + w.spawns.reduce((sAcc, s) => sAcc + s.count, 0),
+                0
+              )
+            : 1,
+        waveBannerTitle: pveStage.kind === 'boss_raid' ? pveStage.boss?.name ?? pveStage.title : pveStage.title,
+        waveBannerTimer: 2.6,
+        bossUnitId: null,
+        bossName: pveStage.boss?.name ?? null,
+        bossHp: 0,
+        bossMaxHp: 0,
+        bossPhase: 1,
+        timeLimitSec: pveStage.timeLimitSec,
+        nextWaveIndex: 0,
+        waveClearPauseTimer: 0,
+        activeSpawnGroups: [],
+        bossPhaseTriggered: [false, false],
+      }
+    : null;
+
+  const initialState: GameState = {
     arenaId,
     arenaMode,
     arenaSeed,
@@ -242,7 +281,11 @@ export function createInitialGameState(
     normalizeLevels,
     tick: 0,
     elapsed: 0,
-    timeRemaining: MATCH_DURATION_SEC,
+    timeRemaining: pveStage
+      ? pveStage.kind === 'boss_raid'
+        ? pveStage.timeLimitSec
+        : 0
+      : MATCH_DURATION_SEC,
     isOvertime: false,
     overtimeRemaining: OVERTIME_DURATION_SEC,
     isDoubleCash: false,
@@ -282,7 +325,110 @@ export function createInitialGameState(
     fxEvents: [],
     nextEntityId: 1,
     nextFxId: 1,
+    pveState,
   };
+
+  if (pveStage?.kind === 'boss_raid' && pveStage.boss && initialState.pveState) {
+    const bossUnit = spawnPveUnit(
+      initialState,
+      pveStage.boss.defId,
+      ARENA_WIDTH / 2,
+      175,
+      pveStage.boss.statMultiplier,
+      true
+    );
+    initialState.pveState.bossUnitId = bossUnit.id;
+    initialState.pveState.bossHp = bossUnit.hp;
+    initialState.pveState.bossMaxHp = bossUnit.maxHp;
+    initialState.pveState.bossPhase = 1;
+    bossUnit.bossSlamCooldown = pveStage.boss.baseSlamIntervalSec * 0.65;
+  }
+
+  return initialState;
+}
+
+export function spawnPveUnit(
+  state: GameState,
+  defId: string,
+  x: number,
+  y: number,
+  statMultiplier = 1,
+  isBoss = false
+): UnitState {
+  const def = getCharacterDef(defId);
+  const mult = Math.max(0.1, statMultiplier);
+  const hp = Math.max(1, Math.round(def.stats.hp * mult));
+  const unitId = `u_${state.nextEntityId++}`;
+  const unit: UnitState = {
+    id: unitId,
+    defId: def.id,
+    team: 1,
+    level: 1,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    hp,
+    maxHp: hp,
+    shieldHp: 0,
+    maxShieldHp: 0,
+    animState: 'walk',
+    facingUp: false,
+    facingLeft: false,
+    targetId: null,
+    attackCooldown: 0,
+    windupTimer: 0,
+    isWindingUp: false,
+    attackAngle: Math.PI / 2,
+    hitFlash: 0,
+    spawnAge: 0,
+    ultTimer: 0,
+    ultRevealTimer: 0,
+    ultTagiReady: false,
+    ultSaashaReady: false,
+    ultAntonnReady: false,
+    ultYsoActive: false,
+    ultTickTimer: 0,
+    poisonTimer: 0,
+    poisonDps: 0,
+    poisonTickTimer: 0,
+    poisonTeam: null,
+    tauntTargetId: null,
+    tauntTimer: 0,
+    slowTimer: 0,
+    slowFactor: 1,
+    pounceReady: true,
+    pounceTimer: 0,
+    pounceDuration: 0,
+    pounceWalkTimer: 0,
+    knockbackTimer: 0,
+    knockbackVx: 0,
+    knockbackVy: 0,
+    rampTargetId: null,
+    rampStacks: 0,
+    axeHand: 0,
+    dashTimer: 0,
+    dashDuration: 0,
+    dashVx: 0,
+    dashVy: 0,
+    dashDamage: 0,
+    dashWidth: 0,
+    dashHitIds: [],
+    isBoss,
+    bossPhase: isBoss ? 1 : undefined,
+    pveStatMult: mult,
+    bossSlamCooldown: isBoss ? 6 : undefined,
+  };
+  state.units.push(unit);
+  pushFx(state, {
+    type: 'deploy',
+    x,
+    y,
+    team: 1,
+    radius: def.stats.hitRadius * (isBoss ? 2.2 : 1.6),
+    color: def.visuals.placeholder.color,
+  });
+  return unit;
 }
 
 export function isInsideDeployZone(team: TeamId, x: number, y: number): boolean {
