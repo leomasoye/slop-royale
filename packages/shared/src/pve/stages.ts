@@ -263,14 +263,14 @@ export const PVE_STAGES: readonly PveStageDef[] = [
       name: 'Grog, Roi des Gobelins',
       statMultiplier: 1,
       baseSlamIntervalSec: 8.5,
-      baseSlamDamage: 155,
+      baseSlamDamage: 160,
       phases: [
         {
           phase: 2,
           hpThresholdRatio: 0.66,
           bannerTitle: 'GROG APPELLE SA GARDE !',
           slamIntervalSec: 6.0,
-          slamDamage: 205,
+          slamDamage: 240,
           spawns: [
             { defId: 'goblin_scout', lane: 'both', count: 5, intervalSec: 0.65 },
             { defId: 'goblin_spear', lane: 'both', count: 3, intervalSec: 0.95 },
@@ -280,8 +280,8 @@ export const PVE_STAGES: readonly PveStageDef[] = [
           phase: 3,
           hpThresholdRatio: 0.33,
           bannerTitle: 'FUREUR DU ROI GOBELIN !',
-          slamIntervalSec: 4.5,
-          slamDamage: 250,
+          slamIntervalSec: 4.2,
+          slamDamage: 340,
           spawns: [
             { defId: 'goblin_brute', lane: 'both', count: 3, intervalSec: 0.95 },
             { defId: 'goblin_scout', lane: 'both', count: 6, intervalSec: 0.55 },

@@ -856,23 +856,67 @@ export function fireBossSpike(
   target: ResolvedTarget,
   effDamage: number
 ): void {
-  const shotAngle = Math.atan2(target.y - boss.y, target.x - boss.x);
-  state.projectiles.push({
-    id: `p_${state.nextEntityId++}`,
-    team: boss.team,
-    sourceKind: 'unit',
-    sourceDefId: boss.defId,
-    style: 'boss_spike',
-    x: boss.x + Math.cos(shotAngle) * 14,
-    y: boss.y - 22 + Math.sin(shotAngle) * 14,
-    targetX: target.x,
-    targetY: target.y,
-    targetId: target.id,
-    speed: 290,
-    damage: Math.max(1, Math.round(effDamage * 0.72)),
-    splashRadius: 28,
-    targetFilter: 'all',
-  });
+  const phase = boss.bossPhase ?? 1;
+  const spikeCount = phase >= 3 ? 3 : phase === 2 ? 2 : 1;
+  const enemyTeam: TeamId = boss.team === 0 ? 1 : 0;
+
+  // Collect up to spikeCount distinct targets in range (preferring primary target first)
+  const targets: ResolvedTarget[] = [target];
+  if (spikeCount > 1) {
+    const others = state.units
+      .filter(
+        (u) =>
+          u.team === enemyTeam &&
+          u.hp > 0 &&
+          u.id !== target.id &&
+          !isUnitStealthed(u) &&
+          !isUnitFadingOut(u) &&
+          Math.hypot(u.x - boss.x, u.y - boss.y) <= 340
+      )
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - boss.x, a.y - boss.y) -
+          Math.hypot(b.x - boss.x, b.y - boss.y)
+      );
+    for (const u of others) {
+      if (targets.length >= spikeCount) break;
+      const uDef = getCharacterDef(u.defId);
+      targets.push({
+        id: u.id,
+        x: u.x,
+        y: u.y,
+        radius: uDef.stats.hitRadius,
+        isTower: false,
+      });
+    }
+  }
+
+  for (let i = 0; i < spikeCount; i++) {
+    const t = targets[i] ?? target;
+    const baseAngle = Math.atan2(t.y - boss.y, t.x - boss.x);
+    const fanOffset =
+      i >= targets.length ? (i - (spikeCount - 1) / 2) * 0.18 : 0;
+    const shotAngle = baseAngle + fanOffset;
+    const spreadX = i >= targets.length ? Math.cos(shotAngle) * 18 : 0;
+    const spreadY = i >= targets.length ? Math.sin(shotAngle) * 18 : 0;
+
+    state.projectiles.push({
+      id: `p_${state.nextEntityId++}`,
+      team: boss.team,
+      sourceKind: 'unit',
+      sourceDefId: boss.defId,
+      style: 'boss_spike',
+      x: boss.x + Math.cos(shotAngle) * 14,
+      y: boss.y - 22 + Math.sin(shotAngle) * 14,
+      targetX: t.x + spreadX,
+      targetY: t.y + spreadY,
+      targetId: t.id,
+      speed: 290,
+      damage: Math.max(1, Math.round(effDamage * 0.72)),
+      splashRadius: 28,
+      targetFilter: 'all',
+    });
+  }
 }
 
 export function stepUnitInRangeAttack(

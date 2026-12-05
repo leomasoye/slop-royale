@@ -173,7 +173,16 @@ export function stepSimulation(state: GameState, dt: number): void {
       def.stats.moveSpeed *
       (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1) *
       slowMult;
-    const baseDamage = Math.round(scaled.damage * (unit.pveStatMult ?? 1));
+    const bossPhaseDmgMult = unit.isBoss
+      ? unit.bossPhase === 3
+        ? 1.55
+        : unit.bossPhase === 2
+          ? 1.25
+          : 1
+      : 1;
+    const baseDamage = Math.round(
+      scaled.damage * (unit.pveStatMult ?? 1) * bossPhaseDmgMult
+    );
     const effDamage = leoyUlt
       ? Math.round(baseDamage * (def.ultimate?.damageMultiplier ?? 2.15))
       : baseDamage;
@@ -228,6 +237,18 @@ export function stepSimulation(state: GameState, dt: number): void {
       if (unit.defId === 'antonn' && unit.ultAntonnReady) {
         unit.ultAntonnReady = false;
         triggerAntonnLightning(state, unit, target);
+      }
+
+      // À partir de la phase 2, le Boss tire aussi ses piques en même temps que ses attaques au corps-à-corps
+      if (
+        unit.isBoss &&
+        (unit.bossPhase ?? 1) >= 2 &&
+        !bossTargetIsAir &&
+        !target.isTower &&
+        (unit.bossSpikeCooldown ?? 0) <= 0
+      ) {
+        fireBossSpike(state, unit, target, effDamage);
+        unit.bossSpikeCooldown = unit.bossPhase === 3 ? 1.8 : 2.3;
       }
 
       stepUnitInRangeAttack(

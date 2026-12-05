@@ -102,30 +102,51 @@ export function stepBossAi(state: GameState, dt: number): void {
     boss.bossSlamCooldown = slamInterval;
 
     const allies = state.units.filter((u) => u.team === 0 && u.hp > 0);
-    let targetX = boss.x;
-    let targetY = Math.min(340, boss.y + 70);
-    if (allies.length > 0) {
-      const picked = allies[Math.floor(nextHazardRandom(state) * allies.length)]!;
-      targetX = Math.max(68, Math.min(ARENA_WIDTH - 68, picked.x));
-      targetY = Math.max(110, Math.min(720, picked.y));
-    }
+    const slamCount = pve.bossPhase === 3 ? 2 : 1;
+    for (let s = 0; s < slamCount; s++) {
+      let targetX = boss.x + (s === 1 ? (nextHazardRandom(state) < 0.5 ? -90 : 90) : 0);
+      let targetY = Math.min(340, boss.y + 70 + s * 35);
+      if (allies.length > 0) {
+        const picked =
+          allies[Math.floor(nextHazardRandom(state) * allies.length)]!;
+        const jitterX = s > 0 ? (nextHazardRandom(state) - 0.5) * 90 : 0;
+        const jitterY = s > 0 ? (nextHazardRandom(state) - 0.5) * 60 : 0;
+        targetX = Math.max(68, Math.min(ARENA_WIDTH - 68, picked.x + jitterX));
+        targetY = Math.max(110, Math.min(720, picked.y + jitterY));
+      }
 
-    state.hazards.push({
-      id: `haz_${state.nextEntityId++}`,
-      ruleId: `boss_slam_d${slamDamage}`,
-      kind: 'boss_slam',
-      shape: 'circle',
-      phase: 'telegraph',
-      x: targetX,
-      y: targetY,
-      radius: 74,
-      width: 148,
-      height: 148,
-      remaining: 1.8,
-      duration: 1.8,
-      tickTimer: 0,
-      impactApplied: false,
-    });
+      state.hazards.push({
+        id: `haz_${state.nextEntityId++}`,
+        ruleId: `boss_slam_d${slamDamage}`,
+        kind: 'boss_slam',
+        shape: 'circle',
+        phase: 'telegraph',
+        x: targetX,
+        y: targetY,
+        radius: pve.bossPhase === 3 ? 80 : 74,
+        width: pve.bossPhase === 3 ? 160 : 148,
+        height: pve.bossPhase === 3 ? 160 : 148,
+        remaining: 1.8,
+        duration: 1.8,
+        tickTimer: 0,
+        impactApplied: false,
+      });
+    }
+  }
+
+  // Phase 3 : invocation continue de quelques sbires toutes les 3 secondes
+  if (pve.bossPhase === 3) {
+    boss.bossMinionSpawnTimer = (boss.bossMinionSpawnTimer ?? 3.0) - dt;
+    if (boss.bossMinionSpawnTimer <= 0) {
+      boss.bossMinionSpawnTimer = 3.0;
+      const aliveEnemies = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+      if (aliveEnemies < 14) {
+        const defId = nextHazardRandom(state) < 0.6 ? 'goblin_scout' : 'goblin_spear';
+        spawnPhaseMinions(state, boss, [
+          { defId, lane: 'both', count: 2 },
+        ]);
+      }
+    }
   }
 
   pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;

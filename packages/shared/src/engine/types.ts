@@ -94,6 +94,7 @@ export interface UnitState {
   pveStatMult?: number;
   bossSlamCooldown?: number;
   bossSpikeCooldown?: number;
+  bossMinionSpawnTimer?: number;
   fadeOutTimer?: number;
   fadeOutDuration?: number;
 }

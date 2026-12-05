@@ -243,4 +243,39 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(sawSpike).toBe(true);
     expect(drogon!.hp).toBeLessThan(initialDrogonHp);
   });
+
+  it('scales Boss Grog in Phase 3 with 3 simultaneous spikes and periodic minion spawns every 3s', () => {
+    const state = createInitialGameState([['drogon', 'tagi', 'leoy', 'aleix'], []], {
+      pveStageId: 'goblin_glade_5',
+      shuffle: false,
+    });
+    const boss = state.units.find((u) => u.isBoss)!;
+    // Push Boss directly into Phase 3
+    boss.hp = Math.floor(boss.maxHp * 0.25);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(3);
+
+    // Clear initial phase-3 burst minions so we can verify periodic 3s spawns
+    state.units = state.units.filter((u) => u.isBoss);
+    for (let i = 0; i < 65; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.units.filter((u) => u.team === 1 && !u.isBoss).length).toBeGreaterThanOrEqual(2);
+
+    // Deploy Drogon and check that Phase 3 fires 3 boss_spike projectiles in a volley
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'drogon', boss.x, 480)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const drogon = state.units.find((u) => u.defId === 'drogon')!;
+    drogon.y = boss.y + 130;
+    let maxSpikesAtOnce = 0;
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.05);
+      const count = state.projectiles.filter((p) => p.style === 'boss_spike').length;
+      if (count > maxSpikesAtOnce) maxSpikesAtOnce = count;
+    }
+    expect(maxSpikesAtOnce).toBeGreaterThanOrEqual(3);
+  });
 });
