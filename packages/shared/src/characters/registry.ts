@@ -658,9 +658,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       knockbackDist: 64,
     },
     visuals: {
-      cardArt: '/assets/cards/card-yso.png',
-      spriteFrontUrl: '/assets/units/unit-yso-front.png',
-      spriteBackUrl: '/assets/units/unit-yso-back.png',
+      cardArt: '/assets/cards/card-yso.png?v=2',
+      spriteFrontUrl: '/assets/units/unit-yso-front.png?v=2',
+      spriteBackUrl: '/assets/units/unit-yso-back.png?v=2',
       scale: 1.12,
       placeholder: {
         color: '#856d56',

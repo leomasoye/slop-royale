@@ -12,11 +12,12 @@ const CARD_ART_BASE_WIDTH: Record<string, number> = {
 };
 
 function buildCardSrcSet(cardArt: string): string | undefined {
-  const match = cardArt.match(/^(\/assets\/cards\/card-[a-z0-9-]+)\.png$/i);
+  const match = cardArt.match(/^(\/assets\/cards\/card-[a-z0-9-]+)\.png(\?.*)?$/i);
   if (!match) return undefined;
   const base = match[1];
-  const baseWidth = CARD_ART_BASE_WIDTH[cardArt] ?? 320;
-  return `${base}-96.png 96w, ${base}-160.png 160w, ${base}-240.png 240w, ${cardArt} ${baseWidth}w`;
+  const query = match[2] ?? '';
+  const baseWidth = CARD_ART_BASE_WIDTH[`${base}.png`] ?? 320;
+  return `${base}-96.png${query} 96w, ${base}-160.png${query} 160w, ${base}-240.png${query} 240w, ${cardArt} ${baseWidth}w`;
 }
 
 export function CardPortrait({
