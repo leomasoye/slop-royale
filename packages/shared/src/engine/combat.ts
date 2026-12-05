@@ -678,6 +678,87 @@ export function stepUnitPounce(
   return false;
 }
 
+export function stepUnitDash(
+  state: GameState,
+  unit: UnitState,
+  dt: number
+): boolean {
+  if (!(unit.dashTimer > 0)) return false;
+
+  const stepDt = Math.min(dt, unit.dashTimer);
+  unit.x = Math.max(18, Math.min(ARENA_WIDTH - 18, unit.x + unit.dashVx * stepDt));
+  unit.y = Math.max(24, Math.min(ARENA_HEIGHT - 24, unit.y + unit.dashVy * stepDt));
+  unit.vx = unit.dashVx;
+  unit.vy = unit.dashVy;
+  unit.animState = 'attack';
+  if (Math.abs(unit.dashVy) > 6) {
+    unit.facingUp = unit.dashVy < 0;
+  }
+  if (Math.abs(unit.dashVx) > 6) {
+    unit.facingLeft = unit.dashVx < 0;
+  }
+
+  const def = getCharacterDef(unit.defId);
+  const enemyTeam: TeamId = unit.team === 0 ? 1 : 0;
+
+  for (const other of state.units) {
+    if (
+      other.team !== enemyTeam ||
+      other.hp <= 0 ||
+      isUnitStealthed(other) ||
+      unit.dashHitIds.includes(other.id)
+    ) {
+      continue;
+    }
+    const otherDef = getCharacterDef(other.defId);
+    if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
+      continue;
+    }
+    const dist = Math.hypot(other.x - unit.x, other.y - unit.y);
+    if (dist <= unit.dashWidth + otherDef.stats.hitRadius) {
+      unit.dashHitIds.push(other.id);
+      dealDamageToUnit(state, unit.team, other, unit.dashDamage, unit.defId, {
+        isProjectile: false,
+        fromUltimate: true,
+      });
+    }
+  }
+
+  const enemyTower = state.towers[enemyTeam];
+  const towerId = `tower_${enemyTeam}`;
+  if (
+    enemyTower.hp > 0 &&
+    !unit.dashHitIds.includes(towerId) &&
+    Math.hypot(enemyTower.x - unit.x, enemyTower.y - unit.y) <=
+      unit.dashWidth + enemyTower.radius
+  ) {
+    unit.dashHitIds.push(towerId);
+    dealDamageToTower(
+      state,
+      unit.team,
+      enemyTower,
+      enemyTower.x,
+      enemyTower.y,
+      unit.dashDamage,
+      unit.defId,
+      {
+        isProjectile: false,
+        fromUltimate: true,
+      }
+    );
+  }
+
+  unit.dashTimer = Math.max(0, unit.dashTimer - dt);
+  if (unit.dashTimer <= 0) {
+    unit.dashVx = 0;
+    unit.dashVy = 0;
+    unit.dashHitIds = [];
+    unit.attackCooldown = 0.08;
+  }
+
+  return true;
+}
+
 export function stepUnitInRangeAttack(
   state: GameState,
   unit: UnitState,
@@ -874,6 +955,22 @@ export function stepUnitInRangeAttack(
           state.projectiles.push(proj);
         }
       } else {
+        let finalDamage = effDamage;
+        const ramp = def.behaviors?.rampDamage;
+        if (ramp) {
+          if (unit.rampTargetId === target.id) {
+            unit.rampStacks = Math.min(ramp.maxStacks, unit.rampStacks + 1);
+          } else {
+            unit.rampTargetId = target.id;
+            unit.rampStacks = 0;
+          }
+          finalDamage = Math.round(
+            effDamage * (1 + unit.rampStacks * ramp.bonusPerStack)
+          );
+          if (ramp.alternating) {
+            unit.axeHand = unit.axeHand === 0 ? 1 : 0;
+          }
+        }
         const impactX =
           centerDist > 0.001
             ? target.x - (dxTarget / centerDist) * (target.radius * 0.45)
@@ -888,7 +985,7 @@ export function stepUnitInRangeAttack(
           target.id,
           impactX,
           impactY,
-          effDamage,
+          finalDamage,
           def.behaviors?.splashRadius ?? 0,
           def.targeting.targets,
           unit.defId,

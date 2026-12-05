@@ -78,6 +78,16 @@ export interface UnitState {
   knockbackTimer: number;
   knockbackVx: number;
   knockbackVy: number;
+  rampTargetId: string | null;
+  rampStacks: number;
+  axeHand: 0 | 1;
+  dashTimer: number;
+  dashDuration: number;
+  dashVx: number;
+  dashVy: number;
+  dashDamage: number;
+  dashWidth: number;
+  dashHitIds: string[];
 }
 
 export interface ProjectileState {
@@ -146,7 +156,8 @@ export interface FxEvent {
     | 'blizzard'
     | 'yso_toss'
     | 'hazard_impact'
-    | 'portal_teleport';
+    | 'portal_teleport'
+    | 'pauwl_dash';
   x: number;
   y: number;
   team: TeamId;

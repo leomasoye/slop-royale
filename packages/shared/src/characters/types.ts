@@ -27,7 +27,8 @@ export type UltimateAudioKind =
   | 'seismic_slam'
   | 'vortex_pull'
   | 'blizzard_storm'
-  | 'feral_roar';
+  | 'feral_roar'
+  | 'axe_dash';
 
 export type ParticleMotif =
   | 'spark_diamond'
@@ -63,7 +64,8 @@ export type UltimateKind =
   | 'al_ground_slam'
   | 'lantoin_vortex'
   | 'elza_blizzard'
-  | 'yso_pounce_toss';
+  | 'yso_pounce_toss'
+  | 'pauwl_axe_dash';
 
 export interface CharacterUltimateDef {
   kind: UltimateKind;
@@ -91,6 +93,9 @@ export interface CharacterUltimateDef {
   slowFactor?: number;
   slowDurationSec?: number;
   knockbackDist?: number;
+  dashDistance?: number;
+  dashDuration?: number;
+  dashWidth?: number;
 }
 
 export interface CharacterStats {
@@ -126,6 +131,11 @@ export interface CharacterBehaviors {
   healAmount?: number;
   healRange?: number;
   healSearchRadius?: number;
+  rampDamage?: {
+    bonusPerStack: number;
+    maxStacks: number;
+    alternating?: boolean;
+  };
 }
 
 export interface CharacterPlaceholderVisual {

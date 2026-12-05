@@ -346,6 +346,46 @@ export function activateUltimate(
     u.ultYsoActive = true;
     u.pounceReady = true;
     u.pounceWalkTimer = 0;
+  } else if (ult.kind === 'pauwl_axe_dash') {
+    const target = acquireUnitTarget(state, u);
+    const enemyTeam: TeamId = team === 0 ? 1 : 0;
+    const enemyTower = state.towers[enemyTeam];
+    let dx = target.x - u.x;
+    let dy = target.y - u.y;
+    let dist = Math.hypot(dx, dy);
+    if (dist < 0.001) {
+      dx = enemyTower.x - u.x;
+      dy = enemyTower.y - u.y;
+      dist = Math.hypot(dx, dy);
+    }
+    const dirX = dist > 0.001 ? dx / dist : 0;
+    const dirY = dist > 0.001 ? dy / dist : team === 0 ? -1 : 1;
+    const dashDist = ult.dashDistance ?? 135;
+    const dashDur = ult.dashDuration ?? 0.22;
+    const dashSpeed = dashDist / dashDur;
+
+    u.dashTimer = dashDur;
+    u.dashDuration = dashDur;
+    u.dashVx = dirX * dashSpeed;
+    u.dashVy = dirY * dashSpeed;
+    u.dashDamage = Math.round(scaled.damage * (ult.damageMultiplier ?? 3.6));
+    u.dashWidth = ult.dashWidth ?? 34;
+    u.dashHitIds = [];
+    u.isWindingUp = false;
+    u.windupTimer = 0;
+    u.attackAngle = Math.atan2(dirY, dirX);
+    if (Math.abs(dirY) > 0.1) u.facingUp = dirY < 0;
+    if (Math.abs(dirX) > 0.1) u.facingLeft = dirX < 0;
+
+    pushFx(state, {
+      type: 'pauwl_dash',
+      x: u.x,
+      y: u.y,
+      team,
+      sourceDefId: 'pauwl',
+      radius: dashDist,
+      isUltimate: true,
+    });
   }
 
   pushFx(state, {

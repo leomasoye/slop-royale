@@ -1048,6 +1048,15 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'pauwl_dash') {
+      this.spawnShockwave(ev.x, ev.y, 44, 0xef4444, 0.28);
+      this.spawnShockwave(ev.x, ev.y, 28, 0xfbbf24, 0.22);
+      this.spawnShapedParticles(ev.x, ev.y, 12, 'slash_shard', 0xef4444, 0xfbbf24, [80, 190], 5.2, 0.3);
+      this.spawnComicImpactLines(ev.x, ev.y, 40, 0xfbbf24);
+      this.triggerZoomPunch(0.012);
+      return;
+    }
+
     if (ev.type === 'heal') {
       this.spawnShockwave(ev.x, ev.y, 24, 0x10b981, 0.28);
       this.spawnShapedParticles(ev.x, ev.y, 6, 'sanctuary_petal', 0x4ade80, 0xfef08a, [35, 90], 4.6, 0.3);

@@ -7,6 +7,7 @@ import {
   acquireUnitTarget,
   stepProjectiles,
   stepTowers,
+  stepUnitDash,
   stepUnitInRangeAttack,
   stepUnitPoison,
   stepUnitPounce,
@@ -118,6 +119,7 @@ export function stepSimulation(state: GameState, dt: number): void {
 
     if (stepUnitPoison(state, unit, clampedDt)) continue;
     if (stepUnitKnockback(unit, clampedDt)) continue;
+    if (stepUnitDash(state, unit, clampedDt)) continue;
 
     // Visuel des gerbes enflammées autour de Drogon pendant son ultime (sans dégâts d'aura)
     stepDrogonInfernoFx(state, unit, clampedDt);

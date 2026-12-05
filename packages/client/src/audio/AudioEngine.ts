@@ -1380,6 +1380,28 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'axe_dash': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: 900,
+          freqEnd: 2400,
+          q: 1.4,
+          duration: 0.2,
+          gain: 0.18,
+          pan,
+        });
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 240,
+          freqEnd: 95,
+          duration: 0.16,
+          gain: 0.14,
+          pan,
+        });
+        break;
+      }
     }
   }
 

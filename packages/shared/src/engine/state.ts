@@ -424,6 +424,16 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
           knockbackTimer: 0,
           knockbackVx: 0,
           knockbackVy: 0,
+          rampTargetId: null,
+          rampStacks: 0,
+          axeHand: 0,
+          dashTimer: 0,
+          dashDuration: 0,
+          dashVx: 0,
+          dashVy: 0,
+          dashDamage: 0,
+          dashWidth: 0,
+          dashHitIds: [],
         });
       }
     } else {

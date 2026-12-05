@@ -680,6 +680,73 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       hitstopSec: 0.03,
     },
   },
+  pauwl: {
+    id: 'pauwl',
+    name: 'Pauwl',
+    roleTag: 'Dueliste · Haches',
+    starterCard: false,
+    unlockArenaId: 'courtyard',
+    cost: 3,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 640,
+      damage: 34,
+      attackInterval: 0.44,
+      attackWindup: 0.14,
+      range: 26,
+      moveSpeed: 64,
+      hitRadius: 13,
+      aggroRadius: 155,
+    },
+    targeting: {
+      layer: 'ground',
+      targets: 'ground',
+    },
+    behaviors: {
+      rampDamage: {
+        bonusPerStack: 0.22,
+        maxStacks: 8,
+        alternating: true,
+      },
+    },
+    ultimate: {
+      kind: 'pauwl_axe_dash',
+      name: 'Ruée des Haches',
+      shortLabel: 'Dash Traversant',
+      description:
+        'Fonce à moyenne distance à travers les ennemis, leur inflige des dégâts et passe derrière eux.',
+      maxCharge: 100,
+      chargePerDamage: 0.12,
+      chargePerKill: 22,
+      damageMultiplier: 3.6,
+      dashDistance: 135,
+      dashDuration: 0.22,
+      dashWidth: 34,
+    },
+    visuals: {
+      cardArt: '/assets/cards/card-pauwl.png',
+      spriteFrontUrl: '/assets/units/unit-pauwl-front.png',
+      spriteBackUrl: '/assets/units/unit-pauwl-back.png',
+      scale: 1.04,
+      placeholder: {
+        color: '#b91c1c',
+        accent: '#1f2937',
+        badge: 'PW',
+        shape: 'diamond',
+      },
+    },
+    feedback: {
+      weight: 'medium',
+      impactSound: 'steel_slash',
+      ultimateSound: 'axe_dash',
+      particleMotif: 'slash_shard',
+      accentColor: 0xef4444,
+      secondaryColor: 0xfbbf24,
+      groundDecal: 'none',
+      hitstopSec: 0.025,
+    },
+  },
 };
 
 export const STARTER_CARD_IDS: readonly string[] = [
