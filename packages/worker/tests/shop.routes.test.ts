@@ -139,7 +139,7 @@ describe('shop & skins routes', () => {
     expect(db.users.get(userId)?.royal_gold).toBe(1000 - body.offer.priceGold);
   });
 
-  it('buys skins in royal gold and transcendent crystals idempotently, and equips/unequips safely', async () => {
+  it('buys skins in transcendent crystals idempotently (25 rare, 70 epic), and equips/unequips safely', async () => {
     // Cannot equip unowned skin
     const unownedEquip = await handleShopRequest(
       new Request('https://sloproyale.gg/api/skins/aleix/equip', {
@@ -168,12 +168,11 @@ describe('shop & skins routes', () => {
     );
     expect(poorBuy?.status).toBe(400);
 
-    // Grant currencies for both skins
+    // Grant crystals for both skins (25 rare + 70 epic = 95, keep 100 -> 5 remaining)
     const u = db.users.get(userId)!;
-    u.royal_gold = 500;
-    u.transcendent_crystals = 30;
+    u.transcendent_crystals = 100;
 
-    // Buy Viktor Unhooded (Royal Gold)
+    // Buy Viktor Unhooded (Rare -> 25 Transcendent Crystals)
     const buyViktor = await handleShopRequest(
       new Request('https://sloproyale.gg/api/shop/skins/viktor_unhooded/buy', {
         method: 'POST',
@@ -186,10 +185,10 @@ describe('shop & skins routes', () => {
     );
     expect(buyViktor?.status).toBe(200);
     const viktorBody = (await buyViktor!.json()) as BuySkinResponse;
-    expect(viktorBody.profile.royalGold).toBe(50);
+    expect(viktorBody.profile.transcendentCrystals).toBe(75);
     expect(viktorBody.profile.ownedSkinIds).toContain('viktor_unhooded');
 
-    // Buy Aleix Dark Arc (Transcendent Crystals)
+    // Buy Aleix Dark Arc (Epic -> 70 Transcendent Crystals)
     const buyAleix = await handleShopRequest(
       new Request('https://sloproyale.gg/api/shop/skins/aleix_dark_arc/buy', {
         method: 'POST',
@@ -319,7 +318,7 @@ describe('shop & skins routes', () => {
     expect(unownedRes?.status).toBe(403);
 
     const u = db.users.get(userId)!;
-    u.transcendent_crystals = 30;
+    u.transcendent_crystals = 75;
     const buyRes = await handleShopRequest(
       new Request('https://sloproyale.gg/api/shop/skins/aleix_dark_arc/buy', {
         method: 'POST',

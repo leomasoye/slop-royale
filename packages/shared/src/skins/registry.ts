@@ -1,5 +1,12 @@
 import { CHARACTER_REGISTRY } from '../characters/registry.js';
-import type { EquippedSkinsMap, SkinDef } from './types.js';
+import type { EquippedSkinsMap, SkinDef, SkinRarity } from './types.js';
+
+export const SKIN_RARITY_CRYSTAL_PRICE: Record<SkinRarity, number> = {
+  rare: 25,
+  epic: 70,
+  legendary: 150,
+  mythic: 150,
+};
 
 export const SKIN_REGISTRY: Record<string, SkinDef> = {
   aleix_dark_arc: {
@@ -17,7 +24,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     acquisition: 'shop',
     price: {
       currency: 'transcendent_crystals',
-      amount: 25,
+      amount: SKIN_RARITY_CRYSTAL_PRICE.epic,
     },
     accentColor: '#E11D48',
   },
@@ -35,8 +42,8 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteBackUrl: '/assets/units/unit-viktor-unhooded-back.png',
     acquisition: 'shop',
     price: {
-      currency: 'royal_gold',
-      amount: 450,
+      currency: 'transcendent_crystals',
+      amount: SKIN_RARITY_CRYSTAL_PRICE.rare,
     },
     accentColor: '#A855F7',
   },

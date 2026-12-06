@@ -27,6 +27,11 @@ const RARITY_STYLES: Record<
     badgeClass: 'bg-[#3B0764] border-[#C084FC]/75 text-[#F3E8FF]',
     borderClass: 'border-[#C084FC]/50',
   },
+  legendary: {
+    label: 'Légendaire',
+    badgeClass: 'bg-[#451A03] border-[#FACC15]/85 text-[#FEF08A]',
+    borderClass: 'border-[#FACC15]/55',
+  },
   mythic: {
     label: 'Mythique',
     badgeClass: 'bg-[#451A03] border-[#FACC15]/85 text-[#FEF08A]',

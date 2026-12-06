@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GameRoomCore,
+  SKIN_RARITY_CRYSTAL_PRICE,
   SKIN_REGISTRY,
   createInitialGameState,
   formatChestSourceLabel,
@@ -86,6 +87,19 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
     expect(secretItem?.owned).toBe(true);
     expect(secretItem?.equipped).toBe(true);
     expect(secretItem?.canPurchase).toBe(false);
+  });
+
+  it('prices all shop skins in transcendent crystals by rarity (25 rare, 70 epic, 150 legendary)', () => {
+    expect(SKIN_RARITY_CRYSTAL_PRICE.rare).toBe(25);
+    expect(SKIN_RARITY_CRYSTAL_PRICE.epic).toBe(70);
+    expect(SKIN_RARITY_CRYSTAL_PRICE.legendary).toBe(150);
+
+    for (const skin of Object.values(SKIN_REGISTRY)) {
+      if (skin.acquisition === 'shop') {
+        expect(skin.price?.currency).toBe('transcendent_crystals');
+        expect(skin.price?.amount).toBe(SKIN_RARITY_CRYSTAL_PRICE[skin.rarity]);
+      }
+    }
   });
 
   it('sanitizes equipped skins against registry, characterId and ownership', () => {

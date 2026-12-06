@@ -1,4 +1,4 @@
-export type SkinRarity = 'rare' | 'epic' | 'mythic';
+export type SkinRarity = 'rare' | 'epic' | 'legendary' | 'mythic';
 
 export type SkinAcquisition = 'shop' | 'quest' | 'secret_quest' | 'event';
 
