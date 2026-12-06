@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
+  DEFAULT_AVATAR_ID,
   getAllCharacters,
-  getCharacterDef,
   getLeagueForTrophies,
   getPlayerXpProgress,
   getTowerMaxHpForPlayerLevel,
-  resolveCardPortraitArt,
+  resolveAvatarVisual,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
@@ -30,7 +30,6 @@ export function ProfileTabView({
   const {
     status,
     profile,
-    equippedSkins,
     syncStatus,
     retryBootstrap,
     logout,
@@ -38,9 +37,7 @@ export function ProfileTabView({
   } = useProfile();
   const [busy, setBusy] = useState(false);
 
-  const avatarDef = profile
-    ? getCharacterDef(profile.avatarId)
-    : getCharacterDef('leoy');
+  const avatarVisual = resolveAvatarVisual(profile?.avatarId ?? DEFAULT_AVATAR_ID);
   const xpProgress = profile ? getPlayerXpProgress(profile.xp) : null;
   const totalCards = getAllCharacters().length;
   const ownedCount = profile ? profile.cards.length : totalCards;
@@ -137,9 +134,9 @@ export function ProfileTabView({
             <div className="flex items-center gap-3">
               <div className="relative w-16 h-16 rounded-xl royal-card-frame overflow-hidden shrink-0 border-[#C8AA6E]">
                 <CardPortrait
-                  cardArt={resolveCardPortraitArt(avatarDef.id, equippedSkins)}
+                  cardArt={avatarVisual.cardArt}
                   alt={profile.displayName}
-                  badge={avatarDef.visuals.placeholder.badge}
+                  badge={avatarVisual.badge}
                   sizes="64px"
                   fallbackClassName="text-sm"
                 />

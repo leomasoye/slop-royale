@@ -69,6 +69,68 @@ function getDps(damage: number, attackInterval: number): number {
   return attackInterval > 0 ? Math.round(damage / attackInterval) : 0;
 }
 
+type CardSortKey = 'cost' | 'level' | 'role' | 'name' | 'upgradable';
+type SortDirection = 'asc' | 'desc';
+
+const CARD_SORT_STORAGE_KEY = 'slop_royale_card_sort_v1';
+
+const CARD_SORT_OPTIONS: readonly {
+  key: CardSortKey;
+  label: string;
+  defaultDir: SortDirection;
+}[] = [
+  { key: 'cost', label: 'Coût', defaultDir: 'asc' },
+  { key: 'level', label: 'Niveau', defaultDir: 'desc' },
+  { key: 'role', label: 'Rôle', defaultDir: 'asc' },
+  { key: 'name', label: 'Nom', defaultDir: 'asc' },
+  { key: 'upgradable', label: 'Améliorable', defaultDir: 'desc' },
+];
+
+function loadCardSortPref(): { key: CardSortKey; dir: SortDirection } {
+  const fallback = { key: 'cost' as CardSortKey, dir: 'asc' as SortDirection };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(CARD_SORT_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as { key?: unknown; dir?: unknown };
+    const validKey = CARD_SORT_OPTIONS.some((o) => o.key === parsed.key)
+      ? (parsed.key as CardSortKey)
+      : fallback.key;
+    const validDir: SortDirection =
+      parsed.dir === 'asc' || parsed.dir === 'desc' ? parsed.dir : fallback.dir;
+    return { key: validKey, dir: validDir };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveCardSortPref(pref: { key: CardSortKey; dir: SortDirection }): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CARD_SORT_STORAGE_KEY, JSON.stringify(pref));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getRoleSortGroup(def: CharacterDef): { order: number; label: string } {
+  if (def.targeting.layer === 'air') return { order: 5, label: 'Aérien' };
+  const tag = def.roleTag.toLowerCase();
+  if (tag.includes('tank') || tag.includes('colosse')) {
+    return { order: 0, label: 'Tank' };
+  }
+  if (tag.includes('combattant') || tag.includes('bondisseur')) {
+    return { order: 1, label: 'Combattant' };
+  }
+  if (tag.includes('assassin') || tag.includes('dueliste')) {
+    return { order: 2, label: 'Assassin' };
+  }
+  if (tag.includes('soigneur') || tag.includes('contrôle') || tag.includes('givre')) {
+    return { order: 4, label: 'Soutien' };
+  }
+  return { order: 3, label: 'Distance' };
+}
+
 function decksEqual(a: string[][], b: string[][]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -120,6 +182,9 @@ export function DeckWorkshop({
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
   const [equippingSkinId, setEquippingSkinId] = useState<string | null>(null);
   const [skinError, setSkinError] = useState<string | null>(null);
+  const [sortPref, setSortPref] = useState<{ key: CardSortKey; dir: SortDirection }>(
+    () => loadCardSortPref()
+  );
   const lastSavedKeyRef = useRef<string>(
     JSON.stringify({ decks, activeIndex })
   );
@@ -296,12 +361,95 @@ export function DeckWorkshop({
   };
 
   const missingCount = Math.max(0, DECK_SIZE - currentDeck.length);
-  const ownedChars = hasProgression
-    ? allChars.filter((c) => ownedSet?.has(c.id))
-    : allChars;
-  const lockedChars = hasProgression
-    ? allChars.filter((c) => !ownedSet?.has(c.id))
-    : [];
+
+  const sortCharacters = useMemo(() => {
+    return (list: CharacterDef[]) => {
+      const mul = sortPref.dir === 'asc' ? 1 : -1;
+      return [...list].sort((a, b) => {
+        const stateA = cardStateMap.get(a.id);
+        const stateB = cardStateMap.get(b.id);
+        const lvA = stateA?.level ?? 1;
+        const lvB = stateB?.level ?? 1;
+
+        let cmp = 0;
+        switch (sortPref.key) {
+          case 'cost':
+            cmp = a.cost - b.cost;
+            break;
+          case 'level':
+            cmp = lvA - lvB;
+            break;
+          case 'role':
+            cmp = getRoleSortGroup(a).order - getRoleSortGroup(b).order;
+            break;
+          case 'name':
+            cmp = a.name.localeCompare(b.name, 'fr');
+            break;
+          case 'upgradable': {
+            const upA = canUpgradeCard(stateA, royalGold) ? 1 : 0;
+            const upB = canUpgradeCard(stateB, royalGold) ? 1 : 0;
+            if (upA !== upB) {
+              cmp = upA - upB;
+              break;
+            }
+            const costA = stateA ? getCardUpgradeCost(stateA.level)?.copies : undefined;
+            const costB = stateB ? getCardUpgradeCost(stateB.level)?.copies : undefined;
+            const ratioA = costA ? (stateA?.copies ?? 0) / Math.max(1, costA) : -1;
+            const ratioB = costB ? (stateB?.copies ?? 0) / Math.max(1, costB) : -1;
+            if (ratioA !== ratioB) {
+              cmp = ratioA - ratioB;
+              break;
+            }
+            cmp = lvA - lvB;
+            break;
+          }
+        }
+        if (cmp !== 0) return cmp * mul;
+        if (a.cost !== b.cost) return a.cost - b.cost;
+        return a.name.localeCompare(b.name, 'fr');
+      });
+    };
+  }, [sortPref, cardStateMap, royalGold]);
+
+  const ownedChars = useMemo(
+    () =>
+      sortCharacters(
+        hasProgression ? allChars.filter((c) => ownedSet?.has(c.id)) : allChars
+      ),
+    [sortCharacters, hasProgression, allChars, ownedSet]
+  );
+  const lockedChars = useMemo(
+    () =>
+      sortCharacters(
+        hasProgression ? allChars.filter((c) => !ownedSet?.has(c.id)) : []
+      ),
+    [sortCharacters, hasProgression, allChars, ownedSet]
+  );
+
+  const handleSelectSortKey = (key: CardSortKey) => {
+    audioEngine.playUiClick();
+    setSortPref((prev) => {
+      const opt = CARD_SORT_OPTIONS.find((o) => o.key === key)!;
+      const next: { key: CardSortKey; dir: SortDirection } =
+        prev.key === key
+          ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+          : { key, dir: opt.defaultDir };
+      saveCardSortPref(next);
+      return next;
+    });
+  };
+
+  const handleToggleSortDir = () => {
+    audioEngine.playUiClick();
+    setSortPref((prev) => {
+      const next: { key: CardSortKey; dir: SortDirection } = {
+        key: prev.key,
+        dir: prev.dir === 'asc' ? 'desc' : 'asc',
+      };
+      saveCardSortPref(next);
+      return next;
+    });
+  };
 
   const renderCollectionCard = (char: CharacterDef, isLocked: boolean) => {
     const equipped = currentDeck.includes(char.id);
@@ -1018,6 +1166,40 @@ export function DeckWorkshop({
               ? 'Touche une carte pour l’ajouter'
               : 'Touche pour inspecter / remplacer'}
           </span>
+        </div>
+
+        {/* Barre de tri compacte */}
+        <div className="flex items-center justify-between gap-1.5 rounded-xl bg-[#071122]/85 border border-[#785A28]/50 p-1.5">
+          <div className="flex flex-wrap items-center gap-1 min-w-0">
+            {CARD_SORT_OPTIONS.map((opt) => {
+              if (opt.key === 'upgradable' && !hasProgression) return null;
+              const active = sortPref.key === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => handleSelectSortKey(opt.key)}
+                  className={[
+                    'px-2 py-1 rounded-md font-royal font-bold text-[9.5px] uppercase transition cursor-pointer',
+                    active
+                      ? 'royal-gold-btn'
+                      : 'royal-stone-bar text-[#C8AA6E] hover:text-[#FAF0D7]',
+                  ].join(' ')}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleSortDir}
+            title={sortPref.dir === 'asc' ? 'Ordre croissant' : 'Ordre décroissant'}
+            aria-label={sortPref.dir === 'asc' ? 'Ordre croissant' : 'Ordre décroissant'}
+            className="px-2 py-1 rounded-md royal-stone-bar font-royal font-black text-[10px] text-[#0AC8B9] hover:text-[#FAF0D7] shrink-0 cursor-pointer"
+          >
+            {sortPref.dir === 'asc' ? '↑' : '↓'}
+          </button>
         </div>
 
         <div className="grid grid-cols-2 gap-2">

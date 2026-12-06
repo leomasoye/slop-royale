@@ -302,4 +302,53 @@ describe('shop & skins routes', () => {
       targetQuest.reward.skinId = prevSkinId;
     }
   });
+
+  it('allows setting an owned skin as profile avatarId and rejects unowned skins', async () => {
+    const unownedRes = await handleAuthOrProfileRequest(
+      new Request('https://sloproyale.gg/api/profile', {
+        method: 'PATCH',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ avatarId: 'aleix_dark_arc' }),
+      }),
+      env
+    );
+    expect(unownedRes?.status).toBe(403);
+
+    const u = db.users.get(userId)!;
+    u.transcendent_crystals = 30;
+    const buyRes = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/skins/aleix_dark_arc/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(buyRes?.status).toBe(200);
+
+    const ownedRes = await handleAuthOrProfileRequest(
+      new Request('https://sloproyale.gg/api/profile', {
+        method: 'PATCH',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ avatarId: 'aleix_dark_arc' }),
+      }),
+      env
+    );
+    expect(ownedRes?.status).toBe(200);
+    const updated = (await ownedRes!.json()) as AuthMeResponse;
+    expect(updated.profile?.avatarId).toBe('aleix_dark_arc');
+
+    const loaded = await loadUserProfile(db as unknown as D1Database, userId);
+    expect(loaded?.avatarId).toBe('aleix_dark_arc');
+  });
 });

@@ -1,4 +1,5 @@
 import { CHARACTER_REGISTRY } from './characters/registry.js';
+import { SKIN_REGISTRY } from './skins/registry.js';
 import { isValidDeck, sanitizeDeck } from './deck.js';
 import type {
   DailyChestStatus,
@@ -58,9 +59,37 @@ export type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: string };
 
-/** Checks whether an avatarId maps to a registered character portrait. */
+/** Checks whether an avatarId maps to a registered character or skin portrait. */
 export function isValidAvatarId(id: unknown): id is string {
-  return typeof id === 'string' && Boolean(CHARACTER_REGISTRY[id]);
+  return typeof id === 'string' && Boolean(CHARACTER_REGISTRY[id] || SKIN_REGISTRY[id]);
+}
+
+/** Checks whether an avatarId maps to a registered character skin. */
+export function isSkinAvatarId(id: string): boolean {
+  return Boolean(SKIN_REGISTRY[id]);
+}
+
+/** Resolves portrait image, display name and fallback badge for a character or skin avatarId. */
+export function resolveAvatarVisual(avatarId: string): {
+  cardArt?: string;
+  name: string;
+  badge: string;
+} {
+  const skin = SKIN_REGISTRY[avatarId];
+  if (skin) {
+    const baseChar = CHARACTER_REGISTRY[skin.characterId];
+    return {
+      cardArt: skin.portraitAsset,
+      name: skin.name,
+      badge: baseChar?.visuals.placeholder.badge ?? 'SR',
+    };
+  }
+  const char = CHARACTER_REGISTRY[avatarId] ?? CHARACTER_REGISTRY[DEFAULT_AVATAR_ID]!;
+  return {
+    cardArt: char.visuals.cardArt,
+    name: char.name,
+    badge: char.visuals.placeholder.badge,
+  };
 }
 
 /** Validates and trims a player display name (2..20 safe characters). */

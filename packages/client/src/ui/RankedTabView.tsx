@@ -3,10 +3,10 @@ import {
   CHEST_TIER_LABELS,
   LEAGUES,
   getArenaDef,
-  getCharacterDef,
   getLeagueForTrophies,
   getNextLeague,
   getSelectableVersusArenas,
+  resolveAvatarVisual,
   type LeaderboardResponse,
   type MatchHistoryResponse,
 } from '@slop-royale/shared';
@@ -286,7 +286,7 @@ export function RankedTabView({
           ) : leaderboard && leaderboard.entries.length > 0 ? (
             <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-0.5">
               {leaderboard.entries.map((entry) => {
-                const avatar = getCharacterDef(entry.avatarId);
+                const avatar = resolveAvatarVisual(entry.avatarId);
                 const isMe = profile?.id === entry.userId;
                 const rankBadgeClass =
                   entry.rank === 1
@@ -315,9 +315,9 @@ export function RankedTabView({
 
                     <div className="w-8 h-8 rounded-lg overflow-hidden border border-[#785A28] bg-[#060D1A] shrink-0">
                       <CardPortrait
-                        cardArt={avatar.visuals.cardArt}
+                        cardArt={avatar.cardArt}
                         alt={entry.displayName}
-                        badge={avatar.visuals.placeholder.badge}
+                        badge={avatar.badge}
                         sizes="32px"
                         fallbackClassName="text-[9px]"
                       />
@@ -465,7 +465,7 @@ export function RankedTabView({
             <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-0.5">
               {history.matches.map((m) => {
                 const arena = getArenaDef(m.arenaId);
-                const oppAvatar = getCharacterDef(m.opponent.avatarId);
+                const oppAvatar = resolveAvatarVisual(m.opponent.avatarId);
                 const isWin = m.outcome === 'victory';
                 const isDraw = m.outcome === 'draw';
                 return (
@@ -475,9 +475,9 @@ export function RankedTabView({
                   >
                     <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#785A28] bg-[#060D1A] shrink-0">
                       <CardPortrait
-                        cardArt={oppAvatar.visuals.cardArt}
+                        cardArt={oppAvatar.cardArt}
                         alt={m.opponent.displayName}
-                        badge={oppAvatar.visuals.placeholder.badge}
+                        badge={oppAvatar.badge}
                         sizes="36px"
                         fallbackClassName="text-[9px]"
                       />

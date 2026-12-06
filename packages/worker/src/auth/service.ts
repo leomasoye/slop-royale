@@ -1,8 +1,10 @@
 import {
+  CHARACTER_REGISTRY,
   DECK_SLOT_COUNT,
   DEFAULT_AVATAR_ID,
   DEFAULT_DECK_IDS,
   STARTER_CARD_IDS,
+  isSkinAvatarId,
   isValidAvatarId,
   sanitizeDeck,
   sanitizeDeckSlots,
@@ -153,12 +155,16 @@ export async function loadUserProfile(
     }
   }
 
+  const resolvedAvatarId =
+    isValidAvatarId(userRow.avatar_id) &&
+    (!isSkinAvatarId(userRow.avatar_id) || ownedSkinIds.includes(userRow.avatar_id))
+      ? userRow.avatar_id
+      : DEFAULT_AVATAR_ID;
+
   return {
     id: userRow.id,
     displayName: userRow.display_name,
-    avatarId: isValidAvatarId(userRow.avatar_id)
-      ? userRow.avatar_id
-      : DEFAULT_AVATAR_ID,
+    avatarId: resolvedAvatarId,
     isGuest: userRow.is_guest === 1,
     username: userRow.username_raw ?? userRow.username_lower ?? null,
     email: userRow.email_raw ?? userRow.email_lower ?? null,
@@ -268,9 +274,10 @@ export async function createGuestAccount(
 
   const nameRes = validateDisplayName(input?.displayName);
   const displayName = nameRes.ok ? nameRes.value : createDefaultDisplayName();
-  const avatarId = isValidAvatarId(input?.avatarId)
-    ? input.avatarId
-    : DEFAULT_AVATAR_ID;
+  const avatarId =
+    typeof input?.avatarId === 'string' && CHARACTER_REGISTRY[input.avatarId]
+      ? input.avatarId
+      : DEFAULT_AVATAR_ID;
   const deckPayload = sanitizeDeckSlots(
     input?.decks,
     input?.activeDeckIndex,
@@ -546,9 +553,10 @@ export async function registerAccount(
   }
 
   const userId = crypto.randomUUID();
-  const avatarId = isValidAvatarId(input.avatarId)
-    ? input.avatarId
-    : DEFAULT_AVATAR_ID;
+  const avatarId =
+    typeof input.avatarId === 'string' && CHARACTER_REGISTRY[input.avatarId]
+      ? input.avatarId
+      : DEFAULT_AVATAR_ID;
   const deckPayload = sanitizeDeckSlots(
     input.decks,
     input.activeDeckIndex,
@@ -737,6 +745,13 @@ export async function updateProfile(
   if (patch.avatarId !== undefined) {
     if (!isValidAvatarId(patch.avatarId)) {
       return { ok: false, status: 400, error: 'Avatar invalide.' };
+    }
+    if (isSkinAvatarId(patch.avatarId) && !existing.ownedSkinIds.includes(patch.avatarId)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Tu ne possèdes pas encore cette apparence.',
+      };
     }
     nextAvatarId = patch.avatarId;
   }

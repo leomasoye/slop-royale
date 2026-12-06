@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  CHEST_SOURCE_LABELS,
   CHEST_TIER_LABELS,
+  formatChestSourceLabel,
   type ChestOpenReward,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
@@ -196,7 +196,7 @@ export function ChestShelfWidget() {
                         {CHEST_TIER_LABELS[chest.tier]}
                       </div>
                       <div className="text-[10px] text-[#0AC8B9] truncate">
-                        {CHEST_SOURCE_LABELS[chest.source] ?? chest.source}
+                        {formatChestSourceLabel(chest.source)}
                       </div>
                     </div>
                   </div>

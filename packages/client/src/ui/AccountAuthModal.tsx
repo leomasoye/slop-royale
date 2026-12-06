@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import {
   DEFAULT_AVATAR_ID,
   getAllCharacters,
+  getAllSkins,
   validateDisplayName,
   validateEmail,
   validatePassword,
@@ -19,7 +20,7 @@ interface AccountAuthModalProps {
 }
 
 export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps) {
-  const { profile, bindGuest, login, updateProfileInfo } = useProfile();
+  const { profile, ownedSkinIds, bindGuest, login, updateProfileInfo } = useProfile();
   const [mode, setMode] = useState<AccountModalMode>(initialMode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
   const [avatarId, setAvatarId] = useState(profile?.avatarId ?? DEFAULT_AVATAR_ID);
 
   const allCharacters = getAllCharacters();
+  const ownedSkins = getAllSkins().filter((s) => ownedSkinIds.includes(s.id));
 
   const handleSubmitBind = async (e: FormEvent) => {
     e.preventDefault();
@@ -360,6 +362,44 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
                   );
                 })}
               </div>
+
+              {ownedSkins.length > 0 && (
+                <div className="pt-1.5 space-y-1.5">
+                  <div className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#0AC8B9]">
+                    Apparences débloquées
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {ownedSkins.map((skin) => {
+                      const selected = skin.id === avatarId;
+                      return (
+                        <button
+                          key={skin.id}
+                          type="button"
+                          onClick={() => setAvatarId(skin.id)}
+                          title={skin.name}
+                          className={[
+                            'relative h-16 rounded-lg p-1 cursor-pointer transition overflow-hidden',
+                            selected ? 'royal-card-frame-selected' : 'royal-card-frame',
+                          ].join(' ')}
+                        >
+                          <div className="relative w-full h-full rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
+                            <CardPortrait
+                              cardArt={skin.portraitAsset}
+                              alt={skin.name}
+                              badge={skin.shortLabel.slice(0, 2).toUpperCase()}
+                              sizes="56px"
+                              fallbackClassName="text-[10px]"
+                            />
+                            <span className="absolute inset-x-0 bottom-0 bg-[#091428]/90 border-t border-[#C8AA6E]/50 px-0.5 py-[1px] font-royal font-bold text-[7.5px] text-[#FAF0D7] truncate text-center">
+                              {skin.shortLabel}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <button

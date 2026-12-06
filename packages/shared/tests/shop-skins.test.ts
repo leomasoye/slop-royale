@@ -3,9 +3,12 @@ import {
   GameRoomCore,
   SKIN_REGISTRY,
   createInitialGameState,
+  formatChestSourceLabel,
   generateDailyShopOffers,
   getSkinsForCharacter,
+  isValidAvatarId,
   playCard,
+  resolveAvatarVisual,
   resolveCardPortraitArt,
   resolveShopSkinCatalog,
   resolveUnitSpriteUrls,
@@ -173,5 +176,39 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
     // and verify MATCH_START when countdown is skipped via immediate check:
     room.dispose();
     expect(sent0.some((m) => m.includes('ROOM_CREATED'))).toBe(true);
+  });
+
+  it('formats chest source labels cleanly for quests, PvE stages, and milestones', () => {
+    expect(formatChestSourceLabel('welcome_gift')).toBe('Cadeau de Bienvenue');
+    expect(formatChestSourceLabel('quest:milestone_goblin_glade_100')).toBe(
+      'Quête · Conquérant de la Clairière'
+    );
+    expect(formatChestSourceLabel('quest:daily_win_vs_knight_plus')).toBe(
+      'Quête · Défi du Chevalier'
+    );
+    expect(formatChestSourceLabel('quest:unknown_quest_id')).toBe('Quête Royale');
+    expect(formatChestSourceLabel('pve_first_clear:goblin_glade_5')).toBe(
+      'Solo PvE · 5. Grog, Roi des Gobelins'
+    );
+    expect(formatChestSourceLabel('unknown_source')).toBe('Récompense Royale');
+  });
+
+  it('validates and resolves skin avatarIds alongside character avatarIds', () => {
+    expect(isValidAvatarId('aleix')).toBe(true);
+    expect(isValidAvatarId('aleix_dark_arc')).toBe(true);
+    expect(isValidAvatarId('viktor_unhooded')).toBe(true);
+    expect(isValidAvatarId('nonexistent_avatar')).toBe(false);
+
+    expect(resolveAvatarVisual('aleix_dark_arc')).toEqual({
+      cardArt: '/assets/cards/card-aleix-dark-arc.png',
+      name: 'Aleix — Dark Arc',
+      badge: 'AL',
+    });
+    expect(resolveAvatarVisual('viktor_unhooded')).toEqual({
+      cardArt: '/assets/cards/card-viktor-unhooded.png',
+      name: 'Viktor — Sans Capuche',
+      badge: 'VK',
+    });
+    expect(resolveAvatarVisual('nonexistent_avatar').name).toBe('Léoy');
   });
 });

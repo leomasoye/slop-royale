@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   CHEST_TIER_LABELS,
+  formatChestSourceLabel,
   getCharacterDef,
   getLeagueById,
+  resolveCardPortraitArt,
   type MatchRewardPayload,
   type PlayerChestState,
   type PlayerMatchStats,
@@ -86,6 +88,7 @@ interface MatchEndModalProps {
   isOvertime: boolean;
   myStats: PlayerMatchStats;
   enemyStats: PlayerMatchStats;
+  equippedSkins?: Record<string, string>;
   isTraining?: boolean;
   isOnline?: boolean;
   roomMode?: RoomMode;
@@ -133,6 +136,7 @@ export function MatchEndModal({
   isOvertime,
   myStats,
   enemyStats,
+  equippedSkins,
   isTraining = false,
   isOnline = false,
   roomMode = 'private',
@@ -298,7 +302,7 @@ export function MatchEndModal({
       theirs: Math.round(enemyStats.totalDamageDealt),
     },
     {
-      label: 'Dégâts tankés',
+      label: 'Dégâts encaissés',
       mine: Math.round(myStats.totalDamageTanked ?? 0),
       theirs: Math.round(enemyStats.totalDamageTanked ?? 0),
     },
@@ -633,11 +637,7 @@ export function MatchEndModal({
                               {CHEST_TIER_LABELS[chest.tier]}
                             </div>
                             <div className="text-[9.5px] text-[#0AC8B9]">
-                              {chest.source === 'player_level_milestone'
-                                ? 'Palier de Niveau'
-                                : chest.source.startsWith('pve_')
-                                  ? 'Coffre Solo PvE'
-                                  : 'Récompense Classée'}
+                              {formatChestSourceLabel(chest.source)}
                             </div>
                           </div>
                         </div>
@@ -733,7 +733,7 @@ export function MatchEndModal({
             >
               <div className="w-14 h-14 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E] bg-[#060D1A]">
                 <CardPortrait
-                  cardArt={mvpEntry.def.visuals.cardArt}
+                  cardArt={resolveCardPortraitArt(mvpEntry.defId, equippedSkins)}
                   alt={mvpEntry.def.name}
                   badge={mvpEntry.def.visuals.placeholder.badge}
                   sizes="60px"
@@ -757,7 +757,7 @@ export function MatchEndModal({
                     <>
                       <span>·</span>
                       <span className="text-[#7DD3FC]">
-                        {Math.round(mvpEntry.damageTanked)} tankés
+                        {Math.round(mvpEntry.damageTanked)} encaissés
                       </span>
                     </>
                   )}
@@ -838,7 +838,7 @@ export function MatchEndModal({
                   {(
                     [
                       { key: 'damage', label: 'Dégâts', activeCls: 'border-[#C8AA6E] bg-[#163448] text-[#F5E6C4]' },
-                      { key: 'tanked', label: 'Tankés', activeCls: 'border-[#38BDF8] bg-[#0C2B45] text-[#BAE6FD]' },
+                      { key: 'tanked', label: 'Encaissés', activeCls: 'border-[#38BDF8] bg-[#0C2B45] text-[#BAE6FD]' },
                       { key: 'heal', label: 'Soins', activeCls: 'border-[#34D399] bg-[#0B332A] text-[#A7F3D0]' },
                     ] as const
                   ).map((tab) => {
@@ -898,7 +898,7 @@ export function MatchEndModal({
                             )}
                             {unitMetric !== 'tanked' && entry.damageTanked > 0 && (
                               <span className="text-[#7DD3FC]">
-                                {' '}· Tank {Math.round(entry.damageTanked)}
+                                {' '}· Enc. {Math.round(entry.damageTanked)}
                               </span>
                             )}
                             {unitMetric !== 'heal' && entry.healingDone > 0 && (

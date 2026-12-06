@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CHEST_SOURCE_LABELS,
   CHEST_TIER_LABELS,
+  formatChestSourceLabel,
   getCharacterDef,
   type ChestOpenReward,
 } from '@slop-royale/shared';
@@ -129,7 +129,7 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
       >
         <div className="text-center space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#0AC8B9]">
-            {CHEST_SOURCE_LABELS[reward.source] ?? 'Récompense'}
+            {formatChestSourceLabel(reward.source)}
           </div>
           <h2 className="font-royal font-black text-lg uppercase tracking-wider text-[#FAF0D7]">
             {CHEST_TIER_LABELS[reward.tier]}

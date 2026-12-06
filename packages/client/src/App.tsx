@@ -809,6 +809,11 @@ export default function App() {
           isOvertime={hudState.isOvertime}
           myStats={hudState.myStats}
           enemyStats={hudState.enemyStats}
+          equippedSkins={
+            Object.keys(hudState.equippedSkins).length > 0
+              ? hudState.equippedSkins
+              : equippedSkins
+          }
           isTraining={mode === 'training'}
           isOnline={mode === 'online'}
           roomMode={onlineMatch.roomMode}
