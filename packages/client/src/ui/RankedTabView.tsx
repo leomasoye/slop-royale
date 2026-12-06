@@ -257,9 +257,15 @@ export function RankedTabView({
           <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
             <span>Top 100 Royal</span>
             <span className="tabular-nums text-[#A09B8C]">
-              {leaderboard ? `${leaderboard.totalPlayers} commandants` : 'Chargement…'}
+              {leaderboard ? `${leaderboard.totalPlayers} classés` : 'Chargement…'}
             </span>
           </div>
+
+          {profile?.isGuest && (
+            <div className="rounded-xl bg-[#1C1408]/90 border border-[#FACC15]/45 px-2.5 py-1.5 text-[10.5px] text-[#FEF08A]">
+              Sécurise ton compte dans le Profil pour apparaître dans le classement officiel.
+            </div>
+          )}
 
           {leaderboard?.myEntry &&
             leaderboard.myRank !== null &&

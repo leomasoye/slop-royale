@@ -104,12 +104,13 @@ export async function getLeaderboard(
       .prepare(
         `SELECT id, display_name, avatar_id, is_guest, trophies, best_trophies, league_id, level, updated_at
          FROM users
+         WHERE is_guest = 0
          ORDER BY trophies DESC, updated_at ASC
          LIMIT ?`
       )
       .bind(safeLimit)
       .all<LeaderboardUserRow>(),
-    db.prepare('SELECT COUNT(*) AS total FROM users').first<{ total: number }>(),
+    db.prepare('SELECT COUNT(*) AS total FROM users WHERE is_guest = 0').first<{ total: number }>(),
     viewerUserId
       ? db
           .prepare(
@@ -130,7 +131,7 @@ export async function getLeaderboard(
   let myRank: number | null = null;
   let myEntry: LeaderboardEntry | null = null;
 
-  if (viewerRow) {
+  if (viewerRow && viewerRow.is_guest === 0) {
     const inTop = entries.find((e) => e.userId === viewerRow.id);
     if (inTop) {
       myRank = inTop.rank;
@@ -140,7 +141,7 @@ export async function getLeaderboard(
         .prepare(
           `SELECT COUNT(*) AS higher_count
            FROM users
-           WHERE trophies > ? OR (trophies = ? AND updated_at < ?)`
+           WHERE is_guest = 0 AND (trophies > ? OR (trophies = ? AND updated_at < ?))`
         )
         .bind(viewerRow.trophies, viewerRow.trophies, viewerRow.updated_at)
         .first<{ higher_count: number }>();

@@ -945,17 +945,22 @@ export class InMemoryD1 {
       return { results: [] };
     }
 
-    if (sql.startsWith('SELECT id, display_name, avatar_id, is_guest, trophies, best_trophies, league_id, level, updated_at FROM users ORDER BY trophies DESC')) {
+    if (sql.startsWith('SELECT id, display_name, avatar_id, is_guest, trophies, best_trophies, league_id, level, updated_at FROM users WHERE is_guest = 0 ORDER BY trophies DESC')) {
       const limit = params[0] as number;
       const rows = Array.from(this.users.values())
+        .filter((u) => u.is_guest === 0)
         .sort((a, b) => b.trophies - a.trophies || a.updated_at - b.updated_at)
         .slice(0, limit)
         .map((u) => ({ ...u }));
       return { results: rows };
     }
 
-    if (sql.startsWith('SELECT COUNT(*) AS total FROM users')) {
-      return { results: [{ total: this.users.size }] };
+    if (sql.startsWith('SELECT COUNT(*) AS total FROM users WHERE is_guest = 0')) {
+      let total = 0;
+      for (const u of this.users.values()) {
+        if (u.is_guest === 0) total += 1;
+      }
+      return { results: [{ total }] };
     }
 
     if (sql.startsWith('SELECT id, display_name, avatar_id, is_guest, trophies, best_trophies, league_id, level, updated_at FROM users WHERE id = ?')) {
@@ -964,11 +969,14 @@ export class InMemoryD1 {
       return { results: u ? [{ ...u }] : [] };
     }
 
-    if (sql.startsWith('SELECT COUNT(*) AS higher_count FROM users WHERE trophies > ?')) {
+    if (sql.startsWith('SELECT COUNT(*) AS higher_count FROM users WHERE is_guest = 0 AND (trophies > ?')) {
       const [trophies, , updatedAt] = params as [number, number, number];
       let higher_count = 0;
       for (const u of this.users.values()) {
-        if (u.trophies > trophies || (u.trophies === trophies && u.updated_at < updatedAt)) {
+        if (
+          u.is_guest === 0 &&
+          (u.trophies > trophies || (u.trophies === trophies && u.updated_at < updatedAt))
+        ) {
           higher_count += 1;
         }
       }

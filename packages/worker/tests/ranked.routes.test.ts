@@ -177,9 +177,15 @@ describe('ranked finalization, leaderboard & match history', () => {
     expect(db.matches.size).toBe(0);
   });
 
-  it('serves leaderboard ordered by trophies with exact viewer rank', async () => {
+  it('serves leaderboard ordered by trophies with exact viewer rank and excludes unsecured guest accounts', async () => {
+    const guestOnly = await createGuestUser(env);
+    db.users.get(guestOnly.userId)!.trophies = 2500;
+    db.users.get(guestOnly.userId)!.league_id = 'obsidian';
+
+    db.users.get(p0.userId)!.is_guest = 0;
     db.users.get(p0.userId)!.trophies = 650;
     db.users.get(p0.userId)!.league_id = 'iron';
+    db.users.get(p1.userId)!.is_guest = 0;
     db.users.get(p1.userId)!.trophies = 1200;
     db.users.get(p1.userId)!.league_id = 'royal_gold';
 
@@ -193,12 +199,27 @@ describe('ranked finalization, leaderboard & match history', () => {
     expect(res?.headers.get('Cache-Control')).toBe('no-store, private');
     const body = (await res!.json()) as LeaderboardResponse;
     expect(body.season.id).toBe('season-1');
+    expect(body.totalPlayers).toBe(2);
+    expect(body.entries).toHaveLength(2);
     expect(body.entries[0]?.userId).toBe(p1.userId);
     expect(body.entries[0]?.rank).toBe(1);
     expect(body.entries[1]?.userId).toBe(p0.userId);
     expect(body.entries[1]?.rank).toBe(2);
     expect(body.myRank).toBe(2);
     expect(body.myEntry?.userId).toBe(p0.userId);
+
+    // Guest viewer is not ranked on the leaderboard
+    const guestRes = await handleRankedRequest(
+      new Request('https://sloproyale.gg/api/leaderboard', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${guestOnly.token}` },
+      }),
+      env
+    );
+    expect(guestRes?.status).toBe(200);
+    const guestBody = (await guestRes!.json()) as LeaderboardResponse;
+    expect(guestBody.myRank).toBeNull();
+    expect(guestBody.myEntry).toBeNull();
+    expect(guestBody.entries.some((e) => e.userId === guestOnly.userId)).toBe(false);
 
     // Works unauthenticated too (myRank: null)
     const anonRes = await handleRankedRequest(
