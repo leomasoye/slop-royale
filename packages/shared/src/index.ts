@@ -3,6 +3,8 @@ export * from './arenas/index.js';
 export * from './characters/types.js';
 export * from './characters/registry.js';
 export * from './progression/index.js';
+export * from './skins/index.js';
+export * from './shop/index.js';
 export * from './pve/index.js';
 export * from './quests/index.js';
 export * from './deck.js';

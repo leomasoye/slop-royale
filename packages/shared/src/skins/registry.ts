@@ -1,0 +1,124 @@
+import { CHARACTER_REGISTRY } from '../characters/registry.js';
+import type { EquippedSkinsMap, SkinDef } from './types.js';
+
+export const SKIN_REGISTRY: Record<string, SkinDef> = {
+  aleix_dark_arc: {
+    id: 'aleix_dark_arc',
+    characterId: 'aleix',
+    name: 'Aleix — Dark Arc',
+    shortLabel: 'Dark Arc',
+    description:
+      'Version sombre et gothique d’Aleix ornée de tatouages runiques cramoisis et armée d’une lame d’obsidienne.',
+    rarity: 'epic',
+    portraitAsset: '/assets/cards/card-aleix-dark-arc.png',
+    spriteAsset: '/assets/units/unit-aleix-dark-arc-front.png',
+    spriteFrontUrl: '/assets/units/unit-aleix-dark-arc-front.png',
+    spriteBackUrl: '/assets/units/unit-aleix-dark-arc-back.png',
+    acquisition: 'shop',
+    price: {
+      currency: 'transcendent_crystals',
+      amount: 25,
+    },
+    accentColor: '#E11D48',
+  },
+  viktor_unhooded: {
+    id: 'viktor_unhooded',
+    characterId: 'viktor',
+    name: 'Viktor — Sans Capuche',
+    shortLabel: 'Sans Capuche',
+    description:
+      'Viktor tombe le voile et révèle ses cheveux bruns méchés de blond coiffés avec une raie au milieu.',
+    rarity: 'rare',
+    portraitAsset: '/assets/cards/card-viktor-unhooded.png',
+    spriteAsset: '/assets/units/unit-viktor-unhooded-front.png',
+    spriteFrontUrl: '/assets/units/unit-viktor-unhooded-front.png',
+    spriteBackUrl: '/assets/units/unit-viktor-unhooded-back.png',
+    acquisition: 'shop',
+    price: {
+      currency: 'royal_gold',
+      amount: 450,
+    },
+    accentColor: '#A855F7',
+  },
+};
+
+export function getSkinDef(skinId: string | null | undefined): SkinDef | undefined {
+  if (typeof skinId !== 'string' || skinId.length === 0) return undefined;
+  return SKIN_REGISTRY[skinId];
+}
+
+export function getAllSkins(): SkinDef[] {
+  return Object.values(SKIN_REGISTRY);
+}
+
+export function getSkinsForCharacter(characterId: string): SkinDef[] {
+  return Object.values(SKIN_REGISTRY).filter((s) => s.characterId === characterId);
+}
+
+export function isSkinForCharacter(skinId: string, characterId: string): boolean {
+  const skin = getSkinDef(skinId);
+  return Boolean(skin && skin.characterId === characterId);
+}
+
+export function resolveCardPortraitArt(
+  characterId: string,
+  equippedSkins?: Readonly<Record<string, string>> | null,
+  overrideSkinId?: string | null
+): string | undefined {
+  const charDef = CHARACTER_REGISTRY[characterId];
+  const candidateSkinId = overrideSkinId ?? equippedSkins?.[characterId];
+  if (candidateSkinId) {
+    const skin = getSkinDef(candidateSkinId);
+    if (skin && skin.characterId === characterId) {
+      return skin.portraitAsset;
+    }
+  }
+  return charDef?.visuals.cardArt;
+}
+
+export function resolveUnitSpriteUrls(
+  characterId: string,
+  skinId?: string | null
+): { frontUrl?: string; backUrl?: string } {
+  const charDef = CHARACTER_REGISTRY[characterId];
+  if (skinId) {
+    const skin = getSkinDef(skinId);
+    if (skin && skin.characterId === characterId) {
+      return {
+        frontUrl: skin.spriteFrontUrl,
+        backUrl: skin.spriteBackUrl,
+      };
+    }
+  }
+  if (!charDef) {
+    return {};
+  }
+  return {
+    frontUrl: charDef.visuals.spriteFrontUrl ?? charDef.visuals.spriteUrl,
+    backUrl: charDef.visuals.spriteBackUrl,
+  };
+}
+
+export function sanitizeEquippedSkins(
+  raw: Record<string, string> | undefined | null,
+  ownedSkinIds?: ReadonlySet<string> | readonly string[]
+): EquippedSkinsMap {
+  if (!raw || typeof raw !== 'object') return {};
+  const ownedSet =
+    ownedSkinIds === undefined
+      ? null
+      : ownedSkinIds instanceof Set
+        ? ownedSkinIds
+        : new Set(ownedSkinIds);
+
+  const sanitized: EquippedSkinsMap = {};
+  for (const [cardId, skinId] of Object.entries(raw)) {
+    if (typeof cardId !== 'string' || typeof skinId !== 'string') continue;
+    if (!CHARACTER_REGISTRY[cardId]) continue;
+    const skin = getSkinDef(skinId);
+    if (!skin || skin.characterId !== cardId) continue;
+    if (ownedSet && !ownedSet.has(skinId)) continue;
+    sanitized[cardId] = skinId;
+  }
+  return sanitized;
+}

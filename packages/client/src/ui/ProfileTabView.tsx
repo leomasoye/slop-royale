@@ -5,6 +5,7 @@ import {
   getLeagueForTrophies,
   getPlayerXpProgress,
   getTowerMaxHpForPlayerLevel,
+  resolveCardPortraitArt,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
@@ -29,6 +30,7 @@ export function ProfileTabView({
   const {
     status,
     profile,
+    equippedSkins,
     syncStatus,
     retryBootstrap,
     logout,
@@ -135,7 +137,7 @@ export function ProfileTabView({
             <div className="flex items-center gap-3">
               <div className="relative w-16 h-16 rounded-xl royal-card-frame overflow-hidden shrink-0 border-[#C8AA6E]">
                 <CardPortrait
-                  cardArt={avatarDef.visuals.cardArt}
+                  cardArt={resolveCardPortraitArt(avatarDef.id, equippedSkins)}
                   alt={profile.displayName}
                   badge={avatarDef.visuals.placeholder.badge}
                   sizes="64px"

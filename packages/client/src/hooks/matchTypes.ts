@@ -17,6 +17,7 @@ export interface HudSnapshot {
   cash: number;
   hand: string[];
   nextCard: string | null;
+  equippedSkins: Record<string, string>;
   elapsed: number;
   timeRemaining: number;
   isOvertime: boolean;
@@ -68,6 +69,7 @@ export function extractHud(state: GameState): HudSnapshot {
     cash: player.cash,
     hand: [...player.hand],
     nextCard: getNextCardId(player),
+    equippedSkins: { ...(player.equippedSkins ?? {}) },
     elapsed: state.elapsed,
     timeRemaining: state.timeRemaining,
     isOvertime: state.isOvertime,

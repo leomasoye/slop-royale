@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Vue d'Ensemble du Monorepo (État Actuel — Post-Phase 5)
+## 1. Vue d'Ensemble du Monorepo (État Actuel — Post-Phase 6)
 
 ```text
 slop royale/
@@ -25,6 +25,8 @@ slop royale/
 - `src/pve/` : `types.ts`, `enemies.ts` (`PVE_ENEMY_REGISTRY` : `goblin_scout`, `goblin_spear`, `goblin_brute`, `goblin_boss` « Grog, Roi des Gobelins »), `stages.ts` (Chapitre I « Clairière des Gobelins », 5 niveaux : 4 `wave_defense` + 1 `boss_raid` chronométré 120 s, `computePveStars`, `isPveStageUnlocked`, `PVE_DAILY_REPEAT_REWARD_CAP = 8`).
 - `src/quests/` : `types.ts` & `registry.ts` (`QUEST_REGISTRY` : 4 quêtes journalières réinitialisées à 00:00 UTC + 6 exploits permanents dont `milestone_goblin_glade_100` à 15/15 étoiles PvE, `isDifficultyAtLeast`).
 - `src/progression/` : types (`types.ts`), courbes (`scaling.ts` — XP joueur `1..15`, PV/dégâts tour, stats cartes `1..10` × `1.08^(lv-1)`, coûts d'amélioration, coffres de paliers) et compétitif (`ranked.ts` — 6 ligues Bois → Transcendante avec caps de niveau, calcul Elo/trophées, sélection d'arène par moyenne de trophées, fenêtres matchmaking `±100/±250/±500`, anti-rematch 30 s).
+- `src/skins/` : `types.ts` & `registry.ts` (`SKIN_REGISTRY` — `aleix_dark_arc`, `viktor_unhooded`, résolution portraits `resolveCardPortraitArt`, sprites `resolveUnitSpriteUrls`, et validation `sanitizeEquippedSkins`).
+- `src/shop/` : `types.ts` & `generator.ts` (`generateDailyShopOffers` déterministe par jour UTC et joueur, `resolveShopSkinCatalog` avec masquage `hiddenUntilOwned`).
 - `src/deck.ts` : validation et normalisation (`isValidDeck(deck, ownedCardIds?)`, `sanitizeDeck(deck, ownedCardIds?)`), pioche/rotation (`createStartingHandAndQueue`, `rotateHandOnPlay`), decks bot (`generateBotDeck`).
 - `src/profile.ts` : types `PlayerProfile` (incluant `cards`, `dailyChest`, `unopenedChests`) / `AuthMeResponse` / `DeckSlotsPayload` et validateurs purs (`validateDeckSlotsPayload` avec vérification d'ownership).
 - `src/engine/` : moteur modulaire (façade `simulation.ts` + `stepSimulation`) supportant `arenaId`, `arenaSeed`, `hazards`, `cardLevels`, `playerLevels` et `normalizeLevels` dans `createInitialGameState` :
@@ -54,6 +56,7 @@ slop royale/
   - `0004_ranked.sql` : tables `seasons`, `matches` (seed `season-1`), index `idx_users_trophies_rank`, `idx_matches_p0_finished`, `idx_matches_p1_finished` (`schema_version = '0004_ranked'`).
   - `0005_pve.sql` : table `player_pve_progress`, index `idx_pve_progress_user` (`schema_version = '0005_pve'`).
   - `0006_quests.sql` : tables `player_quest_progress`, `player_quest_claims` (`schema_version = '0006_quests'`).
+  - `0007_shop_skins.sql` : tables `player_skins`, `player_equipped_skins`, `player_shop_daily_purchases` (`schema_version = '0007_shop_skins'`).
 - `src/progression/` :
   - `loot.ts` : tables de loot pondérées (`wooden`, `silver`, `gold`, `obsidian`) via `crypto.getRandomValues`.
   - `service.ts` : `claimDailyWoodenChest`, `openPlayerChest`, `upgradePlayerCard`, `grantChest`, `getPlayerMatchProgression`, `finalizeMatch` (idempotent via `match:<roomCode>:<matchSeq>`, trophées/ligues/coffres/cristaux de promotion en `ranked`, bonus journalier plafonné en `quick`).
@@ -62,8 +65,11 @@ slop royale/
   - `service.ts` : `getPlayerPveStages`, `canUserStartPveStage`, `finalizePveStage` (1re victoire idempotente via `pve-first-clear:<userId>:<stageId>` avec Or Royal, Cristaux Transcendants, XP et Coffre, plus répétitions plafonnées/jour).
   - `routes.ts` : endpoints `GET /api/pve/stages` et `POST /api/pve/start` (auth obligatoire, `Origin` strict, rate limiting IP, allocation `GameRoomDO` en mode `'pve'`).
 - `src/quests/` :
-  - `service.ts` : `getPlayerQuests`, `recordMatchQuestProgress` (hooké dans `finalizeMatch` et `finalizePveStage`), `claimQuestReward` (idempotent via `quest-claim:<userId>:<questId>:<periodKey>`).
+  - `service.ts` : `getPlayerQuests`, `recordMatchQuestProgress` (hooké dans `finalizeMatch` et `finalizePveStage`), `claimQuestReward` (idempotent via `quest-claim:<userId>:<questId>:<periodKey>`, supporte `reward.skinId`).
   - `routes.ts` : endpoints `GET /api/quests`, `POST /api/quests/solo-report`, `POST /api/quests/:questId/claim` avec `Origin` strict, cookies `HttpOnly`, et rate limiting IP.
+- `src/shop/` :
+  - `service.ts` : `getPlayerShop`, `buyDailyShopOffer` (idempotent `shop-daily:<userId>:<YYYY-MM-DD>:<slotIndex>`), `buyShopSkin` (idempotent `shop-skin:<userId>:<skinId>`), `equipPlayerSkin`, `grantPlayerSkin`.
+  - `routes.ts` : endpoints `GET /api/shop`, `POST /api/shop/daily/:slotIndex/buy`, `POST /api/shop/skins/:skinId/buy`, `POST /api/skins/:cardId/equip` avec `Origin` strict, cookies `HttpOnly`, et rate limiting IP.
 - `src/ranked/` :
   - `service.ts` : `getActiveSeason`, `getLeaderboard` (Top 100 + rang exact), `getMatchHistory` (20 derniers matchs), `getPlayerRankedQueueInfo`.
   - `routes.ts` : endpoints `GET /api/leaderboard` et `GET /api/matches/history` avec `Cache-Control: no-store, private` et rate limiting IP.
@@ -86,7 +92,8 @@ slop royale/
   - `useOnlineMatch.ts` (cycle `MultiplayerClient`, matchmaking, reconnexion, `StateInterpolator`)
   - `useArenaInput.ts` (sélection, drag/drop cartes, preview ghost, feedback invalide)
 - `src/context/ProfileContext.tsx` : bootstrap `/api/auth/me` + création invité sans friction, migration `slop_royale_decks_v1`, synchronisation cloud des 3 decks et du profil, repli hors-ligne.
-- `src/ui/LobbyShell.tsx` & `src/ui/LobbyOverlay.tsx` : shell de navigation par onglets (**Bataille · Cartes · Solo PvE · Classement · Profil**) en Obsidienne & Or Forgé Hextech, boutons distincts **Partie Classée (Ranked)**, **Partie Rapide (Détente)** et **Défier un Ami**.
+- `src/ui/LobbyShell.tsx` & `src/ui/LobbyOverlay.tsx` : shell de navigation par onglets (**Bataille · Cartes · Boutique · Solo PvE · Classement · Profil**) en Obsidienne & Or Forgé Hextech, boutons distincts **Partie Classée (Ranked)**, **Partie Rapide (Détente)** et **Défier un Ami**.
+- `src/ui/ShopTabView.tsx` : Boutique Royale (offres journalières de cartes en Or Royal avec timer UTC + vitrine Apparences avec portrait, aperçu sprite en combat et achat/équipement direct).
 - `src/ui/PveTabView.tsx` & `src/ui/PveHudBanner.tsx` : carte du Chapitre I « Clairière des Gobelins » (5 niveaux, étoiles, récompenses 1re victoire, aperçu gobelins/boss) et HUD PvE en combat (bandeau vagues + barre de vie épique du Boss multi-phases).
 - `src/ui/RankedTabView.tsx` & `src/ui/LeagueBadge.tsx` : onglet **Classement** (Top 100 + rang exact, Route des Ligues & Arènes, Historique des 20 derniers matchs) et écussons héraldiques par ligue.
 - `src/ui/MatchEndModal.tsx` : récapitulatif post-match avec MVP, stats comparatives, delta de trophées animé, bannière Promotion, Or Royal/XP et ouverture instantanée de coffre gagné.

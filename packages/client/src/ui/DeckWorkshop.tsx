@@ -10,7 +10,9 @@ import {
   getCardUpgradeCost,
   getCharacterDef,
   getScaledCharacterStats,
+  getSkinsForCharacter,
   isValidDeck,
+  resolveCardPortraitArt,
   sanitizeDeck,
   type CharacterDef,
   type PlayerCardState,
@@ -31,6 +33,10 @@ interface DeckWorkshopProps {
   playerCards?: PlayerCardState[];
   royalGold?: number;
   onUpgradeCard?: (cardId: string) => Promise<void>;
+  ownedSkinIds?: string[];
+  equippedSkins?: Record<string, string>;
+  onEquipSkin?: (cardId: string, skinId: string | null) => Promise<void>;
+  onOpenShop?: () => void;
 }
 
 function formatTargetsLabel(def: CharacterDef): string {
@@ -86,6 +92,10 @@ export function DeckWorkshop({
   playerCards,
   royalGold = 0,
   onUpgradeCard,
+  ownedSkinIds = [],
+  equippedSkins = {},
+  onEquipSkin,
+  onOpenShop,
 }: DeckWorkshopProps) {
   const allChars = getAllCharacters();
   const hasProgression = Array.isArray(playerCards) && playerCards.length > 0;
@@ -108,6 +118,8 @@ export function DeckWorkshop({
   const [pendingSwapCardId, setPendingSwapCardId] = useState<string | null>(null);
   const [upgradingId, setUpgradingId] = useState<string | null>(null);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
+  const [equippingSkinId, setEquippingSkinId] = useState<string | null>(null);
+  const [skinError, setSkinError] = useState<string | null>(null);
   const lastSavedKeyRef = useRef<string>(
     JSON.stringify({ decks, activeIndex })
   );
@@ -153,6 +165,16 @@ export function DeckWorkshop({
     Boolean(inspectedDef) &&
     Boolean(inspectedCardState) &&
     canUpgradeCard(inspectedCardState, royalGold);
+  const ownedSkinSet = useMemo(() => new Set(ownedSkinIds), [ownedSkinIds]);
+  const inspectedVisibleSkins = useMemo(() => {
+    if (!inspectedDef) return [];
+    return getSkinsForCharacter(inspectedDef.id).filter(
+      (s) => !s.hiddenUntilOwned || ownedSkinSet.has(s.id)
+    );
+  }, [inspectedDef, ownedSkinSet]);
+  const inspectedEquippedSkinId = inspectedDef
+    ? equippedSkins[inspectedDef.id] ?? null
+    : null;
 
   const commitIfInline = (nextDecks: string[][], nextSlot: number) => {
     if (mode !== 'inline') return;
@@ -257,6 +279,22 @@ export function DeckWorkshop({
     }
   };
 
+  const handleSelectSkin = async (cardId: string, skinId: string | null) => {
+    if (!onEquipSkin || equippingSkinId !== null) return;
+    setSkinError(null);
+    setEquippingSkinId(skinId ?? '__default__');
+    try {
+      await onEquipSkin(cardId, skinId);
+      audioEngine.playSkinEquip();
+    } catch (err) {
+      setSkinError(
+        err instanceof Error ? err.message : 'Changement d’apparence impossible.'
+      );
+    } finally {
+      setEquippingSkinId(null);
+    }
+  };
+
   const missingCount = Math.max(0, DECK_SIZE - currentDeck.length);
   const ownedChars = hasProgression
     ? allChars.filter((c) => ownedSet?.has(c.id))
@@ -291,6 +329,7 @@ export function DeckWorkshop({
         onClick={() => {
           audioEngine.playUiClick();
           setUpgradeError(null);
+          setSkinError(null);
           setInspectedId(char.id);
           if (isLocked) {
             setPendingSwapCardId(null);
@@ -340,7 +379,7 @@ export function DeckWorkshop({
             ].join(' ')}
           >
             <CardPortrait
-              cardArt={char.visuals.cardArt}
+              cardArt={resolveCardPortraitArt(char.id, equippedSkins)}
               alt={char.name}
               badge={char.visuals.placeholder.badge}
               sizes="56px"
@@ -560,7 +599,7 @@ export function DeckWorkshop({
 
                 <div className="relative w-full flex-1 min-h-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
                   <CardPortrait
-                    cardArt={def.visuals.cardArt}
+                    cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
                     alt={def.name}
                     badge={def.visuals.placeholder.badge}
                     sizes="88px"
@@ -639,7 +678,7 @@ export function DeckWorkshop({
               ].join(' ')}
             >
               <CardPortrait
-                cardArt={inspectedDef.visuals.cardArt}
+                cardArt={resolveCardPortraitArt(inspectedDef.id, equippedSkins)}
                 alt={inspectedDef.name}
                 badge={inspectedDef.visuals.placeholder.badge}
                 sizes="96px"
@@ -792,6 +831,93 @@ export function DeckWorkshop({
               <p className="text-[11px] leading-snug text-[#E2D9C5]">
                 {inspectedDef.ultimate.description}
               </p>
+            </div>
+          )}
+
+          {/* Sélecteur d'apparence compact (affiché uniquement si le champion possède des skins) */}
+          {inspectedVisibleSkins.length > 0 && (
+            <div className="rounded-lg bg-[#091428]/90 border border-[#C8AA6E]/45 px-2.5 py-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-royal font-black text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+                  Apparence
+                </span>
+                {onOpenShop &&
+                  inspectedVisibleSkins.some(
+                    (s) => !ownedSkinSet.has(s.id) && s.acquisition === 'shop'
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audioEngine.playUiClick();
+                        onOpenShop();
+                      }}
+                      className="font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9] hover:underline cursor-pointer"
+                    >
+                      Voir en Boutique →
+                    </button>
+                  )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!onEquipSkin || equippingSkinId !== null || inspectedEquippedSkinId === null}
+                  onClick={() => void handleSelectSkin(inspectedDef.id, null)}
+                  className={[
+                    'px-2 py-1 rounded-md font-royal font-bold text-[10px] uppercase transition cursor-pointer disabled:cursor-default',
+                    inspectedEquippedSkinId === null
+                      ? 'royal-gold-btn'
+                      : 'royal-stone-bar text-[#F0E6D2] hover:border-[#C8AA6E]',
+                  ].join(' ')}
+                >
+                  Classique
+                </button>
+
+                {inspectedVisibleSkins.map((skin) => {
+                  const owned = ownedSkinSet.has(skin.id);
+                  const isActive = inspectedEquippedSkinId === skin.id;
+                  return (
+                    <button
+                      key={skin.id}
+                      type="button"
+                      disabled={
+                        equippingSkinId !== null ||
+                        (owned ? !onEquipSkin || isActive : !onOpenShop)
+                      }
+                      onClick={() => {
+                        if (owned) {
+                          void handleSelectSkin(inspectedDef.id, skin.id);
+                        } else if (onOpenShop) {
+                          audioEngine.playUiClick();
+                          onOpenShop();
+                        }
+                      }}
+                      title={
+                        owned
+                          ? skin.description
+                          : `${skin.name} — Débloquable en boutique`
+                      }
+                      className={[
+                        'px-2 py-1 rounded-md font-royal font-bold text-[10px] uppercase transition cursor-pointer inline-flex items-center gap-1 disabled:opacity-65 disabled:cursor-default',
+                        isActive
+                          ? 'royal-blue-btn border-[#0AC8B9]'
+                          : owned
+                            ? 'royal-stone-bar text-[#F0E6D2] hover:border-[#C8AA6E]'
+                            : 'royal-stone-bar text-[#A09B8C] opacity-80 hover:text-[#FAF0D7]',
+                      ].join(' ')}
+                    >
+                      <span>{skin.shortLabel}</span>
+                      {!owned && <span className="text-[9px]">🔒</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {skinError && (
+                <div className="text-[10.5px] font-semibold text-[#FB7185]">
+                  {skinError}
+                </div>
+              )}
             </div>
           )}
 

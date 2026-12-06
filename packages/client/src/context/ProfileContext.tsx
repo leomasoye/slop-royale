@@ -10,6 +10,7 @@ import {
 import type {
   CardUpgradeResponse,
   ChestOpenResponse,
+  EquipSkinResponse,
   PlayerProfile,
 } from '@slop-royale/shared';
 import {
@@ -28,12 +29,19 @@ import {
   openChestApi,
   upgradeCardApi,
 } from '../net/progressionApi';
+import { equipSkinApi } from '../net/shopApi';
 import {
   createDefaultDeckStore,
   loadDeckStore,
   saveDeckStore,
   type DeckStore,
 } from '../storage/deckStorage';
+import {
+  createDefaultSkinStore,
+  loadSkinStore,
+  saveSkinStore,
+  type SkinStore,
+} from '../storage/skinStorage';
 
 export type ProfileBootstrapStatus =
   | 'loading'
@@ -47,6 +55,8 @@ interface ProfileContextValue {
   status: ProfileBootstrapStatus;
   profile: PlayerProfile | null;
   deckStore: DeckStore;
+  ownedSkinIds: string[];
+  equippedSkins: Record<string, string>;
   syncStatus: DeckSyncStatus;
   retryBootstrap: () => Promise<void>;
   saveDecks: (nextDecks: string[][], nextActiveIndex: number) => Promise<void>;
@@ -66,6 +76,8 @@ interface ProfileContextValue {
   claimDailyChest: () => Promise<ChestOpenResponse>;
   openChest: (chestId: string) => Promise<ChestOpenResponse>;
   upgradeCard: (cardId: string) => Promise<CardUpgradeResponse>;
+  equipSkin: (cardId: string, skinId: string | null) => Promise<EquipSkinResponse>;
+  applyProfileSnapshot: (nextProfile: PlayerProfile) => void;
   refreshProfile: () => Promise<void>;
 }
 
@@ -82,6 +94,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ProfileBootstrapStatus>('loading');
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [deckStore, setDeckStore] = useState<DeckStore>(() => loadDeckStore());
+  const [skinStore, setSkinStore] = useState<SkinStore>(() => loadSkinStore());
   const [syncStatus, setSyncStatus] = useState<DeckSyncStatus>('idle');
   const bootstrapInFlight = useRef<Promise<void> | null>(null);
   const deckStoreRef = useRef<DeckStore>(deckStore);
@@ -89,9 +102,15 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   const applyServerProfile = useCallback((nextProfile: PlayerProfile) => {
     const nextDecks = extractDeckStore(nextProfile);
+    const nextSkins: SkinStore = {
+      ownedSkinIds: [...(nextProfile.ownedSkinIds ?? [])],
+      equippedSkins: { ...(nextProfile.equippedSkins ?? {}) },
+    };
     setProfile(nextProfile);
     setDeckStore(nextDecks);
     saveDeckStore(nextDecks);
+    setSkinStore(nextSkins);
+    saveSkinStore(nextSkins);
     setStatus('ready');
     setSyncStatus('synced');
   }, []);
@@ -211,9 +230,12 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       // ignore network failures on logout
     }
     const defaults = createDefaultDeckStore();
+    const defaultSkins = createDefaultSkinStore();
     setProfile(null);
     setDeckStore(defaults);
     saveDeckStore(defaults);
+    setSkinStore(defaultSkins);
+    saveSkinStore(defaultSkins);
     setStatus('signed_out');
     setSyncStatus('local_only');
   }, []);
@@ -252,6 +274,15 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     [applyServerProfile]
   );
 
+  const equipSkin = useCallback(
+    async (cardId: string, skinId: string | null) => {
+      const res = await equipSkinApi(cardId, skinId);
+      applyServerProfile(res.profile);
+      return res;
+    },
+    [applyServerProfile]
+  );
+
   const refreshProfile = useCallback(async () => {
     const me = await fetchAuthMe();
     if (me.authenticated && me.profile) {
@@ -265,6 +296,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         status,
         profile,
         deckStore,
+        ownedSkinIds: profile?.ownedSkinIds ?? skinStore.ownedSkinIds,
+        equippedSkins: profile?.equippedSkins ?? skinStore.equippedSkins,
         syncStatus,
         retryBootstrap: bootstrap,
         saveDecks,
@@ -276,6 +309,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         claimDailyChest,
         openChest,
         upgradeCard,
+        equipSkin,
+        applyProfileSnapshot: applyServerProfile,
         refreshProfile,
       }}
     >

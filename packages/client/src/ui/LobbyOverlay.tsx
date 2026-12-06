@@ -4,6 +4,7 @@ import {
   getAverageDeckCost,
   getCharacterDef,
   getLeagueForTrophies,
+  resolveCardPortraitArt,
   type ArenaId,
   type BotDifficulty,
   type QueueMode,
@@ -28,6 +29,7 @@ import { PveTabView } from './PveTabView';
 import { QuestsBannerWidget } from './QuestsBannerWidget';
 import { QuestsTabView } from './QuestsTabView';
 import { RankedTabView } from './RankedTabView';
+import { ShopTabView } from './ShopTabView';
 
 export type OnlineAction =
   | { kind: 'creating' }
@@ -121,7 +123,7 @@ export function LobbyOverlay({
   const [accountModalMode, setAccountModalMode] = useState<AccountModalMode | null>(null);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
   const [searchElapsedSec, setSearchElapsedSec] = useState(0);
-  const { profile } = useProfile();
+  const { profile, equippedSkins } = useProfile();
   const cardLevelMap = new Map(
     (profile?.cards ?? []).map((c) => [c.cardId, c.level] as const)
   );
@@ -252,7 +254,7 @@ export function LobbyOverlay({
 
                   <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
                     <CardPortrait
-                      cardArt={def.visuals.cardArt}
+                      cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
                       alt={def.name}
                       badge={def.visuals.placeholder.badge}
                       sizes="76px"
@@ -637,7 +639,14 @@ export function LobbyOverlay({
         </>
       )}
 
-      {activeTab === 'cards' && <CardsTabView onDeckUpdated={onDeckUpdated} />}
+      {activeTab === 'cards' && (
+        <CardsTabView
+          onDeckUpdated={onDeckUpdated}
+          onOpenShop={() => setActiveTab('shop')}
+        />
+      )}
+
+      {activeTab === 'shop' && <ShopTabView />}
 
       {activeTab === 'pve' && (
         <PveTabView

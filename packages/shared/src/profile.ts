@@ -36,6 +36,8 @@ export interface PlayerProfile {
   cards: PlayerCardState[];
   dailyChest: DailyChestStatus;
   unopenedChests: PlayerChestState[];
+  ownedSkinIds: string[];
+  equippedSkins: Record<string, string>;
   decks: string[][];
   activeDeckIndex: number;
   createdAt: number;

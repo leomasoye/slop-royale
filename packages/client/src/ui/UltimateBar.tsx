@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getCharacterDef } from '@slop-royale/shared';
+import { getCharacterDef, resolveCardPortraitArt } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { CardPortrait } from './CardPortrait';
 
@@ -14,6 +14,7 @@ export interface UltimateHudItem {
 
 interface UltimateBarProps {
   ultimates: UltimateHudItem[];
+  equippedSkins?: Record<string, string>;
   timeStopActive?: boolean;
   onActivate: (defId: string) => void;
 }
@@ -27,6 +28,7 @@ function getGridClass(count: number): string {
 
 export function UltimateBar({
   ultimates,
+  equippedSkins,
   timeStopActive = false,
   onActivate,
 }: UltimateBarProps) {
@@ -142,7 +144,7 @@ export function UltimateBar({
                 ].join(' ')}
               >
                 <CardPortrait
-                  cardArt={def.visuals.cardArt}
+                  cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
                   alt={def.name}
                   badge={def.visuals.placeholder.badge}
                   sizes="36px"

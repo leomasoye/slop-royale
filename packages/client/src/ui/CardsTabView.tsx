@@ -6,10 +6,20 @@ import { DeckWorkshop } from './DeckWorkshop';
 
 interface CardsTabViewProps {
   onDeckUpdated?: (nextActiveDeck: string[]) => void;
+  onOpenShop?: () => void;
 }
 
-export function CardsTabView({ onDeckUpdated }: CardsTabViewProps) {
-  const { profile, deckStore, syncStatus, saveDecks, upgradeCard } = useProfile();
+export function CardsTabView({ onDeckUpdated, onOpenShop }: CardsTabViewProps) {
+  const {
+    profile,
+    deckStore,
+    ownedSkinIds,
+    equippedSkins,
+    syncStatus,
+    saveDecks,
+    upgradeCard,
+    equipSkin,
+  } = useProfile();
   const totalCharacters = getAllCharacters().length;
   const ownedCount = profile ? profile.cards.length : totalCharacters;
 
@@ -52,6 +62,8 @@ export function CardsTabView({ onDeckUpdated }: CardsTabViewProps) {
         syncStatus={syncStatus}
         playerCards={profile?.cards}
         royalGold={profile?.royalGold}
+        ownedSkinIds={ownedSkinIds}
+        equippedSkins={equippedSkins}
         onUpgradeCard={
           profile
             ? async (cardId) => {
@@ -59,6 +71,14 @@ export function CardsTabView({ onDeckUpdated }: CardsTabViewProps) {
               }
             : undefined
         }
+        onEquipSkin={
+          profile
+            ? async (cardId, skinId) => {
+                await equipSkin(cardId, skinId);
+              }
+            : undefined
+        }
+        onOpenShop={onOpenShop}
         onSave={(nextDecks, nextActiveIndex) => {
           void saveDecks(nextDecks, nextActiveIndex);
           const nextActive = nextDecks[nextActiveIndex];

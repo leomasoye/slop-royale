@@ -3,12 +3,14 @@ import QRCode from 'qrcode';
 import {
   getArenaDef,
   getCharacterDef,
+  resolveCardPortraitArt,
   type ArenaId,
   type RoomMode,
   type RoomPhase,
   type TeamId,
 } from '@slop-royale/shared';
 import type { ConnectionStatus } from '../net/MultiplayerClient';
+import { useProfile } from '../context/ProfileContext';
 import { copyToClipboard } from '../utils/clipboard';
 import { ArenaSelector } from './ArenaSelector';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
@@ -73,6 +75,7 @@ export function OnlineRoomModal({
   onCancel,
   onRetryCreate,
 }: OnlineRoomModalProps) {
+  const { equippedSkins } = useProfile();
   const [copiedTarget, setCopiedTarget] = useState<'link' | 'code' | null>(null);
   const [manualCopyHint, setManualCopyHint] = useState(false);
   const [useLanHost, setUseLanHost] = useState(true);
@@ -588,7 +591,7 @@ export function OnlineRoomModal({
                     </span>
                     <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
                       <CardPortrait
-                        cardArt={def.visuals.cardArt}
+                        cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
                         alt={def.name}
                         badge={def.visuals.placeholder.badge}
                         sizes="56px"

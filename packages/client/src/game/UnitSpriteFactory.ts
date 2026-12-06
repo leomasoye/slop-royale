@@ -6,6 +6,7 @@ import {
   isUnitPoisoned,
   isUnitShielded,
   isUnitStealthed,
+  resolveUnitSpriteUrls,
   type CharacterDef,
   type UnitState,
 } from '@slop-royale/shared';
@@ -27,6 +28,12 @@ export interface UnitVisualHandle {
   backTex: PIXI.Texture | null;
   frontScale: number;
   backScale: number;
+  skinId?: string;
+  textureKey: string;
+  desiredFrontUrl: string | null;
+  desiredBackUrl: string | null;
+  skinApplied: boolean;
+  targetVisualSize: number;
   fallbackFlash: PIXI.Graphics | null;
   hpTrailFill: PIXI.Graphics;
   hpFill: PIXI.Graphics;
@@ -623,12 +630,39 @@ export class UnitSpriteFactory {
     let veinsOverlay: PIXI.Graphics | null = null;
     let magicOrb: PIXI.Graphics | null = null;
 
-    const frontPath = def.visuals.spriteFrontUrl ?? def.visuals.spriteUrl;
-    const backPath = def.visuals.spriteBackUrl;
-    const frontTex = frontPath ? PIXI.Assets.get<PIXI.Texture>(frontPath) ?? null : null;
-    const backTex = backPath
-      ? (PIXI.Assets.get<PIXI.Texture>(backPath) ?? frontTex)
-      : frontTex;
+    const defaultFrontPath = def.visuals.spriteFrontUrl ?? def.visuals.spriteUrl;
+    const defaultBackPath = def.visuals.spriteBackUrl;
+    const resolvedUrls = resolveUnitSpriteUrls(def.id, unit.skinId);
+    const desiredFrontUrl = resolvedUrls.frontUrl ?? defaultFrontPath ?? null;
+    const desiredBackUrl = resolvedUrls.backUrl ?? defaultBackPath ?? desiredFrontUrl;
+    const textureKey = `${def.id}:${unit.skinId ?? 'default'}`;
+
+    const desiredFrontTex = desiredFrontUrl
+      ? PIXI.Assets.get<PIXI.Texture>(desiredFrontUrl) ?? null
+      : null;
+    const desiredBackTex = desiredBackUrl
+      ? PIXI.Assets.get<PIXI.Texture>(desiredBackUrl) ?? desiredFrontTex
+      : desiredFrontTex;
+
+    const skinApplied = Boolean(
+      desiredFrontTex && desiredFrontTex.width > 0 && (!desiredBackUrl || (desiredBackTex && desiredBackTex.width > 0))
+    );
+
+    const fallbackFrontTex = defaultFrontPath
+      ? PIXI.Assets.get<PIXI.Texture>(defaultFrontPath) ?? null
+      : null;
+    const fallbackBackTex = defaultBackPath
+      ? PIXI.Assets.get<PIXI.Texture>(defaultBackPath) ?? fallbackFrontTex
+      : fallbackFrontTex;
+
+    const frontTex =
+      desiredFrontTex && desiredFrontTex.width > 0 ? desiredFrontTex : fallbackFrontTex;
+    const backTex =
+      desiredBackTex && desiredBackTex.width > 0
+        ? desiredBackTex
+        : frontTex && frontTex !== fallbackFrontTex
+          ? frontTex
+          : fallbackBackTex;
 
     let mainSprite: PIXI.Sprite | null = null;
     let flashSprite: PIXI.Sprite | null = null;
@@ -722,6 +756,12 @@ export class UnitSpriteFactory {
       backTex,
       frontScale,
       backScale,
+      skinId: unit.skinId,
+      textureKey,
+      desiredFrontUrl,
+      desiredBackUrl,
+      skinApplied,
+      targetVisualSize,
       fallbackFlash,
       hpTrailFill,
       hpFill,
@@ -739,6 +779,25 @@ export class UnitSpriteFactory {
       isFadingOut: false,
       def,
     };
+  }
+
+  refreshUnitTexturesIfReady(handle: UnitVisualHandle): void {
+    if (handle.skinApplied || !handle.mainSprite || !handle.desiredFrontUrl) return;
+    const nextFront = PIXI.Assets.get<PIXI.Texture>(handle.desiredFrontUrl);
+    if (!nextFront || nextFront.width <= 0) return;
+    const nextBack = handle.desiredBackUrl
+      ? PIXI.Assets.get<PIXI.Texture>(handle.desiredBackUrl)
+      : nextFront;
+    if (handle.desiredBackUrl && (!nextBack || nextBack.width <= 0)) return;
+
+    handle.frontTex = nextFront;
+    handle.backTex = nextBack ?? nextFront;
+    handle.frontScale = handle.targetVisualSize / Math.max(nextFront.width, nextFront.height);
+    handle.backScale =
+      handle.backTex && handle.backTex.width > 0
+        ? handle.targetVisualSize / Math.max(handle.backTex.width, handle.backTex.height)
+        : handle.frontScale;
+    handle.skinApplied = true;
   }
 
   updateUnitVisual(

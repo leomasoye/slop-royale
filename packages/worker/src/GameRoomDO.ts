@@ -365,6 +365,7 @@ export class GameRoomDO extends DurableObject<Env> {
         ownedCardIds: new Set(STARTER_CARD_IDS),
         cardLevels: {},
         playerLevel: 1,
+        equippedSkins: {},
       };
     }
     try {
@@ -374,6 +375,7 @@ export class GameRoomDO extends DurableObject<Env> {
         ownedCardIds: new Set(STARTER_CARD_IDS),
         cardLevels: {},
         playerLevel: 1,
+        equippedSkins: {},
       };
     }
   }

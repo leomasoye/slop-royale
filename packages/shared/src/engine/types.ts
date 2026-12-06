@@ -37,6 +37,7 @@ export interface TowerState {
 export interface UnitState {
   id: string;
   defId: string;
+  skinId?: string;
   team: TeamId;
   level: number;
   x: number;
@@ -224,6 +225,7 @@ export interface PlayerState {
   cash: number;
   deck: string[];
   cardLevels: Record<string, number>;
+  equippedSkins: Record<string, string>;
   hand: string[];
   queue: string[];
   ultimateCharges: Record<string, number>;

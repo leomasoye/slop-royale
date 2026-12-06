@@ -2,6 +2,7 @@ import {
   getCharacterDef,
   getLeagueForTrophies,
   getPlayerXpProgress,
+  resolveCardPortraitArt,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
@@ -21,7 +22,7 @@ export function ProfileBanner({
   onOpenBindModal,
   onOpenLoginModal,
 }: ProfileBannerProps) {
-  const { status, profile } = useProfile();
+  const { status, profile, equippedSkins } = useProfile();
 
   const avatarDef = profile ? getCharacterDef(profile.avatarId) : getCharacterDef('leoy');
   const xpProgress = profile ? getPlayerXpProgress(profile.xp) : null;
@@ -39,7 +40,7 @@ export function ProfileBanner({
         >
           <div className="relative w-10 h-10 rounded-xl royal-card-frame overflow-hidden shrink-0 border-[#C8AA6E] group-hover:border-[#FAF0D7] transition">
             <CardPortrait
-              cardArt={avatarDef.visuals.cardArt}
+              cardArt={resolveCardPortraitArt(avatarDef.id, equippedSkins)}
               alt={profile?.displayName ?? 'Commandant'}
               badge={avatarDef.visuals.placeholder.badge}
               sizes="40px"

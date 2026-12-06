@@ -10,6 +10,7 @@ export interface QuestRewardDef {
   transcendentCrystals: number;
   xp: number;
   chestTier?: ChestTier;
+  skinId?: string;
 }
 
 export interface QuestDef {
@@ -46,6 +47,7 @@ export interface QuestClaimResponse {
   reward: QuestRewardDef;
   grantedChest: PlayerChestState | null;
   grantedMilestoneChests: PlayerChestState[];
+  grantedSkinId?: string | null;
   leveledUpPlayer: boolean;
   quests: QuestsResponse;
 }

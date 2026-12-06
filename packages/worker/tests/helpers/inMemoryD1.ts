@@ -158,6 +158,34 @@ export class InMemoryD1 {
       claimed_at: number;
     }
   >();
+  playerSkins = new Map<
+    string,
+    {
+      user_id: string;
+      skin_id: string;
+      source: string;
+      acquired_at: number;
+    }
+  >();
+  playerEquippedSkins = new Map<
+    string,
+    {
+      user_id: string;
+      card_id: string;
+      skin_id: string;
+      updated_at: number;
+    }
+  >();
+  playerShopDailyPurchases = new Map<
+    string,
+    {
+      user_id: string;
+      day_key: string;
+      slot_index: number;
+      offer_id: string;
+      purchased_at: number;
+    }
+  >();
 
   prepare(sql: string): D1PreparedStatement {
     const db = this;
@@ -213,6 +241,9 @@ export class InMemoryD1 {
       pveProgress: cloneMap(this.pveProgress),
       questProgress: cloneMap(this.questProgress),
       questClaims: cloneMap(this.questClaims),
+      playerSkins: cloneMap(this.playerSkins),
+      playerEquippedSkins: cloneMap(this.playerEquippedSkins),
+      playerShopDailyPurchases: cloneMap(this.playerShopDailyPurchases),
     };
 
     const out: D1Result<T>[] = [];
@@ -244,6 +275,9 @@ export class InMemoryD1 {
       this.pveProgress = snap.pveProgress;
       this.questProgress = snap.questProgress;
       this.questClaims = snap.questClaims;
+      this.playerSkins = snap.playerSkins;
+      this.playerEquippedSkins = snap.playerEquippedSkins;
+      this.playerShopDailyPurchases = snap.playerShopDailyPurchases;
       throw err;
     }
   }
@@ -1114,6 +1148,126 @@ export class InMemoryD1 {
         quest_id,
         period_key,
         claimed_at,
+      });
+      return { results: [] };
+    }
+
+    // Phase 6: Shop & Skins
+    if (sql.startsWith('SELECT id, royal_gold, transcendent_crystals FROM users WHERE id = ?')) {
+      const userId = params[0] as string;
+      const u = this.users.get(userId);
+      return {
+        results: u
+          ? [
+              {
+                id: u.id,
+                royal_gold: u.royal_gold,
+                transcendent_crystals: u.transcendent_crystals,
+              },
+            ]
+          : [],
+      };
+    }
+
+    if (sql.startsWith('UPDATE users SET royal_gold = ?, updated_at = ? WHERE id = ?')) {
+      const [royal_gold, updated_at, id] = params as [number, number, string];
+      const u = this.users.get(id);
+      if (u) {
+        u.royal_gold = royal_gold;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE users SET royal_gold = ?, transcendent_crystals = ?, updated_at = ? WHERE id = ?')) {
+      const [royal_gold, transcendent_crystals, updated_at, id] =
+        params as [number, number, number, string];
+      const u = this.users.get(id);
+      if (u) {
+        u.royal_gold = royal_gold;
+        u.transcendent_crystals = transcendent_crystals;
+        u.updated_at = updated_at;
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, skin_id, source, acquired_at FROM player_skins WHERE user_id = ?')) {
+      const userId = params[0] as string;
+      const rows = Array.from(this.playerSkins.values())
+        .filter((r) => r.user_id === userId)
+        .sort((a, b) => a.acquired_at - b.acquired_at || a.skin_id.localeCompare(b.skin_id))
+        .map((r) => ({ ...r }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('INSERT OR IGNORE INTO player_skins (user_id, skin_id, source, acquired_at)')) {
+      const [user_id, skin_id, source, acquired_at] =
+        params as [string, string, string, number];
+      const key = `${user_id}:${skin_id}`;
+      if (!this.playerSkins.has(key)) {
+        this.playerSkins.set(key, { user_id, skin_id, source, acquired_at });
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_skins (user_id, skin_id, source, acquired_at)')) {
+      const [user_id, skin_id, source, acquired_at] =
+        params as [string, string, string, number];
+      const key = `${user_id}:${skin_id}`;
+      if (this.playerSkins.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_skins');
+      }
+      this.playerSkins.set(key, { user_id, skin_id, source, acquired_at });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, card_id, skin_id, updated_at FROM player_equipped_skins WHERE user_id = ?')) {
+      const userId = params[0] as string;
+      const rows = Array.from(this.playerEquippedSkins.values())
+        .filter((r) => r.user_id === userId)
+        .map((r) => ({ ...r }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('DELETE FROM player_equipped_skins WHERE user_id = ? AND card_id = ?')) {
+      const [user_id, card_id] = params as [string, string];
+      this.playerEquippedSkins.delete(`${user_id}:${card_id}`);
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT OR REPLACE INTO player_equipped_skins (user_id, card_id, skin_id, updated_at)')) {
+      const [user_id, card_id, skin_id, updated_at] =
+        params as [string, string, string, number];
+      this.playerEquippedSkins.set(`${user_id}:${card_id}`, {
+        user_id,
+        card_id,
+        skin_id,
+        updated_at,
+      });
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, day_key, slot_index, offer_id, purchased_at FROM player_shop_daily_purchases WHERE user_id = ? AND day_key = ?')) {
+      const [userId, dayKey] = params as [string, string];
+      const rows = Array.from(this.playerShopDailyPurchases.values())
+        .filter((r) => r.user_id === userId && r.day_key === dayKey)
+        .map((r) => ({ ...r }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('INSERT INTO player_shop_daily_purchases (user_id, day_key, slot_index, offer_id, purchased_at)')) {
+      const [user_id, day_key, slot_index, offer_id, purchased_at] =
+        params as [string, string, number, string, number];
+      const key = `${user_id}:${day_key}:${slot_index}`;
+      if (this.playerShopDailyPurchases.has(key)) {
+        throw new Error('UNIQUE constraint failed: player_shop_daily_purchases');
+      }
+      this.playerShopDailyPurchases.set(key, {
+        user_id,
+        day_key,
+        slot_index,
+        offer_id,
+        purchased_at,
       });
       return { results: [] };
     }

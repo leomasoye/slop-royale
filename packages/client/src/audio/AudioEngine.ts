@@ -2166,6 +2166,50 @@ class SlopAudioEngine {
     });
     this.vibrate([16, 28, 24]);
   }
+
+  playShopPurchase(): void {
+    if (!this.canPlay('shop_purchase', 120)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: jitter(1800, 0.06),
+      freqEnd: 780,
+      q: 2.2,
+      duration: 0.06,
+      gain: 0.08,
+    });
+    this.playMetallicPartials({
+      fundamental: jitter(880, 0.05),
+      ratios: [1, 1.25, 1.5],
+      duration: 0.24,
+      gain: 0.095,
+    });
+    this.vibrate(14);
+  }
+
+  playSkinEquip(): void {
+    if (!this.canPlay('skin_equip', 100)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: jitter(620, 0.07),
+      freqEnd: 1650,
+      q: 1.4,
+      duration: 0.14,
+      gain: 0.075,
+    });
+    this.playMetallicPartials({
+      fundamental: jitter(659.25, 0.05),
+      ratios: [1, 1.5, 2.02],
+      duration: 0.22,
+      gain: 0.07,
+    });
+    this.vibrate(10);
+  }
 }
 
 export const audioEngine = new SlopAudioEngine();

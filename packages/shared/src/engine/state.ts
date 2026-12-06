@@ -17,6 +17,7 @@ import {
 import { getArenaDef, resolveArenaId } from '../arenas/registry.js';
 import type { ArenaId } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
+import { sanitizeEquippedSkins } from '../skins/registry.js';
 import { getPveStageDef } from '../pve/stages.js';
 import type { PveState } from '../pve/types.js';
 import {
@@ -199,6 +200,7 @@ export function createInitialGameState(
     towerMaxHp?: [number | undefined, number | undefined];
     cardLevels?: [Record<string, number> | undefined, Record<string, number> | undefined];
     playerLevels?: [number | undefined, number | undefined];
+    equippedSkins?: [Record<string, string> | undefined, Record<string, string> | undefined];
     normalizeLevels?: boolean;
     pveStageId?: string;
   }
@@ -223,6 +225,8 @@ export function createInitialGameState(
     : clampPlayerLevel(options?.playerLevels?.[1] ?? NORMALIZED_PLAYER_LEVEL);
   const cardLevels0 = buildDeckCardLevels(deck0, options?.cardLevels?.[0], normalizeLevels);
   const cardLevels1 = buildDeckCardLevels(deck1, options?.cardLevels?.[1], normalizeLevels);
+  const equippedSkins0 = sanitizeEquippedSkins(options?.equippedSkins?.[0]);
+  const equippedSkins1 = sanitizeEquippedSkins(options?.equippedSkins?.[1]);
   const shuffle = options?.shuffle ?? true;
   const start0 = createStartingHandAndQueue(deck0, shuffle);
   const start1 = createStartingHandAndQueue(deck1, shuffle);
@@ -320,6 +324,7 @@ export function createInitialGameState(
         cash: STARTING_CASH,
         deck: deck0,
         cardLevels: cardLevels0,
+        equippedSkins: equippedSkins0,
         hand: start0.hand,
         queue: start0.queue,
         ultimateCharges: createInitialUltimateCharges(deck0),
@@ -331,6 +336,7 @@ export function createInitialGameState(
         cash: STARTING_CASH,
         deck: deck1,
         cardLevels: cardLevels1,
+        equippedSkins: equippedSkins1,
         hand: start1.hand,
         queue: start1.queue,
         ultimateCharges: createInitialUltimateCharges(deck1),
@@ -545,9 +551,11 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
         const offsetX =
           count > 1 ? (i - (count - 1) / 2) * (def.stats.hitRadius * 2.4) : 0;
         const unitId = `u_${state.nextEntityId++}`;
+        const skinId = state.players[deploy.team].equippedSkins[def.id];
         state.units.push({
           id: unitId,
           defId: def.id,
+          ...(skinId ? { skinId } : {}),
           team: deploy.team,
           level: unitLevel,
           x: deploy.x + offsetX,

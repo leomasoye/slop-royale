@@ -20,6 +20,10 @@ import {
   loadPlayerCards,
   loadUnopenedChests,
 } from '../progression/service.js';
+import {
+  loadPlayerEquippedSkins,
+  loadPlayerOwnedSkinIds,
+} from '../shop/service.js';
 import { SESSION_TTL_MS } from './cookies.js';
 import {
   generateOpaqueToken,
@@ -117,7 +121,7 @@ export async function loadUserProfile(
 
   await ensureStarterCards(db, userId);
 
-  const [deckResult, cards, dailyChest, unopenedChests] = await Promise.all([
+  const [deckResult, cards, dailyChest, unopenedChests, ownedSkinIds] = await Promise.all([
     db
       .prepare(
         `SELECT slot_index, cards_json, is_active
@@ -130,7 +134,9 @@ export async function loadUserProfile(
     loadPlayerCards(db, userId),
     loadDailyChestStatus(db, userId),
     loadUnopenedChests(db, userId),
+    loadPlayerOwnedSkinIds(db, userId),
   ]);
+  const equippedSkins = await loadPlayerEquippedSkins(db, userId, ownedSkinIds);
 
   const ownedCardIds = new Set(cards.map((c) => c.cardId));
   const decks: string[][] = Array.from({ length: DECK_SLOT_COUNT }, () =>
@@ -166,6 +172,8 @@ export async function loadUserProfile(
     cards,
     dailyChest,
     unopenedChests,
+    ownedSkinIds,
+    equippedSkins,
     decks,
     activeDeckIndex,
     createdAt: userRow.created_at,

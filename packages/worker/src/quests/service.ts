@@ -20,6 +20,7 @@ import {
   isUniqueConstraintError,
   loadPlayerCards,
 } from '../progression/service.js';
+import { grantPlayerSkin } from '../shop/service.js';
 
 export type QuestServiceResult<T> =
   | { ok: true; value: T }
@@ -513,6 +514,21 @@ export async function claimQuestReward(
     }
   }
 
+  let grantedSkinId: string | null = null;
+  if (def.reward.skinId) {
+    const skinRes = await grantPlayerSkin(
+      db,
+      userId,
+      def.reward.skinId,
+      `quest:${questId}`,
+      `quest-skin:${userId}:${questId}:${targetQuest.periodKey}`,
+      nowMs
+    );
+    if (skinRes.granted && skinRes.skinId) {
+      grantedSkinId = skinRes.skinId;
+    }
+  }
+
   const grantedMilestoneChests = await grantMilestoneChestsForLevelRange(
     db,
     userId,
@@ -539,6 +555,7 @@ export async function claimQuestReward(
       reward: def.reward,
       grantedChest,
       grantedMilestoneChests,
+      grantedSkinId,
       leveledUpPlayer: nextLevel > userRow.level,
       quests,
     },

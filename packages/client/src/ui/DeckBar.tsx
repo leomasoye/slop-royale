@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getCharacterDef } from '@slop-royale/shared';
+import { getCharacterDef, resolveCardPortraitArt } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
@@ -8,6 +8,7 @@ interface DeckBarProps {
   hand: string[];
   nextCard: string | null;
   cash: number;
+  equippedSkins?: Record<string, string>;
   selectedCardId: string | null;
   invalidPulseCardId?: string | null;
   onSelectCard: (cardId: string | null) => void;
@@ -18,6 +19,7 @@ export function DeckBar({
   hand,
   nextCard,
   cash,
+  equippedSkins,
   selectedCardId,
   invalidPulseCardId = null,
   onSelectCard,
@@ -127,7 +129,7 @@ export function DeckBar({
                   {/* Portrait stylisé encadré */}
                   <div className="relative w-full flex-1 min-h-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
                     <CardPortrait
-                      cardArt={def.visuals.cardArt}
+                      cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
                       alt={def.name}
                       badge={def.visuals.placeholder.badge}
                       sizes="100px"
@@ -181,7 +183,7 @@ export function DeckBar({
 
               <div className="relative w-full flex-1 min-h-0 rounded-sm overflow-hidden border border-[#785A28]/60 bg-[#060D1A]">
                 <CardPortrait
-                  cardArt={nextDef.visuals.cardArt}
+                  cardArt={resolveCardPortraitArt(nextDef.id, equippedSkins)}
                   alt={nextDef.name}
                   badge={nextDef.visuals.placeholder.badge}
                   sizes="60px"

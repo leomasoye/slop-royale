@@ -12,6 +12,7 @@ import { handleProgressionRequest } from './progression/routes.js';
 import { handlePveRequest } from './pve/routes.js';
 import { handleQuestsRequest } from './quests/routes.js';
 import { handleRankedRequest } from './ranked/routes.js';
+import { handleShopRequest } from './shop/routes.js';
 import {
   applySecurityHeaders,
   checkHttpRateLimit,
@@ -94,6 +95,11 @@ export default {
     const questsResponse = await handleQuestsRequest(request, env);
     if (questsResponse) {
       return questsResponse;
+    }
+
+    const shopResponse = await handleShopRequest(request, env);
+    if (shopResponse) {
+      return shopResponse;
     }
 
     if (url.pathname === '/health') {

@@ -1,0 +1,305 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  QUEST_REGISTRY,
+  type AuthMeResponse,
+  type BuyDailyOfferResponse,
+  type BuySkinResponse,
+  type EquipSkinResponse,
+  type ShopSnapshotResponse,
+} from '@slop-royale/shared';
+import { SESSION_COOKIE_NAME } from '../src/auth/cookies.js';
+import { handleAuthOrProfileRequest } from '../src/auth/routes.js';
+import { loadUserProfile } from '../src/auth/service.js';
+import type { Env } from '../src/env.js';
+import { getPlayerMatchProgression } from '../src/progression/service.js';
+import { claimQuestReward } from '../src/quests/service.js';
+import { resetHttpRateLimitsForTests } from '../src/security.js';
+import { handleShopRequest } from '../src/shop/routes.js';
+import { InMemoryD1 } from './helpers/inMemoryD1.js';
+
+function extractCookieToken(res: Response): string | null {
+  const setCookie = res.headers.get('Set-Cookie');
+  if (!setCookie) return null;
+  const match = new RegExp(`${SESSION_COOKIE_NAME}=([a-f0-9]+)`).exec(setCookie);
+  return match?.[1] ?? null;
+}
+
+describe('shop & skins routes', () => {
+  let db: InMemoryD1;
+  let env: Env;
+  let userToken: string;
+  let userId: string;
+
+  beforeEach(async () => {
+    resetHttpRateLimitsForTests();
+    db = new InMemoryD1();
+    env = {
+      ASSETS: {} as Fetcher,
+      GAME_ROOM: {} as DurableObjectNamespace,
+      MATCHMAKER: {} as DurableObjectNamespace,
+      DB: db as unknown as D1Database,
+    };
+
+    const guestRes = await handleAuthOrProfileRequest(
+      new Request('https://sloproyale.gg/api/auth/guest', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      }),
+      env
+    );
+    expect(guestRes?.status).toBe(201);
+    userToken = extractCookieToken(guestRes!)!;
+    const guestBody = (await guestRes!.json()) as AuthMeResponse;
+    userId = guestBody.profile!.id;
+  });
+
+  it('enforces auth, origin checks, and Cache-Control on shop endpoints', async () => {
+    const unauth = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop'),
+      env
+    );
+    expect(unauth?.status).toBe(401);
+
+    const badOrigin = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/daily/0/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://evil.site',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(badOrigin?.status).toBe(403);
+
+    const okGet = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${userToken}` },
+      }),
+      env
+    );
+    expect(okGet?.status).toBe(200);
+    expect(okGet?.headers.get('Cache-Control')).toBe('no-store, private');
+    const shop = (await okGet!.json()) as ShopSnapshotResponse;
+    expect(shop.dailyOffers).toHaveLength(4);
+    expect(shop.skins.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('buys a daily offer idempotently and rejects insufficient royal gold', async () => {
+    // Insufficient gold initially (starts at 0)
+    const failBuy = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/daily/0/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(failBuy?.status).toBe(400);
+
+    // Grant sufficient gold
+    const u = db.users.get(userId)!;
+    u.royal_gold = 1000;
+
+    const okBuy = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/daily/0/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(okBuy?.status).toBe(200);
+    const body = (await okBuy!.json()) as BuyDailyOfferResponse;
+    expect(body.offer.purchased).toBe(true);
+    expect(body.profile.royalGold).toBe(1000 - body.offer.priceGold);
+    const updatedCard = body.profile.cards.find((c) => c.cardId === body.offer.cardId);
+    expect(updatedCard?.copies).toBe(body.offer.copies);
+
+    // Replay same slot same UTC day must fail with 409 without double-spend
+    const replay = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/daily/0/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(replay?.status).toBe(409);
+    expect(db.users.get(userId)?.royal_gold).toBe(1000 - body.offer.priceGold);
+  });
+
+  it('buys skins in royal gold and transcendent crystals idempotently, and equips/unequips safely', async () => {
+    // Cannot equip unowned skin
+    const unownedEquip = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/skins/aleix/equip', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ skinId: 'aleix_dark_arc' }),
+      }),
+      env
+    );
+    expect(unownedEquip?.status).toBe(403);
+
+    // Cannot buy with 0 balance
+    const poorBuy = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/skins/viktor_unhooded/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(poorBuy?.status).toBe(400);
+
+    // Grant currencies for both skins
+    const u = db.users.get(userId)!;
+    u.royal_gold = 500;
+    u.transcendent_crystals = 30;
+
+    // Buy Viktor Unhooded (Royal Gold)
+    const buyViktor = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/skins/viktor_unhooded/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(buyViktor?.status).toBe(200);
+    const viktorBody = (await buyViktor!.json()) as BuySkinResponse;
+    expect(viktorBody.profile.royalGold).toBe(50);
+    expect(viktorBody.profile.ownedSkinIds).toContain('viktor_unhooded');
+
+    // Buy Aleix Dark Arc (Transcendent Crystals)
+    const buyAleix = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/skins/aleix_dark_arc/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(buyAleix?.status).toBe(200);
+    const aleixBody = (await buyAleix!.json()) as BuySkinResponse;
+    expect(aleixBody.profile.transcendentCrystals).toBe(5);
+    expect(aleixBody.profile.ownedSkinIds).toContain('aleix_dark_arc');
+
+    // Replay buy rejected with 409
+    const replaySkin = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/skins/aleix_dark_arc/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(replaySkin?.status).toBe(409);
+
+    // Wrong character equip rejected with 400
+    const wrongChar = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/skins/viktor/equip', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ skinId: 'aleix_dark_arc' }),
+      }),
+      env
+    );
+    expect(wrongChar?.status).toBe(400);
+
+    // Valid equip propagates to profile and GameRoomDO progression loader
+    const equipRes = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/skins/aleix/equip', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ skinId: 'aleix_dark_arc' }),
+      }),
+      env
+    );
+    expect(equipRes?.status).toBe(200);
+    const equipBody = (await equipRes!.json()) as EquipSkinResponse;
+    expect(equipBody.profile.equippedSkins.aleix).toBe('aleix_dark_arc');
+
+    const matchProg = await getPlayerMatchProgression(
+      db as unknown as D1Database,
+      userId
+    );
+    expect(matchProg.equippedSkins.aleix).toBe('aleix_dark_arc');
+
+    // Unequip (skinId: null)
+    const unequipRes = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/skins/aleix/equip', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ skinId: null }),
+      }),
+      env
+    );
+    expect(unequipRes?.status).toBe(200);
+    const unequipBody = (await unequipRes!.json()) as EquipSkinResponse;
+    expect(unequipBody.profile.equippedSkins.aleix).toBeUndefined();
+  });
+
+  it('grants a skin reward idempotently when claiming a quest with reward.skinId', async () => {
+    const targetQuest = QUEST_REGISTRY.find(
+      (q) => q.id === 'milestone_reach_level_5'
+    )!;
+    const prevSkinId = targetQuest.reward.skinId;
+    targetQuest.reward.skinId = 'viktor_unhooded';
+
+    try {
+      const u = db.users.get(userId)!;
+      u.level = 5;
+
+      const claimRes = await claimQuestReward(
+        db as unknown as D1Database,
+        userId,
+        targetQuest.id
+      );
+      expect(claimRes.ok).toBe(true);
+      if (claimRes.ok) {
+        expect(claimRes.value.grantedSkinId).toBe('viktor_unhooded');
+        expect(claimRes.value.profile.ownedSkinIds).toContain('viktor_unhooded');
+      }
+
+      const loaded = await loadUserProfile(db as unknown as D1Database, userId);
+      expect(loaded?.ownedSkinIds).toContain('viktor_unhooded');
+    } finally {
+      targetQuest.reward.skinId = prevSkinId;
+    }
+  });
+});

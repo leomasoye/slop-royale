@@ -15,6 +15,7 @@ import {
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
   isUnitStealthed,
+  resolveUnitSpriteUrls,
   type ArenaDef,
   type ArenaHazardState,
   type ArenaId,
@@ -168,6 +169,7 @@ export class ArenaRenderer {
   private ghostSpriteDefId: string | null = null;
   private ghostVisualHasTexture = false;
   private ghostLoadingDefId: string | null = null;
+  private loadedSkinUrls = new Set<string>();
   private hazardsLayer = new PIXI.Graphics();
   private zonesLayer = new PIXI.Graphics();
   private aggroPreviewGfx = new PIXI.Graphics();
@@ -971,9 +973,15 @@ export class ArenaRenderer {
     return { x: arenaX, y: arenaY };
   }
 
-  private getCachedPreviewTexture(cardId: string): { tex: PIXI.Texture | null; url: string | null } {
+  private getCachedPreviewTexture(
+    cardId: string,
+    skinId?: string | null
+  ): { tex: PIXI.Texture | null; url: string | null } {
+    const resolved = resolveUnitSpriteUrls(cardId, skinId);
     const def = getCharacterDef(cardId);
     const urls = [
+      resolved.backUrl,
+      resolved.frontUrl,
       def.visuals.spriteBackUrl,
       def.visuals.spriteFrontUrl,
       def.visuals.spriteUrl,
@@ -988,10 +996,64 @@ export class ArenaRenderer {
     return { tex: null, url: urls[0] ?? null };
   }
 
+  private ensureSkinTexturesForState(state: GameState): void {
+    const urlsToLoad: string[] = [];
+    for (const player of state.players) {
+      for (const [cardId, skinId] of Object.entries(player.equippedSkins ?? {})) {
+        const urls = resolveUnitSpriteUrls(cardId, skinId);
+        if (urls.frontUrl && !this.loadedSkinUrls.has(urls.frontUrl)) {
+          this.loadedSkinUrls.add(urls.frontUrl);
+          urlsToLoad.push(urls.frontUrl);
+        }
+        if (urls.backUrl && !this.loadedSkinUrls.has(urls.backUrl)) {
+          this.loadedSkinUrls.add(urls.backUrl);
+          urlsToLoad.push(urls.backUrl);
+        }
+      }
+    }
+    for (const unit of state.units) {
+      if (!unit.skinId) continue;
+      const urls = resolveUnitSpriteUrls(unit.defId, unit.skinId);
+      if (urls.frontUrl && !this.loadedSkinUrls.has(urls.frontUrl)) {
+        this.loadedSkinUrls.add(urls.frontUrl);
+        urlsToLoad.push(urls.frontUrl);
+      }
+      if (urls.backUrl && !this.loadedSkinUrls.has(urls.backUrl)) {
+        this.loadedSkinUrls.add(urls.backUrl);
+        urlsToLoad.push(urls.backUrl);
+      }
+    }
+
+    for (const url of urlsToLoad) {
+      void PIXI.Assets.load<PIXI.Texture>({
+        src: url,
+        data: {
+          autoGenerateMipmaps: true,
+          scaleMode: 'linear',
+          mipmapFilter: 'linear',
+          maxAnisotropy: 4,
+        },
+      })
+        .then((tex) => {
+          if (tex?.source) {
+            tex.source.autoGenerateMipmaps = true;
+            tex.source.scaleMode = 'linear';
+            tex.source.mipmapFilter = 'linear';
+            tex.source.maxAnisotropy = 4;
+            tex.source.updateMipmaps();
+          }
+        })
+        .catch(() => {
+          // Tolère l'échec individuel pour préserver le sprite par défaut
+        });
+    }
+  }
+
   setPlacementPreview(
     active: boolean,
     cardId: string | null,
-    cursorPos: { x: number; y: number } | null
+    cursorPos: { x: number; y: number } | null,
+    skinId?: string | null
   ): void {
     this.deployOverlay.visible = active && cardId !== null;
     this.previewActive = active && cardId !== null;
@@ -1059,9 +1121,10 @@ export class ArenaRenderer {
       .stroke({ color: goldColor, width: 2 });
 
     // Prévisualisation réelle de la troupe (sprite raster si prêt, sinon rig procédural — jamais de texte)
-    const { tex, url } = this.getCachedPreviewTexture(cardId);
+    const previewKey = `${cardId}:${skinId ?? ''}`;
+    const { tex, url } = this.getCachedPreviewTexture(cardId, skinId);
     const shouldRebuild =
-      this.ghostSpriteDefId !== cardId ||
+      this.ghostSpriteDefId !== previewKey ||
       !this.ghostVisual ||
       (!this.ghostVisualHasTexture && tex !== null);
 
@@ -1071,7 +1134,7 @@ export class ArenaRenderer {
         this.ghostVisual.destroy({ children: true });
         this.ghostVisual = null;
       }
-      this.ghostSpriteDefId = cardId;
+      this.ghostSpriteDefId = previewKey;
 
       if (tex) {
         const wrapper = new PIXI.Container();
@@ -1202,6 +1265,7 @@ export class ArenaRenderer {
     }
     const visualDt = frozenByHitstop ? 0 : dt;
     this.visualTime += visualDt;
+    this.ensureSkinTexturesForState(state);
 
     const isTimeStopped = state.timeStop !== null && state.timeStop.remaining > 0;
     if (isTimeStopped && !this.wasTimeStopped) {
@@ -1671,6 +1735,8 @@ export class ArenaRenderer {
         handle = this.spriteFactory.createUnitVisual(unit);
         this.unitHandles.set(unit.id, handle);
         this.unitsLayer.addChild(handle.container);
+      } else {
+        this.spriteFactory.refreshUnitTexturesIfReady(handle);
       }
       const unitFrozen = isUnitFrozenByTimeStop(state, unit);
       this.spriteFactory.updateUnitVisual(

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { audioEngine } from '../audio/AudioEngine';
 
-export type LobbyTabId = 'battle' | 'cards' | 'pve' | 'ranked' | 'profile' | 'quests';
+export type LobbyTabId = 'battle' | 'cards' | 'shop' | 'pve' | 'ranked' | 'profile' | 'quests';
 
 interface LobbyTabDef {
   id: Exclude<LobbyTabId, 'quests'>;
@@ -11,6 +11,7 @@ interface LobbyTabDef {
 export const LOBBY_TABS: readonly LobbyTabDef[] = [
   { id: 'battle', label: 'Bataille' },
   { id: 'cards', label: 'Cartes' },
+  { id: 'shop', label: 'Boutique' },
   { id: 'pve', label: 'Solo PvE' },
   { id: 'ranked', label: 'Classement' },
   { id: 'profile', label: 'Profil' },
@@ -58,6 +59,26 @@ function TabIcon({ id, active }: { id: Exclude<LobbyTabId, 'quests'>; active: bo
             strokeLinecap="round"
           />
           <circle cx="9" cy="12" r="1.5" fill={accent} />
+        </svg>
+      );
+    case 'shop':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
+          <path
+            d="M4 9L5.5 4.5H18.5L20 9M4 9H20M4 9C4 10.66 5.34 12 7 12C8.66 12 10 10.66 10 9C10 10.66 11.34 12 13 12C14.66 12 16 10.66 16 9C16 10.66 17.34 12 19 12C19.35 12 19.69 11.94 20 11.83"
+            stroke={stroke}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M5.5 12V19.5H18.5V12"
+            stroke={accent}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d="M10 19.5V15.5H14V19.5" stroke={stroke} strokeWidth="1.7" strokeLinejoin="round" />
         </svg>
       );
     case 'pve':
@@ -159,7 +180,7 @@ export function LobbyShell({ activeTab, onChangeTab, children }: LobbyShellProps
         aria-label="Navigation du lobby"
         className="relative z-20 shrink-0 w-full border-t-2 border-[#C8AA6E]/75 bg-gradient-to-b from-[#112036] via-[#091428] to-[#040914] shadow-[0_-8px_24px_rgba(0,0,0,0.75)] pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5 px-1.5 sm:px-3"
       >
-        <div className="w-full max-w-md mx-auto grid grid-cols-5 gap-1">
+        <div className="w-full max-w-md mx-auto grid grid-cols-6 gap-0.5 sm:gap-1">
           {LOBBY_TABS.map((tab) => {
             const active = tab.id === activeTab;
             return (
@@ -174,14 +195,14 @@ export function LobbyShell({ activeTab, onChangeTab, children }: LobbyShellProps
                   }
                 }}
                 className={[
-                  'flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl font-royal font-black uppercase tracking-tight transition cursor-pointer',
+                  'flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 sm:px-1 rounded-xl font-royal font-black uppercase tracking-tight transition cursor-pointer',
                   active
                     ? 'royal-gold-btn'
                     : 'royal-stone-bar text-[#C8AA6E] hover:text-[#F0E6D2]',
                 ].join(' ')}
               >
                 <TabIcon id={tab.id} active={active} />
-                <span className="text-[9px] sm:text-[10px] leading-none truncate max-w-full">
+                <span className="text-[8px] sm:text-[9.5px] leading-none truncate max-w-full">
                   {tab.label}
                 </span>
               </button>

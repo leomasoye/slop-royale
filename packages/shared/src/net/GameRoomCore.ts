@@ -1,6 +1,7 @@
 import { resolveArenaId, resolveVersusArenaId } from '../arenas/registry.js';
 import type { ArenaId } from '../arenas/types.js';
 import { sanitizeDeck } from '../deck.js';
+import { sanitizeEquippedSkins } from '../skins/registry.js';
 import { sanitizeStateForViewer } from '../engine/perspective.js';
 import {
   activateUltimate,
@@ -34,6 +35,7 @@ export interface SeatProgression {
   ownedCardIds?: ReadonlySet<string> | readonly string[];
   cardLevels?: Record<string, number>;
   playerLevel?: number;
+  equippedSkins?: Record<string, string>;
 }
 
 export interface SeatSnapshot {
@@ -43,6 +45,7 @@ export interface SeatSnapshot {
   deck: string[];
   cardLevels?: Record<string, number>;
   playerLevel?: number;
+  equippedSkins?: Record<string, string>;
   ready: boolean;
   rematchVoted: boolean;
 }
@@ -66,6 +69,7 @@ interface PlayerSeat {
   deck: string[];
   cardLevels: Record<string, number>;
   playerLevel: number;
+  equippedSkins: Record<string, string>;
   ready: boolean;
   connected: boolean;
   disconnectTimer: ReturnType<typeof setTimeout> | null;
@@ -278,6 +282,7 @@ export class GameRoomCore {
       deck: sanitizeDeck(snap.deck),
       cardLevels: snap.cardLevels ? { ...snap.cardLevels } : {},
       playerLevel: typeof snap.playerLevel === 'number' ? snap.playerLevel : 1,
+      equippedSkins: sanitizeEquippedSkins(snap.equippedSkins),
       ready: snap.ready,
       connected: true,
       disconnectTimer: null,
@@ -307,6 +312,7 @@ export class GameRoomCore {
       deck: [...seat.deck],
       cardLevels: { ...seat.cardLevels },
       playerLevel: seat.playerLevel,
+      equippedSkins: { ...seat.equippedSkins },
       ready: seat.ready,
       rematchVoted: this.rematchVotes.has(seat.team),
     });
@@ -411,6 +417,7 @@ export class GameRoomCore {
       deck: sanitizeDeck(deck, progression?.ownedCardIds),
       cardLevels: progression?.cardLevels ? { ...progression.cardLevels } : {},
       playerLevel: typeof progression?.playerLevel === 'number' ? progression.playerLevel : 1,
+      equippedSkins: sanitizeEquippedSkins(progression?.equippedSkins),
       ready: Boolean(autoReady),
       connected: true,
       disconnectTimer: null,
@@ -477,6 +484,7 @@ export class GameRoomCore {
       deck: sanitizeDeck(deck, progression?.ownedCardIds),
       cardLevels: progression?.cardLevels ? { ...progression.cardLevels } : {},
       playerLevel: typeof progression?.playerLevel === 'number' ? progression.playerLevel : 1,
+      equippedSkins: sanitizeEquippedSkins(progression?.equippedSkins),
       ready: Boolean(autoReady),
       connected: true,
       disconnectTimer: null,
@@ -588,6 +596,9 @@ export class GameRoomCore {
     if (typeof progression?.playerLevel === 'number') {
       seat.playerLevel = progression.playerLevel;
     }
+    if (progression?.equippedSkins) {
+      seat.equippedSkins = sanitizeEquippedSkins(progression.equippedSkins);
+    }
     this.emitSeatState(seat);
     this.broadcastStatus();
   }
@@ -698,6 +709,7 @@ export class GameRoomCore {
       arenaSeed,
       cardLevels: [cardLevels0, cardLevels1],
       playerLevels: [playerLevel0, playerLevel1],
+      equippedSkins: [s0.equippedSkins, s1?.equippedSkins],
       normalizeLevels: this.normalizeLevels,
       pveStageId: this.mode === 'pve' ? (this.pveStageId ?? undefined) : undefined,
     });

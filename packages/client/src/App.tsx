@@ -56,8 +56,17 @@ function formatElapsedClock(seconds: number): string {
 export default function App() {
   const [screen, setScreen] = useState<'lobby' | 'arena'>('lobby');
   const [mode, setMode] = useState<MatchMode>('solo');
-  const { profile, deckStore, saveDecks, upgradeCard, openChest, refreshProfile } =
-    useProfile();
+  const {
+    profile,
+    deckStore,
+    ownedSkinIds,
+    equippedSkins,
+    saveDecks,
+    upgradeCard,
+    equipSkin,
+    openChest,
+    refreshProfile,
+  } = useProfile();
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
   const [openingChestReward, setOpeningChestReward] =
     useState<ChestOpenReward | null>(null);
@@ -69,6 +78,11 @@ export default function App() {
   useEffect(() => {
     activeDeckRef.current = activeDeck;
   }, [activeDeck]);
+
+  const equippedSkinsRef = useRef<Record<string, string>>(equippedSkins);
+  useEffect(() => {
+    equippedSkinsRef.current = equippedSkins;
+  }, [equippedSkins]);
 
   const arenaContainerRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<ArenaRenderer | null>(null);
@@ -126,6 +140,7 @@ export default function App() {
 
   const localMatch = useLocalMatch({
     activeDeckRef,
+    equippedSkinsRef,
     gameStateRef,
     rendererRef,
     onMatchReset: handleMatchReset,
@@ -167,6 +182,7 @@ export default function App() {
   const arenaInput = useArenaInput({
     screen,
     hand: hudState.hand,
+    equippedSkinsRef,
     rendererRef,
     onAttemptPlaceCard: attemptPlaceCard,
   });
@@ -487,10 +503,19 @@ export default function App() {
             activeIndex={deckStore.activeIndex}
             playerCards={profile?.cards}
             royalGold={profile?.royalGold}
+            ownedSkinIds={ownedSkinIds}
+            equippedSkins={equippedSkins}
             onUpgradeCard={
               profile
                 ? async (cardId) => {
                     await upgradeCard(cardId);
+                  }
+                : undefined
+            }
+            onEquipSkin={
+              profile
+                ? async (cardId, skinId) => {
+                    await equipSkin(cardId, skinId);
                   }
                 : undefined
             }
@@ -744,6 +769,11 @@ export default function App() {
       <footer className="shrink-0 pt-0.5 sm:pt-1">
         <UltimateBar
           ultimates={hudState.ultimates}
+          equippedSkins={
+            Object.keys(hudState.equippedSkins).length > 0
+              ? hudState.equippedSkins
+              : equippedSkins
+          }
           timeStopActive={hudState.timeStop !== null}
           onActivate={handleActivateUltimate}
         />
@@ -756,6 +786,11 @@ export default function App() {
           hand={hudState.hand}
           nextCard={hudState.nextCard}
           cash={hudState.cash}
+          equippedSkins={
+            Object.keys(hudState.equippedSkins).length > 0
+              ? hudState.equippedSkins
+              : equippedSkins
+          }
           selectedCardId={arenaInput.selectedCardId}
           invalidPulseCardId={arenaInput.invalidPulseCardId}
           onSelectCard={arenaInput.setSelectedCardId}

@@ -18,6 +18,7 @@ import type { ArenaRenderer } from '../game/ArenaRenderer';
 
 interface UseLocalMatchOptions {
   activeDeckRef: MutableRefObject<string[]>;
+  equippedSkinsRef: MutableRefObject<Record<string, string>>;
   gameStateRef: MutableRefObject<GameState>;
   rendererRef: MutableRefObject<ArenaRenderer | null>;
   onMatchReset: (nextState: GameState) => void;
@@ -25,6 +26,7 @@ interface UseLocalMatchOptions {
 
 export function useLocalMatch({
   activeDeckRef,
+  equippedSkinsRef,
   gameStateRef,
   rendererRef,
   onMatchReset,
@@ -53,6 +55,7 @@ export function useLocalMatch({
           arenaId,
           arenaSeed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
           towerMaxHp: [undefined, BOT_TOWER_MAX_HP[diff]],
+          equippedSkins: [equippedSkinsRef.current, undefined],
         }
       );
       gameStateRef.current = nextState;
@@ -60,7 +63,7 @@ export function useLocalMatch({
       rendererRef.current?.resetVisuals();
       onMatchReset(nextState);
     },
-    [activeDeckRef, gameStateRef, rendererRef, onMatchReset]
+    [activeDeckRef, equippedSkinsRef, gameStateRef, rendererRef, onMatchReset]
   );
 
   const resetTrainingMatch = useCallback(() => {
@@ -68,11 +71,12 @@ export function useLocalMatch({
       arenaId: 'training_camp',
       arenaMode: 'training',
       towerMaxHp: [undefined, TRAINING_TOWER_MAX_HP],
+      equippedSkins: [equippedSkinsRef.current, undefined],
     });
     gameStateRef.current = nextState;
     rendererRef.current?.resetVisuals();
     onMatchReset(nextState);
-  }, [activeDeckRef, gameStateRef, rendererRef, onMatchReset]);
+  }, [activeDeckRef, equippedSkinsRef, gameStateRef, rendererRef, onMatchReset]);
 
   const stepLocalFrame = useCallback(
     (mode: 'solo' | 'training', dt: number): GameState => {

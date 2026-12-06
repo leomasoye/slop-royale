@@ -31,6 +31,7 @@ import {
 } from '@slop-royale/shared';
 import { cryptoRng, rollChestRewards } from './loot.js';
 import { recordMatchQuestProgress } from '../quests/service.js';
+import { loadPlayerEquippedSkins } from '../shop/service.js';
 
 export type ProgressionServiceResult<T> =
   | { ok: true; value: T }
@@ -69,6 +70,7 @@ export interface PlayerMatchProgression {
   ownedCardIds: Set<string>;
   cardLevels: Record<string, number>;
   playerLevel: number;
+  equippedSkins: Record<string, string>;
 }
 
 export function isUniqueConstraintError(err: unknown): boolean {
@@ -213,12 +215,13 @@ export async function getPlayerMatchProgression(
 ): Promise<PlayerMatchProgression> {
   await ensureStarterCards(db, userId);
 
-  const [userRow, cards] = await Promise.all([
+  const [userRow, cards, equippedSkins] = await Promise.all([
     db
       .prepare('SELECT level FROM users WHERE id = ?')
       .bind(userId)
       .first<{ level: number }>(),
     loadPlayerCards(db, userId),
+    loadPlayerEquippedSkins(db, userId),
   ]);
 
   const ownedCardIds = new Set<string>();
@@ -232,6 +235,7 @@ export async function getPlayerMatchProgression(
     ownedCardIds,
     cardLevels,
     playerLevel: userRow?.level ?? 1,
+    equippedSkins,
   };
 }
 

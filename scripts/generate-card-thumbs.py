@@ -6,6 +6,7 @@ TARGET_SIZES = (96, 160, 240)
 BASE_CARDS = (
     "card-al.png",
     "card-aleix.png",
+    "card-aleix-dark-arc.png",
     "card-antonn.png",
     "card-drogon.png",
     "card-elza.png",
@@ -14,6 +15,7 @@ BASE_CARDS = (
     "card-saasha.png",
     "card-tagi.png",
     "card-viktor.png",
+    "card-viktor-unhooded.png",
     "card-yso.png",
 )
 

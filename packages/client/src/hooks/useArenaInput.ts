@@ -6,6 +6,7 @@ import type { ArenaRenderer } from '../game/ArenaRenderer';
 interface UseArenaInputOptions {
   screen: 'lobby' | 'arena';
   hand: string[];
+  equippedSkinsRef: MutableRefObject<Record<string, string>>;
   rendererRef: MutableRefObject<ArenaRenderer | null>;
   onAttemptPlaceCard: (cardId: string, arenaX: number, arenaY: number) => boolean;
 }
@@ -13,6 +14,7 @@ interface UseArenaInputOptions {
 export function useArenaInput({
   screen,
   hand,
+  equippedSkinsRef,
   rendererRef,
   onAttemptPlaceCard,
 }: UseArenaInputOptions) {
@@ -156,14 +158,19 @@ export function useArenaInput({
     [rendererRef]
   );
 
-  const syncPreview = useCallback((renderer: ArenaRenderer, isPlaying: boolean) => {
-    const activeCard = draggingCardRef.current ?? selectedCardRef.current;
-    renderer.setPlacementPreview(
-      isPlaying && activeCard !== null,
-      activeCard,
-      pointerPosRef.current
-    );
-  }, []);
+  const syncPreview = useCallback(
+    (renderer: ArenaRenderer, isPlaying: boolean) => {
+      const activeCard = draggingCardRef.current ?? selectedCardRef.current;
+      const skinId = activeCard ? equippedSkinsRef.current[activeCard] ?? null : null;
+      renderer.setPlacementPreview(
+        isPlaying && activeCard !== null,
+        activeCard,
+        pointerPosRef.current,
+        skinId
+      );
+    },
+    [equippedSkinsRef]
+  );
 
   return {
     selectedCardId,
