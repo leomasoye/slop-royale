@@ -1625,6 +1625,28 @@ export class VfxLayer {
           ])
           .fill({ color: 0xfef3c7 })
           .stroke({ color: INK, width: 1.5 });
+      } else if (proj.style === 'dwarf_bolt') {
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x38bdf8, width: 4.5, alpha: 0.45 });
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 13, proj.y - dy * 13)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x475569, width: 3.2 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 8,
+            proj.y + dy * 8,
+            proj.x - dx * 2 + nx * 4.5,
+            proj.y - dy * 2 + ny * 4.5,
+            proj.x - dx * 2 - nx * 4.5,
+            proj.y - dy * 2 - ny * 4.5,
+          ])
+          .fill({ color: 0x67e8f9 })
+          .stroke({ color: INK, width: 1.6 });
       } else if (proj.style === 'antonn_spear') {
         const nx = -dy;
         const ny = dx;

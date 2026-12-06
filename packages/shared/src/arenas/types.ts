@@ -4,9 +4,10 @@ export type ArenaId =
   | 'volcano_caldera'
   | 'frost_citadel'
   | 'arcane_spire'
-  | 'goblin_glade';
+  | 'goblin_glade'
+  | 'crystal_cavern';
 
-export type RiverKind = 'water' | 'lava' | 'ice' | 'void';
+export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'none';
 
 export type BankStyle = 'stone' | 'wood' | 'obsidian' | 'ice' | 'arcane';
 

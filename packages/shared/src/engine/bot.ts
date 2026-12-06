@@ -158,6 +158,12 @@ function clamp(value: number, min: number, max: number): number {
 
 function getSortedArenaBridges(state: GameState): readonly BridgeRect[] {
   const bridges = getArenaBridges(state.arenaId);
+  if (bridges.length === 0) {
+    return [
+      { id: 'left', x: 130, width: 120, yMin: 400, yMax: 440 },
+      { id: 'right', x: 410, width: 120, yMin: 400, yMax: 440 },
+    ];
+  }
   if (bridges.length <= 1) return bridges;
   return [...bridges].sort((a, b) => a.x - b.x);
 }

@@ -199,11 +199,15 @@ export function MatchEndModal({
     : isPveMatch
       ? isVictory
         ? pveState?.kind === 'boss_raid'
-          ? 'Grog, Roi des Gobelins est vaincu dans sa clairière !'
-          : 'Toutes les vagues gobelines ont été repoussées !'
+          ? `${pveState.bossName ?? 'Le Grand Boss'} est vaincu !`
+          : pveState?.kind === 'base_assault'
+            ? `Le ${pveState.bossName ?? 'Bastion Nain'} s’effondre sous votre assaut !`
+            : 'Toutes les vagues ennemies ont été repoussées !'
         : myHp <= 0
-          ? 'Ton donjon est tombé face à la horde gobeline !'
-          : 'Temps écoulé avant la défaite du Roi Gobelin !'
+          ? 'Ton donjon est tombé face à l’assaut ennemi !'
+          : pveState?.kind === 'base_assault'
+            ? `Temps écoulé avant la chute du ${pveState.bossName ?? 'Bastion Nain'} !`
+            : 'Temps écoulé avant la défaite du Grand Boss !'
       : isVictory
         ? endedByTimeout
           ? 'Temps écoulé — ton donjon conserve plus de PV.'

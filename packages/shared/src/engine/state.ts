@@ -235,21 +235,37 @@ export function createInitialGameState(
     arenaMode === 'training'
       ? { ...createTower(0, 1, 0), range: 0 }
       : pveStage
-        ? {
-            ...createTower(
+        ? pveStage.kind === 'base_assault'
+          ? createTower(
               0,
               options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
-              0
-            ),
-            range: 0,
-          }
+              getTowerDamageForPlayerLevel(playerLevel0)
+            )
+          : {
+              ...createTower(
+                0,
+                options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
+                0
+              ),
+              range: 0,
+            }
         : createTower(
             0,
             options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
             getTowerDamageForPlayerLevel(playerLevel0)
           );
   const tower1 = pveStage
-    ? { ...createTower(1, 1, 0), hp: 0, range: 0 }
+    ? pveStage.kind === 'base_assault' && pveStage.baseAssault
+      ? {
+          ...createTower(
+            1,
+            pveStage.baseAssault.baseMaxHp,
+            pveStage.baseAssault.baseDamage
+          ),
+          range: pveStage.baseAssault.baseRange,
+          attackInterval: pveStage.baseAssault.baseAttackInterval,
+        }
+      : { ...createTower(1, 1, 0), hp: 0, range: 0 }
     : arenaMode === 'training'
       ? createTower(1, options?.towerMaxHp?.[1] ?? TRAINING_TOWER_MAX_HP, TOWER_DAMAGE)
       : createTower(
@@ -272,20 +288,38 @@ export function createInitialGameState(
                 (acc, w) => acc + w.spawns.reduce((sAcc, s) => sAcc + s.count, 0),
                 0
               )
-            : 1,
-        waveBannerTitle: pveStage.kind === 'boss_raid' ? pveStage.boss?.name ?? pveStage.title : pveStage.title,
+            : pveStage.kind === 'base_assault'
+              ? 0
+              : 1,
+        waveBannerTitle:
+          pveStage.kind === 'boss_raid'
+            ? (pveStage.boss?.name ?? pveStage.title)
+            : pveStage.kind === 'base_assault'
+              ? (pveStage.baseAssault?.baseName ?? pveStage.title)
+              : pveStage.title,
         waveBannerTimer: 2.6,
         bossUnitId: null,
-        bossName: pveStage.boss?.name ?? null,
-        bossHp: 0,
-        bossMaxHp: 0,
+        bossName:
+          pveStage.kind === 'base_assault'
+            ? (pveStage.baseAssault?.baseName ?? null)
+            : (pveStage.boss?.name ?? null),
+        bossHp:
+          pveStage.kind === 'base_assault' && pveStage.baseAssault
+            ? pveStage.baseAssault.baseMaxHp
+            : 0,
+        bossMaxHp:
+          pveStage.kind === 'base_assault' && pveStage.baseAssault
+            ? pveStage.baseAssault.baseMaxHp
+            : 0,
         bossPhase: 1,
         timeLimitSec: pveStage.timeLimitSec,
         nextWaveIndex: 0,
         nextWaveCountdown:
           pveStage.kind === 'wave_defense'
             ? (pveStage.waves?.[0]?.delaySec ?? 3)
-            : 0,
+            : pveStage.kind === 'base_assault'
+              ? (pveStage.baseAssault?.initialSpawnDelaySec ?? 4)
+              : 0,
         waveClearPauseTimer: 0,
         activeSpawnGroups: [],
         bossPhaseTriggered: [false, false],
@@ -306,7 +340,7 @@ export function createInitialGameState(
     tick: 0,
     elapsed: 0,
     timeRemaining: pveStage
-      ? pveStage.kind === 'boss_raid'
+      ? pveStage.kind === 'boss_raid' || pveStage.kind === 'base_assault'
         ? pveStage.timeLimitSec
         : 0
       : MATCH_DURATION_SEC,
@@ -633,6 +667,97 @@ export function cleanupDeadUnits(state: GameState): void {
         color: def.visuals.placeholder.color,
         radius: def.stats.hitRadius,
       });
+
+      const spawnOnDeath = def.behaviors?.spawnOnDeath;
+      if (spawnOnDeath && spawnOnDeath.count > 0) {
+        const childDef = getCharacterDef(spawnOnDeath.id);
+        const childR = childDef.stats.hitRadius;
+        const mult = Math.max(0.1, u.pveStatMult ?? 1);
+        const scaledChild = getScaledCharacterStats(childDef, u.level);
+        const childHp = Math.max(1, Math.round(scaledChild.hp * mult));
+
+        pushFx(state, {
+          type: 'splash',
+          x: u.x,
+          y: u.y,
+          team: u.team,
+          sourceDefId: u.defId,
+          radius: def.stats.hitRadius * 2.2,
+          color: def.visuals.placeholder.color,
+        });
+
+        for (let i = 0; i < spawnOnDeath.count; i++) {
+          const offsetX =
+            spawnOnDeath.count > 1
+              ? (i - (spawnOnDeath.count - 1) / 2) * (childR * 2.2)
+              : 0;
+          const cx = Math.max(
+            childR + 12,
+            Math.min(ARENA_WIDTH - childR - 12, u.x + offsetX)
+          );
+          const cy = Math.max(
+            childR + 12,
+            Math.min(ARENA_HEIGHT - childR - 12, u.y)
+          );
+          survivingUnits.push({
+            id: `u_${state.nextEntityId++}`,
+            defId: childDef.id,
+            team: u.team,
+            level: u.level,
+            x: cx,
+            y: cy,
+            vx: 0,
+            vy: 0,
+            hp: childHp,
+            maxHp: childHp,
+            shieldHp: 0,
+            maxShieldHp: 0,
+            animState: 'walk',
+            facingUp: u.team === 0,
+            facingLeft: false,
+            targetId: null,
+            attackCooldown: 0,
+            windupTimer: 0,
+            isWindingUp: false,
+            attackAngle: u.team === 0 ? -Math.PI / 2 : Math.PI / 2,
+            hitFlash: 0,
+            spawnAge: 0,
+            ultTimer: 0,
+            ultRevealTimer: 0,
+            ultTagiReady: false,
+            ultSaashaReady: false,
+            ultAntonnReady: false,
+            ultYsoActive: false,
+            ultTickTimer: 0,
+            poisonTimer: 0,
+            poisonDps: 0,
+            poisonTickTimer: 0,
+            poisonTeam: null,
+            tauntTargetId: null,
+            tauntTimer: 0,
+            slowTimer: 0,
+            slowFactor: 1,
+            pounceReady: true,
+            pounceTimer: 0,
+            pounceDuration: 0,
+            pounceWalkTimer: 0,
+            knockbackTimer: 0,
+            knockbackVx: 0,
+            knockbackVy: 0,
+            rampTargetId: null,
+            rampStacks: 0,
+            axeHand: 0,
+            dashTimer: 0,
+            dashDuration: 0,
+            dashVx: 0,
+            dashVy: 0,
+            dashDamage: 0,
+            dashWidth: 0,
+            dashHitIds: [],
+            pveStatMult: u.pveStatMult,
+          });
+        }
+      }
     } else {
       survivingUnits.push(u);
     }

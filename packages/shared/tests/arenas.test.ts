@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 6 arenas (including goblin_glade PvE) and filters versus arenas properly', () => {
+  it('exposes the 7 arenas (including goblin_glade and crystal_cavern PvE) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -33,17 +33,21 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'frost_citadel',
       'arcane_spire',
       'goblin_glade',
+      'crystal_cavern',
     ]);
 
     const versus = getSelectableVersusArenas();
     expect(versus.map((a) => a.id)).not.toContain('training_camp');
     expect(versus.map((a) => a.id)).not.toContain('goblin_glade');
+    expect(versus.map((a) => a.id)).not.toContain('crystal_cavern');
     expect(versus).toHaveLength(4);
     expect(resolveVersusArenaId('training_camp')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('goblin_glade')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('crystal_cavern')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
     expect(getArenaBridges('training_camp')).toHaveLength(1);
+    expect(getArenaBridges('crystal_cavern')).toHaveLength(0);
     expect(ARENA_REGISTRY.volcano_caldera.bridges).toHaveLength(1);
   });
 
@@ -374,5 +378,24 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
 
     const meteorRule = volcano.hazards.find((h) => h.kind === 'meteor_strike');
     expect(meteorRule?.impactDamage).toBeGreaterThan(165);
+  });
+
+  it('allows ground units on bridgeless crystal_cavern to cross y=420 freely without river clamping', () => {
+    const cavern = getArenaDef('crystal_cavern');
+    expect(cavern.riverKind).toBe('none');
+    expect(cavern.bridges).toHaveLength(0);
+
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], undefined], {
+      arenaId: 'crystal_cavern',
+      shuffle: false,
+    });
+    state.players[0].cash = 10;
+    // Deploy off-center (x = 40, where no bridge would exist) and march straight north across y=420
+    expect(playCard(state, 0, 'aleix', 40, 480)).toBe(true);
+    stepMany(state, 110, 0.05);
+    const aleix = state.units.find((u) => u.defId === 'aleix');
+    expect(aleix).toBeDefined();
+    expect(aleix!.y).toBeLessThan(380);
+    expect(aleix!.x).toBeLessThan(130);
   });
 });

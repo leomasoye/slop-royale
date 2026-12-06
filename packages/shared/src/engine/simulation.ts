@@ -95,7 +95,8 @@ export function stepSimulation(state: GameState, dt: number): void {
   const arenaDef = getArenaDef(state.arenaId);
   const arenaSlowMult = arenaDef.globalSlowFactor ?? 1;
   const isWaveDefense = state.pveState?.kind === 'wave_defense';
-  const bridgeExitY = arenaDef.riverYMin - 16;
+  const bridgeExitY =
+    arenaDef.riverKind === 'none' ? 155 : arenaDef.riverYMin - 16;
 
   // 3. Ciblage, combat et déplacement des unités
   for (const unit of state.units) {

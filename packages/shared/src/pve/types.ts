@@ -1,7 +1,7 @@
 import type { ArenaId } from '../arenas/types.js';
 import type { ChestTier } from '../progression/types.js';
 
-export type PveStageKind = 'wave_defense' | 'boss_raid';
+export type PveStageKind = 'wave_defense' | 'boss_raid' | 'base_assault';
 export type PveLane = 'left' | 'right' | 'center' | 'both';
 
 export interface PveWaveSpawn {
@@ -36,6 +36,24 @@ export interface PveBossDef {
   phases: readonly PveBossPhaseTrigger[];
 }
 
+export interface PveBaseAssaultDefenseWave {
+  hpThresholdRatio: number;
+  bannerTitle: string;
+  spawns: readonly PveWaveSpawn[];
+}
+
+export interface PveBaseAssaultDef {
+  baseName: string;
+  baseMaxHp: number;
+  baseDamage: number;
+  baseRange: number;
+  baseAttackInterval: number;
+  initialSpawnDelaySec: number;
+  spawnIntervalSec: number;
+  garrisonCycle: readonly { spawns: readonly PveWaveSpawn[] }[];
+  defenseWaves: readonly PveBaseAssaultDefenseWave[];
+}
+
 export interface PveRewardBundle {
   royalGold: number;
   transcendentCrystals: number;
@@ -55,6 +73,9 @@ export interface PveChapterDef {
   subtitle: string;
   arenaId: ArenaId;
   accentHex: string;
+  unlockRequiresStageId?: string;
+  plannedStageCount?: number;
+  upcomingSummary?: string;
 }
 
 export interface PveStageDef {
@@ -70,6 +91,7 @@ export interface PveStageDef {
   enemyPreviewIds: readonly string[];
   waves?: readonly PveWaveDef[];
   boss?: PveBossDef;
+  baseAssault?: PveBaseAssaultDef;
   firstClearRewards: PveRewardBundle;
   repeatRewards: PveRepeatRewardBundle;
 }

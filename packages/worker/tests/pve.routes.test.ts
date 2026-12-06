@@ -61,7 +61,7 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     player = await createGuestUser(env);
   });
 
-  it('lists 5 stages with only stage 1 unlocked initially and blocks locked stages on /api/pve/start', async () => {
+  it('lists 8 stages (2 chapters) with only stage 1 unlocked initially and gates World 2 behind goblin_glade_5', async () => {
     const stagesRes = await handlePveRequest(
       new Request('https://sloproyale.gg/api/pve/stages', {
         method: 'GET',
@@ -71,9 +71,27 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     );
     expect(stagesRes?.status).toBe(200);
     const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
-    expect(stagesBody.stages).toHaveLength(5);
+    expect(stagesBody.chapters).toHaveLength(2);
+    expect(stagesBody.stages).toHaveLength(8);
     expect(stagesBody.stages[0]?.unlocked).toBe(true);
     expect(stagesBody.stages[1]?.unlocked).toBe(false);
+    const world2Stage1 = stagesBody.stages.find((s) => s.id === 'crystal_cavern_1');
+    expect(world2Stage1?.unlocked).toBe(false);
+
+    // Locked World 2 stage 1 -> 403
+    const lockedWorld2Start = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/start', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ stageId: 'crystal_cavern_1' }),
+      }),
+      env
+    );
+    expect(lockedWorld2Start?.status).toBe(403);
 
     // Unauthenticated start -> 401
     const unauthStart = await handlePveRequest(
@@ -197,5 +215,37 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     });
     expect(overCap.reward?.dailyCapReached).toBe(true);
     expect(overCap.reward?.royalGold).toBe(0);
+
+    // Clearing goblin_glade_5 unlocks World 2 (crystal_cavern_1)
+    const bossWin = createInitialGameState(undefined, {
+      pveStageId: 'goblin_glade_5',
+    });
+    bossWin.status = 'finished';
+    bossWin.winner = 0;
+    bossWin.elapsed = 60;
+    bossWin.timeRemaining = 60;
+    await finalizePveStage(env.DB, {
+      roomCode: 'PVE500',
+      matchSeq: 1,
+      userId: player.userId,
+      stageId: 'goblin_glade_5',
+      winner: 0,
+      finishedState: bossWin,
+      now: 1_700_000_100_000,
+    });
+
+    const okWorld2Start = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/start', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ stageId: 'crystal_cavern_1' }),
+      }),
+      env
+    );
+    expect(okWorld2Start?.status).toBe(201);
   });
 });

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PVE_CHAPTERS,
   PVE_STAGES,
   computePveStars,
   createInitialGameState,
   getCharacterDef,
   getPveStageDef,
+  isPveChapterUnlocked,
   isPveStageUnlocked,
   isUnitFadingOut,
   playCard,
@@ -14,14 +16,21 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 5 ordered Goblin Glade stages with scaling rewards and sequential unlock', () => {
-    expect(PVE_STAGES).toHaveLength(5);
-    expect(PVE_STAGES.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
-    expect(PVE_STAGES[4]?.kind).toBe('boss_raid');
+  it('defines 5 Goblin Glade stages and 3 Crystal Cavern stages with sequential unlock gated on World 1 completion', () => {
+    expect(PVE_CHAPTERS).toHaveLength(2);
+    expect(PVE_STAGES).toHaveLength(8);
+    const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
+    const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
+    expect(world1).toHaveLength(5);
+    expect(world1.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
+    expect(world1[4]?.kind).toBe('boss_raid');
+    expect(world2).toHaveLength(3);
+    expect(world2.map((s) => s.order)).toEqual([1, 2, 3]);
+    expect(world2[1]?.kind).toBe('base_assault');
 
-    for (let i = 1; i < PVE_STAGES.length; i++) {
-      const prev = PVE_STAGES[i - 1]!;
-      const cur = PVE_STAGES[i]!;
+    for (let i = 1; i < world1.length; i++) {
+      const prev = world1[i - 1]!;
+      const cur = world1[i]!;
       expect(cur.firstClearRewards.royalGold).toBeGreaterThan(
         prev.firstClearRewards.royalGold
       );
@@ -34,11 +43,21 @@ describe('PvE campaign, wave defense & boss raid', () => {
     }
 
     const cleared = new Set<string>();
+    expect(isPveChapterUnlocked('goblin_glade', cleared)).toBe(true);
+    expect(isPveChapterUnlocked('crystal_cavern', cleared)).toBe(false);
     expect(isPveStageUnlocked('goblin_glade_1', cleared)).toBe(true);
     expect(isPveStageUnlocked('goblin_glade_2', cleared)).toBe(false);
+    expect(isPveStageUnlocked('crystal_cavern_1', cleared)).toBe(false);
+
     cleared.add('goblin_glade_1');
     expect(isPveStageUnlocked('goblin_glade_2', cleared)).toBe(true);
     expect(isPveStageUnlocked('goblin_glade_5', cleared)).toBe(false);
+    expect(isPveStageUnlocked('crystal_cavern_1', cleared)).toBe(false);
+
+    cleared.add('goblin_glade_5');
+    expect(isPveChapterUnlocked('crystal_cavern', cleared)).toBe(true);
+    expect(isPveStageUnlocked('crystal_cavern_1', cleared)).toBe(true);
+    expect(isPveStageUnlocked('crystal_cavern_2', cleared)).toBe(false);
   });
 
   it('spawns waves in wave_defense and finishes with victory when all goblins are defeated', () => {
@@ -277,5 +296,96 @@ describe('PvE campaign, wave defense & boss raid', () => {
       if (count > maxSpikesAtOnce) maxSpikesAtOnce = count;
     }
     expect(maxSpikesAtOnce).toBeGreaterThanOrEqual(3);
+  });
+
+  it('runs Crystal Cavern level 1 (wave_defense) with tanky dwarves and no river', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'crystal_cavern_1',
+    });
+    expect(state.arenaId).toBe('crystal_cavern');
+    expect(state.pveState?.kind).toBe('wave_defense');
+
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.units.some((u) => u.defId === 'dwarf_warrior')).toBe(true);
+
+    for (let step = 0; step < 1200; step++) {
+      for (const u of state.units) {
+        if (u.team === 1) u.hp = 0;
+      }
+      stepSimulation(state, 0.05);
+      if (state.status === 'finished') break;
+    }
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+  });
+
+  it('runs Crystal Cavern level 2 (base_assault) with defending/counter-attacking dwarves and time-limited victory/defeat', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'crystal_cavern_2',
+    });
+    expect(state.pveState?.kind).toBe('base_assault');
+    expect(state.towers[1].hp).toBe(4500);
+    expect(state.towers[0].damage).toBeGreaterThan(0);
+    expect(state.timeRemaining).toBe(120);
+
+    // Advance 5s so initial dwarf garrison spawns
+    for (let i = 0; i < 100; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.units.some((u) => u.team === 1 && u.defId === 'dwarf_warrior')).toBe(true);
+
+    // Drop base HP below 65% -> triggers defense wave banner & reinforcements
+    state.towers[1].hp = Math.floor(state.towers[1].maxHp * 0.6);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhaseTriggered[0]).toBe(true);
+    expect(state.pveState?.waveBannerTitle).toContain('GARNISON');
+
+    // Destroy Dwarf Base -> victory
+    state.towers[1].hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+    expect(computePveStars(getPveStageDef('crystal_cavern_2')!, state)).toBe(3);
+
+    // Timeout -> defeat
+    const timeoutState = createInitialGameState(undefined, {
+      pveStageId: 'crystal_cavern_2',
+    });
+    timeoutState.timeRemaining = 0.02;
+    stepSimulation(timeoutState, 0.05);
+    expect(timeoutState.status).toBe('finished');
+    expect(timeoutState.winner).toBe(1);
+  });
+
+  it('splits Crystal Golem into 2 crystal_golem_mite units on death in Crystal Cavern level 3', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'crystal_cavern_3',
+    });
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const golem = state.units.find((u) => u.defId === 'crystal_golem');
+    expect(golem).toBeDefined();
+
+    // Kill all non-golem enemies, then kill the golem and advance past all waves
+    state.pveState!.nextWaveIndex = state.pveState!.totalWaves;
+    state.pveState!.activeSpawnGroups = [];
+    for (const u of state.units) {
+      if (u.team === 1) u.hp = 0;
+    }
+    stepSimulation(state, 0.05);
+
+    // Golem split should have spawned 2 crystal_golem_mite units, so match is NOT finished yet
+    const mites = state.units.filter((u) => u.defId === 'crystal_golem_mite' && u.hp > 0);
+    expect(mites).toHaveLength(2);
+    expect(state.status).toBe('playing');
+
+    // Kill the 2 mites -> now victory triggers
+    for (const m of mites) m.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
   });
 });

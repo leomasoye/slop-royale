@@ -248,7 +248,7 @@ export class ArenaRenderer {
     ].filter((u): u is string => Boolean(u));
 
     const unitDefs =
-      this.arenaId === 'goblin_glade'
+      this.arenaId === 'goblin_glade' || this.arenaId === 'crystal_cavern'
         ? [...getAllCharacters(), ...getPveEnemyDefs()]
         : getAllCharacters();
     const unitUrls = unitDefs.flatMap((c) =>
@@ -418,70 +418,73 @@ export class ArenaRenderer {
       this.world.addChild(themeOverlay);
     }
 
-    // 2. Canal / Rivière thématique selon riverKind ('water' | 'lava' | 'ice' | 'void')
-    const riverHeight = riverYMax - riverYMin;
-    const riverTex = theme.riverTileUrl
-      ? PIXI.Assets.get<PIXI.Texture>(theme.riverTileUrl)
-      : undefined;
-    if (riverTex && riverTex.width > 0) {
-      const tiling = new PIXI.TilingSprite({
-        texture: riverTex,
-        width: ARENA_WIDTH - 24,
-        height: riverHeight,
-      });
-      tiling.position.set(12, riverYMin);
-      tiling.tileScale.set(0.35, 0.35);
-      if (theme.riverTint !== undefined) {
-        tiling.tint = theme.riverTint;
-      }
-      this.waterTiling = tiling;
-      this.world.addChild(tiling);
-    } else {
-      const riverGfx = new PIXI.Graphics();
-      riverGfx
-        .rect(12, riverYMin, ARENA_WIDTH - 24, riverHeight)
-        .fill({ color: theme.riverColor });
-      if (arena.riverKind === 'ice') {
-        for (let ix = 28; ix < ARENA_WIDTH - 40; ix += 76) {
-          riverGfx
-            .moveTo(ix, riverYMin + 6)
-            .lineTo(ix + 34, riverYMin + riverHeight * 0.55)
-            .lineTo(ix + 18, riverYMax - 6)
-            .stroke({ color: 0xf0f9ff, width: 2, alpha: 0.55 });
+    // 2. Canal / Rivière thématique selon riverKind ('water' | 'lava' | 'ice' | 'void' | 'none')
+    const hasRiver = arena.riverKind !== 'none' && riverYMax > riverYMin;
+    if (hasRiver) {
+      const riverHeight = riverYMax - riverYMin;
+      const riverTex = theme.riverTileUrl
+        ? PIXI.Assets.get<PIXI.Texture>(theme.riverTileUrl)
+        : undefined;
+      if (riverTex && riverTex.width > 0) {
+        const tiling = new PIXI.TilingSprite({
+          texture: riverTex,
+          width: ARENA_WIDTH - 24,
+          height: riverHeight,
+        });
+        tiling.position.set(12, riverYMin);
+        tiling.tileScale.set(0.35, 0.35);
+        if (theme.riverTint !== undefined) {
+          tiling.tint = theme.riverTint;
         }
-      } else if (arena.riverKind === 'void') {
+        this.waterTiling = tiling;
+        this.world.addChild(tiling);
+      } else {
+        const riverGfx = new PIXI.Graphics();
         riverGfx
-          .rect(12, riverYMin + 8, ARENA_WIDTH - 24, riverHeight - 16)
-          .fill({ color: 0x3b0764, alpha: 0.52 });
+          .rect(12, riverYMin, ARENA_WIDTH - 24, riverHeight)
+          .fill({ color: theme.riverColor });
+        if (arena.riverKind === 'ice') {
+          for (let ix = 28; ix < ARENA_WIDTH - 40; ix += 76) {
+            riverGfx
+              .moveTo(ix, riverYMin + 6)
+              .lineTo(ix + 34, riverYMin + riverHeight * 0.55)
+              .lineTo(ix + 18, riverYMax - 6)
+              .stroke({ color: 0xf0f9ff, width: 2, alpha: 0.55 });
+          }
+        } else if (arena.riverKind === 'void') {
+          riverGfx
+            .rect(12, riverYMin + 8, ARENA_WIDTH - 24, riverHeight - 16)
+            .fill({ color: 0x3b0764, alpha: 0.52 });
+        }
+        this.world.addChild(riverGfx);
       }
-      this.world.addChild(riverGfx);
-    }
 
-    // Berge nord 2.5D + bordure sud
-    const banks = new PIXI.Graphics();
-    banks
-      .rect(12, riverYMin - 7, ARENA_WIDTH - 24, 13)
-      .fill({ color: theme.bankColor })
-      .stroke({ color: INK, width: 2 });
-    banks.rect(12, riverYMin - 7, ARENA_WIDTH - 24, 4).fill({ color: theme.bankTopColor });
-    if (theme.bankStyle === 'wood') {
-      for (let bx = 48; bx < ARENA_WIDTH - 24; bx += 36) {
-        banks
-          .moveTo(bx, riverYMin - 7)
-          .lineTo(bx, riverYMin + 6)
-          .stroke({ color: INK, width: 1.5, alpha: 0.6 });
+      // Berge nord 2.5D + bordure sud
+      const banks = new PIXI.Graphics();
+      banks
+        .rect(12, riverYMin - 7, ARENA_WIDTH - 24, 13)
+        .fill({ color: theme.bankColor })
+        .stroke({ color: INK, width: 2 });
+      banks.rect(12, riverYMin - 7, ARENA_WIDTH - 24, 4).fill({ color: theme.bankTopColor });
+      if (theme.bankStyle === 'wood') {
+        for (let bx = 48; bx < ARENA_WIDTH - 24; bx += 36) {
+          banks
+            .moveTo(bx, riverYMin - 7)
+            .lineTo(bx, riverYMin + 6)
+            .stroke({ color: INK, width: 1.5, alpha: 0.6 });
+        }
       }
+      banks
+        .moveTo(12, riverYMax)
+        .lineTo(ARENA_WIDTH - 12, riverYMax)
+        .stroke({ color: INK, width: 2.5 });
+      banks
+        .moveTo(12, riverYMax - 2)
+        .lineTo(ARENA_WIDTH - 12, riverYMax - 2)
+        .stroke({ color: theme.riverHighlight, width: 1.5, alpha: 0.45 });
+      this.world.addChild(banks);
+      this.world.addChild(this.riverFoam);
     }
-    banks
-      .moveTo(12, riverYMax)
-      .lineTo(ARENA_WIDTH - 12, riverYMax)
-      .stroke({ color: INK, width: 2.5 });
-    banks
-      .moveTo(12, riverYMax - 2)
-      .lineTo(ARENA_WIDTH - 12, riverYMax - 2)
-      .stroke({ color: theme.riverHighlight, width: 1.5, alpha: 0.45 });
-    this.world.addChild(banks);
-    this.world.addChild(this.riverFoam);
 
     // 3. Ponts dynamiques (1, 2 ou 3+)
     const bridges = arena.bridges;
@@ -602,7 +605,7 @@ export class ArenaRenderer {
 
   private drawStoneBridge(
     bridge: { x: number; width: number; yMin: number; yMax: number },
-    riverKind: 'water' | 'lava' | 'ice' | 'void'
+    riverKind: 'water' | 'lava' | 'ice' | 'void' | 'none'
   ): PIXI.Graphics {
     const g = new PIXI.Graphics();
     const x0 = bridge.x - bridge.width / 2;
@@ -683,9 +686,10 @@ export class ArenaRenderer {
 
   private drawDeployOverlay(): void {
     const z = DEPLOY_ZONE_PLAYER_0;
-    const riverYMax = this.arenaDef.riverYMax;
+    const splitY =
+      this.arenaDef.riverKind === 'none' ? z.yMin - 6 : this.arenaDef.riverYMax;
     this.deployOverlay.clear();
-    this.deployOverlay.rect(8, 8, ARENA_WIDTH - 16, riverYMax - 8).fill({
+    this.deployOverlay.rect(8, 8, ARENA_WIDTH - 16, splitY - 8).fill({
       color: 0x060d1a,
       alpha: 0.42,
     });
@@ -848,9 +852,11 @@ export class ArenaRenderer {
     const tag = new PIXI.Text({
       text: isTrainingTower
         ? "TOUR D'ENTRAÎNEMENT"
-        : team === 0
-          ? 'DONJON ROYAL'
-          : 'DONJON ENNEMI',
+        : this.arenaDef.id === 'crystal_cavern' && team === 1
+          ? 'BASTION NAIN'
+          : team === 0
+            ? 'DONJON ROYAL'
+            : 'DONJON ENNEMI',
       style: {
         fontFamily: '"Cinzel", Georgia, serif',
         fontSize: 9.5,
@@ -1321,13 +1327,16 @@ export class ArenaRenderer {
     const riverYMin = this.arenaDef.riverYMin;
     const riverYMax = this.arenaDef.riverYMax;
     const riverKind = this.arenaDef.riverKind;
+    const hasRiver = riverKind !== 'none' && riverYMax > riverYMin;
     if (this.waterTiling && !isTimeStopped && !frozenByHitstop) {
       const flowSpeed = riverKind === 'lava' ? 6.5 : 16;
       this.waterTiling.tilePosition.x += visualDt * flowSpeed;
     }
 
     this.riverFoam.clear();
-    if (riverKind === 'lava') {
+    if (!hasRiver) {
+      // Caverne ouverte sans rivière
+    } else if (riverKind === 'lava') {
       const offset = (envTime * 11) % 88;
       for (let x = -88 + offset; x < ARENA_WIDTH + 88; x += 88) {
         const bubbleR = 3.2 + Math.sin(envTime * 3.5 + x * 0.1) * 1.4;
@@ -1370,7 +1379,7 @@ export class ArenaRenderer {
       const visual = this.towerVisuals[i];
       if (!visual) continue;
 
-      if (i === 1 && state.pveState) {
+      if (i === 1 && state.pveState && state.pveState.kind !== 'base_assault') {
         visual.container.visible = false;
         visual.hudContainer.visible = false;
         continue;
@@ -1792,7 +1801,7 @@ export class ArenaRenderer {
           if (unit.team === 0 && isUnitStealthed(unit)) {
             this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
           } else if (handle.def.targeting.layer === 'ground') {
-            if (unit.y >= riverYMin && unit.y <= riverYMax) {
+            if (hasRiver && unit.y >= riverYMin && unit.y <= riverYMax) {
               this.pushGroundRipple(
                 unit.x + (Math.random() - 0.5) * 18,
                 unit.y + 4,

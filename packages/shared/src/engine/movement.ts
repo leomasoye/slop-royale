@@ -120,6 +120,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
   const bridges = arena.bridges;
   const riverYMin = arena.riverYMin;
   const riverYMax = arena.riverYMax;
+  const hasRiver = arena.riverKind !== 'none' && riverYMax > riverYMin;
   for (const u of units) {
     if (u.hp <= 0) continue;
     const def = getCharacterDef(u.defId);
@@ -128,7 +129,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     u.x = Math.max(r + 8, Math.min(ARENA_WIDTH - r - 8, u.x));
     u.y = Math.max(r + 8, Math.min(ARENA_HEIGHT - r - 8, u.y));
 
-    if (def.targeting.layer === 'ground') {
+    if (def.targeting.layer === 'ground' && hasRiver) {
       const inRiverBand = u.y > riverYMin - 2 && u.y < riverYMax + 2;
       if (inRiverBand && !isOnAnyBridgeX(u.x, r, bridges)) {
         let nearest = bridges[0];

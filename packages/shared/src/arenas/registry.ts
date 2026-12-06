@@ -318,6 +318,41 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       badgeLabel: 'Clairière · PvE',
     },
   },
+
+  crystal_cavern: {
+    id: 'crystal_cavern',
+    name: 'Caverne aux Cristaux',
+    description:
+      'Une vaste caverne souterraine sans pont ni rivière, illuminée de cristaux bruts et défendue par les clans nains et leurs golems.',
+    requiredTrophies: 0,
+    isTraining: false,
+    selectableInVersus: false,
+    riverYMin: 420,
+    riverYMax: 420,
+    riverKind: 'none',
+    bridges: [],
+    hazards: [],
+    visualTheme: {
+      groundUrl: '/assets/arena/arena-crystal-cavern.png',
+      groundFallback: 0x1e2235,
+      groundAccent: 0x38bdf8,
+      riverColor: 0x1e2235,
+      riverHighlight: 0x67e8f9,
+      bankStyle: 'obsidian',
+      bankColor: 0x262942,
+      bankTopColor: 0x475569,
+      towerBlueUrl: '/assets/arena/tower-blue.png',
+      towerRedUrl: '/assets/arena/tower-dwarf-base.png',
+      borderOuter: 0x0b0f1e,
+      borderInner: 0x38bdf8,
+      ambientColors: [0x67e8f9, 0x38bdf8, 0xfef08a],
+      ambientVx: [-6, 8],
+      ambientVy: [-14, -4],
+      rippleColor: 0x67e8f9,
+      accentHex: '#38BDF8',
+      badgeLabel: 'Caverne · PvE',
+    },
+  },
 };
 
 export function isValidArenaId(id: unknown): id is ArenaId {

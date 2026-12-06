@@ -119,6 +119,7 @@ export interface ProjectileState {
     | 'lantoin_vortex_orb'
     | 'elza_frost'
     | 'goblin_spear'
+    | 'dwarf_bolt'
     | 'boss_spike';
   isHeal?: boolean;
   spawnVortex?: {

@@ -6,6 +6,7 @@ import {
   getLeagueById,
   getPlayerLevelFromXp,
   getPveStageDef,
+  isPveChapterUnlocked,
   isPveStageUnlocked,
   type GameState,
   type MatchRewardPayload,
@@ -187,6 +188,13 @@ export async function canUserStartPveStage(
       .filter((r) => r.first_cleared_at !== null || r.clear_count > 0)
       .map((r) => r.stage_id)
   );
+  if (!isPveChapterUnlocked(stage.chapterId, clearedIds)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Termine d’abord le Monde 1 (Clairière des Gobelins) pour débloquer ce chapitre.',
+    };
+  }
   if (!isPveStageUnlocked(stage.id, clearedIds)) {
     return {
       ok: false,

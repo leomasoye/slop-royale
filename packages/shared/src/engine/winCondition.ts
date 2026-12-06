@@ -11,7 +11,10 @@ import type { GameState } from './types.js';
 export function stepClockAndCash(state: GameState, dt: number): void {
   state.elapsed += dt;
   if (state.pveState) {
-    if (state.pveState.kind === 'boss_raid') {
+    if (
+      state.pveState.kind === 'boss_raid' ||
+      state.pveState.kind === 'base_assault'
+    ) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       state.cashMultiplier =
         state.timeRemaining <= 20
@@ -88,6 +91,26 @@ export function evaluateWinConditions(
       if (state.pveState.allWavesSpawned && !hasAliveEnemy) {
         state.status = 'finished';
         state.winner = 0;
+      }
+      return;
+    }
+
+    if (state.pveState.kind === 'base_assault') {
+      if (state.towers[1].hp <= 0) {
+        pushFx(state, {
+          type: 'tower_destroy',
+          x: state.towers[1].x,
+          y: state.towers[1].y,
+          team: 0,
+          radius: state.towers[1].radius * 1.9,
+        });
+        state.status = 'finished';
+        state.winner = 0;
+        return;
+      }
+      if (!isTimeStopped && state.timeRemaining <= 0) {
+        state.status = 'finished';
+        state.winner = 1;
       }
       return;
     }

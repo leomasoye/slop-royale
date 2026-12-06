@@ -5,6 +5,71 @@ interface PveHudBannerProps {
 }
 
 export function PveHudBanner({ pveState }: PveHudBannerProps) {
+  if (pveState.kind === 'base_assault') {
+    const pct = Math.max(
+      0,
+      Math.min(100, (pveState.bossHp / Math.max(1, pveState.bossMaxHp)) * 100)
+    );
+    const barColor =
+      pct <= 30
+        ? 'from-[#991B1B] via-[#EF4444] to-[#FCA5A5]'
+        : pct <= 65
+          ? 'from-[#B45309] via-[#F59E0B] to-[#FDE047]'
+          : 'from-[#0369A1] via-[#38BDF8] to-[#BAE6FD]';
+
+    return (
+      <>
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#38BDF8]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs">🏰</span>
+                <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
+                  {pveState.bossName ?? 'Bastion Nain'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-[#0C2438] border border-[#38BDF8]/70 font-royal font-black text-[9px] uppercase text-[#BAE6FD]">
+                  Siège
+                </span>
+                <span className="font-royal font-black text-[11px] text-[#F0E6D2] tabular-nums">
+                  {Math.ceil(pveState.bossHp).toLocaleString('fr-FR')} /{' '}
+                  {pveState.bossMaxHp.toLocaleString('fr-FR')}
+                </span>
+              </div>
+            </div>
+
+            <div className="relative h-3 rounded-full bg-[#060D1A] border border-[#785A28] overflow-hidden">
+              <div
+                className={`h-full bg-gradient-to-r ${barColor} transition-all duration-150`}
+                style={{ width: `${pct}%` }}
+              />
+              {/* Marqueurs de renforts à 30 % et 65 % */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 bottom-0 left-[30%] w-0.5 bg-[#060D1A]/90"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute top-0 bottom-0 left-[65%] w-0.5 bg-[#060D1A]/90"
+              />
+            </div>
+          </div>
+        </div>
+
+        {pveState.waveBannerTimer > 0 && pveState.waveBannerTitle && (
+          <div className="pointer-events-none fixed inset-x-0 top-28 z-20 flex justify-center px-4">
+            <div className="royal-crimson-banner rounded-xl px-4 py-1.5 border border-[#FACC15]/80 shadow-[0_0_20px_rgba(239,68,68,0.55)] animate-pulse">
+              <span className="font-royal font-black text-xs uppercase tracking-widest text-[#FEF9C3]">
+                {pveState.waveBannerTitle}
+              </span>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (pveState.kind === 'boss_raid') {
     const pct = Math.max(
       0,
@@ -103,7 +168,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
             </span>
           ) : (
             <span className="font-royal font-bold text-[10.5px] text-[#FACC15] tabular-nums shrink-0">
-              Gobelins : {pveState.enemiesRemaining}
+              Ennemis : {pveState.enemiesRemaining}
             </span>
           )}
         </div>

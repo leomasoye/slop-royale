@@ -56,6 +56,7 @@ export function PveTabView({
   const [data, setData] = useState<PveStagesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedChapterId, setSelectedChapterId] = useState<string>('goblin_glade');
   const [selectedStageId, setSelectedStageId] = useState<string>('goblin_glade_1');
 
   useEffect(() => {
@@ -72,6 +73,7 @@ export function PveTabView({
           [...res.stages].reverse().find((s) => s.unlocked) ??
           res.stages[0];
         if (nextTarget) {
+          setSelectedChapterId(nextTarget.chapterId);
           setSelectedStageId(nextTarget.id);
         }
       })
@@ -91,76 +93,185 @@ export function PveTabView({
     };
   }, [profile?.id, profile?.xp]);
 
-  const stages = data?.stages ?? [];
+  const chapters = data?.chapters ?? [];
+  const allStages = data?.stages ?? [];
+  const activeChapter =
+    chapters.find((c) => c.id === selectedChapterId) ?? chapters[0];
+  const chapterStages = allStages.filter(
+    (s) => s.chapterId === (activeChapter?.id ?? selectedChapterId)
+  );
   const selectedStage: PveStageView | undefined =
-    stages.find((s) => s.id === selectedStageId) ?? stages[0];
-  const chapter = data?.chapters[0];
-  const totalStars = data?.totalStars ?? 0;
-  const maxStars = data?.maxStars ?? 15;
-  const progressPct = Math.round((totalStars / Math.max(1, maxStars)) * 100);
+    chapterStages.find((s) => s.id === selectedStageId) ?? chapterStages[0];
+
+  const chapterStars = chapterStages.reduce((acc, s) => acc + s.bestStars, 0);
+  const chapterMaxStars = Math.max(3, chapterStages.length * 3);
+  const progressPct = Math.round(
+    (chapterStars / Math.max(1, chapterMaxStars)) * 100
+  );
+  const isChapterUnlocked = chapterStages.some((s) => s.unlocked);
+  const isCrystalCavern = activeChapter?.id === 'crystal_cavern';
+
+  const handleSelectChapter = (chapterId: string) => {
+    audioEngine.playUiClick();
+    setSelectedChapterId(chapterId);
+    const stagesInChapter = allStages.filter((s) => s.chapterId === chapterId);
+    const nextInChapter =
+      stagesInChapter.find((s) => s.unlocked && !s.cleared) ??
+      [...stagesInChapter].reverse().find((s) => s.unlocked) ??
+      stagesInChapter[0];
+    if (nextInChapter) {
+      setSelectedStageId(nextInChapter.id);
+    }
+  };
 
   return (
     <div className="space-y-3">
-      {/* En-tête Chapitre */}
+      {/* En-tête Campagne */}
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
             Campagne Solo PvE
           </h2>
           <p className="text-xs text-[#A09B8C]">
-            {chapter?.subtitle ?? 'Repoussez les tribus vertes et terrassez leur roi'}
+            {activeChapter?.subtitle ??
+              'Repoussez les tribus vertes et terrassez leur roi'}
           </p>
         </div>
         <AudioToggleButton />
       </div>
 
-      {/* Bannière Chapitre I : Clairière des Gobelins */}
+      {/* Sélecteur de Monde (Switch Monde 1 / Monde 2) */}
+      {chapters.length > 1 && (
+        <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Sélection du monde PvE">
+          {chapters.map((ch) => {
+            const chStages = allStages.filter((s) => s.chapterId === ch.id);
+            const chUnlocked = chStages.some((s) => s.unlocked);
+            const chStars = chStages.reduce((acc, s) => acc + s.bestStars, 0);
+            const chMaxStars = chStages.length * 3;
+            const isSelected = ch.id === activeChapter?.id;
+            const isWorld2 = ch.id === 'crystal_cavern';
+
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => handleSelectChapter(ch.id)}
+                className={[
+                  'rounded-xl px-2.5 py-2 text-left transition-all cursor-pointer border relative overflow-hidden',
+                  isSelected
+                    ? isWorld2
+                      ? 'bg-[#0B2136] border-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.28)]'
+                      : 'bg-[#0B291C] border-[#4ADE80] shadow-[0_0_14px_rgba(74,222,128,0.25)]'
+                    : chUnlocked
+                      ? 'royal-stone-bar border-[#785A28]/70 hover:border-[#C8AA6E]'
+                      : 'bg-[#070E1C]/85 border-[#1E293B] opacity-85 hover:opacity-100',
+                ].join(' ')}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className="font-royal font-black text-[9.5px] uppercase tracking-wider"
+                    style={{ color: ch.accentHex }}
+                  >
+                    Monde {ch.order}
+                  </span>
+                  {!chUnlocked ? (
+                    <span className="text-[9.5px] font-bold text-[#94A3B8]">
+                      🔒 Verrouillé
+                    </span>
+                  ) : (
+                    <span className="font-royal font-black text-[10px] text-[#FACC15] tabular-nums">
+                      ★ {chStars}/{chMaxStars}
+                    </span>
+                  )}
+                </div>
+                <div className="font-royal font-black text-xs text-[#FAF0D7] truncate mt-0.5">
+                  {isWorld2 ? 'Caverne aux Cristaux' : 'Clairière des Gobelins'}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Bannière du Chapitre Actif */}
       <div className="royal-wood-panel rounded-2xl p-3.5 relative overflow-hidden">
         <div
           aria-hidden="true"
           className="absolute inset-0 opacity-20 pointer-events-none"
           style={{
-            background:
-              'radial-gradient(circle at 85% 20%, rgba(34, 197, 94, 0.45), transparent 60%)',
+            background: isCrystalCavern
+              ? 'radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.45), transparent 60%)'
+              : 'radial-gradient(circle at 85% 20%, rgba(34, 197, 94, 0.45), transparent 60%)',
           }}
         />
         <div className="relative flex items-center justify-between gap-2 mb-2">
           <div>
-            <span className="inline-block px-2 py-0.5 rounded bg-[#052E16]/90 border border-[#22C55E]/60 font-royal font-bold text-[9.5px] uppercase tracking-wider text-[#86EFAC] mb-1">
-              Chapitre I · Arène PvE
+            <span
+              className={[
+                'inline-block px-2 py-0.5 rounded font-royal font-bold text-[9.5px] uppercase tracking-wider mb-1 border',
+                isCrystalCavern
+                  ? 'bg-[#082032]/90 border-[#38BDF8]/60 text-[#BAE6FD]'
+                  : 'bg-[#052E16]/90 border-[#22C55E]/60 text-[#86EFAC]',
+              ].join(' ')}
+            >
+              {isCrystalCavern
+                ? 'Chapitre II · Caverne Ouverte'
+                : 'Chapitre I · Arène PvE'}
             </span>
             <h3 className="font-royal font-black text-sm text-[#FAF0D7] uppercase tracking-wide">
-              Clairière des Gobelins
+              {isCrystalCavern
+                ? 'Caverne aux Cristaux'
+                : 'Clairière des Gobelins'}
             </h3>
           </div>
           <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
             <StarRow stars={1} max={1} size="md" />
             <span className="font-royal font-black text-xs text-[#FACC15] tabular-nums">
-              {totalStars} / {maxStars}
+              {chapterStars} / {chapterMaxStars}
             </span>
           </div>
         </div>
 
         <div className="h-2 rounded-full bg-[#060D1A] border border-[#785A28]/70 overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#FACC15] transition-all duration-500"
+            className={
+              isCrystalCavern
+                ? 'h-full bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#FACC15] transition-all duration-500'
+                : 'h-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#FACC15] transition-all duration-500'
+            }
             style={{ width: `${progressPct}%` }}
           />
         </div>
 
         {data && (
           <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#A09B8C]">
-            <span>Niveaux de cartes actifs (sans plafond)</span>
+            <span>
+              {isCrystalCavern
+                ? 'Sans pont ni rivière · 3 premiers niveaux'
+                : 'Niveaux de cartes actifs (sans plafond)'}
+            </span>
             <span className="tabular-nums text-[#C8AA6E] font-semibold">
-              Bonus répétition : {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap} auj.
+              Bonus répétition : {data.repeatRewardsRemainingToday}/
+              {data.dailyRepeatRewardCap} auj.
             </span>
           </div>
         )}
       </div>
 
+      {!loading && activeChapter && !isChapterUnlocked && (
+        <div className="royal-crimson-banner rounded-xl px-3.5 py-2.5 text-xs text-[#FFE4E6] font-semibold flex items-center gap-2">
+          <span>🔒</span>
+          <span>
+            Vainquez Grog, Roi des Gobelins (Monde 1 · Niveau 5) pour débloquer la Caverne aux Cristaux.
+          </span>
+        </div>
+      )}
+
       {loading && (
         <div className="royal-wood-panel rounded-2xl p-5 text-center text-xs text-[#A09B8C]">
-          Chargement de la Clairière des Gobelins…
+          Chargement de la campagne PvE…
         </div>
       )}
 
@@ -170,13 +281,14 @@ export function PveTabView({
         </div>
       )}
 
-      {!loading && stages.length > 0 && (
+      {!loading && chapterStages.length > 0 && (
         <>
-          {/* Parcours des 5 niveaux */}
+          {/* Parcours des niveaux du monde sélectionné */}
           <div className="space-y-2 relative">
-            {stages.map((stage) => {
+            {chapterStages.map((stage) => {
               const isSelected = stage.id === selectedStage?.id;
               const isBoss = stage.kind === 'boss_raid';
+              const isAssault = stage.kind === 'base_assault';
               const locked = !stage.unlocked;
 
               return (
@@ -192,7 +304,9 @@ export function PveTabView({
                     isSelected
                       ? isBoss
                         ? 'bg-[#2A0E16]/95 border-[#FB7185] shadow-[0_0_16px_rgba(244,63,94,0.28)]'
-                        : 'bg-[#0C1D2E]/95 border-[#FACC15] shadow-[0_0_14px_rgba(250,204,21,0.22)]'
+                        : isAssault
+                          ? 'bg-[#10253B]/95 border-[#38BDF8] shadow-[0_0_16px_rgba(56,189,248,0.28)]'
+                          : 'bg-[#0C1D2E]/95 border-[#FACC15] shadow-[0_0_14px_rgba(250,204,21,0.22)]'
                       : locked
                         ? 'bg-[#070E1C]/80 border-[#1E293B] opacity-70'
                         : 'royal-parchment border-[#785A28]/75 hover:border-[#C8AA6E]',
@@ -207,12 +321,14 @@ export function PveTabView({
                             ? 'bg-[#0F172A] border-[#334155] text-[#64748B]'
                             : isBoss
                               ? 'bg-[#7F1D1D] border-[#FACC15] text-[#FEF08A]'
-                              : stage.cleared
-                                ? 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]'
-                                : 'bg-[#1E3A5F] border-[#C8AA6E] text-[#FAF0D7]',
+                              : isAssault
+                                ? 'bg-[#0C4A6E] border-[#38BDF8] text-[#E0F2FE]'
+                                : stage.cleared
+                                  ? 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]'
+                                  : 'bg-[#1E3A5F] border-[#C8AA6E] text-[#FAF0D7]',
                         ].join(' ')}
                       >
-                        {locked ? '🔒' : isBoss ? '👑' : stage.order}
+                        {locked ? '🔒' : isBoss ? '👑' : isAssault ? '⚔️' : stage.order}
                       </div>
 
                       <div className="min-w-0">
@@ -225,12 +341,19 @@ export function PveTabView({
                               Boss · 2:00
                             </span>
                           )}
+                          {isAssault && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#0C4A6E]/90 border border-[#38BDF8]/70 font-royal font-black text-[8.5px] uppercase text-[#E0F2FE] shrink-0">
+                              Siège · 2:00
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 mt-0.5 text-[10.5px] text-[#A09B8C]">
                           <span>
                             {isBoss
                               ? 'Raid Boss multi-phases'
-                              : `Défense · ${stage.waves?.length ?? 0} vagues`}
+                              : isAssault
+                                ? 'Attaque · Détruire la base (2:00)'
+                                : `Défense · ${stage.waves?.length ?? 0} vagues`}
                           </span>
                           <span>•</span>
                           <span className="text-[#C8AA6E]">
@@ -259,6 +382,15 @@ export function PveTabView({
             })}
           </div>
 
+          {activeChapter?.upcomingSummary && (
+            <div className="royal-stone-bar rounded-xl px-3 py-2 border border-[#38BDF8]/35 flex items-center justify-between gap-2 text-[11px] text-[#BAE6FD]">
+              <span className="font-semibold">{activeChapter.upcomingSummary}</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#091428] border border-[#785A28]/70 font-royal font-bold text-[9px] uppercase text-[#C8AA6E] shrink-0">
+                7 Niveaux
+              </span>
+            </div>
+          )}
+
           {/* Fiche de briefing du niveau sélectionné */}
           {selectedStage && (
             <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
@@ -276,7 +408,7 @@ export function PveTabView({
               {/* Ennemis rencontrés */}
               <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
                 <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
-                  Forces Gobelines
+                  {isCrystalCavern ? 'Forces de la Caverne' : 'Forces Gobelines'}
                 </span>
                 <div className="flex items-center gap-2 flex-wrap">
                   {selectedStage.enemyPreviewIds.map((enemyId) => {
@@ -410,8 +542,10 @@ export function PveTabView({
                     : isBusy
                       ? 'Connexion à l’arène…'
                       : selectedStage.kind === 'boss_raid'
-                        ? 'Affronter le Roi Grog'
-                        : 'Lancer l’Assaut'}
+                        ? 'Affronter le Boss'
+                        : selectedStage.kind === 'base_assault'
+                          ? 'Lancer le Siège'
+                          : 'Défendre le Donjon'}
               </button>
             </div>
           )}

@@ -11,6 +11,20 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     subtitle: 'Repoussez les tribus vertes et terrassez leur roi Grog',
     arenaId: 'goblin_glade',
     accentHex: '#22C55E',
+    plannedStageCount: 5,
+  },
+  {
+    id: 'crystal_cavern',
+    order: 2,
+    title: 'Chapitre II — Caverne aux Cristaux',
+    subtitle:
+      'Brisez les lignes naines et les golems de pierre dans une caverne ouverte sans pont ni rivière',
+    arenaId: 'crystal_cavern',
+    accentHex: '#38BDF8',
+    unlockRequiresStageId: 'goblin_glade_5',
+    plannedStageCount: 7,
+    upcomingSummary:
+      'Niveaux 4 à 7 à venir : Boss Niv. 4 « Roi des Nains » & Boss Niv. 7 « Golem aux Cristaux »',
   },
 ] as const;
 
@@ -300,7 +314,248 @@ export const PVE_STAGES: readonly PveStageDef[] = [
       xp: 35,
     },
   },
+  {
+    id: 'crystal_cavern_1',
+    chapterId: 'crystal_cavern',
+    order: 1,
+    title: '1. Patrouille des Nains',
+    description:
+      'Peu nombreux mais lourdement cuirassés, les guerriers et arbalétriers nains chargent à découvert dans la caverne sans pont ni rivière.',
+    kind: 'wave_defense',
+    arenaId: 'crystal_cavern',
+    timeLimitSec: 0,
+    recommendedLevel: 5,
+    enemyPreviewIds: ['dwarf_warrior', 'dwarf_crossbow'],
+    waves: [
+      {
+        title: 'Vague 1 · Éclaireurs Cuirassés',
+        delaySec: 3,
+        spawns: [
+          { defId: 'dwarf_warrior', lane: 'center', count: 3, intervalSec: 1.8 },
+        ],
+      },
+      {
+        title: 'Vague 2 · Haches & Arbalètes',
+        delaySec: 22,
+        spawns: [
+          { defId: 'dwarf_warrior', lane: 'both', count: 3, intervalSec: 1.7 },
+          { defId: 'dwarf_crossbow', lane: 'center', count: 2, intervalSec: 1.9 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Phalange des Profondeurs',
+        delaySec: 44,
+        spawns: [
+          {
+            defId: 'dwarf_warrior',
+            lane: 'both',
+            count: 4,
+            intervalSec: 1.5,
+            statMultiplier: 1.06,
+          },
+          {
+            defId: 'dwarf_crossbow',
+            lane: 'both',
+            count: 3,
+            intervalSec: 1.6,
+            statMultiplier: 1.06,
+          },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 220,
+      transcendentCrystals: 6,
+      xp: 110,
+      chestTier: 'silver',
+    },
+    repeatRewards: {
+      royalGold: 48,
+      xp: 28,
+    },
+  },
+  {
+    id: 'crystal_cavern_2',
+    chapterId: 'crystal_cavern',
+    order: 2,
+    title: '2. Siège du Bastion Nain',
+    description:
+      'Attaquez et détruisez le Bastion Nain en moins de 2 minutes malgré sa garnison qui défend et contre-attaque !',
+    kind: 'base_assault',
+    arenaId: 'crystal_cavern',
+    timeLimitSec: 120,
+    recommendedLevel: 6,
+    enemyPreviewIds: ['dwarf_warrior', 'dwarf_crossbow'],
+    baseAssault: {
+      baseName: 'Bastion Nain',
+      baseMaxHp: 4500,
+      baseDamage: 85,
+      baseRange: 230,
+      baseAttackInterval: 0.95,
+      initialSpawnDelaySec: 4,
+      spawnIntervalSec: 13,
+      garrisonCycle: [
+        {
+          spawns: [
+            { defId: 'dwarf_warrior', lane: 'center', count: 2, intervalSec: 1.4 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'dwarf_warrior', lane: 'left', count: 1, intervalSec: 1.2 },
+            { defId: 'dwarf_crossbow', lane: 'right', count: 2, intervalSec: 1.5 },
+          ],
+        },
+        {
+          spawns: [
+            {
+              defId: 'dwarf_warrior',
+              lane: 'both',
+              count: 2,
+              intervalSec: 1.3,
+              statMultiplier: 1.06,
+            },
+            {
+              defId: 'dwarf_crossbow',
+              lane: 'center',
+              count: 1,
+              intervalSec: 1.2,
+              statMultiplier: 1.06,
+            },
+          ],
+        },
+      ],
+      defenseWaves: [
+        {
+          hpThresholdRatio: 0.65,
+          bannerTitle: 'LA GARNISON NAINE CONTRE-ATTAQUE !',
+          spawns: [
+            { defId: 'dwarf_warrior', lane: 'both', count: 2, intervalSec: 1.1 },
+            { defId: 'dwarf_crossbow', lane: 'both', count: 2, intervalSec: 1.2 },
+          ],
+        },
+        {
+          hpThresholdRatio: 0.3,
+          bannerTitle: 'DERNIER REMPART DU BASTION !',
+          spawns: [
+            {
+              defId: 'dwarf_warrior',
+              lane: 'both',
+              count: 3,
+              intervalSec: 1.0,
+              statMultiplier: 1.08,
+            },
+            {
+              defId: 'dwarf_crossbow',
+              lane: 'both',
+              count: 2,
+              intervalSec: 1.1,
+              statMultiplier: 1.08,
+            },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 280,
+      transcendentCrystals: 8,
+      xp: 135,
+      chestTier: 'silver',
+    },
+    repeatRewards: {
+      royalGold: 56,
+      xp: 32,
+    },
+  },
+  {
+    id: 'crystal_cavern_3',
+    chapterId: 'crystal_cavern',
+    order: 3,
+    title: '3. L’Éveil des Golems',
+    description:
+      'Défendez votre Donjon contre les Nains et les massifs Golems de Cristal qui se divisent en deux fragments à leur mort.',
+    kind: 'wave_defense',
+    arenaId: 'crystal_cavern',
+    timeLimitSec: 0,
+    recommendedLevel: 6,
+    enemyPreviewIds: [
+      'crystal_golem',
+      'crystal_golem_mite',
+      'dwarf_warrior',
+      'dwarf_crossbow',
+    ],
+    waves: [
+      {
+        title: 'Vague 1 · Colosse de Cristal',
+        delaySec: 3,
+        spawns: [
+          { defId: 'crystal_golem', lane: 'center', count: 1, intervalSec: 1 },
+          { defId: 'dwarf_warrior', lane: 'both', count: 2, intervalSec: 1.8 },
+        ],
+      },
+      {
+        title: 'Vague 2 · Escorte Cristalline',
+        delaySec: 26,
+        spawns: [
+          { defId: 'crystal_golem', lane: 'left', count: 1, intervalSec: 1 },
+          { defId: 'dwarf_crossbow', lane: 'left', count: 2, intervalSec: 1.7 },
+          { defId: 'dwarf_warrior', lane: 'right', count: 2, intervalSec: 1.6 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Double Fracture',
+        delaySec: 52,
+        spawns: [
+          {
+            defId: 'crystal_golem',
+            lane: 'both',
+            count: 2,
+            intervalSec: 3.5,
+            statMultiplier: 1.05,
+          },
+          {
+            defId: 'dwarf_warrior',
+            lane: 'center',
+            count: 2,
+            intervalSec: 1.6,
+            statMultiplier: 1.05,
+          },
+          {
+            defId: 'dwarf_crossbow',
+            lane: 'both',
+            count: 2,
+            intervalSec: 1.6,
+            statMultiplier: 1.05,
+          },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 340,
+      transcendentCrystals: 10,
+      xp: 165,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 64,
+      xp: 36,
+    },
+  },
 ] as const;
+
+export function getPveChapterDef(chapterId: string): PveChapterDef | undefined {
+  return PVE_CHAPTERS.find((c) => c.id === chapterId);
+}
+
+export function isPveChapterUnlocked(
+  chapterId: string,
+  clearedStageIds: ReadonlySet<string>
+): boolean {
+  const chapter = getPveChapterDef(chapterId);
+  if (!chapter) return false;
+  if (!chapter.unlockRequiresStageId) return true;
+  return clearedStageIds.has(chapter.unlockRequiresStageId);
+}
 
 export function getPveStageDef(stageId: string): PveStageDef | undefined {
   return PVE_STAGES.find((s) => s.id === stageId);
@@ -316,6 +571,7 @@ export function isPveStageUnlocked(
 ): boolean {
   const stage = getPveStageDef(stageId);
   if (!stage) return false;
+  if (!isPveChapterUnlocked(stage.chapterId, clearedStageIds)) return false;
   if (stage.order <= 1) return true;
   const prev = PVE_STAGES.find(
     (s) => s.chapterId === stage.chapterId && s.order === stage.order - 1
@@ -325,7 +581,7 @@ export function isPveStageUnlocked(
 
 export function computePveStars(stage: PveStageDef, state: GameState): number {
   if (state.winner !== 0) return 0;
-  if (stage.kind === 'boss_raid') {
+  if (stage.kind === 'boss_raid' || stage.kind === 'base_assault') {
     const limit = Math.max(1, stage.timeLimitSec);
     const ratio = state.timeRemaining / limit;
     if (ratio >= 0.45) return 3;

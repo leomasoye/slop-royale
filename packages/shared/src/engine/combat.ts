@@ -99,7 +99,7 @@ export function acquireUnitTarget(
   };
 
   if (def.targeting.targets === 'buildings') {
-    if (state.pveState && unit.team === 0) {
+    if (state.pveState && state.pveState.kind !== 'base_assault' && unit.team === 0) {
       const boss = state.pveState.bossUnitId
         ? state.units.find((u) => u.id === state.pveState!.bossUnitId && u.hp > 0)
         : undefined;
@@ -114,7 +114,17 @@ export function acquireUnitTarget(
         };
       }
       if (state.pveState.kind === 'wave_defense') {
-        const bridges = getArenaDef(state.arenaId).bridges;
+        const arenaDef = getArenaDef(state.arenaId);
+        if (arenaDef.riverKind === 'none') {
+          return {
+            id: 'retreat_north',
+            x: unit.x,
+            y: 120,
+            radius: 10,
+            isTower: false,
+          };
+        }
+        const bridges = arenaDef.bridges;
         let nearest = bridges[0];
         for (const b of bridges) {
           if (!nearest || Math.abs(unit.x - b.x) < Math.abs(unit.x - nearest.x)) {
@@ -201,7 +211,7 @@ export function acquireUnitTarget(
     return bestTarget;
   }
 
-  if (state.pveState) {
+  if (state.pveState && state.pveState.kind !== 'base_assault') {
     if (unit.team === 0) {
       if (state.pveState.kind === 'boss_raid' && state.pveState.bossUnitId) {
         const boss = state.units.find(
@@ -218,7 +228,17 @@ export function acquireUnitTarget(
           };
         }
       }
-      const bridges = getArenaDef(state.arenaId).bridges;
+      const arenaDef = getArenaDef(state.arenaId);
+      if (arenaDef.riverKind === 'none') {
+        return {
+          id: 'retreat_north',
+          x: unit.x,
+          y: 120,
+          radius: 10,
+          isTower: false,
+        };
+      }
+      const bridges = arenaDef.bridges;
       let nearest = bridges[0];
       for (const b of bridges) {
         if (!nearest || Math.abs(unit.x - b.x) < Math.abs(unit.x - nearest.x)) {
@@ -1074,21 +1094,25 @@ export function stepUnitInRangeAttack(
                       ? 'elza_frost'
                       : baseProjId === 'goblin_spear'
                         ? 'goblin_spear'
-                        : 'tagi_orb';
+                        : baseProjId === 'dwarf_bolt'
+                          ? 'dwarf_bolt'
+                          : 'tagi_orb';
           const speed =
             baseProjId === 'saasha_arrow'
               ? 430
-              : baseProjId === 'antonn_spear'
-                ? 390
-                : baseProjId === 'goblin_spear'
-                  ? 370
-                  : baseProjId === 'lantoin_bolt'
-                    ? 360
-                    : baseProjId === 'elza_frost'
-                      ? 340
-                      : baseProjId === 'drogon_fireball'
+              : baseProjId === 'dwarf_bolt'
+                ? 400
+                : baseProjId === 'antonn_spear'
+                  ? 390
+                  : baseProjId === 'goblin_spear'
+                    ? 370
+                    : baseProjId === 'lantoin_bolt'
+                      ? 360
+                      : baseProjId === 'elza_frost'
                         ? 340
-                        : 310;
+                        : baseProjId === 'drogon_fireball'
+                          ? 340
+                          : 310;
           const baseDmg = Math.round(scaled.damage * (unit.pveStatMult ?? 1));
           const dmg = isPoisonShot
             ? Math.round(baseDmg * (def.ultimate?.damageMultiplier ?? 1.4))
@@ -1203,7 +1227,7 @@ export function stepTowers(state: GameState, dt: number): void {
   for (const tower of state.towers) {
     if (tower.hp <= 0) continue;
     if (state.arenaMode === 'training' && tower.team === 0) continue;
-    if (state.pveState) continue;
+    if (state.pveState && state.pveState.kind !== 'base_assault') continue;
 
     if (tower.poisonTimer > 0 && tower.poisonTeam !== null) {
       tower.poisonTimer = Math.max(0, tower.poisonTimer - dt);

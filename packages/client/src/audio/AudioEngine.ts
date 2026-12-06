@@ -916,6 +916,24 @@ class SlopAudioEngine {
         gain: 0.06,
         pan,
       });
+    } else if (style === 'dwarf_bolt') {
+      this.playNoiseBurst({
+        noise: 'white',
+        filterType: 'bandpass',
+        freqStart: jitter(2200, 0.08),
+        freqEnd: 950,
+        q: 2.4,
+        duration: 0.05,
+        gain: 0.065,
+        pan,
+      });
+      this.playMetallicPartials({
+        fundamental: jitter(1120, 0.06),
+        ratios: [1, 1.5],
+        duration: 0.07,
+        gain: 0.04,
+        pan,
+      });
     } else if (style === 'tower_shell') {
       this.playThump({
         freqStart: jitter(155, 0.06),

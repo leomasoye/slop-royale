@@ -330,7 +330,9 @@ export default function App() {
   ]);
 
   const hasTowerExplosion = hudState.pveState
-    ? hudState.myHp <= 0
+    ? hudState.pveState.kind === 'base_assault'
+      ? hudState.myHp <= 0 || hudState.enemyHp <= 0
+      : hudState.myHp <= 0
     : mode === 'training'
       ? hudState.enemyHp <= 0
       : hudState.myHp <= 0 || hudState.enemyHp <= 0;
@@ -828,12 +830,11 @@ export default function App() {
           pveState={hudState.pveState}
           nextPveStageId={(() => {
             if (!hudState.pveState) return null;
-            const cur = PVE_STAGES.find((s) => s.id === hudState.pveState?.stageId);
-            if (!cur) return null;
-            const next = PVE_STAGES.find(
-              (s) => s.chapterId === cur.chapterId && s.order === cur.order + 1
+            const curIndex = PVE_STAGES.findIndex(
+              (s) => s.id === hudState.pveState?.stageId
             );
-            return next?.id ?? null;
+            if (curIndex < 0) return null;
+            return PVE_STAGES[curIndex + 1]?.id ?? null;
           })()}
           onRetryPveStage={
             hudState.pveState

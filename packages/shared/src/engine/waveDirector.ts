@@ -60,9 +60,116 @@ function triggerWave(state: GameState, wave: PveWaveDef): void {
   });
 }
 
+export function stepBaseAssaultDirector(state: GameState, dt: number): void {
+  const pve = state.pveState;
+  if (!pve || pve.kind !== 'base_assault') return;
+
+  if (pve.waveBannerTimer > 0) {
+    pve.waveBannerTimer = Math.max(0, pve.waveBannerTimer - dt);
+    if (pve.waveBannerTimer === 0) {
+      pve.waveBannerTitle = null;
+    }
+  }
+
+  const stage = getPveStageDef(pve.stageId);
+  const baseAssault = stage?.baseAssault;
+  if (!baseAssault) return;
+
+  const baseTower = state.towers[1];
+  const baseHpRatio = baseTower.hp / Math.max(1, baseTower.maxHp);
+
+  for (let i = 0; i < baseAssault.defenseWaves.length && i < 2; i++) {
+    const dw = baseAssault.defenseWaves[i]!;
+    if (!pve.bossPhaseTriggered[i] && baseHpRatio <= dw.hpThresholdRatio) {
+      pve.bossPhaseTriggered[i] = true;
+      pve.waveBannerTitle = dw.bannerTitle;
+      pve.waveBannerTimer = 2.8;
+      for (const s of dw.spawns) {
+        pve.activeSpawnGroups.push({
+          defId: s.defId,
+          lane: s.lane,
+          remaining: s.count,
+          intervalSec: Math.max(0.25, s.intervalSec),
+          timer: 0,
+          statMultiplier: s.statMultiplier ?? 1,
+          laneToggle: 0,
+        });
+      }
+      pushFx(state, {
+        type: 'wave_banner',
+        x: 270,
+        y: 260,
+        team: 1,
+      });
+    }
+  }
+
+  const hasThreatNearBase = state.units.some(
+    (u) => u.team === 0 && u.hp > 0 && u.y < 360
+  );
+  const spawnRateMult = hasThreatNearBase ? 1.45 : 1;
+  pve.nextWaveCountdown = Math.max(0, pve.nextWaveCountdown - dt * spawnRateMult);
+
+  if (pve.nextWaveCountdown <= 0 && baseAssault.garrisonCycle.length > 0) {
+    const cycleEntry =
+      baseAssault.garrisonCycle[pve.nextWaveIndex % baseAssault.garrisonCycle.length]!;
+    pve.nextWaveIndex += 1;
+    pve.currentWave = pve.nextWaveIndex;
+    pve.nextWaveCountdown = baseAssault.spawnIntervalSec;
+    for (const s of cycleEntry.spawns) {
+      pve.activeSpawnGroups.push({
+        defId: s.defId,
+        lane: s.lane,
+        remaining: s.count,
+        intervalSec: Math.max(0.25, s.intervalSec),
+        timer: 0,
+        statMultiplier: s.statMultiplier ?? 1,
+        laneToggle: 0,
+      });
+    }
+  }
+
+  const stillActive = [];
+  for (const group of pve.activeSpawnGroups) {
+    group.timer -= dt;
+    while (group.remaining > 0 && group.timer <= 0) {
+      let x = resolveLaneX(state, group.lane, group.laneToggle);
+      if (group.lane === 'center' && hasThreatNearBase) {
+        const attacker = state.units.find(
+          (u) => u.team === 0 && u.hp > 0 && u.y < 360
+        );
+        if (attacker) {
+          x = Math.max(
+            48,
+            Math.min(492, (x + attacker.x) * 0.5 + (nextHazardRandom(state) - 0.5) * 20)
+          );
+        }
+      }
+      const y = 148 + nextHazardRandom(state) * 28;
+      spawnPveUnit(state, group.defId, x, y, group.statMultiplier, false);
+      group.remaining -= 1;
+      group.laneToggle += 1;
+      group.timer += group.intervalSec;
+    }
+    if (group.remaining > 0) {
+      stillActive.push(group);
+    }
+  }
+  pve.activeSpawnGroups = stillActive;
+
+  pve.bossHp = baseTower.hp;
+  pve.bossMaxHp = baseTower.maxHp;
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
 export function stepWaveDirector(state: GameState, dt: number): void {
   const pve = state.pveState;
-  if (!pve || pve.kind !== 'wave_defense') return;
+  if (!pve) return;
+  if (pve.kind === 'base_assault') {
+    stepBaseAssaultDirector(state, dt);
+    return;
+  }
+  if (pve.kind !== 'wave_defense') return;
 
   if (pve.waveBannerTimer > 0) {
     pve.waveBannerTimer = Math.max(0, pve.waveBannerTimer - dt);
