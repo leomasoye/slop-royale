@@ -8,27 +8,42 @@ import type { GameState, UnitState } from './types.js';
 function spawnPhaseMinions(
   state: GameState,
   boss: UnitState,
-  spawns: readonly { defId: string; lane: string; count: number; statMultiplier?: number }[]
+  spawns: readonly { defId: string; lane: string; count: number; statMultiplier?: number }[],
+  scatterAcrossMap = false
 ): void {
   const bridges = getArenaDef(state.arenaId).bridges;
   const leftX = bridges[0]?.x ?? 118;
   const rightX = bridges[bridges.length - 1]?.x ?? 422;
+  const playerTower = state.towers[0];
 
   for (const s of spawns) {
     for (let i = 0; i < s.count; i++) {
-      const sideX =
-        s.lane === 'left'
-          ? leftX
-          : s.lane === 'right'
-            ? rightX
-            : i % 2 === 0
-              ? leftX
-              : rightX;
-      const x = Math.max(
-        52,
-        Math.min(ARENA_WIDTH - 52, sideX + (nextHazardRandom(state) - 0.5) * 44)
-      );
-      const y = Math.max(90, Math.min(240, boss.y + 24 + (nextHazardRandom(state) - 0.5) * 28));
+      let x: number;
+      let y: number;
+      if (scatterAcrossMap) {
+        x = Math.round(48 + nextHazardRandom(state) * (ARENA_WIDTH - 96));
+        y = Math.round(115 + nextHazardRandom(state) * 495);
+        if (Math.hypot(x - playerTower.x, y - playerTower.y) < 115) {
+          y = Math.min(y, playerTower.y - 120);
+        }
+      } else {
+        const sideX =
+          s.lane === 'left'
+            ? leftX
+            : s.lane === 'right'
+              ? rightX
+              : i % 2 === 0
+                ? leftX
+                : rightX;
+        x = Math.max(
+          52,
+          Math.min(ARENA_WIDTH - 52, sideX + (nextHazardRandom(state) - 0.5) * 44)
+        );
+        y = Math.max(
+          90,
+          Math.min(240, boss.y + 24 + (nextHazardRandom(state) - 0.5) * 28)
+        );
+      }
       spawnPveUnit(state, s.defId, x, y, s.statMultiplier ?? 1, false);
     }
   }
@@ -62,6 +77,7 @@ export function stepBossAi(state: GameState, dt: number): void {
   const bossDef = stage?.boss;
   if (!bossDef) return;
 
+  const totalPhases = pve.bossTotalPhases ?? bossDef.phases.length + 1;
   const hpRatio = boss.hp / Math.max(1, boss.maxHp);
 
   for (let idx = 0; idx < bossDef.phases.length && idx < 2; idx++) {
@@ -73,6 +89,9 @@ export function stepBossAi(state: GameState, dt: number): void {
       pve.waveBannerTitle = phaseTrigger.bannerTitle;
       pve.waveBannerTimer = 2.8;
       boss.bossSlamCooldown = Math.min(boss.bossSlamCooldown ?? 3, 2.2);
+      if (bossDef.rangedAttackKind === 'boss_ballista') {
+        boss.bossSpikeCooldown = Math.min(boss.bossSpikeCooldown ?? 1.2, 0.8);
+      }
 
       pushFx(state, {
         type: 'boss_roar',
@@ -80,20 +99,21 @@ export function stepBossAi(state: GameState, dt: number): void {
         y: boss.y,
         team: 1,
         radius: 130,
-        color: phaseTrigger.phase === 3 ? '#ef4444' : '#f59e0b',
+        color: phaseTrigger.phase >= totalPhases ? '#ef4444' : '#f59e0b',
       });
 
-      spawnPhaseMinions(state, boss, phaseTrigger.spawns);
+      spawnPhaseMinions(
+        state,
+        boss,
+        phaseTrigger.spawns,
+        Boolean(phaseTrigger.scatterAcrossMap)
+      );
     }
   }
 
   // Télégraphe périodique d'écrasement du Boss (boss_slam)
-  const activePhase =
-    pve.bossPhase === 3
-      ? bossDef.phases[1]
-      : pve.bossPhase === 2
-        ? bossDef.phases[0]
-        : undefined;
+  const activePhase = bossDef.phases.find((p) => p.phase === pve.bossPhase);
+  const isFinalPhase = pve.bossPhase >= totalPhases;
   const slamInterval = activePhase?.slamIntervalSec ?? bossDef.baseSlamIntervalSec;
   const slamDamage = activePhase?.slamDamage ?? bossDef.baseSlamDamage;
 
@@ -102,7 +122,7 @@ export function stepBossAi(state: GameState, dt: number): void {
     boss.bossSlamCooldown = slamInterval;
 
     const allies = state.units.filter((u) => u.team === 0 && u.hp > 0);
-    const slamCount = pve.bossPhase === 3 ? 2 : 1;
+    const slamCount = activePhase?.slamCount ?? (isFinalPhase ? 2 : 1);
     for (let s = 0; s < slamCount; s++) {
       let targetX = boss.x + (s === 1 ? (nextHazardRandom(state) < 0.5 ? -90 : 90) : 0);
       let targetY = Math.min(340, boss.y + 70 + s * 35);
@@ -123,9 +143,9 @@ export function stepBossAi(state: GameState, dt: number): void {
         phase: 'telegraph',
         x: targetX,
         y: targetY,
-        radius: pve.bossPhase === 3 ? 80 : 74,
-        width: pve.bossPhase === 3 ? 160 : 148,
-        height: pve.bossPhase === 3 ? 160 : 148,
+        radius: isFinalPhase ? 80 : 74,
+        width: isFinalPhase ? 160 : 148,
+        height: isFinalPhase ? 160 : 148,
         remaining: 1.8,
         duration: 1.8,
         tickTimer: 0,
@@ -134,17 +154,37 @@ export function stepBossAi(state: GameState, dt: number): void {
     }
   }
 
-  // Phase 3 : invocation continue de quelques sbires toutes les 3 secondes
-  if (pve.bossPhase === 3) {
-    boss.bossMinionSpawnTimer = (boss.bossMinionSpawnTimer ?? 3.0) - dt;
+  // Phase finale (Enragée) : invocation continue de sbires
+  if (isFinalPhase) {
+    const minionInterval = bossDef.enragedMinionIntervalSec ?? 3.0;
+    const minionCount = bossDef.enragedMinionCount ?? 2;
+    const scatter = Boolean(bossDef.enragedScatterAcrossMap);
+    boss.bossMinionSpawnTimer = (boss.bossMinionSpawnTimer ?? minionInterval) - dt;
     if (boss.bossMinionSpawnTimer <= 0) {
-      boss.bossMinionSpawnTimer = 3.0;
+      boss.bossMinionSpawnTimer = minionInterval;
       const aliveEnemies = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
       if (aliveEnemies < 14) {
-        const defId = nextHazardRandom(state) < 0.6 ? 'goblin_scout' : 'goblin_spear';
-        spawnPhaseMinions(state, boss, [
-          { defId, lane: 'both', count: 2 },
-        ]);
+        const pool = bossDef.enragedMinionPool;
+        if (pool && pool.length > 0) {
+          for (let m = 0; m < minionCount; m++) {
+            const pickedDef =
+              pool[Math.floor(nextHazardRandom(state) * pool.length) % pool.length]!;
+            spawnPhaseMinions(
+              state,
+              boss,
+              [{ defId: pickedDef, lane: 'both', count: 1 }],
+              scatter
+            );
+          }
+        } else {
+          const defId = nextHazardRandom(state) < 0.6 ? 'goblin_scout' : 'goblin_spear';
+          spawnPhaseMinions(
+            state,
+            boss,
+            [{ defId, lane: 'both', count: minionCount }],
+            scatter
+          );
+        }
       }
     }
   }

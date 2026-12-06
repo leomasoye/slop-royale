@@ -1193,19 +1193,43 @@ export class UnitSpriteFactory {
     }
 
     if (unit.isBoss) {
-      const phaseColor =
-        unit.bossPhase === 3
-          ? 0xef4444
-          : unit.bossPhase === 2
-            ? 0xf59e0b
-            : 0x22c55e;
-      const pulse = 0.72 + 0.28 * Math.sin(elapsed * 5.2);
-      handle.ultOverlay.visible = true;
-      handle.ultOverlay
-        .ellipse(0, 5, r * 1.45, r * 0.72)
-        .stroke({ color: phaseColor, width: 3.2, alpha: 0.75 * pulse })
-        .circle(0, -r * 0.85, r * 1.28)
-        .stroke({ color: 0xfacc15, width: 2.0, alpha: 0.45 * pulse });
+      if (unit.defId === 'dwarf_king') {
+        const enraged = (unit.bossPhase ?? 1) >= 2;
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * (enraged ? 9.5 : 5.2));
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .ellipse(0, 5, r * (enraged ? 1.62 : 1.45), r * (enraged ? 0.82 : 0.72))
+          .stroke({
+            color: enraged ? 0xef4444 : 0xf59e0b,
+            width: enraged ? 4.0 : 3.2,
+            alpha: 0.82 * pulse,
+          })
+          .circle(0, -r * 0.85, r * (enraged ? 1.4 : 1.28))
+          .stroke({
+            color: enraged ? 0xf97316 : 0x38bdf8,
+            width: enraged ? 2.8 : 2.0,
+            alpha: (enraged ? 0.7 : 0.5) * pulse,
+          });
+        if (enraged) {
+          handle.ultOverlay
+            .circle(0, -r * 0.85, r * 1.56)
+            .stroke({ color: 0xfacc15, width: 1.8, alpha: 0.55 * pulse });
+        }
+      } else {
+        const phaseColor =
+          unit.bossPhase === 3
+            ? 0xef4444
+            : unit.bossPhase === 2
+              ? 0xf59e0b
+              : 0x22c55e;
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * 5.2);
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .ellipse(0, 5, r * 1.45, r * 0.72)
+          .stroke({ color: phaseColor, width: 3.2, alpha: 0.75 * pulse })
+          .circle(0, -r * 0.85, r * 1.28)
+          .stroke({ color: 0xfacc15, width: 2.0, alpha: 0.45 * pulse });
+      }
     }
 
     if (unit.defId === 'viktor' && unit.ultTimer > 0) {

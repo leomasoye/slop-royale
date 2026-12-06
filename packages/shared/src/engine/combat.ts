@@ -7,6 +7,7 @@ import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import type { TargetFilter, TargetLayer } from '../characters/types.js';
 import { getScaledCharacterStats } from '../progression/scaling.js';
+import { getPveStageDef } from '../pve/stages.js';
 import {
   applySlow,
   ensureUnitStats,
@@ -870,6 +871,65 @@ export function stepUnitDash(
   return true;
 }
 
+export function fireBossBallista(
+  state: GameState,
+  boss: UnitState,
+  effDamage: number,
+  volleyCount = 1,
+  damageRatio = 0.9,
+  splashRadius = 64
+): boolean {
+  const enemyTeam: TeamId = boss.team === 0 ? 1 : 0;
+  const candidates = state.units
+    .filter(
+      (u) =>
+        u.team === enemyTeam &&
+        u.hp > 0 &&
+        !isUnitStealthed(u) &&
+        !isUnitFadingOut(u) &&
+        Math.hypot(u.x - boss.x, u.y - boss.y) <= 560
+    )
+    .sort(
+      (a, b) =>
+        b.y - a.y ||
+        Math.hypot(b.x - boss.x, b.y - boss.y) -
+          Math.hypot(a.x - boss.x, a.y - boss.y)
+    );
+
+  if (candidates.length === 0) {
+    return false;
+  }
+
+  for (let i = 0; i < volleyCount; i++) {
+    const tUnit = candidates[i] ?? candidates[0]!;
+    const baseAngle = Math.atan2(tUnit.y - boss.y, tUnit.x - boss.x);
+    const fanOffset =
+      i >= candidates.length ? (i - (volleyCount - 1) / 2) * 0.22 : 0;
+    const shotAngle = baseAngle + fanOffset;
+    const spreadX = i >= candidates.length ? Math.cos(shotAngle) * 26 : 0;
+    const spreadY = i >= candidates.length ? Math.sin(shotAngle) * 26 : 0;
+
+    state.projectiles.push({
+      id: `p_${state.nextEntityId++}`,
+      team: boss.team,
+      sourceKind: 'unit',
+      sourceDefId: boss.defId,
+      style: 'boss_ballista',
+      x: boss.x + Math.cos(shotAngle) * 18,
+      y: boss.y - 24 + Math.sin(shotAngle) * 18,
+      targetX: tUnit.x + spreadX,
+      targetY: tUnit.y + spreadY,
+      targetId: tUnit.id,
+      speed: 340,
+      damage: Math.max(1, Math.round(effDamage * damageRatio)),
+      splashRadius,
+      targetFilter: 'all',
+    });
+  }
+
+  return true;
+}
+
 export function fireBossSpike(
   state: GameState,
   boss: UnitState,
@@ -1155,7 +1215,26 @@ export function stepUnitInRangeAttack(
             def.stats.hitRadius
         );
         if (targetIsAir || distNow > def.stats.range + 6) {
-          fireBossSpike(state, unit, target, effDamage);
+          const bossCfg =
+            state.pveState?.kind === 'boss_raid'
+              ? getPveStageDef(state.pveState.stageId)?.boss
+              : undefined;
+          if (bossCfg?.rangedAttackKind === 'boss_ballista') {
+            const isEnraged =
+              (unit.bossPhase ?? 1) >= (state.pveState?.bossTotalPhases ?? 3);
+            fireBossBallista(
+              state,
+              unit,
+              effDamage,
+              isEnraged
+                ? (bossCfg.ballistaEnragedVolleyCount ?? 3)
+                : (bossCfg.ballistaVolleyCount ?? 1),
+              bossCfg.ballistaDamageRatio ?? 0.9,
+              bossCfg.ballistaSplashRadius ?? 64
+            );
+          } else {
+            fireBossSpike(state, unit, target, effDamage);
+          }
         } else {
           const impactX =
             centerDist > 0.001

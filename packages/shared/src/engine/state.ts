@@ -312,6 +312,10 @@ export function createInitialGameState(
             ? pveStage.baseAssault.baseMaxHp
             : 0,
         bossPhase: 1,
+        bossTotalPhases:
+          pveStage.kind === 'boss_raid' && pveStage.boss
+            ? pveStage.boss.phases.length + 1
+            : 3,
         timeLimitSec: pveStage.timeLimitSec,
         nextWaveIndex: 0,
         nextWaveCountdown:
@@ -402,6 +406,10 @@ export function createInitialGameState(
     initialState.pveState.bossMaxHp = bossUnit.maxHp;
     initialState.pveState.bossPhase = 1;
     bossUnit.bossSlamCooldown = pveStage.boss.baseSlamIntervalSec * 0.65;
+    if (pveStage.boss.rangedAttackKind === 'boss_ballista') {
+      bossUnit.bossSpikeCooldown =
+        (pveStage.boss.ballistaIntervalSec ?? 4.0) * 0.65;
+    }
   }
 
   return initialState;

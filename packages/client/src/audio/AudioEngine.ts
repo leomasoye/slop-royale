@@ -916,6 +916,24 @@ class SlopAudioEngine {
         gain: 0.06,
         pan,
       });
+    } else if (style === 'boss_ballista') {
+      this.playThump({
+        freqStart: jitter(135, 0.06),
+        freqEnd: 46,
+        duration: 0.14,
+        gain: 0.16,
+        pan,
+      });
+      this.playNoiseBurst({
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: jitter(1650, 0.08),
+        freqEnd: 420,
+        q: 1.4,
+        duration: 0.14,
+        gain: 0.11,
+        pan,
+      });
     } else if (style === 'dwarf_bolt') {
       this.playNoiseBurst({
         noise: 'white',

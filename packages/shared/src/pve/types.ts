@@ -25,6 +25,10 @@ export interface PveBossPhaseTrigger {
   slamIntervalSec: number;
   slamDamage: number;
   spawns: readonly PveWaveSpawn[];
+  scatterAcrossMap?: boolean;
+  slamCount?: number;
+  damageMultiplier?: number;
+  attackSpeedMultiplier?: number;
 }
 
 export interface PveBossDef {
@@ -34,6 +38,17 @@ export interface PveBossDef {
   baseSlamIntervalSec: number;
   baseSlamDamage: number;
   phases: readonly PveBossPhaseTrigger[];
+  rangedAttackKind?: 'boss_spike' | 'boss_ballista';
+  ballistaIntervalSec?: number;
+  ballistaEnragedIntervalSec?: number;
+  ballistaVolleyCount?: number;
+  ballistaEnragedVolleyCount?: number;
+  ballistaDamageRatio?: number;
+  ballistaSplashRadius?: number;
+  enragedMinionPool?: readonly string[];
+  enragedMinionIntervalSec?: number;
+  enragedMinionCount?: number;
+  enragedScatterAcrossMap?: boolean;
 }
 
 export interface PveBaseAssaultDefenseWave {
@@ -121,6 +136,7 @@ export interface PveState {
   bossHp: number;
   bossMaxHp: number;
   bossPhase: 1 | 2 | 3;
+  bossTotalPhases?: number;
   timeLimitSec: number;
   nextWaveIndex: number;
   nextWaveCountdown: number;

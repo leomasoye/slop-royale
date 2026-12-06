@@ -120,7 +120,8 @@ export interface ProjectileState {
     | 'elza_frost'
     | 'goblin_spear'
     | 'dwarf_bolt'
-    | 'boss_spike';
+    | 'boss_spike'
+    | 'boss_ballista';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;

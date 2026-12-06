@@ -1607,6 +1607,37 @@ export class VfxLayer {
         this.projectilesGfx
           .circle(proj.x + dx * 5, proj.y + dy * 5, 3.8)
           .fill({ color: 0xfef08a });
+      } else if (proj.style === 'boss_ballista') {
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 44, proj.y - dy * 44)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xf97316, width: 12, alpha: 0.48 });
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 30, proj.y - dy * 30)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xfacc15, width: 5, alpha: 0.85 });
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 22, proj.y - dy * 22)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x78350f, width: 4.8 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 18,
+            proj.y + dy * 18,
+            proj.x - dx * 8 + nx * 9.5,
+            proj.y - dy * 8 + ny * 9.5,
+            proj.x - dx * 3,
+            proj.y - dy * 3,
+            proj.x - dx * 8 - nx * 9.5,
+            proj.y - dy * 8 - ny * 9.5,
+          ])
+          .fill({ color: 0x38bdf8 })
+          .stroke({ color: INK, width: 2.8 });
+        this.projectilesGfx
+          .circle(proj.x + dx * 6, proj.y + dy * 6, 4.2)
+          .fill({ color: 0xfef08a });
       } else if (proj.style === 'goblin_spear') {
         const nx = -dy;
         const ny = dx;

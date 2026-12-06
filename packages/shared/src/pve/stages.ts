@@ -24,7 +24,7 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     unlockRequiresStageId: 'goblin_glade_5',
     plannedStageCount: 7,
     upcomingSummary:
-      'Niveaux 4 à 7 à venir : Boss Niv. 4 « Roi des Nains » & Boss Niv. 7 « Golem aux Cristaux »',
+      'Niveaux 5 à 7 à venir : Assauts des Profondeurs & Boss Niv. 7 « Golem aux Cristaux »',
   },
 ] as const;
 
@@ -392,35 +392,35 @@ export const PVE_STAGES: readonly PveStageDef[] = [
       baseDamage: 85,
       baseRange: 230,
       baseAttackInterval: 0.95,
-      initialSpawnDelaySec: 4,
-      spawnIntervalSec: 13,
+      initialSpawnDelaySec: 4.5,
+      spawnIntervalSec: 16,
       garrisonCycle: [
         {
           spawns: [
-            { defId: 'dwarf_warrior', lane: 'center', count: 2, intervalSec: 1.4 },
+            { defId: 'dwarf_warrior', lane: 'center', count: 1, intervalSec: 1.4 },
           ],
         },
         {
           spawns: [
             { defId: 'dwarf_warrior', lane: 'left', count: 1, intervalSec: 1.2 },
-            { defId: 'dwarf_crossbow', lane: 'right', count: 2, intervalSec: 1.5 },
+            { defId: 'dwarf_crossbow', lane: 'right', count: 1, intervalSec: 1.5 },
           ],
         },
         {
           spawns: [
             {
               defId: 'dwarf_warrior',
-              lane: 'both',
-              count: 2,
+              lane: 'right',
+              count: 1,
               intervalSec: 1.3,
-              statMultiplier: 1.06,
+              statMultiplier: 1.05,
             },
             {
               defId: 'dwarf_crossbow',
-              lane: 'center',
+              lane: 'left',
               count: 1,
-              intervalSec: 1.2,
-              statMultiplier: 1.06,
+              intervalSec: 1.3,
+              statMultiplier: 1.05,
             },
           ],
         },
@@ -431,7 +431,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
           bannerTitle: 'LA GARNISON NAINE CONTRE-ATTAQUE !',
           spawns: [
             { defId: 'dwarf_warrior', lane: 'both', count: 2, intervalSec: 1.1 },
-            { defId: 'dwarf_crossbow', lane: 'both', count: 2, intervalSec: 1.2 },
+            { defId: 'dwarf_crossbow', lane: 'center', count: 1, intervalSec: 1.2 },
           ],
         },
         {
@@ -441,16 +441,16 @@ export const PVE_STAGES: readonly PveStageDef[] = [
             {
               defId: 'dwarf_warrior',
               lane: 'both',
-              count: 3,
+              count: 2,
               intervalSec: 1.0,
-              statMultiplier: 1.08,
+              statMultiplier: 1.06,
             },
             {
               defId: 'dwarf_crossbow',
-              lane: 'both',
-              count: 2,
+              lane: 'center',
+              count: 1,
               intervalSec: 1.1,
-              statMultiplier: 1.08,
+              statMultiplier: 1.06,
             },
           ],
         },
@@ -539,6 +539,70 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     repeatRewards: {
       royalGold: 64,
       xp: 36,
+    },
+  },
+  {
+    id: 'crystal_cavern_4',
+    chapterId: 'crystal_cavern',
+    order: 4,
+    title: '4. Tholkrim, Roi des Nains',
+    description:
+      'Affrontez Tholkrim, Roi des Nains (2 phases) ! Esquivez sa baliste destructrice visant vos troupes reculées, encaissez son marteau massif et survivez à sa rage à 50 % PV.',
+    kind: 'boss_raid',
+    arenaId: 'crystal_cavern',
+    timeLimitSec: 120,
+    recommendedLevel: 7,
+    enemyPreviewIds: [
+      'dwarf_king',
+      'dwarf_warrior',
+      'dwarf_crossbow',
+      'dwarf_berserker',
+    ],
+    boss: {
+      defId: 'dwarf_king',
+      name: 'Tholkrim, Roi des Nains',
+      statMultiplier: 1,
+      baseSlamIntervalSec: 8.5,
+      baseSlamDamage: 200,
+      rangedAttackKind: 'boss_ballista',
+      ballistaIntervalSec: 4.0,
+      ballistaEnragedIntervalSec: 2.3,
+      ballistaVolleyCount: 1,
+      ballistaEnragedVolleyCount: 3,
+      ballistaDamageRatio: 0.9,
+      ballistaSplashRadius: 64,
+      enragedMinionPool: ['dwarf_warrior', 'dwarf_crossbow', 'dwarf_berserker'],
+      enragedMinionIntervalSec: 3.4,
+      enragedMinionCount: 2,
+      enragedScatterAcrossMap: true,
+      phases: [
+        {
+          phase: 2,
+          hpThresholdRatio: 0.5,
+          bannerTitle: 'RAGE DU ROI THOLKRIM !',
+          slamIntervalSec: 4.5,
+          slamDamage: 340,
+          slamCount: 2,
+          damageMultiplier: 1.65,
+          attackSpeedMultiplier: 1.75,
+          scatterAcrossMap: true,
+          spawns: [
+            { defId: 'dwarf_warrior', lane: 'both', count: 2, intervalSec: 0.8 },
+            { defId: 'dwarf_crossbow', lane: 'both', count: 2, intervalSec: 0.8 },
+            { defId: 'dwarf_berserker', lane: 'both', count: 2, intervalSec: 0.7 },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 460,
+      transcendentCrystals: 14,
+      xp: 220,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 80,
+      xp: 45,
     },
   },
 ] as const;

@@ -16,17 +16,18 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 5 Goblin Glade stages and 3 Crystal Cavern stages with sequential unlock gated on World 1 completion', () => {
+  it('defines 5 Goblin Glade stages and 4 Crystal Cavern stages with sequential unlock gated on World 1 completion', () => {
     expect(PVE_CHAPTERS).toHaveLength(2);
-    expect(PVE_STAGES).toHaveLength(8);
+    expect(PVE_STAGES).toHaveLength(9);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     expect(world1).toHaveLength(5);
     expect(world1.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
     expect(world1[4]?.kind).toBe('boss_raid');
-    expect(world2).toHaveLength(3);
-    expect(world2.map((s) => s.order)).toEqual([1, 2, 3]);
+    expect(world2).toHaveLength(4);
+    expect(world2.map((s) => s.order)).toEqual([1, 2, 3, 4]);
     expect(world2[1]?.kind).toBe('base_assault');
+    expect(world2[3]?.kind).toBe('boss_raid');
 
     for (let i = 1; i < world1.length; i++) {
       const prev = world1[i - 1]!;
@@ -368,6 +369,8 @@ describe('PvE campaign, wave defense & boss raid', () => {
     }
     const golem = state.units.find((u) => u.defId === 'crystal_golem');
     expect(golem).toBeDefined();
+    expect(golem!.maxHp).toBeGreaterThanOrEqual(3225);
+    expect(getCharacterDef('crystal_golem_mite').stats.hp).toBeGreaterThanOrEqual(930);
 
     // Kill all non-golem enemies, then kill the golem and advance past all waves
     state.pveState!.nextWaveIndex = state.pveState!.totalWaves;
@@ -384,6 +387,60 @@ describe('PvE campaign, wave defense & boss raid', () => {
 
     // Kill the 2 mites -> now victory triggers
     for (const m of mites) m.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+  });
+
+  it('runs Boss Tholkrim (crystal_cavern_4) with 2 phases, backline AoE ballista, enraged volley/damage, and scattered dwarves', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'crystal_cavern_4',
+      shuffle: false,
+    });
+    expect(state.pveState?.kind).toBe('boss_raid');
+    expect(state.pveState?.bossTotalPhases).toBe(2);
+    const boss = state.units.find((u) => u.isBoss)!;
+    expect(boss.defId).toBe('dwarf_king');
+    expect(boss.maxHp).toBe(10500);
+
+    // Deploy a frontline tank (Aleix) and a backline ranged unit (Tagi)
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', 270, 520)).toBe(true);
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'tagi', 270, 680)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+
+    const tagi = state.units.find((u) => u.defId === 'tagi')!;
+    // Advance until ballista fires: it should target the backline troop (tagi) with splashRadius 64
+    let ballistaShot = state.projectiles.find((p) => p.style === 'boss_ballista');
+    for (let i = 0; i < 60 && !ballistaShot; i++) {
+      stepSimulation(state, 0.05);
+      ballistaShot = state.projectiles.find((p) => p.style === 'boss_ballista');
+    }
+    expect(ballistaShot).toBeDefined();
+    expect(ballistaShot!.targetId).toBe(tagi.id);
+    expect(ballistaShot!.splashRadius).toBe(64);
+
+    // Drop Tholkrim to <= 50% HP -> Phase 2 (Enraged!)
+    boss.hp = Math.floor(boss.maxHp * 0.45);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(2);
+    expect(state.pveState?.waveBannerTitle).toContain('RAGE');
+    const dwarves = state.units.filter((u) => u.team === 1 && !u.isBoss);
+    expect(dwarves.length).toBeGreaterThanOrEqual(6);
+    expect(dwarves.some((u) => u.defId === 'dwarf_berserker')).toBe(true);
+
+    // In Phase 2, ballista fires 3 bolts in a volley
+    state.projectiles = [];
+    boss.bossSpikeCooldown = 0.01;
+    stepSimulation(state, 0.05);
+    const enragedBolts = state.projectiles.filter((p) => p.style === 'boss_ballista');
+    expect(enragedBolts).toHaveLength(3);
+
+    // Defeat Tholkrim -> victory
+    boss.hp = 0;
     stepSimulation(state, 0.05);
     expect(state.status).toBe('finished');
     expect(state.winner).toBe(0);

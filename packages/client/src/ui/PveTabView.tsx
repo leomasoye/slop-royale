@@ -249,7 +249,7 @@ export function PveTabView({
           <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#A09B8C]">
             <span>
               {isCrystalCavern
-                ? 'Sans pont ni rivière · 3 premiers niveaux'
+                ? 'Sans pont ni rivière · 4/7 niveaux disponibles'
                 : 'Niveaux de cartes actifs (sans plafond)'}
             </span>
             <span className="tabular-nums text-[#C8AA6E] font-semibold">

@@ -2,9 +2,11 @@ import { FX_EVENT_TTL } from '../constants.js';
 import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import { getScaledCharacterStats } from '../progression/scaling.js';
+import { getPveStageDef } from '../pve/stages.js';
 import {
   acquireHealTarget,
   acquireUnitTarget,
+  fireBossBallista,
   fireBossSpike,
   stepProjectiles,
   stepTowers,
@@ -97,6 +99,10 @@ export function stepSimulation(state: GameState, dt: number): void {
   const isWaveDefense = state.pveState?.kind === 'wave_defense';
   const bridgeExitY =
     arenaDef.riverKind === 'none' ? 155 : arenaDef.riverYMin - 16;
+  const bossCfg =
+    state.pveState?.kind === 'boss_raid'
+      ? getPveStageDef(state.pveState.stageId)?.boss
+      : undefined;
 
   // 3. Ciblage, combat et déplacement des unités
   for (const unit of state.units) {
@@ -162,24 +168,31 @@ export function stepSimulation(state: GameState, dt: number): void {
     const drogonUlt = isUnitDrogonInferno(unit);
     const unitSlowMult = unit.slowTimer > 0 ? unit.slowFactor : 1;
     const slowMult = unitSlowMult * arenaSlowMult;
-    const atkSpeedMult = leoyUlt
-      ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
-      : drogonUlt
+    const activeBossPhaseCfg = unit.isBoss
+      ? bossCfg?.phases.find((p) => p.phase === (unit.bossPhase ?? 1))
+      : undefined;
+    const bossAtkSpeedMult = activeBossPhaseCfg?.attackSpeedMultiplier ?? 1;
+    const atkSpeedMult =
+      (leoyUlt
         ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
-        : 1;
+        : drogonUlt
+          ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
+          : 1) * bossAtkSpeedMult;
     const effAttackInterval = def.stats.attackInterval / (atkSpeedMult * slowMult);
     const effAttackWindup =
-      def.stats.attackWindup / ((leoyUlt || drogonUlt ? atkSpeedMult : 1) * slowMult);
+      def.stats.attackWindup /
+      (((leoyUlt || drogonUlt ? atkSpeedMult : bossAtkSpeedMult) || 1) * slowMult);
     const effMoveSpeed =
       def.stats.moveSpeed *
       (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1) *
       slowMult;
     const bossPhaseDmgMult = unit.isBoss
-      ? unit.bossPhase === 3
-        ? 1.55
-        : unit.bossPhase === 2
-          ? 1.25
-          : 1
+      ? (activeBossPhaseCfg?.damageMultiplier ??
+        (unit.bossPhase === 3
+          ? 1.55
+          : unit.bossPhase === 2
+            ? 1.25
+            : 1))
       : 1;
     const baseDamage = Math.round(
       scaled.damage * (unit.pveStatMult ?? 1) * bossPhaseDmgMult
@@ -240,9 +253,35 @@ export function stepSimulation(state: GameState, dt: number): void {
         triggerAntonnLightning(state, unit, target);
       }
 
+      // Baliste destructrice du Roi des Nains : vise les troupes reculées avec dégâts de zone
+      if (
+        unit.isBoss &&
+        bossCfg?.rangedAttackKind === 'boss_ballista' &&
+        (unit.bossSpikeCooldown ?? 0) <= 0
+      ) {
+        const isEnraged =
+          (unit.bossPhase ?? 1) >= (state.pveState?.bossTotalPhases ?? 3);
+        const fired = fireBossBallista(
+          state,
+          unit,
+          effDamage,
+          isEnraged
+            ? (bossCfg.ballistaEnragedVolleyCount ?? 3)
+            : (bossCfg.ballistaVolleyCount ?? 1),
+          bossCfg.ballistaDamageRatio ?? 0.9,
+          bossCfg.ballistaSplashRadius ?? 64
+        );
+        if (fired) {
+          unit.bossSpikeCooldown = isEnraged
+            ? (bossCfg.ballistaEnragedIntervalSec ?? 2.3)
+            : (bossCfg.ballistaIntervalSec ?? 4.0);
+        }
+      }
+
       // À partir de la phase 2, le Boss tire aussi ses piques en même temps que ses attaques au corps-à-corps
       if (
         unit.isBoss &&
+        bossCfg?.rangedAttackKind !== 'boss_ballista' &&
         (unit.bossPhase ?? 1) >= 2 &&
         !bossTargetIsAir &&
         !target.isTower &&
@@ -273,6 +312,29 @@ export function stepSimulation(state: GameState, dt: number): void {
     // Hors de portée : annule un windup interrompu et marche vers la cible
     if (
       unit.isBoss &&
+      bossCfg?.rangedAttackKind === 'boss_ballista' &&
+      (unit.bossSpikeCooldown ?? 0) <= 0
+    ) {
+      const isEnraged =
+        (unit.bossPhase ?? 1) >= (state.pveState?.bossTotalPhases ?? 3);
+      const fired = fireBossBallista(
+        state,
+        unit,
+        effDamage,
+        isEnraged
+          ? (bossCfg.ballistaEnragedVolleyCount ?? 3)
+          : (bossCfg.ballistaVolleyCount ?? 1),
+        bossCfg.ballistaDamageRatio ?? 0.9,
+        bossCfg.ballistaSplashRadius ?? 64
+      );
+      if (fired) {
+        unit.bossSpikeCooldown = isEnraged
+          ? (bossCfg.ballistaEnragedIntervalSec ?? 2.3)
+          : (bossCfg.ballistaIntervalSec ?? 4.0);
+      }
+    } else if (
+      unit.isBoss &&
+      bossCfg?.rangedAttackKind !== 'boss_ballista' &&
       !target.isTower &&
       target.id !== 'rally_point' &&
       target.id !== 'retreat_north' &&
