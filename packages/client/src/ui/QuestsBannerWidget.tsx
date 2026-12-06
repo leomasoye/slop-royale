@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { QuestsResponse } from '@slop-royale/shared';
+import { DAILY_QUEST_COUNT, type QuestsResponse } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { fetchQuestsApi } from '../net/questsApi';
@@ -32,7 +32,7 @@ export function QuestsBannerWidget({ onOpenQuests }: QuestsBannerWidgetProps) {
     : 0;
   const dailyTotal = questsData
     ? questsData.quests.filter((q) => q.category === 'daily').length
-    : 4;
+    : DAILY_QUEST_COUNT;
   const milestoneDone = questsData
     ? questsData.quests.filter((q) => q.category === 'milestone' && q.completed).length
     : 0;

@@ -26,6 +26,7 @@ import {
   type MatchRewardPayload,
   type PlayerCardState,
   type PlayerChestState,
+  type PlayerMatchStats,
   type RoomMode,
   type TeamId,
 } from '@slop-royale/shared';
@@ -825,6 +826,8 @@ export interface FinalizeMatchInput {
   winner: TeamId | 'draw';
   durationSec: number;
   levelCapApplied?: number | null;
+  p0Stats?: PlayerMatchStats | null;
+  p1Stats?: PlayerMatchStats | null;
   now?: number;
 }
 
@@ -1208,6 +1211,7 @@ export async function finalizeMatch(
         userId: p.user.id,
         mode: input.mode as 'ranked' | 'quick',
         outcome: p.outcome,
+        stats: p.team === 0 ? input.p0Stats : input.p1Stats,
         now: nowMs,
       });
     } catch {

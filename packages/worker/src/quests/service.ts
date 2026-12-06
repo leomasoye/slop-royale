@@ -1,12 +1,18 @@
 import {
+  DAILY_BONUS_CHEST_TIER,
+  DAILY_QUEST_COUNT,
   PVE_STAGES,
-  QUEST_REGISTRY,
+  STARTER_CARD_IDS,
+  computeDailyQuestDelta,
+  generateDailyQuests,
+  getMilestoneQuests,
   getPlayerLevelFromXp,
   getQuestDef,
-  isDifficultyAtLeast,
   type BotDifficulty,
   type MatchOutcome,
+  type PlayerCardState,
   type PlayerChestState,
+  type PlayerMatchStats,
   type QuestClaimResponse,
   type QuestView,
   type QuestsResponse,
@@ -185,6 +191,33 @@ async function loadPveProgressSafe(
   }
 }
 
+function getUtcDayStartMs(nowMs: number): number {
+  const d = new Date(nowMs);
+  return Date.UTC(
+    d.getUTCFullYear(),
+    d.getUTCMonth(),
+    d.getUTCDate(),
+    0,
+    0,
+    0,
+    0
+  );
+}
+
+function getEligibleDailyCardIds(
+  cards: readonly PlayerCardState[],
+  nowMs: number
+): string[] {
+  const dayStartMs = getUtcDayStartMs(nowMs);
+  const eligible = new Set<string>(STARTER_CARD_IDS);
+  for (const card of cards) {
+    if (card.unlockedAt < dayStartMs) {
+      eligible.add(card.cardId);
+    }
+  }
+  return Array.from(eligible);
+}
+
 export async function getPlayerQuests(
   db: D1Database,
   userId: string | null,
@@ -194,7 +227,9 @@ export async function getPlayerQuests(
   const dailyResetAt = getNextUtcMidnightMs(nowMs);
 
   if (!userId) {
-    const quests: QuestView[] = QUEST_REGISTRY.map((q) => ({
+    const dailyDefs = generateDailyQuests(periodDate, null, STARTER_CARD_IDS);
+    const defs = [...dailyDefs, ...getMilestoneQuests()];
+    const quests: QuestView[] = defs.map((q) => ({
       ...q,
       periodKey: q.category === 'daily' ? periodDate : 'permanent',
       progress: 0,
@@ -207,6 +242,12 @@ export async function getPlayerQuests(
       dailyResetAt,
       periodDate,
       claimableCount: 0,
+      dailyBonus: {
+        claimedCount: 0,
+        requiredCount: DAILY_QUEST_COUNT,
+        chestTier: DAILY_BONUS_CHEST_TIER,
+        granted: false,
+      },
       quests,
     };
   }
@@ -254,7 +295,11 @@ export async function getPlayerQuests(
   const bestTrophies = userRow?.best_trophies ?? 0;
   const playerLevel = userRow?.level ?? 1;
 
-  const quests: QuestView[] = QUEST_REGISTRY.map((q) => {
+  const eligibleCardIds = getEligibleDailyCardIds(cards, nowMs);
+  const dailyDefs = generateDailyQuests(periodDate, userId, eligibleCardIds);
+  const defs = [...dailyDefs, ...getMilestoneQuests()];
+
+  const quests: QuestView[] = defs.map((q) => {
     const periodKey = q.category === 'daily' ? periodDate : 'permanent';
     let rawProgress = 0;
 
@@ -302,11 +347,20 @@ export async function getPlayerQuests(
   });
 
   const claimableCount = quests.filter((q) => q.completed && !q.claimed).length;
+  const claimedDailyCount = quests.filter(
+    (q) => q.category === 'daily' && q.claimed
+  ).length;
 
   return {
     dailyResetAt,
     periodDate,
     claimableCount,
+    dailyBonus: {
+      claimedCount: claimedDailyCount,
+      requiredCount: DAILY_QUEST_COUNT,
+      chestTier: DAILY_BONUS_CHEST_TIER,
+      granted: claimedDailyCount >= DAILY_QUEST_COUNT,
+    },
     quests,
   };
 }
@@ -316,6 +370,7 @@ export interface RecordMatchQuestInput {
   mode: 'solo' | 'quick' | 'ranked' | 'pve';
   outcome: MatchOutcome;
   botDifficulty?: BotDifficulty;
+  stats?: PlayerMatchStats | null;
   now?: number;
 }
 
@@ -326,35 +381,28 @@ export async function recordMatchQuestProgress(
   const nowMs = input.now ?? Date.now();
   const periodDate = getUtcDateString(nowMs);
 
-  const questIdsToIncrement: string[] = ['daily_play_3_matches'];
+  const [cards, existingRows] = await Promise.all([
+    loadPlayerCards(db, input.userId),
+    loadQuestProgressRows(db, input.userId, periodDate),
+  ]);
 
-  if (input.outcome === 'victory') {
-    questIdsToIncrement.push('daily_win_2_matches');
-    if (
-      input.mode === 'solo' &&
-      input.botDifficulty &&
-      isDifficultyAtLeast(input.botDifficulty, 'normal')
-    ) {
-      questIdsToIncrement.push('daily_win_vs_knight_plus');
-    }
-  }
-
-  if (input.mode !== 'solo') {
-    questIdsToIncrement.push('daily_pve_or_online');
-  }
-
-  const existingRows = await loadQuestProgressRows(db, input.userId, periodDate);
+  const eligibleCardIds = getEligibleDailyCardIds(cards, nowMs);
+  const dailyDefs = generateDailyQuests(
+    periodDate,
+    input.userId,
+    eligibleCardIds
+  );
   const existingMap = new Map(existingRows.map((r) => [r.quest_id, r.progress]));
 
   const statements: D1PreparedStatement[] = [];
-  for (const questId of questIdsToIncrement) {
-    const def = getQuestDef(questId);
-    if (!def) continue;
-    const current = existingMap.get(questId) ?? 0;
+  for (const def of dailyDefs) {
+    const delta = computeDailyQuestDelta(def, input);
+    if (delta <= 0) continue;
+    const current = existingMap.get(def.id) ?? 0;
     if (current >= def.target) continue;
-    const nextProgress = Math.min(def.target, current + 1);
+    const nextProgress = Math.min(def.target, current + delta);
 
-    if (existingMap.has(questId)) {
+    if (existingMap.has(def.id)) {
       statements.push(
         db
           .prepare(
@@ -362,7 +410,7 @@ export async function recordMatchQuestProgress(
              SET progress = ?, updated_at = ?
              WHERE user_id = ? AND quest_id = ? AND period_key = ?`
           )
-          .bind(nextProgress, nowMs, input.userId, questId, periodDate)
+          .bind(nextProgress, nowMs, input.userId, def.id, periodDate)
       );
     } else {
       statements.push(
@@ -371,7 +419,7 @@ export async function recordMatchQuestProgress(
             `INSERT INTO player_quest_progress (user_id, quest_id, period_key, progress, updated_at)
              VALUES (?, ?, ?, ?, ?)`
           )
-          .bind(input.userId, questId, periodDate, nextProgress, nowMs)
+          .bind(input.userId, def.id, periodDate, nextProgress, nowMs)
       );
     }
   }
@@ -438,16 +486,16 @@ export async function claimQuestReward(
     return { ok: false, status: 404, error: 'Profil introuvable.' };
   }
 
-  const nextGold = userRow.royal_gold + def.reward.royalGold;
+  const nextGold = userRow.royal_gold + targetQuest.reward.royalGold;
   const nextCrystals =
-    userRow.transcendent_crystals + def.reward.transcendentCrystals;
-  const nextXp = userRow.xp + def.reward.xp;
+    userRow.transcendent_crystals + targetQuest.reward.transcendentCrystals;
+  const nextXp = userRow.xp + targetQuest.reward.xp;
   const nextLevel = getPlayerLevelFromXp(nextXp);
   const idempotencyKey = `quest-claim:${userId}:${questId}:${targetQuest.periodKey}`;
   const payloadJson = JSON.stringify({
     questId,
     periodKey: targetQuest.periodKey,
-    reward: def.reward,
+    reward: targetQuest.reward,
   });
 
   const batch: D1PreparedStatement[] = [
@@ -466,9 +514,9 @@ export async function claimQuestReward(
       .bind(
         idempotencyKey,
         userId,
-        def.reward.royalGold,
-        def.reward.transcendentCrystals,
-        def.reward.xp,
+        targetQuest.reward.royalGold,
+        targetQuest.reward.transcendentCrystals,
+        targetQuest.reward.xp,
         payloadJson,
         nowMs
       ),
@@ -500,11 +548,11 @@ export async function claimQuestReward(
   }
 
   let grantedChest: PlayerChestState | null = null;
-  if (def.reward.chestTier) {
+  if (targetQuest.reward.chestTier) {
     const chestRes = await grantChest(
       db,
       userId,
-      def.reward.chestTier,
+      targetQuest.reward.chestTier,
       `quest:${questId}`,
       `quest-chest:${userId}:${questId}:${targetQuest.periodKey}`,
       nowMs
@@ -514,12 +562,30 @@ export async function claimQuestReward(
     }
   }
 
+  let grantedDailyBonusChest: PlayerChestState | null = null;
+  if (
+    targetQuest.category === 'daily' &&
+    questsBefore.dailyBonus.claimedCount + 1 >= DAILY_QUEST_COUNT
+  ) {
+    const bonusRes = await grantChest(
+      db,
+      userId,
+      DAILY_BONUS_CHEST_TIER,
+      'daily_quests_bonus',
+      `daily-quest-bonus-chest:${userId}:${targetQuest.periodKey}`,
+      nowMs
+    );
+    if (bonusRes.granted && bonusRes.chest) {
+      grantedDailyBonusChest = bonusRes.chest;
+    }
+  }
+
   let grantedSkinId: string | null = null;
-  if (def.reward.skinId) {
+  if (targetQuest.reward.skinId) {
     const skinRes = await grantPlayerSkin(
       db,
       userId,
-      def.reward.skinId,
+      targetQuest.reward.skinId,
       `quest:${questId}`,
       `quest-skin:${userId}:${questId}:${targetQuest.periodKey}`,
       nowMs
@@ -552,8 +618,9 @@ export async function claimQuestReward(
       profile,
       questId,
       periodKey: targetQuest.periodKey,
-      reward: def.reward,
+      reward: targetQuest.reward,
       grantedChest,
+      grantedDailyBonusChest,
       grantedMilestoneChests,
       grantedSkinId,
       leveledUpPlayer: nextLevel > userRow.level,

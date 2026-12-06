@@ -190,7 +190,9 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
     setError(null);
     try {
       const res = await claimQuestApi(questId);
-      audioEngine.playChestOpen(res.grantedChest?.tier ?? 'gold');
+      audioEngine.playChestOpen(
+        res.grantedDailyBonusChest?.tier ?? res.grantedChest?.tier ?? 'gold'
+      );
       setData(res.quests);
       setLastClaim(res);
       await refreshProfile();
@@ -204,9 +206,11 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
   };
 
   const dailyQuests = (data?.quests ?? []).filter((q) => q.category === 'daily');
+  const activeDailyQuests = dailyQuests.filter((q) => !q.claimed);
   const milestoneQuests = (data?.quests ?? []).filter(
     (q) => q.category === 'milestone'
   );
+  const activeMilestoneQuests = milestoneQuests.filter((q) => !q.claimed);
 
   return (
     <div className="space-y-3.5">
@@ -260,6 +264,9 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
             {lastClaim.grantedChest
               ? ` · ${CHEST_TIER_LABELS[lastClaim.grantedChest.tier]} ajouté à ta réserve !`
               : ''}
+            {lastClaim.grantedDailyBonusChest
+              ? ` · Bonus 3/3 : ${CHEST_TIER_LABELS[lastClaim.grantedDailyBonusChest.tier]} ajouté à ta réserve !`
+              : ''}
           </p>
         </div>
       )}
@@ -289,16 +296,78 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
               </span>
             </div>
 
-            <div className="space-y-2">
-              {dailyQuests.map((q) => (
-                <QuestCard
-                  key={q.id}
-                  quest={q}
-                  claimingId={claimingId}
-                  onClaim={(id) => void handleClaim(id)}
+            {/* Barre Bonus 3/3 -> Coffre d'Argent */}
+            <div
+              className={[
+                'rounded-xl px-3 py-2 border flex items-center justify-between gap-3',
+                data.dailyBonus.granted
+                  ? 'bg-[#0A1F1D]/90 border-[#4ADE80]/70'
+                  : 'bg-[#091428]/90 border-[#C8AA6E]/55',
+              ].join(' ')}
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <ChestIcon
+                  tier={data.dailyBonus.chestTier}
+                  className="w-6 h-6 shrink-0"
                 />
-              ))}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-royal font-black uppercase">
+                    <span
+                      className={
+                        data.dailyBonus.granted
+                          ? 'text-[#4ADE80]'
+                          : 'text-[#FAF0D7]'
+                      }
+                    >
+                      {data.dailyBonus.granted
+                        ? "Coffre d'Argent offert ✓"
+                        : "Bonus 3/3 · Coffre d'Argent"}
+                    </span>
+                    <span className="text-[#FACC15] tabular-nums shrink-0">
+                      {data.dailyBonus.claimedCount}/{data.dailyBonus.requiredCount}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {Array.from({ length: data.dailyBonus.requiredCount }).map(
+                      (_, idx) => {
+                        const filled = idx < data.dailyBonus.claimedCount;
+                        return (
+                          <div
+                            key={idx}
+                            className={[
+                              'h-1.5 rounded-full transition-all',
+                              filled
+                                ? data.dailyBonus.granted
+                                  ? 'bg-[#4ADE80]'
+                                  : 'bg-[#FACC15]'
+                                : 'bg-[#050B16] border border-[#785A28]/60',
+                            ].join(' ')}
+                          />
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
+
+            {activeDailyQuests.length === 0 ? (
+              <div className="rounded-xl bg-[#091428]/70 border border-[#4ADE80]/40 px-3 py-3 text-center text-xs text-[#A09B8C]">
+                Toutes tes quêtes du jour sont terminées ! Ton Coffre d&apos;Argent est
+                dans ta réserve — reviens après le reset pour 3 nouvelles missions.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {activeDailyQuests.map((q) => (
+                  <QuestCard
+                    key={q.id}
+                    quest={q}
+                    claimingId={claimingId}
+                    onClaim={(id) => void handleClaim(id)}
+                  />
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Exploits Permanents */}
@@ -313,16 +382,22 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
               </span>
             </div>
 
-            <div className="space-y-2">
-              {milestoneQuests.map((q) => (
-                <QuestCard
-                  key={q.id}
-                  quest={q}
-                  claimingId={claimingId}
-                  onClaim={(id) => void handleClaim(id)}
-                />
-              ))}
-            </div>
+            {activeMilestoneQuests.length === 0 ? (
+              <div className="rounded-xl bg-[#091428]/70 border border-[#FACC15]/40 px-3 py-3 text-center text-xs text-[#A09B8C]">
+                Tous les exploits permanents sont terminés !
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {activeMilestoneQuests.map((q) => (
+                  <QuestCard
+                    key={q.id}
+                    quest={q}
+                    claimingId={claimingId}
+                    onClaim={(id) => void handleClaim(id)}
+                  />
+                ))}
+              </div>
+            )}
           </section>
         </>
       )}

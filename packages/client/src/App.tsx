@@ -401,6 +401,7 @@ export default function App() {
       difficulty: localMatch.difficulty,
       outcome,
       durationSec,
+      stats: gameStateRef.current.players[0].stats,
     }).catch(() => {
       // Silent fallback if server is unavailable
     });

@@ -244,6 +244,7 @@ export async function finalizePveStage(
         userId: user.id,
         mode: 'pve',
         outcome: 'defeat',
+        stats: input.finishedState.players[0].stats,
         now: nowMs,
       });
     } catch {
@@ -444,6 +445,7 @@ export async function finalizePveStage(
       userId: user.id,
       mode: 'pve',
       outcome: 'victory',
+      stats: input.finishedState.players[0].stats,
       now: nowMs,
     });
   } catch {

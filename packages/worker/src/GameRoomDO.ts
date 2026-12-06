@@ -344,6 +344,8 @@ export class GameRoomDO extends DurableObject<Env> {
         durationSec: Math.round(finishedState.elapsed),
         levelCapApplied:
           this.room.mode === 'ranked' ? this.cardLevelCap : null,
+        p0Stats: finishedState.players[0].stats,
+        p1Stats: finishedState.players[1].stats,
       });
 
       if (result.alreadyFinalized) return;

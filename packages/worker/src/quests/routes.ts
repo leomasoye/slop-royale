@@ -1,4 +1,10 @@
-import type { BotDifficulty, MatchOutcome } from '@slop-royale/shared';
+import {
+  CHARACTER_REGISTRY,
+  type BotDifficulty,
+  type MatchOutcome,
+  type PlayerMatchStats,
+  type UnitMatchStats,
+} from '@slop-royale/shared';
 import { getSessionTokenFromRequest } from '../auth/cookies.js';
 import { resolveSession } from '../auth/service.js';
 import type { Env } from '../env.js';
@@ -18,6 +24,49 @@ import {
 
 const VALID_DIFFICULTIES = new Set<BotDifficulty>(['chill', 'normal', 'hard', 'god']);
 const VALID_OUTCOMES = new Set<MatchOutcome>(['victory', 'defeat', 'draw']);
+
+function clampNonNegInt(value: unknown, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(max, Math.round(value)));
+}
+
+function sanitizeSoloMatchStats(raw: unknown): PlayerMatchStats | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const byUnit: Record<string, UnitMatchStats> = {};
+
+  if (obj.byUnit && typeof obj.byUnit === 'object') {
+    for (const [charId, unitRaw] of Object.entries(
+      obj.byUnit as Record<string, unknown>
+    )) {
+      if (!CHARACTER_REGISTRY[charId] || !unitRaw || typeof unitRaw !== 'object') {
+        continue;
+      }
+      const u = unitRaw as Record<string, unknown>;
+      byUnit[charId] = {
+        cardsPlayed: clampNonNegInt(u.cardsPlayed, 120),
+        damageDealt: clampNonNegInt(u.damageDealt, 80_000),
+        damageTanked: clampNonNegInt(u.damageTanked, 80_000),
+        healingDone: clampNonNegInt(u.healingDone, 40_000),
+        towerDamage: clampNonNegInt(u.towerDamage, 15_000),
+        kills: clampNonNegInt(u.kills, 150),
+        ultimatesUsed: clampNonNegInt(u.ultimatesUsed, 40),
+      };
+    }
+  }
+
+  return {
+    cardsPlayed: clampNonNegInt(obj.cardsPlayed, 120),
+    bronzeSpent: clampNonNegInt(obj.bronzeSpent, 500),
+    totalDamageDealt: clampNonNegInt(obj.totalDamageDealt, 80_000),
+    totalDamageTanked: clampNonNegInt(obj.totalDamageTanked, 80_000),
+    totalHealingDone: clampNonNegInt(obj.totalHealingDone, 40_000),
+    towerDamageDealt: clampNonNegInt(obj.towerDamageDealt, 15_000),
+    unitsKilled: clampNonNegInt(obj.unitsKilled, 150),
+    ultimatesUsed: clampNonNegInt(obj.ultimatesUsed, 40),
+    byUnit,
+  };
+}
 
 function questHeaders(request: Request, env: Env, isHttps: boolean): Headers {
   const headers = withCorsHeaders(request, env);
@@ -139,12 +188,14 @@ async function routeQuestsRequest(
       difficulty?: unknown;
       outcome?: unknown;
       durationSec?: unknown;
+      stats?: unknown;
     } | null = null;
     try {
       body = (await request.json()) as {
         difficulty?: unknown;
         outcome?: unknown;
         durationSec?: unknown;
+        stats?: unknown;
       } | null;
     } catch {
       return jsonError(request, env, isHttps, 400, 'Corps JSON invalide.');
@@ -173,11 +224,15 @@ async function routeQuestsRequest(
       return jsonError(request, env, isHttps, 400, 'Durée de match invalide.');
     }
 
+    const stats =
+      body && typeof body === 'object' ? sanitizeSoloMatchStats(body.stats) : null;
+
     await recordMatchQuestProgress(env.DB, {
       userId: session.userId,
       mode: 'solo',
       outcome,
       botDifficulty: difficulty,
+      stats,
     });
 
     const updated = await getPlayerQuests(env.DB, session.userId);

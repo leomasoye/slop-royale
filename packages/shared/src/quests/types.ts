@@ -1,9 +1,26 @@
-import type { BotDifficulty } from '../engine/types.js';
+import type { BotDifficulty, PlayerMatchStats } from '../engine/types.js';
 import type { PlayerProfile } from '../profile.js';
 import type { MatchOutcome } from '../progression/ranked.js';
 import type { ChestTier, PlayerChestState } from '../progression/types.js';
 
 export type QuestCategory = 'daily' | 'milestone';
+
+export type QuestMetricCondition =
+  | { kind: 'play_matches' }
+  | { kind: 'win_matches' }
+  | { kind: 'win_vs_knight_plus' }
+  | { kind: 'pve_or_online' }
+  | { kind: 'cast_ultimates' }
+  | { kind: 'deploy_troops' }
+  | { kind: 'total_damage' }
+  | { kind: 'tower_damage' }
+  | { kind: 'kill_units' }
+  | { kind: 'spend_bronze' }
+  | { kind: 'tank_damage' }
+  | { kind: 'char_damage'; characterId: string }
+  | { kind: 'char_deploy'; characterId: string }
+  | { kind: 'char_kills'; characterId: string }
+  | { kind: 'char_ult'; characterId: string };
 
 export interface QuestRewardDef {
   royalGold: number;
@@ -22,6 +39,14 @@ export interface QuestDef {
   reward: QuestRewardDef;
   accentColor: string;
   badgeLabel: string;
+  condition?: QuestMetricCondition;
+}
+
+export interface DailyQuestBonusStatus {
+  claimedCount: number;
+  requiredCount: number;
+  chestTier: ChestTier;
+  granted: boolean;
 }
 
 export interface QuestView extends QuestDef {
@@ -37,6 +62,7 @@ export interface QuestsResponse {
   dailyResetAt: number;
   periodDate: string;
   claimableCount: number;
+  dailyBonus: DailyQuestBonusStatus;
   quests: QuestView[];
 }
 
@@ -46,6 +72,7 @@ export interface QuestClaimResponse {
   periodKey: string;
   reward: QuestRewardDef;
   grantedChest: PlayerChestState | null;
+  grantedDailyBonusChest: PlayerChestState | null;
   grantedMilestoneChests: PlayerChestState[];
   grantedSkinId?: string | null;
   leveledUpPlayer: boolean;
@@ -56,4 +83,12 @@ export interface SoloQuestReportPayload {
   difficulty: BotDifficulty;
   outcome: MatchOutcome;
   durationSec: number;
+  stats?: PlayerMatchStats;
+}
+
+export interface MatchQuestEvaluationInput {
+  mode: 'solo' | 'quick' | 'ranked' | 'pve';
+  outcome: MatchOutcome;
+  botDifficulty?: BotDifficulty;
+  stats?: PlayerMatchStats | null;
 }

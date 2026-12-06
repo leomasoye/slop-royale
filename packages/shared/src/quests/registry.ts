@@ -1,5 +1,10 @@
+import { CHARACTER_REGISTRY, STARTER_CARD_IDS } from '../characters/registry.js';
+import type { CharacterDef } from '../characters/types.js';
 import type { BotDifficulty } from '../engine/types.js';
-import type { QuestDef } from './types.js';
+import type { MatchQuestEvaluationInput, QuestDef } from './types.js';
+
+export const DAILY_QUEST_COUNT = 3;
+export const DAILY_BONUS_CHEST_TIER = 'silver' as const;
 
 export const BOT_DIFFICULTY_RANK: Record<BotDifficulty, number> = {
   chill: 1,
@@ -15,7 +20,210 @@ export function isDifficultyAtLeast(
   return BOT_DIFFICULTY_RANK[actual] >= BOT_DIFFICULTY_RANK[min];
 }
 
-export const QUEST_REGISTRY: readonly QuestDef[] = [
+type CharQuestKind = 'damage' | 'deploy' | 'kills' | 'ult';
+
+function buildCharacterDailyQuest(
+  kind: CharQuestKind,
+  char: CharacterDef
+): QuestDef {
+  switch (kind) {
+    case 'damage': {
+      const target =
+        char.id === 'elza'
+          ? 1200
+          : char.id === 'lantoin'
+            ? 1500
+            : char.id === 'al'
+              ? 1800
+              : char.id === 'tagi' ||
+                  char.id === 'antonn' ||
+                  char.id === 'drogon' ||
+                  char.id === 'aleix'
+                ? 3000
+                : 2500;
+      return {
+        id: `daily_char_damage_${char.id}`,
+        category: 'daily',
+        title: `Frappe de ${char.name}`,
+        description: `Infliger ${target.toLocaleString('fr-FR')} dégâts avec ${char.name}`,
+        target,
+        reward: {
+          royalGold: 95,
+          transcendentCrystals: 0,
+          xp: 25,
+        },
+        accentColor: '#FB7185',
+        badgeLabel: `Champion · ${char.name}`,
+        condition: { kind: 'char_damage', characterId: char.id },
+      };
+    }
+    case 'deploy': {
+      const target = char.cost >= 6 ? 6 : char.cost <= 2 ? 12 : 8;
+      return {
+        id: `daily_char_deploy_${char.id}`,
+        category: 'daily',
+        title: `Appel à ${char.name}`,
+        description: `Déployer ${char.name} ${target} fois au combat`,
+        target,
+        reward: {
+          royalGold: 90,
+          transcendentCrystals: 0,
+          xp: 25,
+        },
+        accentColor: '#38BDF8',
+        badgeLabel: `Champion · ${char.name}`,
+        condition: { kind: 'char_deploy', characterId: char.id },
+      };
+    }
+    case 'kills': {
+      const target =
+        char.id === 'elza' || char.id === 'lantoin' || char.id === 'al' ? 5 : 8;
+      return {
+        id: `daily_char_kills_${char.id}`,
+        category: 'daily',
+        title: `Chasseur : ${char.name}`,
+        description: `Éliminer ${target} ennemis avec ${char.name}`,
+        target,
+        reward: {
+          royalGold: 100,
+          transcendentCrystals: 1,
+          xp: 25,
+        },
+        accentColor: '#F59E0B',
+        badgeLabel: `Champion · ${char.name}`,
+        condition: { kind: 'char_kills', characterId: char.id },
+      };
+    }
+    case 'ult': {
+      const target = 3;
+      return {
+        id: `daily_char_ult_${char.id}`,
+        category: 'daily',
+        title: `Fureur de ${char.name}`,
+        description: `Déclencher l’Ultime de ${char.name} ${target} fois`,
+        target,
+        reward: {
+          royalGold: 105,
+          transcendentCrystals: 1,
+          xp: 30,
+        },
+        accentColor: '#C084FC',
+        badgeLabel: `Champion · ${char.name}`,
+        condition: { kind: 'char_ult', characterId: char.id },
+      };
+    }
+  }
+}
+
+export const DAILY_ACTION_QUESTS: readonly QuestDef[] = [
+  {
+    id: 'daily_cast_ultimates',
+    category: 'daily',
+    title: 'Déchaînement Ultime',
+    description: 'Déclencher 6 Ultimes au combat',
+    target: 6,
+    reward: {
+      royalGold: 100,
+      transcendentCrystals: 1,
+      xp: 25,
+    },
+    accentColor: '#C084FC',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'cast_ultimates' },
+  },
+  {
+    id: 'daily_deploy_troops',
+    category: 'daily',
+    title: 'Marée Royale',
+    description: 'Poser 30 troupes sur l’arène',
+    target: 30,
+    reward: {
+      royalGold: 90,
+      transcendentCrystals: 0,
+      xp: 25,
+    },
+    accentColor: '#38BDF8',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'deploy_troops' },
+  },
+  {
+    id: 'daily_total_damage',
+    category: 'daily',
+    title: 'Pluie de Coups',
+    description: 'Infliger 12 000 dégâts au total',
+    target: 12000,
+    reward: {
+      royalGold: 100,
+      transcendentCrystals: 0,
+      xp: 25,
+    },
+    accentColor: '#FB7185',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'total_damage' },
+  },
+  {
+    id: 'daily_tower_damage',
+    category: 'daily',
+    title: 'Briseur de Donjons',
+    description: 'Infliger 4 000 dégâts au Donjon adverse',
+    target: 4000,
+    reward: {
+      royalGold: 110,
+      transcendentCrystals: 1,
+      xp: 30,
+    },
+    accentColor: '#F59E0B',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'tower_damage' },
+  },
+  {
+    id: 'daily_kill_units',
+    category: 'daily',
+    title: 'Faucheur de l’Arène',
+    description: 'Éliminer 25 troupes ennemies',
+    target: 25,
+    reward: {
+      royalGold: 95,
+      transcendentCrystals: 0,
+      xp: 25,
+    },
+    accentColor: '#EF4444',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'kill_units' },
+  },
+  {
+    id: 'daily_spend_bronze',
+    category: 'daily',
+    title: 'Trésorier de Guerre',
+    description: 'Dépenser 120 Pièces de Bronze en combat',
+    target: 120,
+    reward: {
+      royalGold: 90,
+      transcendentCrystals: 0,
+      xp: 25,
+    },
+    accentColor: '#EA8C38',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'spend_bronze' },
+  },
+  {
+    id: 'daily_tank_damage',
+    category: 'daily',
+    title: 'Rempart Inébranlable',
+    description: 'Encaisser 10 000 dégâts avec tes troupes',
+    target: 10000,
+    reward: {
+      royalGold: 95,
+      transcendentCrystals: 0,
+      xp: 25,
+    },
+    accentColor: '#4ADE80',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'tank_damage' },
+  },
+] as const;
+
+export const DAILY_MATCH_QUESTS: readonly QuestDef[] = [
   {
     id: 'daily_play_3_matches',
     category: 'daily',
@@ -29,22 +237,7 @@ export const QUEST_REGISTRY: readonly QuestDef[] = [
     },
     accentColor: '#0AC8B9',
     badgeLabel: 'Journalière',
-  },
-  {
-    id: 'daily_win_vs_knight_plus',
-    category: 'daily',
-    title: 'Défi du Chevalier',
-    description:
-      'Remporter 1 combat Solo contre l’IA Chevalier (ou supérieur : Roi / Dieu)',
-    target: 1,
-    reward: {
-      royalGold: 120,
-      transcendentCrystals: 0,
-      xp: 30,
-      chestTier: 'wooden',
-    },
-    accentColor: '#FACC15',
-    badgeLabel: 'Journalière',
+    condition: { kind: 'play_matches' },
   },
   {
     id: 'daily_win_2_matches',
@@ -59,6 +252,23 @@ export const QUEST_REGISTRY: readonly QuestDef[] = [
     },
     accentColor: '#38BDF8',
     badgeLabel: 'Journalière',
+    condition: { kind: 'win_matches' },
+  },
+  {
+    id: 'daily_win_vs_knight_plus',
+    category: 'daily',
+    title: 'Défi du Chevalier',
+    description:
+      'Remporter 1 combat Solo contre l’IA Chevalier (ou supérieur : Roi / Dieu)',
+    target: 1,
+    reward: {
+      royalGold: 120,
+      transcendentCrystals: 1,
+      xp: 30,
+    },
+    accentColor: '#FACC15',
+    badgeLabel: 'Journalière',
+    condition: { kind: 'win_vs_knight_plus' },
   },
   {
     id: 'daily_pve_or_online',
@@ -67,13 +277,22 @@ export const QUEST_REGISTRY: readonly QuestDef[] = [
     description: 'Terminer 1 combat en Campagne PvE ou en Ligne',
     target: 1,
     reward: {
-      royalGold: 80,
+      royalGold: 85,
       transcendentCrystals: 0,
       xp: 25,
     },
     accentColor: '#4ADE80',
     badgeLabel: 'Journalière',
+    condition: { kind: 'pve_or_online' },
   },
+] as const;
+
+export const DAILY_STATIC_QUESTS: readonly QuestDef[] = [
+  ...DAILY_ACTION_QUESTS,
+  ...DAILY_MATCH_QUESTS,
+];
+
+export const MILESTONE_QUESTS: readonly QuestDef[] = [
   {
     id: 'milestone_goblin_glade_100',
     category: 'milestone',
@@ -166,14 +385,154 @@ export const QUEST_REGISTRY: readonly QuestDef[] = [
   },
 ] as const;
 
+export const QUEST_REGISTRY: readonly QuestDef[] = [
+  ...DAILY_STATIC_QUESTS,
+  ...MILESTONE_QUESTS,
+];
+
+function fnv1aHash32(input: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+function createMulberry32(seed: number): () => number {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const CHAR_QUEST_KINDS: readonly CharQuestKind[] = [
+  'damage',
+  'deploy',
+  'kills',
+  'ult',
+];
+
+export function generateDailyQuests(
+  periodDate: string,
+  userId: string | null,
+  eligibleCardIds?: readonly string[]
+): QuestDef[] {
+  const rawIds =
+    eligibleCardIds && eligibleCardIds.length > 0
+      ? eligibleCardIds
+      : STARTER_CARD_IDS;
+  const validCardIds = Array.from(
+    new Set(rawIds.filter((id) => Boolean(CHARACTER_REGISTRY[id])))
+  ).sort((a, b) => a.localeCompare(b));
+
+  const poolCardIds =
+    validCardIds.length > 0 ? validCardIds : [...STARTER_CARD_IDS].sort();
+
+  const seed = fnv1aHash32(
+    `${periodDate}:${userId ?? 'guest'}:slop-daily-quests-v1`
+  );
+  const rng = createMulberry32(seed);
+
+  const chosenCardId =
+    poolCardIds[Math.floor(rng() * poolCardIds.length)] ?? STARTER_CARD_IDS[0]!;
+  const chosenChar = CHARACTER_REGISTRY[chosenCardId]!;
+  const chosenKind =
+    CHAR_QUEST_KINDS[Math.floor(rng() * CHAR_QUEST_KINDS.length)] ?? 'damage';
+  const charQuest = buildCharacterDailyQuest(chosenKind, chosenChar);
+
+  const actionQuest =
+    DAILY_ACTION_QUESTS[Math.floor(rng() * DAILY_ACTION_QUESTS.length)] ??
+    DAILY_ACTION_QUESTS[0]!;
+
+  const matchQuest =
+    DAILY_MATCH_QUESTS[Math.floor(rng() * DAILY_MATCH_QUESTS.length)] ??
+    DAILY_MATCH_QUESTS[0]!;
+
+  return [charQuest, actionQuest, matchQuest];
+}
+
+export function computeDailyQuestDelta(
+  quest: QuestDef,
+  input: MatchQuestEvaluationInput
+): number {
+  const cond = quest.condition;
+  if (!cond) return 0;
+  const stats = input.stats;
+
+  switch (cond.kind) {
+    case 'play_matches':
+      return 1;
+    case 'win_matches':
+      return input.outcome === 'victory' ? 1 : 0;
+    case 'win_vs_knight_plus':
+      return input.outcome === 'victory' &&
+        input.mode === 'solo' &&
+        input.botDifficulty &&
+        isDifficultyAtLeast(input.botDifficulty, 'normal')
+        ? 1
+        : 0;
+    case 'pve_or_online':
+      return input.mode !== 'solo' ? 1 : 0;
+    case 'cast_ultimates':
+      return Math.max(0, Math.round(stats?.ultimatesUsed ?? 0));
+    case 'deploy_troops':
+      return Math.max(0, Math.round(stats?.cardsPlayed ?? 0));
+    case 'total_damage':
+      return Math.max(0, Math.round(stats?.totalDamageDealt ?? 0));
+    case 'tower_damage':
+      return Math.max(0, Math.round(stats?.towerDamageDealt ?? 0));
+    case 'kill_units':
+      return Math.max(0, Math.round(stats?.unitsKilled ?? 0));
+    case 'spend_bronze':
+      return Math.max(0, Math.round(stats?.bronzeSpent ?? 0));
+    case 'tank_damage':
+      return Math.max(0, Math.round(stats?.totalDamageTanked ?? 0));
+    case 'char_damage':
+      return Math.max(
+        0,
+        Math.round(stats?.byUnit?.[cond.characterId]?.damageDealt ?? 0)
+      );
+    case 'char_deploy':
+      return Math.max(
+        0,
+        Math.round(stats?.byUnit?.[cond.characterId]?.cardsPlayed ?? 0)
+      );
+    case 'char_kills':
+      return Math.max(
+        0,
+        Math.round(stats?.byUnit?.[cond.characterId]?.kills ?? 0)
+      );
+    case 'char_ult':
+      return Math.max(
+        0,
+        Math.round(stats?.byUnit?.[cond.characterId]?.ultimatesUsed ?? 0)
+      );
+  }
+}
+
+const CHAR_QUEST_REGEX = /^daily_char_(damage|deploy|kills|ult)_([a-z0-9_]+)$/;
+
 export function getQuestDef(id: string): QuestDef | undefined {
-  return QUEST_REGISTRY.find((q) => q.id === id);
+  const staticDef = QUEST_REGISTRY.find((q) => q.id === id);
+  if (staticDef) return staticDef;
+
+  const match = CHAR_QUEST_REGEX.exec(id);
+  if (!match) return undefined;
+  const kind = match[1] as CharQuestKind;
+  const charId = match[2]!;
+  const char = CHARACTER_REGISTRY[charId];
+  if (!char) return undefined;
+  return buildCharacterDailyQuest(kind, char);
 }
 
 export function getDailyQuests(): QuestDef[] {
-  return QUEST_REGISTRY.filter((q) => q.category === 'daily');
+  return [...DAILY_STATIC_QUESTS];
 }
 
 export function getMilestoneQuests(): QuestDef[] {
-  return QUEST_REGISTRY.filter((q) => q.category === 'milestone');
+  return [...MILESTONE_QUESTS];
 }
