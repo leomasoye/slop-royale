@@ -121,18 +121,22 @@ export function stepBossAi(state: GameState, dt: number): void {
   if (boss.bossSlamCooldown <= 0) {
     boss.bossSlamCooldown = slamInterval;
 
-    const allies = state.units.filter((u) => u.team === 0 && u.hp > 0);
+    const nearbyAllies = state.units.filter(
+      (u) => u.team === 0 && u.hp > 0 && Math.hypot(u.x - boss.x, u.y - boss.y) <= 280
+    );
     const slamCount = activePhase?.slamCount ?? (isFinalPhase ? 2 : 1);
+    const slamRadius = isFinalPhase ? 68 : 62;
+    const maxSlamY = Math.min(500, boss.y + 220);
     for (let s = 0; s < slamCount; s++) {
       let targetX = boss.x + (s === 1 ? (nextHazardRandom(state) < 0.5 ? -90 : 90) : 0);
       let targetY = Math.min(340, boss.y + 70 + s * 35);
-      if (allies.length > 0) {
+      if (nearbyAllies.length > 0) {
         const picked =
-          allies[Math.floor(nextHazardRandom(state) * allies.length)]!;
+          nearbyAllies[Math.floor(nextHazardRandom(state) * nearbyAllies.length)]!;
         const jitterX = s > 0 ? (nextHazardRandom(state) - 0.5) * 90 : 0;
         const jitterY = s > 0 ? (nextHazardRandom(state) - 0.5) * 60 : 0;
         targetX = Math.max(68, Math.min(ARENA_WIDTH - 68, picked.x + jitterX));
-        targetY = Math.max(110, Math.min(720, picked.y + jitterY));
+        targetY = Math.max(110, Math.min(maxSlamY, picked.y + jitterY));
       }
 
       state.hazards.push({
@@ -143,9 +147,9 @@ export function stepBossAi(state: GameState, dt: number): void {
         phase: 'telegraph',
         x: targetX,
         y: targetY,
-        radius: isFinalPhase ? 80 : 74,
-        width: isFinalPhase ? 160 : 148,
-        height: isFinalPhase ? 160 : 148,
+        radius: slamRadius,
+        width: slamRadius * 2,
+        height: slamRadius * 2,
         remaining: 1.8,
         duration: 1.8,
         tickTimer: 0,
@@ -163,7 +167,7 @@ export function stepBossAi(state: GameState, dt: number): void {
     if (boss.bossMinionSpawnTimer <= 0) {
       boss.bossMinionSpawnTimer = minionInterval;
       const aliveEnemies = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
-      if (aliveEnemies < 14) {
+      if (aliveEnemies < 10) {
         const pool = bossDef.enragedMinionPool;
         if (pool && pool.length > 0) {
           for (let m = 0; m < minionCount; m++) {

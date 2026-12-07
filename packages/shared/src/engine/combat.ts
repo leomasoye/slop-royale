@@ -797,6 +797,8 @@ export function stepUnitDash(
 ): boolean {
   if (!(unit.dashTimer > 0)) return false;
 
+  const prevX = unit.x;
+  const prevY = unit.y;
   const stepDt = Math.min(dt, unit.dashTimer);
   unit.x = Math.max(18, Math.min(ARENA_WIDTH - 18, unit.x + unit.dashVx * stepDt));
   unit.y = Math.max(24, Math.min(ARENA_HEIGHT - 24, unit.y + unit.dashVy * stepDt));
@@ -809,6 +811,18 @@ export function stepUnitDash(
   if (Math.abs(unit.dashVx) > 6) {
     unit.facingLeft = unit.dashVx < 0;
   }
+
+  const segDx = unit.x - prevX;
+  const segDy = unit.y - prevY;
+  const segLenSq = segDx * segDx + segDy * segDy;
+  const distToSegment = (px: number, py: number): number => {
+    if (segLenSq < 0.0001) return Math.hypot(px - unit.x, py - unit.y);
+    const t = Math.max(
+      0,
+      Math.min(1, ((px - prevX) * segDx + (py - prevY) * segDy) / segLenSq)
+    );
+    return Math.hypot(px - (prevX + segDx * t), py - (prevY + segDy * t));
+  };
 
   const def = getCharacterDef(unit.defId);
   const enemyTeam: TeamId = unit.team === 0 ? 1 : 0;
@@ -826,7 +840,7 @@ export function stepUnitDash(
     if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
       continue;
     }
-    const dist = Math.hypot(other.x - unit.x, other.y - unit.y);
+    const dist = distToSegment(other.x, other.y);
     if (dist <= unit.dashWidth + otherDef.stats.hitRadius) {
       unit.dashHitIds.push(other.id);
       dealDamageToUnit(state, unit.team, other, unit.dashDamage, unit.defId, {
@@ -841,7 +855,7 @@ export function stepUnitDash(
   if (
     enemyTower.hp > 0 &&
     !unit.dashHitIds.includes(towerId) &&
-    Math.hypot(enemyTower.x - unit.x, enemyTower.y - unit.y) <=
+    distToSegment(enemyTower.x, enemyTower.y) <=
       unit.dashWidth + enemyTower.radius
   ) {
     unit.dashHitIds.push(towerId);
@@ -887,7 +901,7 @@ export function fireBossBallista(
         u.hp > 0 &&
         !isUnitStealthed(u) &&
         !isUnitFadingOut(u) &&
-        Math.hypot(u.x - boss.x, u.y - boss.y) <= 560
+        Math.hypot(u.x - boss.x, u.y - boss.y) <= 400
     )
     .sort(
       (a, b) =>
@@ -951,7 +965,7 @@ export function fireBossSpike(
           u.id !== target.id &&
           !isUnitStealthed(u) &&
           !isUnitFadingOut(u) &&
-          Math.hypot(u.x - boss.x, u.y - boss.y) <= 340
+          Math.hypot(u.x - boss.x, u.y - boss.y) <= 260
       )
       .sort(
         (a, b) =>
@@ -992,8 +1006,8 @@ export function fireBossSpike(
       targetY: t.y + spreadY,
       targetId: t.id,
       speed: 290,
-      damage: Math.max(1, Math.round(effDamage * 0.72)),
-      splashRadius: 28,
+      damage: Math.max(1, Math.round(effDamage * 0.42)),
+      splashRadius: 18,
       targetFilter: 'all',
     });
   }
@@ -1023,7 +1037,8 @@ export function stepUnitInRangeAttack(
   if (Math.abs(dyTarget) > 6) {
     unit.facingUp = dyTarget < 0;
   }
-  if (Math.abs(dxTarget) > 6) {
+  const flipDeadzone = unit.isBoss ? 18 : 6;
+  if (Math.abs(dxTarget) > flipDeadzone) {
     unit.facingLeft = dxTarget < 0;
   }
   unit.animState = 'attack';

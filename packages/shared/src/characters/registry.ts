@@ -192,7 +192,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 420,
+      hp: 620,
       damage: 90,
       attackInterval: 0.48,
       attackWindup: 0.14,
@@ -512,9 +512,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     },
     behaviors: {
       projectileId: 'lantoin_bolt',
-      healAmount: 70,
-      healRange: 145,
-      healSearchRadius: 250,
+      healAmount: 85,
+      healRange: 135,
+      healSearchRadius: 200,
     },
     ultimate: {
       kind: 'lantoin_vortex',
@@ -527,7 +527,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       chargePerKill: 24,
       durationSec: 3,
       auraRadius: 155,
-      auraDps: 45,
+      auraDps: 30,
       pullSpeed: 150,
     },
     visuals: {
@@ -591,7 +591,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       chargePerKill: 20,
       durationSec: 3,
       auraRadius: 125,
-      slowFactor: 0.8,
+      slowFactor: 0.99,
     },
     visuals: {
       cardArt: '/assets/cards/card-elza.png',
@@ -691,12 +691,12 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 640,
-      damage: 34,
-      attackInterval: 0.44,
+      hp: 740,
+      damage: 44,
+      attackInterval: 0.34,
       attackWindup: 0.14,
       range: 26,
-      moveSpeed: 64,
+      moveSpeed: 54,
       hitRadius: 13,
       aggroRadius: 155,
     },

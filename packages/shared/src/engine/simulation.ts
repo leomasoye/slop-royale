@@ -189,9 +189,9 @@ export function stepSimulation(state: GameState, dt: number): void {
     const bossPhaseDmgMult = unit.isBoss
       ? (activeBossPhaseCfg?.damageMultiplier ??
         (unit.bossPhase === 3
-          ? 1.55
+          ? 1.35
           : unit.bossPhase === 2
-            ? 1.25
+            ? 1.15
             : 1))
       : 1;
     const baseDamage = Math.round(
@@ -221,7 +221,7 @@ export function stepSimulation(state: GameState, dt: number): void {
     const effectiveRange = healTarget
       ? (def.behaviors?.healRange ?? def.stats.range)
       : bossTargetIsAir
-        ? 300
+        ? 250
         : def.stats.range;
 
     if (
@@ -288,7 +288,7 @@ export function stepSimulation(state: GameState, dt: number): void {
         (unit.bossSpikeCooldown ?? 0) <= 0
       ) {
         fireBossSpike(state, unit, target, effDamage);
-        unit.bossSpikeCooldown = unit.bossPhase === 3 ? 1.8 : 2.3;
+        unit.bossSpikeCooldown = unit.bossPhase === 3 ? 3.0 : 3.6;
       }
 
       stepUnitInRangeAttack(
@@ -338,12 +338,12 @@ export function stepSimulation(state: GameState, dt: number): void {
       !target.isTower &&
       target.id !== 'rally_point' &&
       target.id !== 'retreat_north' &&
-      effectiveDist <= 300 &&
+      effectiveDist <= 240 &&
       (unit.bossSpikeCooldown ?? 0) <= 0
     ) {
       fireBossSpike(state, unit, target, effDamage);
       unit.bossSpikeCooldown =
-        unit.bossPhase === 3 ? 1.4 : unit.bossPhase === 2 ? 1.75 : 2.1;
+        unit.bossPhase === 3 ? 2.6 : unit.bossPhase === 2 ? 3.0 : 3.4;
     }
 
     stepUnitMovement(

@@ -110,7 +110,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     });
 
     expect(state.pveState?.kind).toBe('boss_raid');
-    expect(state.timeRemaining).toBe(120);
+    expect(state.timeRemaining).toBe(150);
     const boss = state.units.find((u) => u.isBoss);
     expect(boss).toBeDefined();
     expect(boss?.defId).toBe('goblin_boss');
@@ -264,23 +264,46 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(drogon!.hp).toBeLessThan(initialDrogonHp);
   });
 
-  it('scales Boss Grog in Phase 3 with 3 simultaneous spikes and periodic minion spawns every 3s', () => {
+  it('scales Boss Grog in Phase 3 with 3 simultaneous spikes, paced minion spawns, and stable facing', () => {
     const state = createInitialGameState([['drogon', 'tagi', 'leoy', 'aleix'], []], {
       pveStageId: 'goblin_glade_5',
       shuffle: false,
     });
     const boss = state.units.find((u) => u.isBoss)!;
-    // Push Boss directly into Phase 3
+    // Trigger Phase 2 first and clear its spawns so we isolate Phase 3
+    boss.hp = Math.floor(boss.maxHp * 0.6);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(2);
+    state.units = state.units.filter((u) => u.isBoss);
+
+    // Push Boss into Phase 3
     boss.hp = Math.floor(boss.maxHp * 0.25);
     stepSimulation(state, 0.05);
     expect(state.pveState?.bossPhase).toBe(3);
 
-    // Clear initial phase-3 burst minions so we can verify periodic 3s spawns
+    // Phase 3 burst spawns 4 goblins (1 brute + 3 scouts) and periodic spawns are paced (6.5s, 1 minion)
+    const phase3Burst = state.units.filter((u) => u.team === 1 && !u.isBoss);
+    expect(phase3Burst).toHaveLength(4);
+
+    // Verify Grog does not oscillate facingLeft while surrounded by Phase 3 goblins
+    let flips = 0;
+    let lastFacing = boss.facingLeft;
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.05);
+      if (boss.facingLeft !== lastFacing) {
+        flips += 1;
+        lastFacing = boss.facingLeft;
+      }
+    }
+    expect(flips).toBeLessThanOrEqual(1);
+
+    // Clear burst minions and verify periodic 6.5s spawn produces 1 minion
     state.units = state.units.filter((u) => u.isBoss);
-    for (let i = 0; i < 65; i++) {
+    boss.bossMinionSpawnTimer = 6.5;
+    for (let i = 0; i < 135; i++) {
       stepSimulation(state, 0.05);
     }
-    expect(state.units.filter((u) => u.team === 1 && !u.isBoss).length).toBeGreaterThanOrEqual(2);
+    expect(state.units.filter((u) => u.team === 1 && !u.isBoss).length).toBeGreaterThanOrEqual(1);
 
     // Deploy Drogon and check that Phase 3 fires 3 boss_spike projectiles in a volley
     state.players[0].cash = 10;
@@ -413,7 +436,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     }
 
     const tagi = state.units.find((u) => u.defId === 'tagi')!;
-    // Advance until ballista fires: it should target the backline troop (tagi) with splashRadius 64
+    // Advance until ballista fires: it should target the backline troop (tagi) with splashRadius 36
     let ballistaShot = state.projectiles.find((p) => p.style === 'boss_ballista');
     for (let i = 0; i < 60 && !ballistaShot; i++) {
       stepSimulation(state, 0.05);
@@ -421,7 +444,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     }
     expect(ballistaShot).toBeDefined();
     expect(ballistaShot!.targetId).toBe(tagi.id);
-    expect(ballistaShot!.splashRadius).toBe(64);
+    expect(ballistaShot!.splashRadius).toBe(36);
 
     // Drop Tholkrim to <= 50% HP -> Phase 2 (Enraged!)
     boss.hp = Math.floor(boss.maxHp * 0.45);
@@ -429,15 +452,15 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(state.pveState?.bossPhase).toBe(2);
     expect(state.pveState?.waveBannerTitle).toContain('RAGE');
     const dwarves = state.units.filter((u) => u.team === 1 && !u.isBoss);
-    expect(dwarves.length).toBeGreaterThanOrEqual(6);
+    expect(dwarves.length).toBeGreaterThanOrEqual(3);
     expect(dwarves.some((u) => u.defId === 'dwarf_berserker')).toBe(true);
 
-    // In Phase 2, ballista fires 3 bolts in a volley
+    // In Phase 2, ballista fires 2 bolts in a volley
     state.projectiles = [];
     boss.bossSpikeCooldown = 0.01;
     stepSimulation(state, 0.05);
     const enragedBolts = state.projectiles.filter((p) => p.style === 'boss_ballista');
-    expect(enragedBolts).toHaveLength(3);
+    expect(enragedBolts).toHaveLength(2);
 
     // Defeat Tholkrim -> victory
     boss.hp = 0;

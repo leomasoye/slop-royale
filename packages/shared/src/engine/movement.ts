@@ -36,7 +36,12 @@ export function getNavigationTarget(
   for (let i = 1; i < bridges.length; i++) {
     const candidate = bridges[i]!;
     const dist = Math.abs(unit.x - candidate.x);
-    if (dist < bestDist) {
+    const diff = dist - bestDist;
+    if (
+      diff < -24 ||
+      (Math.abs(diff) <= 24 &&
+        Math.abs(targetX - candidate.x) < Math.abs(targetX - nearestBridge.x))
+    ) {
       bestDist = dist;
       nearestBridge = candidate;
     }
@@ -79,6 +84,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     for (let j = i + 1; j < units.length; j++) {
       const b = units[j]!;
       if (b.hp <= 0 || isUnitFadingOut(b)) continue;
+      if (a.dashTimer > 0 || b.dashTimer > 0) continue;
       const defB = getCharacterDef(b.defId);
       if (defA.targeting.layer !== defB.targeting.layer) continue;
 
@@ -101,10 +107,10 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
       const overlap = (minDist - dist) * 0.45;
       const nx = dx / dist;
       const ny = dy / dist;
-      if (aFrozen) {
+      if (aFrozen || (a.isBoss && !b.isBoss)) {
         b.x += nx * overlap * 2;
         b.y += ny * overlap * 2;
-      } else if (bFrozen) {
+      } else if (bFrozen || (b.isBoss && !a.isBoss)) {
         a.x -= nx * overlap * 2;
         a.y -= ny * overlap * 2;
       } else {
@@ -198,7 +204,8 @@ export function stepUnitMovement(
   const dy = waypoint.y - unit.y;
   const dist = Math.hypot(dx, dy);
 
-  if (dist > 0.5) {
+  const stopDist = unit.isBoss && unit.targetId === 'rally_point' ? 14 : 0.5;
+  if (dist > stopDist) {
     const moveSpeedNow =
       effMoveSpeed * (pounce && !targetIsTower ? pounce.sprintMultiplier : 1);
     unit.vx = (dx / dist) * moveSpeedNow;
@@ -209,7 +216,8 @@ export function stepUnitMovement(
     if (Math.abs(unit.vy) > 6) {
       unit.facingUp = unit.vy < 0;
     }
-    if (Math.abs(unit.vx) > 6) {
+    const flipThresholdX = unit.isBoss ? 12 : 6;
+    if (Math.abs(unit.vx) > flipThresholdX) {
       unit.facingLeft = unit.vx < 0;
     }
     unit.attackAngle = Math.atan2(dy, dx);

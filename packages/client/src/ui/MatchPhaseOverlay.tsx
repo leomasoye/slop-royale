@@ -22,6 +22,7 @@ interface UseMatchPhaseAlertsParams {
   timeRemaining: number;
   isOvertime: boolean;
   overtimeRemaining: number;
+  isPve?: boolean;
 }
 
 interface PrevSnapshot {
@@ -37,6 +38,7 @@ export function useMatchPhaseAlerts({
   timeRemaining,
   isOvertime,
   overtimeRemaining,
+  isPve = false,
 }: UseMatchPhaseAlertsParams): {
   announcement: MatchAnnouncement | null;
   finalCountdown: number | null;
@@ -115,15 +117,28 @@ export function useMatchPhaseAlerts({
       prev.timeRemaining > TRIPLE_CASH_TIME_REMAINING &&
       timeRemaining <= TRIPLE_CASH_TIME_REMAINING
     ) {
-      nextBanner = {
-        title: '1 MIN RESTANTE',
-        subtitle: 'Passage en Bronze ×3 !',
-        tone: 'gold',
-        badge: '×3',
-        showCoin: true,
-        durationMs: 2900,
-      };
-    } else if (!isOvertime && prev.timeRemaining > 120 && timeRemaining <= 120) {
+      nextBanner = isPve
+        ? {
+            title: '1 MIN RESTANTE',
+            subtitle: 'Accélérez l’assaut !',
+            tone: 'bronze',
+            badge: '1:00',
+            durationMs: 2400,
+          }
+        : {
+            title: '1 MIN RESTANTE',
+            subtitle: 'Passage en Bronze ×3 !',
+            tone: 'gold',
+            badge: '×3',
+            showCoin: true,
+            durationMs: 2900,
+          };
+    } else if (
+      !isPve &&
+      !isOvertime &&
+      prev.timeRemaining > 120 &&
+      timeRemaining <= 120
+    ) {
       nextBanner = {
         title: '2 MIN RESTANTES',
         subtitle: 'Bronze ×2 actif',
@@ -132,6 +147,7 @@ export function useMatchPhaseAlerts({
         durationMs: 2400,
       };
     } else if (
+      !isPve &&
       !isOvertime &&
       prev.timeRemaining > DOUBLE_CASH_TIME_REMAINING &&
       timeRemaining <= DOUBLE_CASH_TIME_REMAINING
@@ -163,7 +179,7 @@ export function useMatchPhaseAlerts({
         setAnnouncement((curr) => (curr?.id === id ? null : curr));
       }, nextBanner.durationMs);
     }
-  }, [active, matchKey, timeRemaining, isOvertime, overtimeRemaining]);
+  }, [active, matchKey, timeRemaining, isOvertime, overtimeRemaining, isPve]);
 
   const activeRemaining = isOvertime ? overtimeRemaining : timeRemaining;
   const ceilSec = Math.ceil(activeRemaining);

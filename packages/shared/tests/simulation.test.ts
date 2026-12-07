@@ -229,4 +229,45 @@ describe('simulation engine', () => {
     expect(yBefore - yso.y).toBeLessThan(60);
     expect(state.towers[1].hp).toBe(towerHpBefore);
   });
+
+  it('dashes Pauwl cleanly through enemy troops without pushing them forward', () => {
+    const state = createInitialGameState([
+      ['pauwl', 'tagi', 'leoy', 'aleix'],
+      ['aleix', 'tagi', 'leoy', 'viktor'],
+    ], {
+      arenaId: 'crystal_cavern',
+      shuffle: false,
+    });
+    state.players[0].cash = 10;
+    state.players[1].cash = 10;
+
+    expect(playCard(state, 0, 'pauwl', 270, 560)).toBe(true);
+    expect(playCard(state, 1, 'aleix', 270, 260)).toBe(true);
+    stepMany(state, 20, 0.05);
+
+    const pauwl = state.units.find((u) => u.team === 0 && u.defId === 'pauwl')!;
+    const enemy = state.units.find((u) => u.team === 1 && u.defId === 'aleix')!;
+    expect(pauwl).toBeDefined();
+    expect(enemy).toBeDefined();
+
+    // Place Pauwl directly in front of enemy Aleix
+    pauwl.x = 270;
+    pauwl.y = 560;
+    enemy.x = 270;
+    enemy.y = 515;
+    const enemyStartY = enemy.y;
+    const enemyStartHp = enemy.hp;
+
+    state.players[0].ultimateCharges.pauwl = 100;
+    expect(activateUltimate(state, 0, 'pauwl')).toBe(true);
+
+    // Step through the full dash (0.22s at 60Hz ticks)
+    stepMany(state, 15, 0.016);
+
+    // Pauwl should have dashed cleanly PAST enemy Aleix (behind him) and dealt damage
+    expect(pauwl.y).toBeLessThan(enemyStartY - 30);
+    expect(enemy.hp).toBeLessThan(enemyStartHp);
+    // Enemy should NOT have been pushed northward ahead of Pauwl
+    expect(enemy.y).toBeGreaterThanOrEqual(enemyStartY - 12);
+  });
 });

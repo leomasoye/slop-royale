@@ -426,6 +426,7 @@ export default function App() {
     timeRemaining: hudState.timeRemaining,
     isOvertime: hudState.isOvertime,
     overtimeRemaining: hudState.overtimeRemaining,
+    isPve: Boolean(hudState.pveState),
   });
 
   if (screen === 'lobby') {
