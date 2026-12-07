@@ -482,7 +482,7 @@ export function MatchEndModal({
           className={[
             'relative overflow-hidden rounded-xl py-2 px-4 text-center',
             isVictory
-              ? 'royal-gold-btn hex-shimmer'
+              ? 'royal-gold-btn'
               : isDraw
                 ? 'royal-stone-bar'
                 : 'royal-crimson-banner',
@@ -551,7 +551,7 @@ export function MatchEndModal({
                 )}
 
               {matchReward.promoted && (
-                <div className="royal-gold-btn hex-shimmer rounded-lg py-1.5 px-2.5 flex items-center justify-between gap-2">
+                <div className="royal-gold-btn rounded-lg py-1.5 px-2.5 flex items-center justify-between gap-2">
                   <span className="font-royal font-black text-[10px] uppercase tracking-wider">
                     Promotion · {getLeagueById(matchReward.newLeagueId).name} !
                   </span>
@@ -947,7 +947,7 @@ export function MatchEndModal({
           <button
             type="button"
             onClick={() => {
-              audioEngine.playUiClick();
+              audioEngine.playUiClose();
               onMenu();
             }}
             className="py-2.5 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase cursor-pointer"
@@ -962,7 +962,7 @@ export function MatchEndModal({
                 : isOnline && (myRematchVoted || !opponentConnected)
             }
             onClick={() => {
-              audioEngine.playUiClick();
+              audioEngine.playUiConfirm();
               if (isPveMatch) {
                 if (isVictory && nextPveStageId && onNextPveStage) {
                   onNextPveStage(nextPveStageId);
@@ -977,7 +977,7 @@ export function MatchEndModal({
                 onRematch();
               }
             }}
-            className="py-2.5 px-3 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {rematchLabel}
           </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DEFAULT_AVATAR_ID,
   getAllCharacters,
@@ -10,6 +10,7 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import type { AccountModalMode } from './AccountAuthModal';
+import { AnimatedCounter } from './AnimatedCounter';
 import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
@@ -36,6 +37,17 @@ export function ProfileTabView({
     startGuestSession,
   } = useProfile();
   const [busy, setBusy] = useState(false);
+  const [muted, setMuted] = useState(() => audioEngine.isMuted());
+  const [hapticsEnabled, setHapticsEnabled] = useState(() =>
+    audioEngine.isHapticsEnabled()
+  );
+
+  useEffect(() => {
+    return audioEngine.subscribe(() => {
+      setMuted(audioEngine.isMuted());
+      setHapticsEnabled(audioEngine.isHapticsEnabled());
+    });
+  }, []);
 
   const avatarVisual = resolveAvatarVisual(profile?.avatarId ?? DEFAULT_AVATAR_ID);
   const xpProgress = profile ? getPlayerXpProgress(profile.xp) : null;
@@ -218,25 +230,31 @@ export function ProfileTabView({
                   Trophées
                 </div>
                 <div className="font-royal font-black text-sm text-[#FAF0D7] tabular-nums">
-                  {profile.trophies}
+                  <AnimatedCounter value={profile.trophies} />
                 </div>
               </div>
-              <div className="royal-parchment rounded-xl p-2 text-center">
+              <div
+                data-reward-target="gold"
+                className="royal-parchment rounded-xl p-2 text-center"
+              >
                 <div className="font-royal font-bold text-[9px] uppercase text-[#A09B8C]">
                   Or Royal
                 </div>
                 <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#FACC15] tabular-nums">
                   <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{profile.royalGold}</span>
+                  <AnimatedCounter value={profile.royalGold} />
                 </div>
               </div>
-              <div className="royal-parchment rounded-xl p-2 text-center">
+              <div
+                data-reward-target="crystals"
+                className="royal-parchment rounded-xl p-2 text-center"
+              >
                 <div className="font-royal font-bold text-[9px] uppercase text-[#A09B8C]">
                   Cristaux
                 </div>
                 <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#22D3EE] tabular-nums">
                   <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{profile.transcendentCrystals}</span>
+                  <AnimatedCounter value={profile.transcendentCrystals} />
                 </div>
               </div>
             </div>
@@ -305,6 +323,53 @@ export function ProfileTabView({
           </div>
         </>
       )}
+
+      {/* Paramètres & Retours (toujours accessible) */}
+      <div className="royal-wood-panel rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
+            Paramètres &amp; Retours
+          </span>
+          <span className="text-[10px] font-semibold text-[#A09B8C]">
+            Préférences locales
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => audioEngine.toggleMute()}
+            aria-pressed={!muted}
+            className={[
+              'py-2 px-3 rounded-xl font-royal font-black text-[11px] uppercase cursor-pointer flex items-center justify-between gap-2',
+              !muted ? 'royal-blue-btn' : 'royal-stone-bar text-[#A09B8C]',
+            ].join(' ')}
+          >
+            <span>Son</span>
+            <span className="text-[10px]">{muted ? 'Coupé' : 'Actif'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = audioEngine.toggleHaptics();
+              if (!next) {
+                audioEngine.playUiClose();
+              } else {
+                audioEngine.playUiConfirm();
+              }
+            }}
+            aria-pressed={hapticsEnabled}
+            className={[
+              'py-2 px-3 rounded-xl font-royal font-black text-[11px] uppercase cursor-pointer flex items-center justify-between gap-2',
+              hapticsEnabled ? 'royal-blue-btn' : 'royal-stone-bar text-[#A09B8C]',
+            ].join(' ')}
+          >
+            <span>Vibrations</span>
+            <span className="text-[10px]">{hapticsEnabled ? 'Actives' : 'Off'}</span>
+          </button>
+        </div>
+      </div>
     </>
   );
 }

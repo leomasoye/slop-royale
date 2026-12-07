@@ -197,7 +197,7 @@ export default function App() {
   } = arenaInput;
 
   const exitToMenu = useCallback(() => {
-    audioEngine.playUiClick();
+    audioEngine.playUiClose();
     audioEngine.setTimeStop(false);
     clearInputState();
     const wasOnline = modeRef.current === 'online';
@@ -440,14 +440,14 @@ export default function App() {
           activeDeckSlot={deckStore.activeIndex}
           onDeckUpdated={onlineMatch.updateOnlineDeck}
           onStartSolo={() => {
-            audioEngine.playUiClick();
+            audioEngine.playUiConfirm();
             setMode('solo');
             modeRef.current = 'solo';
             localMatch.resetSoloMatch(localMatch.difficulty, localMatch.selectedArenaId);
             setScreen('arena');
           }}
           onStartTraining={() => {
-            audioEngine.playUiClick();
+            audioEngine.playUiConfirm();
             setMode('training');
             modeRef.current = 'training';
             localMatch.resetTrainingMatch();
@@ -552,8 +552,14 @@ export default function App() {
 
   return (
     <div className="relative h-[100dvh] w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
+      <img
+        src="/assets/ui/lobby-bg.jpg"
+        alt=""
+        aria-hidden="true"
+        className="absolute left-1/2 -translate-x-1/2 top-0 h-full w-full max-w-[460px] object-cover opacity-40 pointer-events-none"
+      />
       {/* HUD Supérieur Hextech */}
-      <header className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
+      <header className="relative z-10 w-full max-w-[460px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"

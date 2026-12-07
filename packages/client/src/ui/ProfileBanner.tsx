@@ -7,6 +7,7 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { AudioToggleButton } from './AudioToggleButton';
+import { AnimatedCounter } from './AnimatedCounter';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
 import { LeagueBadge } from './LeagueBadge';
@@ -148,21 +149,24 @@ export function ProfileBanner({
               title="Trophées"
               className="px-1.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[10px] text-[#FAF0D7] tabular-nums"
             >
-              <span>🏆 {profile.trophies}</span>
+              <span>🏆</span>
+              <AnimatedCounter value={profile.trophies} />
             </span>
             <span
               title="Or Royal"
+              data-reward-target="gold"
               className="px-2 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[10px] text-[#FACC15] tabular-nums"
             >
               <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{profile.royalGold}</span>
+              <AnimatedCounter value={profile.royalGold} />
             </span>
             <span
               title="Cristaux Transcendants"
+              data-reward-target="crystals"
               className="px-2 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-[10px] text-[#22D3EE] tabular-nums"
             >
               <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{profile.transcendentCrystals}</span>
+              <AnimatedCounter value={profile.transcendentCrystals} />
             </span>
           </div>
 

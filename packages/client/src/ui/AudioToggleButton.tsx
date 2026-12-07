@@ -19,7 +19,7 @@ export function AudioToggleButton({ className = '', compact = false }: AudioTogg
     <button
       type="button"
       onClick={() => audioEngine.toggleMute()}
-      aria-label={muted ? 'Réactiver le son et les vibrations' : 'Couper le son et les vibrations'}
+      aria-label={muted ? 'Réactiver le son' : 'Couper le son'}
       title={muted ? 'Son coupé (cliquer pour réactiver)' : 'Son actif (cliquer pour couper)'}
       className={[
         'royal-stone-bar inline-flex items-center justify-center rounded-lg cursor-pointer shrink-0',

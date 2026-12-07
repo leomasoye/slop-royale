@@ -1,5 +1,6 @@
 import { getAllCharacters } from '@slop-royale/shared';
 import { useProfile } from '../context/ProfileContext';
+import { AnimatedCounter } from './AnimatedCounter';
 import { AudioToggleButton } from './AudioToggleButton';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
 import { DeckWorkshop } from './DeckWorkshop';
@@ -40,13 +41,19 @@ export function CardsTabView({ onDeckUpdated, onOpenShop }: CardsTabViewProps) {
       {profile && (
         <div className="royal-wood-panel rounded-xl px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#FACC15] tabular-nums">
+            <span
+              data-reward-target="gold"
+              className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#FACC15] tabular-nums"
+            >
               <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{profile.royalGold}</span>
+              <AnimatedCounter value={profile.royalGold} />
             </span>
-            <span className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#22D3EE] tabular-nums">
+            <span
+              data-reward-target="crystals"
+              className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#22D3EE] tabular-nums"
+            >
               <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{profile.transcendentCrystals}</span>
+              <AnimatedCounter value={profile.transcendentCrystals} />
             </span>
           </div>
           <span className="font-royal font-bold text-[10px] uppercase text-[#C8AA6E]">

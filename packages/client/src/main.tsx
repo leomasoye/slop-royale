@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { ProfileProvider } from './context/ProfileContext';
+import { RewardFeedbackProvider } from './ui/RewardFeedbackProvider';
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', () => {
@@ -35,7 +36,9 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ProfileProvider>
-      <App />
+      <RewardFeedbackProvider>
+        <App />
+      </RewardFeedbackProvider>
     </ProfileProvider>
   </StrictMode>
 );

@@ -39,20 +39,27 @@ export function InstallBanner() {
 
   return (
     <div className="royal-parchment rounded-xl p-3 flex items-center justify-between gap-3">
-      <div className="space-y-0.5">
-        <div className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-          Installer sur mobile
+      <div className="flex items-center gap-2.5 min-w-0">
+        <img
+          src="/assets/ui/game-icon.png"
+          alt="Icône Slop Royale"
+          className="w-10 h-10 rounded-xl border border-[#C8AA6E]/75 shrink-0 shadow-md"
+        />
+        <div className="space-y-0.5 min-w-0">
+          <div className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
+            Installer sur mobile
+          </div>
+          {deferredPrompt ? (
+            <p className="text-xs font-medium text-[#A09B8C]">
+              Ajoute Slop Royale sur ton écran d&apos;accueil pour jouer en plein écran.
+            </p>
+          ) : (
+            <p className="text-xs font-medium text-[#A09B8C]">
+              Sur iPhone/iPad : appuie sur <span className="font-bold text-[#F0E6D2]">Partager</span> puis{' '}
+              <span className="font-bold text-[#F0E6D2]">Sur l&apos;écran d&apos;accueil</span>.
+            </p>
+          )}
         </div>
-        {deferredPrompt ? (
-          <p className="text-xs font-medium text-[#A09B8C]">
-            Ajoute Slop Royale sur ton écran d&apos;accueil pour jouer en plein écran.
-          </p>
-        ) : (
-          <p className="text-xs font-medium text-[#A09B8C]">
-            Sur iPhone/iPad : appuie sur <span className="font-bold text-[#F0E6D2]">Partager</span> puis{' '}
-            <span className="font-bold text-[#F0E6D2]">Sur l&apos;écran d&apos;accueil</span>.
-          </p>
-        )}
       </div>
 
       <div className="flex items-center gap-2 shrink-0">

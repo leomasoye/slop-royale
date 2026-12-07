@@ -9,9 +9,11 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { buyDailyOfferApi, buySkinApi, fetchShopApi } from '../net/shopApi';
+import { AnimatedCounter } from './AnimatedCounter';
 import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
+import { useRewardFeedback } from './RewardFeedbackProvider';
 
 const RARITY_STYLES: Record<
   SkinRarity,
@@ -49,6 +51,7 @@ function formatCountdown(targetMs: number, nowMs: number): string {
 
 export function ShopTabView() {
   const { profile, equippedSkins, equipSkin, applyProfileSnapshot } = useProfile();
+  const { triggerCelebrationBurst } = useRewardFeedback();
   const [shop, setShop] = useState<ShopSnapshotResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,9 +94,11 @@ export function ShopTabView() {
       applyProfileSnapshot(res.profile);
       setShop(res.shop);
       audioEngine.playShopPurchase();
+      triggerCelebrationBurst(undefined, undefined, 'gold');
       const charName = getCharacterDef(res.offer.cardId).name;
       setNotice(`+${res.offer.copies} copies de ${charName} ajoutées !`);
     } catch (err) {
+      audioEngine.playUiError();
       setError(err instanceof Error ? err.message : 'Achat impossible.');
     } finally {
       setBusyKey(null);
@@ -110,8 +115,10 @@ export function ShopTabView() {
       applyProfileSnapshot(res.profile);
       setShop(res.shop);
       audioEngine.playShopPurchase();
+      triggerCelebrationBurst(undefined, undefined, 'cyan');
       setNotice(`${res.skin.name} débloqué !`);
     } catch (err) {
+      audioEngine.playUiError();
       setError(err instanceof Error ? err.message : 'Achat impossible.');
     } finally {
       setBusyKey(null);
@@ -171,13 +178,19 @@ export function ShopTabView() {
       {profile && (
         <div className="royal-wood-panel rounded-xl px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#FACC15] tabular-nums">
+            <span
+              data-reward-target="gold"
+              className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#FACC15] tabular-nums"
+            >
               <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{goldBalance}</span>
+              <AnimatedCounter value={goldBalance} />
             </span>
-            <span className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#22D3EE] tabular-nums">
+            <span
+              data-reward-target="crystals"
+              className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#22D3EE] tabular-nums"
+            >
               <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{crystalBalance}</span>
+              <AnimatedCounter value={crystalBalance} />
             </span>
           </div>
           {shop && (
@@ -233,8 +246,8 @@ export function ShopTabView() {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {shop.dailyOffers.map((offer) => {
+            <div className="grid grid-cols-2 gap-3">
+              {shop.dailyOffers.map((offer, idx) => {
                 const def = getCharacterDef(offer.cardId);
                 const canAfford = goldBalance >= offer.priceGold;
                 const isBuying = busyKey === `daily:${offer.slotIndex}`;
@@ -243,8 +256,9 @@ export function ShopTabView() {
                 return (
                   <div
                     key={offer.offerId}
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 8) * 40}ms` }}
                     className={[
-                      'relative rounded-xl p-2 flex flex-col justify-between gap-2 transition',
+                      'relative rounded-xl p-3 flex flex-col justify-between gap-2.5 transition ui-stagger-item',
                       offer.purchased
                         ? 'royal-parchment opacity-75'
                         : 'royal-card-frame',
@@ -289,7 +303,7 @@ export function ShopTabView() {
                         onClick={() => void handleBuyDaily(offer.slotIndex)}
                         className={[
                           'w-full py-1.5 px-2 rounded-lg inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                          canAfford ? 'royal-gold-btn hex-shimmer' : 'royal-stone-bar text-[#A09B8C]',
+                          canAfford ? 'royal-gold-btn' : 'royal-stone-bar text-[#A09B8C]',
                         ].join(' ')}
                       >
                         <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
@@ -315,8 +329,8 @@ export function ShopTabView() {
               </span>
             </div>
 
-            <div className="space-y-2.5">
-              {shop.skins.map((item) => {
+            <div className="space-y-3">
+              {shop.skins.map((item, idx) => {
                 const { skin, owned, equipped, canPurchase } = item;
                 const charDef = getCharacterDef(skin.characterId);
                 const rarity = RARITY_STYLES[skin.rarity];
@@ -331,8 +345,9 @@ export function ShopTabView() {
                 return (
                   <div
                     key={skin.id}
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 8) * 40}ms` }}
                     className={[
-                      'royal-parchment rounded-xl p-3 space-y-2.5 border',
+                      'royal-parchment rounded-xl p-3 space-y-2.5 border ui-stagger-item',
                       equipped ? 'border-[#0AC8B9]' : rarity.borderClass,
                     ].join(' ')}
                   >
@@ -410,7 +425,7 @@ export function ShopTabView() {
                           onClick={() => void handleBuySkin(item)}
                           className={[
                             'px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-royal font-black text-[11px] uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                            canAfford ? 'royal-gold-btn hex-shimmer' : 'royal-stone-bar text-[#A09B8C]',
+                            canAfford ? 'royal-gold-btn' : 'royal-stone-bar text-[#A09B8C]',
                           ].join(' ')}
                         >
                           <span>{isBusy ? 'Achat…' : 'Acheter'}</span>

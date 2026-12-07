@@ -53,10 +53,10 @@ export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps
               isFrozen
                 ? 'bg-gradient-to-r from-[#4338CA] via-[#818CF8] to-[#E0E7FF] shadow-[0_0_12px_rgba(129,140,248,0.65)]'
                 : cashMultiplier === 3
-                  ? 'hex-shimmer bg-gradient-to-r from-[#A855F7] via-[#FACC15] to-[#FEF08A] shadow-[0_0_14px_rgba(250,204,21,0.75)]'
+                  ? 'bg-gradient-to-r from-[#A855F7] via-[#FACC15] to-[#FEF08A] shadow-[0_0_14px_rgba(250,204,21,0.75)]'
                   : cashMultiplier === 2
-                    ? 'hex-shimmer bg-gradient-to-r from-[#0AC8B9] via-[#5EEAD4] to-[#C8AA6E] shadow-[0_0_12px_rgba(10,200,185,0.65)]'
-                    : 'hex-shimmer bg-gradient-to-r from-[#8E6225] via-[#C89B3C] to-[#F5E6C4]',
+                    ? 'bg-gradient-to-r from-[#0AC8B9] via-[#5EEAD4] to-[#C8AA6E] shadow-[0_0_12px_rgba(10,200,185,0.65)]'
+                    : 'bg-gradient-to-r from-[#8E6225] via-[#C89B3C] to-[#F5E6C4]',
             ].join(' ')}
             style={{ width: `${progressPct}%` }}
           />

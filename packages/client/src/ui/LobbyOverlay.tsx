@@ -122,6 +122,10 @@ export function LobbyOverlay({
   const [questsReturnTab, setQuestsReturnTab] = useState<'battle' | 'profile'>('battle');
   const [accountModalMode, setAccountModalMode] = useState<AccountModalMode | null>(null);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
+  const [showJoinByCode, setShowJoinByCode] = useState(
+    Boolean(initialJoinCode.trim())
+  );
+  const [soloSubTab, setSoloSubTab] = useState<'ai' | 'training'>('ai');
   const [searchElapsedSec, setSearchElapsedSec] = useState(0);
   const { profile, equippedSkins } = useProfile();
   const cardLevelMap = new Map(
@@ -184,33 +188,27 @@ export function LobbyOverlay({
 
             <ChestShelfWidget />
 
-            {/* Blason & Titre Hextech */}
-            <div className="relative text-center space-y-2">
-              <div className="inline-flex items-center gap-2 royal-stone-bar px-3 py-1 rounded-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0AC8B9] shadow-[0_0_6px_#0AC8B9]" />
-              <span className="font-royal font-bold text-[10px] uppercase tracking-[0.16em] text-[#C8AA6E]">
-                1 Donjon · 2 Ponts · {DECK_SIZE} Cartes
-            </span>
-          </div>
-
-          <div className="relative py-1">
-            <h1 className="font-royal font-black text-3xl sm:text-4xl tracking-[0.14em] text-transparent bg-clip-text bg-gradient-to-b from-[#FAF0D7] via-[#C8AA6E] to-[#8E6225] drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)] leading-none">
-              SLOP ROYALE
-            </h1>
-            <div className="mt-2 flex items-center justify-center gap-2">
-              <span className="h-[1px] w-14 bg-gradient-to-r from-transparent to-[#C8AA6E]/80" />
-              <span className="w-2 h-2 rotate-45 bg-[#0AC8B9] border border-[#FAF0D7] shadow-[0_0_8px_#0AC8B9]" />
-              <span className="h-[1px] w-14 bg-gradient-to-l from-transparent to-[#C8AA6E]/80" />
+            {/* Blason & Titre Hextech épuré */}
+            <div className="relative flex flex-col items-center text-center gap-2 py-1">
+              <div className="flex items-center justify-center gap-3">
+                <img
+                  src="/assets/ui/game-icon.png"
+                  alt="Emblème Slop Royale"
+                  className="w-11 h-11 rounded-xl border border-[#C8AA6E]/80 shadow-[0_6px_16px_rgba(0,0,0,0.65)] shrink-0"
+                />
+                <h1 className="font-royal font-black text-3xl sm:text-4xl tracking-[0.12em] text-transparent bg-clip-text bg-gradient-to-b from-[#FAF0D7] via-[#C8AA6E] to-[#8E6225] drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)] leading-none">
+                  SLOP ROYALE
+                </h1>
+              </div>
+              <div className="flex items-center justify-center gap-2">
+                <span className="h-[1px] w-14 bg-gradient-to-r from-transparent to-[#C8AA6E]/80" />
+                <span className="w-2 h-2 rotate-45 bg-[#0AC8B9] border border-[#FAF0D7] shadow-[0_0_8px_#0AC8B9]" />
+                <span className="h-[1px] w-14 bg-gradient-to-l from-transparent to-[#C8AA6E]/80" />
+              </div>
             </div>
-          </div>
-
-          <p className="text-sm font-medium text-[#A09B8C] leading-snug">
-            Maîtrise tes pièces de bronze, contrôle les ponts et brise le bastion adverse.
-          </p>
-        </div>
 
         {/* Aperçu du Deck Actif */}
-        <div className="royal-wood-panel rounded-2xl p-3 space-y-2.5">
+        <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E] truncate">
@@ -228,26 +226,27 @@ export function LobbyOverlay({
                 audioEngine.playUiClick();
                 setActiveTab('cards');
               }}
-              className="px-3 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer shrink-0"
+              className="px-3 py-1 rounded-lg royal-stone-bar font-royal font-black text-[11px] uppercase text-[#C8AA6E] hover:text-[#FAF0D7] cursor-pointer shrink-0"
             >
               Modifier
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2">
-            {activeDeck.map((cardId) => {
+          <div className="grid grid-cols-4 gap-2.5">
+            {activeDeck.map((cardId, idx) => {
               const def = getCharacterDef(cardId);
               return (
                 <button
                   key={cardId}
                   type="button"
+                  style={{ ['--stagger-delay' as string]: `${idx * 38}ms` }}
                   onClick={() => {
                     audioEngine.playUiClick();
                     setActiveTab('cards');
                   }}
-                  className="relative h-[88px] flex flex-col justify-between royal-card-frame rounded-lg p-1 cursor-pointer hover:border-[#C8AA6E] transition"
+                  className="relative h-[88px] flex flex-col justify-between royal-card-frame royal-card-press rounded-lg p-1 cursor-pointer hover:border-[#C8AA6E] ui-stagger-item"
                 >
-                  <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none">
+                  <span className="absolute -top-1.5 right-0.5 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9px] leading-none tabular-nums">
                     <span>{def.cost}</span>
                     <BronzeCoinIcon className="w-2.5 h-2.5" />
                   </span>
@@ -269,7 +268,7 @@ export function LobbyOverlay({
                   </div>
 
                   {profile && (
-                    <span className="absolute -top-1.5 left-0.5 z-20 px-1 rounded bg-[#091428] border border-[#C8AA6E]/80 font-royal font-black text-[8px] text-[#FAF0D7] leading-tight">
+                    <span className="absolute -top-1.5 left-0.5 z-20 px-1 rounded bg-[#091428] border border-[#C8AA6E]/80 font-royal font-black text-[8px] text-[#FAF0D7] leading-tight tabular-nums">
                       N.{cardLevelMap.get(cardId) ?? 1}
                     </span>
                   )}
@@ -410,10 +409,13 @@ export function LobbyOverlay({
                     : 'Dès qu’un autre joueur lance une Partie Rapide, le duel démarre automatiquement.'}
               </p>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={onCancelOnlineAction}
+                  onClick={() => {
+                    audioEngine.playUiClose();
+                    onCancelOnlineAction();
+                  }}
                   className="py-2 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer"
                 >
                   Annuler
@@ -421,6 +423,7 @@ export function LobbyOverlay({
                 <button
                   type="button"
                   onClick={() => {
+                    audioEngine.playUiConfirm();
                     onCancelOnlineAction();
                     onStartSolo();
                   }}
@@ -432,21 +435,24 @@ export function LobbyOverlay({
             </div>
           ) : (
             <>
-              {/* Bouton principal : Partie Classée (Ranked) */}
+              {/* Bouton principal unique (Point focal) : Partie Classée */}
               <button
                 type="button"
                 disabled={isBusy || !profile}
-                onClick={onStartRankedMatch}
-                className="w-full py-2.5 px-3 rounded-xl royal-gold-btn hex-shimmer flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
+                onClick={() => {
+                  audioEngine.playUiConfirm();
+                  onStartRankedMatch();
+                }}
+                className="w-full py-3.5 px-4 rounded-xl royal-gold-btn flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <div className="flex items-center gap-2 min-w-0 text-left">
+                <div className="flex items-center gap-2.5 min-w-0 text-left">
                   <LeagueBadge leagueId={myLeague.id} size="sm" showLabel={false} />
                   <div className="min-w-0">
-                    <div className="font-royal font-black text-xs uppercase tracking-wide leading-tight">
+                    <div className="font-royal font-black text-sm uppercase tracking-wide leading-tight">
                       Partie Classée (Ranked)
                     </div>
-                    <div className="text-[10px] font-bold text-[#3B2414] leading-tight truncate">
-                      {myLeague.name} · {myTrophies} 🏆 · Cartes max Niv. {myLeague.cardLevelCap}
+                    <div className="text-[10.5px] font-bold text-[#3B2414] leading-tight truncate tabular-nums">
+                      {myLeague.name} · {myTrophies} 🏆 · Max Niv. {myLeague.cardLevelCap}
                     </div>
                   </div>
                 </div>
@@ -455,22 +461,25 @@ export function LobbyOverlay({
                     {rankedQueueSize} en file
                   </span>
                 ) : (
-                  <span className="font-royal font-black text-[10px] uppercase tracking-wider shrink-0">
+                  <span className="font-royal font-black text-xs uppercase tracking-wider shrink-0">
                     Jouer →
                   </span>
                 )}
               </button>
 
               {/* Boutons secondaires : Partie Rapide (Détente) + Défier un Ami */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={onStartQuickMatch}
-                  className="py-2.5 px-2.5 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase tracking-wide cursor-pointer disabled:opacity-60 flex flex-col items-center justify-center leading-tight"
+                  onClick={() => {
+                    audioEngine.playUiConfirm();
+                    onStartQuickMatch();
+                  }}
+                  className="py-2.5 px-2.5 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase tracking-wide cursor-pointer flex flex-col items-center justify-center leading-tight"
                 >
                   <span>Partie Rapide</span>
-                  <span className="text-[9px] font-sans font-semibold text-[#0AC8B9] normal-case mt-0.5">
+                  <span className="text-[9px] font-sans font-semibold text-[#0AC8B9] normal-case mt-0.5 tabular-nums">
                     Détente · 0 🏆
                     {quickQueueSize > 0 ? ` (${quickQueueSize})` : ''}
                   </span>
@@ -478,8 +487,11 @@ export function LobbyOverlay({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={onCreateOnlineRoom}
-                  className="py-2.5 px-2.5 rounded-xl royal-blue-btn font-royal font-black text-[11px] uppercase tracking-wide cursor-pointer disabled:opacity-60 flex flex-col items-center justify-center leading-tight"
+                  onClick={() => {
+                    audioEngine.playUiConfirm();
+                    onCreateOnlineRoom();
+                  }}
+                  className="py-2.5 px-2.5 rounded-xl royal-blue-btn font-royal font-black text-[11px] uppercase tracking-wide cursor-pointer flex flex-col items-center justify-center leading-tight"
                 >
                   <span>Défier un Ami</span>
                   <span className="text-[9px] font-sans font-semibold text-[#CDFAFA]/85 normal-case mt-0.5">
@@ -488,41 +500,68 @@ export function LobbyOverlay({
                 </button>
               </div>
 
-              {/* Séparateur clair */}
-              <div className="flex items-center gap-2">
-                <span className="h-[1px] flex-1 bg-[#785A28]/50" />
-                <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]/80">
-                  ou rejoindre un ami
-                </span>
-                <span className="h-[1px] flex-1 bg-[#785A28]/50" />
-              </div>
+              {/* Rejoindre via un code (replié par défaut pour épurer l'écran) */}
+              {!showJoinByCode ? (
+                <div className="flex justify-center pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playUiClick();
+                      setShowJoinByCode(true);
+                    }}
+                    className="px-3 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E] hover:text-[#FAF0D7] cursor-pointer"
+                  >
+                    Rejoindre via un code
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]/80">
+                      Rejoindre un ami
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audioEngine.playUiClose();
+                        setShowJoinByCode(false);
+                      }}
+                      className="text-[10px] font-royal font-bold uppercase text-[#A09B8C] hover:text-[#FAF0D7] cursor-pointer"
+                    >
+                      Masquer
+                    </button>
+                  </div>
 
-              {/* Rejoindre via code ou lien collé */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (joinCode.trim().length >= 4 && !isBusy) {
-                    onJoinOnlineRoom(joinCode.trim());
-                  }
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(extractRoomCode(e.target.value))}
-                  placeholder="Code (K7M2) ou lien collé"
-                  aria-label="Code du salon ou lien d'invitation"
-                  className="flex-1 min-w-0 rounded-xl bg-[#050B16] border border-[#785A28] px-3 py-2 font-royal font-black text-sm uppercase tracking-widest text-[#F0E6D2] placeholder:text-[#64748B] placeholder:tracking-normal placeholder:font-sans placeholder:font-medium placeholder:text-xs placeholder:normal-case focus:outline-none focus:border-[#0AC8B9] focus:shadow-[0_0_12px_rgba(10,200,185,0.28)]"
-                />
-                <button
-                  type="submit"
-                  disabled={isBusy || joinCode.trim().length < 4}
-                  className="px-4 py-2 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50"
-                >
-                  Rejoindre
-                </button>
-              </form>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (joinCode.trim().length >= 4 && !isBusy) {
+                        audioEngine.playUiConfirm();
+                        onJoinOnlineRoom(joinCode.trim());
+                      } else {
+                        audioEngine.playUiError();
+                      }
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={joinCode}
+                      onChange={(e) => setJoinCode(extractRoomCode(e.target.value))}
+                      placeholder="Code (K7M2) ou lien collé"
+                      aria-label="Code du salon ou lien d'invitation"
+                      className="flex-1 min-w-0 rounded-xl bg-[#050B16] border border-[#785A28] px-3 py-2 font-royal font-black text-sm uppercase tracking-widest text-[#F0E6D2] placeholder:text-[#64748B] placeholder:tracking-normal placeholder:font-sans placeholder:font-medium placeholder:text-xs placeholder:normal-case focus:outline-none focus:border-[#0AC8B9] focus:shadow-[0_0_12px_rgba(10,200,185,0.28)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isBusy || joinCode.trim().length < 4}
+                      className="px-4 py-2 rounded-xl royal-blue-btn font-royal font-black text-xs uppercase cursor-pointer"
+                    >
+                      Rejoindre
+                    </button>
+                  </form>
+                </div>
+              )}
             </>
           )}
 
@@ -559,80 +598,125 @@ export function LobbyOverlay({
           )}
         </div>
 
-        {/* Panneau Solo contre l'IA */}
+        {/* Panneau Solo & Entraînement (carte unifiée) */}
         <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
-          <div className="royal-parchment rounded-xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-                Combat Solo (IA)
-              </span>
-              <span
-                className={[
-                  'text-xs font-semibold',
-                  difficulty === 'god' ? 'text-[#FACC15]' : 'text-[#0AC8B9]',
-                ].join(' ')}
-              >
-                {DIFFICULTIES.find((d) => d.id === difficulty)?.hint}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {DIFFICULTIES.map((d) => {
-                const active = d.id === difficulty;
-                const activeClass = d.id === 'god' ? 'royal-god-btn' : 'royal-blue-btn';
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => onChangeDifficulty(d.id)}
+          <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Mode Solo">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={soloSubTab === 'ai'}
+              onClick={() => {
+                audioEngine.playUiClick();
+                setSoloSubTab('ai');
+              }}
+              className={[
+                'py-2 px-2.5 rounded-xl font-royal font-black text-[11px] uppercase cursor-pointer',
+                soloSubTab === 'ai'
+                  ? 'royal-blue-btn'
+                  : 'royal-stone-bar text-[#A09B8C] hover:text-[#FAF0D7]',
+              ].join(' ')}
+            >
+              Combat IA
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={soloSubTab === 'training'}
+              onClick={() => {
+                audioEngine.playUiClick();
+                setSoloSubTab('training');
+              }}
+              className={[
+                'py-2 px-2.5 rounded-xl font-royal font-black text-[11px] uppercase cursor-pointer',
+                soloSubTab === 'training'
+                  ? 'royal-training-btn'
+                  : 'royal-stone-bar text-[#A09B8C] hover:text-[#FAF0D7]',
+              ].join(' ')}
+            >
+              Entraînement
+            </button>
+          </div>
+
+          {soloSubTab === 'ai' ? (
+            <>
+              <div className="royal-parchment rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
+                    Difficulté IA
+                  </span>
+                  <span
                     className={[
-                      'py-2 px-2 rounded-lg font-royal font-bold text-[11px] uppercase transition cursor-pointer',
-                      active
-                        ? activeClass
-                        : 'royal-stone-bar text-[#A09B8C] hover:text-[#F0E6D2]',
+                      'text-xs font-semibold tabular-nums',
+                      difficulty === 'god' ? 'text-[#FACC15]' : 'text-[#0AC8B9]',
                     ].join(' ')}
                   >
-                    {d.label}
-                  </button>
-                );
-              })}
-            </div>
+                    {DIFFICULTIES.find((d) => d.id === difficulty)?.hint}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {DIFFICULTIES.map((d) => {
+                    const active = d.id === difficulty;
+                    const activeClass = d.id === 'god' ? 'royal-god-btn' : 'royal-blue-btn';
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => {
+                          audioEngine.playUiClick();
+                          onChangeDifficulty(d.id);
+                        }}
+                        className={[
+                          'py-2 px-2 rounded-lg font-royal font-bold text-[11px] uppercase cursor-pointer',
+                          active
+                            ? activeClass
+                            : 'royal-stone-bar text-[#A09B8C] hover:text-[#F0E6D2]',
+                        ].join(' ')}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <ArenaSelector
-              selectedArenaId={selectedArenaId}
-              onSelectArena={onChangeArenaId}
-              compact
-            />
-          </div>
+                <ArenaSelector
+                  selectedArenaId={selectedArenaId}
+                  onSelectArena={onChangeArenaId}
+                  compact
+                />
+              </div>
 
-          <button
-            type="button"
-            onClick={onStartSolo}
-            className="w-full py-3 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
-          >
-            Livrer Bataille (Solo)
-          </button>
-        </div>
-
-        {/* Panneau Camp d'Entraînement (Sans adversaire · 1 Pont · 10 000 PV) */}
-        <div className="royal-wood-panel rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-              Camp d&apos;Entraînement
-            </span>
-            <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#FACC15]">
-              1 Pont · 10 000 PV
-            </span>
-          </div>
-          <p className="text-xs text-[#A09B8C] leading-snug">
-            Teste ton deck et tes ultimes librement sans adversaire.
-          </p>
-          <button
-            type="button"
-            onClick={onStartTraining}
-            className="w-full py-2.5 px-4 rounded-xl royal-training-btn hex-shimmer font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
-          >
-            Lancer l&apos;Entraînement
-          </button>
+              <button
+                type="button"
+                onClick={onStartSolo}
+                className="w-full py-2.5 px-4 rounded-xl royal-blue-btn font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
+              >
+                Livrer Bataille (Solo)
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="royal-parchment rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
+                    Camp d&apos;Entraînement
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#FACC15] tabular-nums">
+                    1 Pont · 10 000 PV
+                  </span>
+                </div>
+                <p className="text-xs text-[#A09B8C] leading-snug">
+                  Teste ton deck et tes ultimes librement sans adversaire.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onStartTraining}
+                className="w-full py-2.5 px-4 rounded-xl royal-training-btn font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
+              >
+                Lancer l&apos;Entraînement
+              </button>
+            </>
+          )}
         </div>
 
           <InstallBanner />

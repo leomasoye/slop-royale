@@ -134,33 +134,71 @@ function TabIcon({ id, active }: { id: Exclude<LobbyTabId, 'quests'>; active: bo
 export function LobbyShell({ activeTab, onChangeTab, children }: LobbyShellProps) {
   return (
     <div className="relative h-full w-full flex flex-col bg-[#060D1A] overflow-hidden">
-      {/* Fond arène + voile nuit arcanique Hextech */}
-      <img
-        src="/assets/ui/lobby-bg.png"
-        alt=""
+      {/* Fond arène portrait centré + fondu latéral sur grand écran */}
+      <div
         aria-hidden="true"
-        className="absolute inset-0 w-full h-full object-cover opacity-30 saturate-75 pointer-events-none"
-      />
+        className="absolute left-1/2 -translate-x-1/2 top-0 h-full w-full max-w-[460px] pointer-events-none overflow-hidden"
+        style={{
+          WebkitMaskImage:
+            'linear-gradient(90deg, transparent 0%, black 7%, black 93%, transparent 100%)',
+          maskImage:
+            'linear-gradient(90deg, transparent 0%, black 7%, black 93%, transparent 100%)',
+        }}
+      >
+        <img
+          src="/assets/ui/lobby-bg.jpg"
+          alt=""
+          className="w-full h-full object-cover opacity-85"
+        />
+      </div>
       <div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 50% 25%, rgba(10, 200, 185, 0.14) 0%, rgba(9, 20, 38, 0.82) 55%, rgba(4, 9, 20, 0.96) 100%)',
+            'radial-gradient(circle at 50% 25%, rgba(6, 13, 26, 0.25) 0%, rgba(6, 13, 26, 0.56) 55%, rgba(4, 9, 20, 0.72) 100%)',
         }}
       />
+
+      {/* Micro-animation d'arrière-plan discrète (dégradé respirant + géométrie sacrée) */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none ui-ambient-breathe"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 32%, rgba(10, 200, 185, 0.42) 0%, rgba(200, 170, 110, 0.16) 45%, transparent 72%)',
+        }}
+      />
+      <svg
+        viewBox="0 0 200 200"
+        aria-hidden="true"
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[540px] h-[540px] opacity-[0.07] pointer-events-none ui-ambient-rotate"
+      >
+        <circle cx="100" cy="100" r="88" fill="none" stroke="#C8AA6E" strokeWidth="0.8" strokeDasharray="6 6" />
+        <circle cx="100" cy="100" r="64" fill="none" stroke="#0AC8B9" strokeWidth="0.7" strokeDasharray="3 5" />
+        <polygon points="100,14 174,57 174,143 100,186 26,143 26,57" fill="none" stroke="#C8AA6E" strokeWidth="0.7" />
+      </svg>
 
       {/* Particules arcaniques subtiles */}
       <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
         {[
-          { left: '16%', delay: '0s', dur: '3.2s' },
-          { left: '38%', delay: '1.1s', dur: '3.8s' },
-          { left: '64%', delay: '0.6s', dur: '3.4s' },
-          { left: '84%', delay: '1.6s', dur: '3.6s' },
+          { left: '10%', delay: '0s', dur: '3.4s', gold: false },
+          { left: '22%', delay: '0.8s', dur: '3.9s', gold: true },
+          { left: '36%', delay: '1.3s', dur: '3.6s', gold: false },
+          { left: '50%', delay: '0.4s', dur: '4.1s', gold: true },
+          { left: '64%', delay: '1.7s', dur: '3.5s', gold: false },
+          { left: '76%', delay: '0.9s', dur: '3.8s', gold: true },
+          { left: '88%', delay: '1.4s', dur: '3.3s', gold: false },
+          { left: '94%', delay: '2.1s', dur: '4.0s', gold: true },
         ].map((sp, idx) => (
           <span
             key={idx}
-            className="absolute bottom-16 w-1 h-1 rounded-full bg-[#0AC8B9] shadow-[0_0_8px_#0AC8B9] hex-spark-rise opacity-70"
+            className={[
+              'absolute bottom-16 w-1 h-1 rounded-full hex-spark-rise opacity-70',
+              sp.gold
+                ? 'bg-[#FACC15] shadow-[0_0_8px_#FACC15]'
+                : 'bg-[#0AC8B9] shadow-[0_0_8px_#0AC8B9]',
+            ].join(' ')}
             style={{
               left: sp.left,
               ['--spark-delay' as string]: sp.delay,
@@ -171,8 +209,13 @@ export function LobbyShell({ activeTab, onChangeTab, children }: LobbyShellProps
       </div>
 
       {/* Zone de contenu défilable */}
-      <main className="relative z-10 flex-1 min-h-0 w-full overflow-y-auto touch-pan-y px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
-        <div className="w-full max-w-sm mx-auto flex flex-col gap-3.5">{children}</div>
+      <main className="relative z-10 flex-1 min-h-0 w-full overflow-y-auto touch-pan-y px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-6">
+        <div
+          key={activeTab}
+          className="w-full max-w-sm mx-auto flex flex-col gap-4 ui-view-enter"
+        >
+          {children}
+        </div>
       </main>
 
       {/* Barre de navigation inférieure Obsidienne & Or Forgé */}

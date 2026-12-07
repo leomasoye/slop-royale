@@ -10,6 +10,7 @@ import {
   type TeamId,
 } from '@slop-royale/shared';
 import type { ConnectionStatus } from '../net/MultiplayerClient';
+import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { copyToClipboard } from '../utils/clipboard';
 import { ArenaSelector } from './ArenaSelector';
@@ -227,10 +228,10 @@ export function OnlineRoomModal({
             </p>
           </div>
         ) : isCountdown ? (
-          <div className="royal-gold-btn hex-shimmer rounded-xl py-2.5 px-4 text-center -mt-8">
+          <div className="royal-gold-btn rounded-xl py-2.5 px-4 text-center -mt-8">
             <h2
               key={countdownSec ?? 'go'}
-              className="font-royal font-black text-xl uppercase tracking-wider text-[#091428] royal-countdown-tick"
+              className="font-royal font-black text-xl uppercase tracking-wider text-[#091428] royal-countdown-tick tabular-nums"
             >
               Duel dans {countdownSec ?? 1}…
             </h2>
@@ -611,10 +612,17 @@ export function OnlineRoomModal({
             <button
               type="button"
               disabled={isCountdown}
-              onClick={() => onToggleReady(!myReady)}
+              onClick={() => {
+                if (!myReady) {
+                  audioEngine.playUiConfirm();
+                } else {
+                  audioEngine.playUiClose();
+                }
+                onToggleReady(!myReady);
+              }}
               className={[
-                'w-full py-3 px-4 rounded-xl font-royal font-black text-sm uppercase tracking-wider cursor-pointer disabled:opacity-75',
-                myReady ? 'royal-blue-btn' : 'royal-gold-btn hex-shimmer',
+                'w-full py-3 px-4 rounded-xl font-royal font-black text-sm uppercase tracking-wider cursor-pointer tabular-nums',
+                myReady ? 'royal-blue-btn' : 'royal-gold-btn',
               ].join(' ')}
             >
               {isCountdown
@@ -642,7 +650,10 @@ export function OnlineRoomModal({
             </button>
             <button
               type="button"
-              onClick={onCancel}
+              onClick={() => {
+                audioEngine.playUiClose();
+                onCancel();
+              }}
               className="py-2.5 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer"
             >
               Retour au menu
@@ -651,7 +662,10 @@ export function OnlineRoomModal({
         ) : (
           <button
             type="button"
-            onClick={onCancel}
+            onClick={() => {
+              audioEngine.playUiClose();
+              onCancel();
+            }}
             className="w-full py-2.5 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer"
           >
             Quitter le salon

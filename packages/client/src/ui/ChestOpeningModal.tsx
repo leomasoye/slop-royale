@@ -12,6 +12,7 @@ import {
   RoyalGoldIcon,
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
+import { useRewardFeedback } from './RewardFeedbackProvider';
 
 interface ChestOpeningModalProps {
   reward: ChestOpenReward;
@@ -32,6 +33,7 @@ type RevealItem =
   | { kind: 'xp'; amount: number };
 
 export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
+  const { triggerRewardFly, triggerCelebrationBurst } = useRewardFeedback();
   const items = useMemo<RevealItem[]>(() => {
     const list: RevealItem[] = [{ kind: 'gold', amount: reward.royalGold }];
     if (reward.transcendentCrystals > 0) {
@@ -80,15 +82,27 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
     }
   };
 
+  const finishAndCelebrate = () => {
+    audioEngine.playUiConfirm();
+    triggerCelebrationBurst(undefined, undefined, 'gold');
+    if (reward.royalGold > 0) {
+      triggerRewardFly({ currency: 'gold', count: 6 });
+    }
+    if (reward.transcendentCrystals > 0) {
+      triggerRewardFly({ currency: 'crystals', count: 4 });
+    }
+    onClose();
+  };
+
   const handleAdvance = () => {
     if (isSummary) {
-      audioEngine.playUiClick();
-      onClose();
+      finishAndCelebrate();
       return;
     }
 
     if (isIntro) {
       audioEngine.playChestOpen(reward.tier);
+      triggerCelebrationBurst(undefined, undefined, 'gold');
       setStep(0);
       playSoundForItem(items[0]);
       return;
@@ -99,13 +113,14 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
     if (next < items.length) {
       playSoundForItem(items[next]);
     } else {
-      audioEngine.playUiClick();
+      audioEngine.playUiConfirm();
     }
   };
 
   const handleRevealAll = () => {
     if (isIntro) {
       audioEngine.playChestOpen(reward.tier);
+      triggerCelebrationBurst(undefined, undefined, 'gold');
     } else {
       audioEngine.playUiClick();
     }
@@ -114,7 +129,7 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/92 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/92 backdrop-blur-sm p-4 hex-backdrop-in"
       onClick={handleAdvance}
       role="dialog"
       aria-modal="true"
@@ -257,12 +272,13 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {reward.cards.map((c) => {
+                {reward.cards.map((c, idx) => {
                   const def = getCharacterDef(c.cardId);
                   return (
                     <div
                       key={c.cardId}
-                      className="rounded-xl p-1.5 flex items-center gap-2 royal-card-frame"
+                      style={{ ['--stagger-delay' as string]: `${Math.min(idx, 8) * 40}ms` }}
+                      className="rounded-xl p-1.5 flex items-center gap-2 royal-card-frame ui-stagger-item"
                     >
                       <div className="w-10 h-10 shrink-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
                         <CardPortrait
@@ -320,11 +336,8 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
           ) : (
             <button
               type="button"
-              onClick={() => {
-                audioEngine.playUiClick();
-                onClose();
-              }}
-              className="w-full py-2.5 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase tracking-wider cursor-pointer"
+              onClick={finishAndCelebrate}
+              className="w-full py-2.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase tracking-wider cursor-pointer"
             >
               Récupérer
             </button>

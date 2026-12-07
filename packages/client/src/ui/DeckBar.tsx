@@ -115,7 +115,7 @@ export function DeckBar({
                   {/* Sceau pièce de bronze (coût) */}
                   <span
                     className={[
-                      'absolute -top-2 right-0.5 z-20 px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[11px] leading-none transition-transform',
+                      'absolute -top-2 right-0.5 z-20 px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[11px] leading-none transition-transform tabular-nums',
                       affordable
                         ? 'royal-bronze-seal'
                         : 'bg-[#101C30] border border-[#475569] text-[#94A3B8]',
@@ -176,7 +176,7 @@ export function DeckBar({
               key={nextDef.id}
               className="relative w-full flex-1 mt-1 flex flex-col justify-between royal-card-frame rounded-md p-0.5 royal-next-enter"
             >
-              <span className="absolute -top-1.5 -right-1 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9.5px] leading-none">
+              <span className="absolute -top-1.5 -right-1 z-20 px-1 h-4 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[9.5px] leading-none tabular-nums">
                 <span>{nextDef.cost}</span>
                 <BronzeCoinIcon className="w-2.5 h-2.5" />
               </span>

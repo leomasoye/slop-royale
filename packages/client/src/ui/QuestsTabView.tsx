@@ -14,6 +14,7 @@ import {
   RoyalGoldIcon,
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
+import { useRewardFeedback } from './RewardFeedbackProvider';
 
 interface QuestsTabViewProps {
   onBack: () => void;
@@ -31,10 +32,12 @@ function formatCountdown(targetMs: number, nowMs: number): string {
 
 function QuestCard({
   quest,
+  index = 0,
   claimingId,
   onClaim,
 }: {
   quest: QuestView;
+  index?: number;
   claimingId: string | null;
   onClaim: (questId: string) => void;
 }) {
@@ -48,8 +51,9 @@ function QuestCard({
 
   return (
     <div
+      style={{ ['--stagger-delay' as string]: `${Math.min(index, 8) * 40}ms` }}
       className={[
-        'rounded-2xl p-3.5 space-y-2.5 border transition-all',
+        'rounded-2xl p-3.5 space-y-2.5 border transition-all ui-stagger-item',
         readyToClaim
           ? 'bg-[#0C1D2E]/95 border-[#FACC15] shadow-[0_0_16px_rgba(250,204,21,0.2)]'
           : isFeatured
@@ -137,7 +141,7 @@ function QuestCard({
             type="button"
             disabled={isClaiming || claimingId !== null}
             onClick={() => onClaim(quest.id)}
-            className="px-3.5 py-1.5 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-[11px] uppercase cursor-pointer disabled:opacity-60 shrink-0"
+            className="px-3.5 py-1.5 rounded-xl royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer disabled:opacity-60 shrink-0"
           >
             {isClaiming ? 'Validation…' : 'Réclamer'}
           </button>
@@ -153,6 +157,7 @@ function QuestCard({
 
 export function QuestsTabView({ onBack }: QuestsTabViewProps) {
   const { profile, refreshProfile } = useProfile();
+  const { triggerRewardFly, triggerCelebrationBurst } = useRewardFeedback();
   const [data, setData] = useState<QuestsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -195,8 +200,16 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
       );
       setData(res.quests);
       setLastClaim(res);
+      triggerCelebrationBurst(undefined, undefined, 'gold');
+      if (res.reward.royalGold > 0) {
+        triggerRewardFly({ currency: 'gold', count: 5 });
+      }
+      if (res.reward.transcendentCrystals > 0) {
+        triggerRewardFly({ currency: 'crystals', count: 4 });
+      }
       await refreshProfile();
     } catch (err) {
+      audioEngine.playUiError();
       setError(
         err instanceof Error ? err.message : 'Impossible de réclamer la quête.'
       );
@@ -220,7 +233,7 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
           <button
             type="button"
             onClick={() => {
-              audioEngine.playUiClick();
+              audioEngine.playUiClose();
               onBack();
             }}
             className="px-2.5 py-1.5 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase text-[#C8AA6E] hover:text-[#FAF0D7] cursor-pointer shrink-0"
@@ -357,11 +370,12 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
                 dans ta réserve — reviens après le reset pour 3 nouvelles missions.
               </div>
             ) : (
-              <div className="space-y-2">
-                {activeDailyQuests.map((q) => (
+              <div className="space-y-2.5">
+                {activeDailyQuests.map((q, idx) => (
                   <QuestCard
                     key={q.id}
                     quest={q}
+                    index={idx}
                     claimingId={claimingId}
                     onClaim={(id) => void handleClaim(id)}
                   />
@@ -376,7 +390,7 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
               <span className="font-royal font-black text-xs uppercase tracking-wider text-[#FACC15]">
                 Exploits Permanents
               </span>
-              <span className="text-[10.5px] text-[#A09B8C]">
+              <span className="text-[10.5px] text-[#A09B8C] tabular-nums">
                 {milestoneQuests.filter((q) => q.claimed).length}/
                 {milestoneQuests.length} réclamés
               </span>
@@ -387,11 +401,12 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
                 Tous les exploits permanents sont terminés !
               </div>
             ) : (
-              <div className="space-y-2">
-                {activeMilestoneQuests.map((q) => (
+              <div className="space-y-2.5">
+                {activeMilestoneQuests.map((q, idx) => (
                   <QuestCard
                     key={q.id}
                     quest={q}
+                    index={idx}
                     claimingId={claimingId}
                     onClaim={(id) => void handleClaim(id)}
                   />

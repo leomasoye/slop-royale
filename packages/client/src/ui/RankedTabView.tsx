@@ -190,7 +190,7 @@ export function RankedTabView({
           </div>
           <div className="h-2 rounded-full bg-[#050B16] border border-[#785A28]/70 overflow-hidden">
             <div
-              className="h-full transition-all duration-500"
+              className="h-full transition-all duration-250"
               style={{
                 width: `${Math.round(progressRatio * 100)}%`,
                 background: `linear-gradient(90deg, ${myLeague.accentHex}, #0AC8B9)`,
@@ -203,10 +203,10 @@ export function RankedTabView({
           type="button"
           disabled={isBusy || serverStatus !== 'online' || !profile}
           onClick={() => {
-            audioEngine.playUiClick();
+            audioEngine.playUiConfirm();
             onStartRankedMatch();
           }}
-          className="w-full py-2.5 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase tracking-wider cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+          className="w-full py-3.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
         >
           {serverStatus !== 'online'
             ? 'Serveur indisponible'
@@ -291,7 +291,7 @@ export function RankedTabView({
             </div>
           ) : leaderboard && leaderboard.entries.length > 0 ? (
             <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-0.5">
-              {leaderboard.entries.map((entry) => {
+              {leaderboard.entries.map((entry, idx) => {
                 const avatar = resolveAvatarVisual(entry.avatarId);
                 const isMe = profile?.id === entry.userId;
                 const rankBadgeClass =
@@ -305,8 +305,9 @@ export function RankedTabView({
                 return (
                   <div
                     key={entry.userId}
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
                     className={[
-                      'royal-parchment rounded-xl px-2.5 py-2 flex items-center gap-2',
+                      'royal-parchment rounded-xl px-2.5 py-2 flex items-center gap-2 ui-stagger-item',
                       isMe ? 'border-[#0AC8B9]/80 bg-[#0A2536]/80' : '',
                     ].join(' ')}
                   >
@@ -379,8 +380,9 @@ export function RankedTabView({
                 return (
                   <div
                     key={`league-${l.id}-${idx}`}
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
                     className={[
-                      'royal-parchment rounded-xl p-2.5 flex items-center gap-2.5',
+                      'royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 ui-stagger-item',
                       isCurrent
                         ? 'border-[#0AC8B9]'
                         : reached
@@ -427,8 +429,9 @@ export function RankedTabView({
               return (
                 <div
                   key={`arena-${a.id}-${idx}`}
+                  style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
                   className={[
-                    'royal-parchment rounded-xl px-2.5 py-2 flex items-center justify-between gap-2',
+                    'royal-parchment rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 ui-stagger-item',
                     reached ? 'border-[#C8AA6E]/55' : 'opacity-65',
                   ].join(' ')}
                 >
@@ -469,7 +472,7 @@ export function RankedTabView({
             </div>
           ) : (
             <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-0.5">
-              {history.matches.map((m) => {
+              {history.matches.map((m, idx) => {
                 const arena = getArenaDef(m.arenaId);
                 const oppAvatar = resolveAvatarVisual(m.opponent.avatarId);
                 const isWin = m.outcome === 'victory';
@@ -477,7 +480,8 @@ export function RankedTabView({
                 return (
                   <div
                     key={m.id}
-                    className="royal-parchment rounded-xl px-2.5 py-2 flex items-center gap-2.5"
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
+                    className="royal-parchment rounded-xl px-2.5 py-2 flex items-center gap-2.5 ui-stagger-item"
                   >
                     <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#785A28] bg-[#060D1A] shrink-0">
                       <CardPortrait

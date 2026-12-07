@@ -11,6 +11,7 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { CardPortrait } from './CardPortrait';
+import { useRewardFeedback } from './RewardFeedbackProvider';
 
 export type AccountModalMode = 'bind' | 'login' | 'edit';
 
@@ -21,6 +22,7 @@ interface AccountAuthModalProps {
 
 export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps) {
   const { profile, ownedSkinIds, bindGuest, login, updateProfileInfo } = useProfile();
+  const { triggerCelebrationBurst } = useRewardFeedback();
   const [mode, setMode] = useState<AccountModalMode>(initialMode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,20 +50,24 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
 
     const userCheck = validateUsername(username);
     if (!userCheck.ok) {
+      audioEngine.playUiError();
       setError(userCheck.error);
       return;
     }
     const emailCheck = validateEmail(email);
     if (!emailCheck.ok) {
+      audioEngine.playUiError();
       setError(emailCheck.error);
       return;
     }
     const pwCheck = validatePassword(password);
     if (!pwCheck.ok) {
+      audioEngine.playUiError();
       setError(pwCheck.error);
       return;
     }
     if (password !== confirmPassword) {
+      audioEngine.playUiError();
       setError('Les deux mots de passe ne correspondent pas.');
       return;
     }
@@ -73,9 +79,11 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
         password,
         email: emailCheck.value.raw ?? undefined,
       });
-      audioEngine.playUiClick();
+      audioEngine.playUiConfirm();
+      triggerCelebrationBurst(undefined, undefined, 'gold');
       onClose();
     } catch (err) {
+      audioEngine.playUiError();
       setError(err instanceof Error ? err.message : 'Erreur lors de la liaison.');
     } finally {
       setSubmitting(false);
@@ -87,6 +95,7 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
     setError(null);
 
     if (!loginIdentifier.trim() || !loginPassword) {
+      audioEngine.playUiError();
       setError('Saisis ton identifiant et ton mot de passe.');
       return;
     }
@@ -97,9 +106,11 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
         identifier: loginIdentifier.trim(),
         password: loginPassword,
       });
-      audioEngine.playUiClick();
+      audioEngine.playUiConfirm();
+      triggerCelebrationBurst(undefined, undefined, 'cyan');
       onClose();
     } catch (err) {
+      audioEngine.playUiError();
       setError(err instanceof Error ? err.message : 'Connexion impossible.');
     } finally {
       setSubmitting(false);
@@ -112,6 +123,7 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
 
     const dnCheck = validateDisplayName(displayName);
     if (!dnCheck.ok) {
+      audioEngine.playUiError();
       setError(dnCheck.error);
       return;
     }
@@ -122,9 +134,10 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
         displayName: dnCheck.value,
         avatarId,
       });
-      audioEngine.playUiClick();
+      audioEngine.playUiConfirm();
       onClose();
     } catch (err) {
+      audioEngine.playUiError();
       setError(err instanceof Error ? err.message : 'Mise à jour impossible.');
     } finally {
       setSubmitting(false);
@@ -150,7 +163,10 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              audioEngine.playUiClose();
+              onClose();
+            }}
             aria-label="Fermer"
             className="w-7 h-7 rounded-lg royal-stone-bar font-bold text-sm text-[#A09B8C] hover:text-[#FAF0D7] cursor-pointer"
           >
@@ -266,7 +282,7 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-xs uppercase tracking-wider cursor-pointer disabled:opacity-60"
+              className="w-full py-2.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase tracking-wider cursor-pointer disabled:opacity-60"
             >
               {submitting ? 'Sauvegarde…' : 'Sauvegarder mon Compte'}
             </button>

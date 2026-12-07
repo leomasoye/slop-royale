@@ -22,6 +22,7 @@ import type { DeckSyncStatus } from '../context/ProfileContext';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon } from './CurrencyIcons';
+import { useRewardFeedback } from './RewardFeedbackProvider';
 
 interface DeckWorkshopProps {
   decks: string[][];
@@ -200,6 +201,7 @@ export function DeckWorkshop({
   }, [decks, activeIndex, mode]);
 
   const currentDeck = draftDecks[slotIndex] ?? [];
+  const { triggerCelebrationBurst } = useRewardFeedback();
   const currentValid = isValidDeck(currentDeck, ownedSet);
   const allValid = draftDecks.every((d) => isValidDeck(d, ownedSet));
   const avgCost = getAverageDeckCost(currentDeck);
@@ -335,7 +337,9 @@ export function DeckWorkshop({
     try {
       await onUpgradeCard(cardId);
       audioEngine.playCardUpgrade();
+      triggerCelebrationBurst(undefined, undefined, 'gold');
     } catch (err) {
+      audioEngine.playUiError();
       setUpgradeError(
         err instanceof Error ? err.message : 'Amélioration impossible.'
       );
@@ -451,7 +455,11 @@ export function DeckWorkshop({
     });
   };
 
-  const renderCollectionCard = (char: CharacterDef, isLocked: boolean) => {
+  const renderCollectionCard = (
+    char: CharacterDef,
+    isLocked: boolean,
+    idx = 0
+  ) => {
     const equipped = currentDeck.includes(char.id);
     const isInspected = inspectedDef?.id === char.id;
     const isSwapSource = pendingSwapCardId === char.id;
@@ -474,6 +482,7 @@ export function DeckWorkshop({
       <button
         key={char.id}
         type="button"
+        style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
         onClick={() => {
           audioEngine.playUiClick();
           setUpgradeError(null);
@@ -490,7 +499,7 @@ export function DeckWorkshop({
           }
         }}
         className={[
-          'relative flex flex-col gap-1.5 rounded-xl p-2 text-left cursor-pointer transition-transform min-w-0',
+          'relative flex flex-col gap-1.5 rounded-xl p-2 text-left cursor-pointer transition-transform min-w-0 royal-card-press ui-stagger-item',
           isSwapSource || isInspected
             ? 'royal-card-frame-selected -translate-y-0.5'
             : 'royal-card-frame hover:border-[#C8AA6E]',
@@ -778,7 +787,10 @@ export function DeckWorkshop({
               </span>
               <button
                 type="button"
-                onClick={() => setPendingSwapCardId(null)}
+                onClick={() => {
+                  audioEngine.playUiClose();
+                  setPendingSwapCardId(null);
+                }}
                 className="text-[11px] font-royal font-bold uppercase text-[#FB7185] underline cursor-pointer shrink-0"
               >
                 Annuler
@@ -1090,7 +1102,7 @@ export function DeckWorkshop({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid grid-cols-1 gap-2">
             {isInspectedOwned && hasProgression && inspectedCardState && (
               inspectedUpgradeCost ? (
                 <button
@@ -1098,8 +1110,8 @@ export function DeckWorkshop({
                   disabled={!inspectedCanUpgrade || upgradingId !== null}
                   onClick={() => void handleUpgrade(inspectedDef.id)}
                   className={[
-                    'px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed',
-                    inspectedCanUpgrade ? 'royal-gold-btn hex-shimmer' : 'royal-stone-bar text-[#A09B8C]',
+                    'w-full px-3 py-2 rounded-lg inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer',
+                    inspectedCanUpgrade ? 'royal-gold-btn' : 'royal-stone-bar text-[#A09B8C]',
                   ].join(' ')}
                 >
                   <span>
@@ -1114,18 +1126,18 @@ export function DeckWorkshop({
                   </span>
                 </button>
               ) : (
-                <span className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-black text-[10px] uppercase text-[#FACC15]">
+                <div className="w-full px-2.5 py-1.5 rounded-lg royal-stone-bar font-royal font-black text-[10px] uppercase text-[#FACC15] text-center">
                   Niveau Maximum
-                </span>
+                </div>
               )
             )}
 
-            <div className="ml-auto">
-              {!isInspectedOwned ? null : isInspectedEquipped ? (
+            {isInspectedOwned && (
+              isInspectedEquipped ? (
                 <button
                   type="button"
                   onClick={() => handleRemoveCard(inspectedDef.id)}
-                  className="px-3 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer"
+                  className="w-full px-3 py-2 rounded-lg royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer text-center"
                 >
                   Retirer du Deck
                 </button>
@@ -1133,7 +1145,7 @@ export function DeckWorkshop({
                 <button
                   type="button"
                   onClick={() => handleAddOrInitiateSwap(inspectedDef.id)}
-                  className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
+                  className="w-full px-3 py-2 rounded-lg royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer text-center"
                 >
                   Ajouter au Deck
                 </button>
@@ -1141,14 +1153,14 @@ export function DeckWorkshop({
                 <button
                   type="button"
                   onClick={() => handleAddOrInitiateSwap(inspectedDef.id)}
-                  className="px-3 py-1.5 rounded-lg royal-blue-btn font-royal font-bold text-xs uppercase cursor-pointer"
+                  className="w-full px-3 py-2 rounded-lg royal-blue-btn font-royal font-bold text-xs uppercase cursor-pointer text-center"
                 >
                   {pendingSwapCardId === inspectedDef.id
                     ? 'Annuler le remplacement'
                     : 'Remplacer une carte'}
                 </button>
-              )}
-            </div>
+              )
+            )}
           </div>
         </div>
       )}
@@ -1202,8 +1214,8 @@ export function DeckWorkshop({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {ownedChars.map((char) => renderCollectionCard(char, false))}
+        <div className="grid grid-cols-2 gap-2.5">
+          {ownedChars.map((char, idx) => renderCollectionCard(char, false, idx))}
         </div>
       </div>
 
@@ -1219,8 +1231,8 @@ export function DeckWorkshop({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {lockedChars.map((char) => renderCollectionCard(char, true))}
+          <div className="grid grid-cols-2 gap-2.5">
+            {lockedChars.map((char, idx) => renderCollectionCard(char, true, idx))}
           </div>
         </div>
       )}
@@ -1232,12 +1244,15 @@ export function DeckWorkshop({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/90 backdrop-blur-sm p-0 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/90 backdrop-blur-sm p-0 sm:p-4 hex-backdrop-in">
       <div className="w-full max-w-md h-full sm:h-auto sm:max-h-[92vh] royal-wood-panel sm:rounded-2xl flex flex-col overflow-hidden hex-modal-in">
         <header className="shrink-0 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 border-b border-[#785A28]/60 bg-[#060D1A]/90 flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              audioEngine.playUiClose();
+              onClose?.();
+            }}
             className="px-2.5 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer shrink-0"
           >
             ← Retour
@@ -1272,8 +1287,11 @@ export function DeckWorkshop({
           <button
             type="button"
             disabled={!allValid}
-            onClick={() => onSave(draftDecks, slotIndex)}
-            className="w-full py-2.5 px-4 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-sm uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={() => {
+              audioEngine.playUiConfirm();
+              onSave(draftDecks, slotIndex);
+            }}
+            className="w-full py-2.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
           >
             Valider le Deck
           </button>

@@ -200,7 +200,7 @@ const TONE_CLASSES: Record<
 > = {
   cyan: {
     plaque:
-      'royal-blue-btn hex-shimmer border-[#0AC8B9] shadow-[inset_0_1.5px_0_rgba(205,250,250,0.55),inset_0_-3px_0_rgba(4,18,24,0.8),0_0_24px_rgba(10,200,185,0.45),0_10px_24px_rgba(0,0,0,0.75)]',
+      'royal-blue-btn border-[#0AC8B9] shadow-[inset_0_1.5px_0_rgba(205,250,250,0.55),inset_0_-3px_0_rgba(4,18,24,0.8),0_0_24px_rgba(10,200,185,0.45),0_10px_24px_rgba(0,0,0,0.75)]',
     title: 'text-[#CDFAFA]',
     subtitle: 'text-[#A5F3FC]',
     badge: 'bg-[#061D24]/90 border-[#0AC8B9]/80 text-[#CDFAFA]',
@@ -208,7 +208,7 @@ const TONE_CLASSES: Record<
   },
   gold: {
     plaque:
-      'royal-god-btn hex-shimmer border-[#FACC15] shadow-[inset_0_1.5px_0_rgba(254,249,195,0.6),inset_0_-3px_0_rgba(30,7,36,0.85),0_0_26px_rgba(250,204,21,0.5),0_10px_24px_rgba(0,0,0,0.78)]',
+      'royal-god-btn border-[#FACC15] shadow-[inset_0_1.5px_0_rgba(254,249,195,0.6),inset_0_-3px_0_rgba(30,7,36,0.85),0_0_26px_rgba(250,204,21,0.5),0_10px_24px_rgba(0,0,0,0.78)]',
     title: 'text-[#FEF9C3]',
     subtitle: 'text-[#FDE68A]',
     badge: 'bg-[#2A0A2E]/90 border-[#FACC15]/85 text-[#FEF08A]',

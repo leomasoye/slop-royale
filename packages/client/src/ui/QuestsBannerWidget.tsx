@@ -78,14 +78,14 @@ export function QuestsBannerWidget({ onOpenQuests }: QuestsBannerWidgetProps) {
           <div className="font-royal font-black text-xs uppercase tracking-wider text-[#FAF0D7] truncate">
             Quêtes Royales
           </div>
-          <div className="text-[10.5px] text-[#A09B8C] truncate">
+          <div className="text-[10.5px] text-[#A09B8C] truncate tabular-nums">
             Journalières {dailyDone}/{dailyTotal} · Exploits {milestoneDone}/{milestoneTotal}
           </div>
         </div>
       </div>
 
       {claimableCount > 0 ? (
-        <span className="px-2.5 py-1.5 rounded-xl royal-gold-btn hex-shimmer font-royal font-black text-[10.5px] uppercase shrink-0">
+        <span className="px-2.5 py-1.5 rounded-xl royal-gold-btn font-royal font-black text-[10.5px] uppercase shrink-0">
           Réclamer ({claimableCount})
         </span>
       ) : (

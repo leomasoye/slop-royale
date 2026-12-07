@@ -12,6 +12,7 @@ const STORAGE_KEY = 'slop-royale-audio-v1';
 
 interface StoredAudioPrefs {
   muted: boolean;
+  hapticsEnabled?: boolean;
 }
 
 export interface ImpactAudioOptions {
@@ -43,6 +44,9 @@ class SlopAudioEngine {
   private brownBuffer: AudioBuffer | null = null;
 
   private muted = false;
+  private hapticsEnabled = true;
+  private uiRapidCount = 0;
+  private uiRapidLastAt = 0;
   private timeStopActive = false;
   private lastPlayed = new Map<string, number>();
   private listeners = new Set<() => void>();
@@ -57,25 +61,35 @@ class SlopAudioEngine {
   };
 
   constructor() {
-    this.muted = this.loadMutedPref();
+    const prefs = this.loadPrefs();
+    this.muted = prefs.muted;
+    this.hapticsEnabled = prefs.hapticsEnabled;
   }
 
-  private loadMutedPref(): boolean {
+  private loadPrefs(): { muted: boolean; hapticsEnabled: boolean } {
     try {
-      if (typeof window === 'undefined' || !window.localStorage) return false;
+      if (typeof window === 'undefined' || !window.localStorage) {
+        return { muted: false, hapticsEnabled: true };
+      }
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return false;
+      if (!raw) return { muted: false, hapticsEnabled: true };
       const parsed = JSON.parse(raw) as Partial<StoredAudioPrefs>;
-      return Boolean(parsed.muted);
+      return {
+        muted: Boolean(parsed.muted),
+        hapticsEnabled: parsed.hapticsEnabled !== false,
+      };
     } catch {
-      return false;
+      return { muted: false, hapticsEnabled: true };
     }
   }
 
-  private saveMutedPref(): void {
+  private savePrefs(): void {
     try {
       if (typeof window === 'undefined' || !window.localStorage) return;
-      const payload: StoredAudioPrefs = { muted: this.muted };
+      const payload: StoredAudioPrefs = {
+        muted: this.muted,
+        hapticsEnabled: this.hapticsEnabled,
+      };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors (private browsing, quota)
@@ -102,7 +116,7 @@ class SlopAudioEngine {
   setMuted(next: boolean): void {
     if (this.muted === next) return;
     this.muted = next;
-    this.saveMutedPref();
+    this.savePrefs();
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
@@ -110,6 +124,25 @@ class SlopAudioEngine {
     }
     this.syncAmbience();
     this.notify();
+  }
+
+  isHapticsEnabled(): boolean {
+    return this.hapticsEnabled;
+  }
+
+  setHapticsEnabled(next: boolean): void {
+    if (this.hapticsEnabled === next) return;
+    this.hapticsEnabled = next;
+    this.savePrefs();
+    if (this.hapticsEnabled) {
+      this.vibrate(10);
+    }
+    this.notify();
+  }
+
+  toggleHaptics(): boolean {
+    this.setHapticsEnabled(!this.hapticsEnabled);
+    return this.hapticsEnabled;
   }
 
   toggleMute(): boolean {
@@ -434,13 +467,25 @@ class SlopAudioEngine {
   }
 
   vibrate(pattern: number | number[]): void {
-    if (this.muted) return;
+    if (!this.hapticsEnabled) return;
     if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
     try {
       navigator.vibrate(pattern);
     } catch {
       // Ignore environments blocking vibration
     }
+  }
+
+  vibrateNav(): void {
+    this.vibrate(7);
+  }
+
+  vibrateSuccess(): void {
+    this.vibrate([14, 24, 22]);
+  }
+
+  vibrateError(): void {
+    this.vibrate([14, 30, 14]);
   }
 
   // ---------------------------------------------------------------------------
@@ -505,6 +550,17 @@ class SlopAudioEngine {
   // UI & HUD Foley
   // ---------------------------------------------------------------------------
 
+  private nextRapidPitchMultiplier(): number {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.uiRapidLastAt < 380) {
+      this.uiRapidCount = Math.min(6, this.uiRapidCount + 1);
+    } else {
+      this.uiRapidCount = 0;
+    }
+    this.uiRapidLastAt = now;
+    return 1 + this.uiRapidCount * 0.045;
+  }
+
   playUiClick(): void {
     this.unlock();
     if (!this.canPlay('ui_click', 45)) return;
@@ -519,11 +575,112 @@ class SlopAudioEngine {
     });
     this.playThump({
       busKind: 'hero',
-      freqStart: 260,
-      freqEnd: 110,
+      freqStart: jitter(260, 0.08),
+      freqEnd: jitter(110, 0.08),
       duration: 0.025,
       gain: 0.06,
     });
+    this.vibrateNav();
+  }
+
+  playUiConfirm(): void {
+    this.unlock();
+    if (!this.canPlay('ui_confirm', 65)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(2100, 0.07),
+      q: 2.5,
+      duration: 0.022,
+      gain: 0.075,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(660, 0.06),
+      ratios: [1, 1.5],
+      duration: 0.095,
+      gain: 0.065,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(940, 0.06),
+      ratios: [1, 1.5],
+      duration: 0.095,
+      gain: 0.075,
+      delay: 0.045,
+    });
+    this.vibrate(12);
+  }
+
+  playUiClose(): void {
+    this.unlock();
+    if (!this.canPlay('ui_close', 65)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'pink',
+      filterType: 'lowpass',
+      freqStart: jitter(780, 0.07),
+      freqEnd: jitter(240, 0.07),
+      duration: 0.075,
+      gain: 0.09,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: jitter(215, 0.07),
+      freqEnd: jitter(78, 0.07),
+      duration: 0.085,
+      gain: 0.08,
+    });
+    this.vibrateNav();
+  }
+
+  playUiError(): void {
+    this.unlock();
+    if (!this.canPlay('ui_error', 90)) return;
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 420,
+      freqEnd: 150,
+      duration: 0.07,
+      gain: 0.13,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: jitter(165, 0.07),
+      freqEnd: 68,
+      duration: 0.075,
+      gain: 0.11,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: jitter(135, 0.07),
+      freqEnd: 58,
+      duration: 0.06,
+      gain: 0.09,
+      delay: 0.045,
+    });
+    this.vibrateError();
+  }
+
+  playUiCollect(step?: number): void {
+    this.unlock();
+    if (!this.canPlay('ui_collect', 36)) return;
+    const scale = [1, 1.12, 1.25, 1.33, 1.5, 1.66, 1.88];
+    const ratio =
+      step !== undefined
+        ? scale[Math.max(0, Math.min(scale.length - 1, step))]!
+        : this.nextRapidPitchMultiplier();
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(740 * ratio, 0.05),
+      ratios: [1, 1.5, 2.02],
+      duration: 0.11,
+      gain: 0.065,
+    });
+    this.vibrate(6);
   }
 
   playCardPick(): void {
@@ -578,7 +735,7 @@ class SlopAudioEngine {
       duration: 0.095,
       gain: 0.12,
     });
-    this.vibrate([10, 22, 10]);
+    this.vibrateError();
   }
 
   playUltimateReady(): void {
@@ -654,11 +811,12 @@ class SlopAudioEngine {
 
   playStatTick(): void {
     if (!this.canPlay('stat_tick', 50)) return;
+    const mult = this.nextRapidPitchMultiplier();
     this.playNoiseBurst({
       busKind: 'hero',
       noise: 'white',
       filterType: 'bandpass',
-      freqStart: jitter(2400, 0.12),
+      freqStart: jitter(2100 * mult, 0.08),
       q: 4.5,
       duration: 0.016,
       gain: 0.032,
@@ -1791,7 +1949,7 @@ class SlopAudioEngine {
 
   playCardUpgrade(): void {
     if (!this.canPlay('card_upgrade', 180)) return;
-    this.vibrate(20);
+    this.vibrateSuccess();
     // Coup d'enclume forgée + résonance d'or
     this.playNoiseBurst({
       busKind: 'hero',
@@ -2222,7 +2380,7 @@ class SlopAudioEngine {
       duration: 0.24,
       gain: 0.095,
     });
-    this.vibrate(14);
+    this.vibrateSuccess();
   }
 
   playSkinEquip(): void {

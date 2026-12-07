@@ -22,6 +22,19 @@ body,
   font-family: 'Cinzel', Georgia, serif;
 }
 
+button,
+a,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.text-royal-outline {
+  text-shadow:
+    0 1px 2px rgba(4, 9, 20, 0.92),
+    0 0 1px rgba(4, 9, 20, 0.95);
+}
+
 /* Fond ambiant Hextech / Arcane nuit profonde */
 .royal-grain {
   background-image:
@@ -36,7 +49,8 @@ body,
   box-shadow:
     inset 0 1px 0 rgba(240, 230, 210, 0.18),
     inset 0 -1px 0 rgba(10, 200, 185, 0.12),
-    0 10px 28px rgba(0, 0, 0, 0.58);
+    0 4px 12px rgba(0, 0, 0, 0.35),
+    0 14px 32px rgba(0, 0, 0, 0.55);
 }
 
 /* Contrôle secondaire métallique obsidienne */
@@ -47,17 +61,33 @@ body,
   box-shadow:
     inset 0 1px 0 rgba(240, 230, 210, 0.2),
     0 3px 10px rgba(0, 0, 0, 0.4);
-  transition: filter 0.12s ease, transform 0.08s ease, border-color 0.12s ease;
 }
 
-.royal-stone-bar:hover:not(:disabled) {
+button.royal-stone-bar,
+a.royal-stone-bar {
+  box-shadow:
+    inset 0 1px 0 rgba(240, 230, 210, 0.2),
+    0 3px 0 #040914,
+    0 5px 12px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 120ms ease,
+    opacity 120ms ease;
+}
+
+button.royal-stone-bar:hover:not(:disabled),
+a.royal-stone-bar:hover:not(:disabled) {
   filter: brightness(1.14);
   border-color: rgba(200, 170, 110, 0.78);
 }
 
-.royal-stone-bar:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
+button.royal-stone-bar:active:not(:disabled),
+a.royal-stone-bar:active:not(:disabled) {
+  transition-duration: 55ms;
+  transform: translateY(2px) scale(0.95);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.65),
+    0 0 0 #040914;
 }
 
 /* Encart arcanique sombre translucide (remplace le parchemin) */
@@ -67,7 +97,7 @@ body,
   box-shadow:
     inset 0 1px 0 rgba(240, 230, 210, 0.1),
     inset 0 0 24px rgba(10, 200, 185, 0.05),
-    0 8px 22px rgba(0, 0, 0, 0.55);
+    0 6px 18px rgba(0, 0, 0, 0.48);
   color: #f0e6d2;
 }
 
@@ -81,24 +111,26 @@ body,
   text-shadow: 0 1px 0 rgba(255, 252, 240, 0.45);
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -2px 0 rgba(120, 90, 40, 0.65),
+    inset 0 -1.5px 0 rgba(120, 90, 40, 0.55),
+    0 3.5px 0 #6b4a14,
     0 0 18px rgba(200, 170, 110, 0.28),
-    0 4px 12px rgba(0, 0, 0, 0.48);
-  transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    0 6px 14px rgba(0, 0, 0, 0.48);
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 120ms ease,
+    opacity 120ms ease;
 }
 
 .royal-gold-btn:hover:not(:disabled) {
   filter: brightness(1.07);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.8),
-    0 0 24px rgba(200, 170, 110, 0.45),
-    0 6px 14px rgba(0, 0, 0, 0.52);
 }
 
 .royal-gold-btn:active:not(:disabled) {
-  transform: translateY(1.5px);
+  transition-duration: 55ms;
+  transform: translateY(3px) scale(0.95);
   box-shadow:
     inset 0 2px 4px rgba(70, 48, 16, 0.55),
+    0 0 0 #6b4a14,
     0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
@@ -107,25 +139,31 @@ body,
   background: linear-gradient(180deg, #0f5268 0%, #0a323c 55%, #061d24 100%);
   border: 1.5px solid #0ac8b9;
   color: #cdfafa;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  text-shadow:
+    0 1px 2px rgba(4, 9, 20, 0.92),
+    0 0 1px rgba(4, 9, 20, 0.95);
   box-shadow:
     inset 0 1px 0 rgba(10, 200, 185, 0.45),
-    inset 0 -2px 0 rgba(4, 18, 24, 0.75),
+    inset 0 -1.5px 0 rgba(4, 18, 24, 0.65),
+    0 3.5px 0 #04252e,
     0 0 16px rgba(10, 200, 185, 0.24),
-    0 4px 10px rgba(0, 0, 0, 0.45);
-  transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    0 6px 12px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 120ms ease,
+    opacity 120ms ease;
 }
 
 .royal-blue-btn:hover:not(:disabled) {
   filter: brightness(1.12);
-  box-shadow:
-    inset 0 1px 0 rgba(205, 250, 250, 0.55),
-    0 0 22px rgba(10, 200, 185, 0.42),
-    0 5px 12px rgba(0, 0, 0, 0.5);
 }
 
 .royal-blue-btn:active:not(:disabled) {
-  transform: translateY(1.5px);
+  transition-duration: 55ms;
+  transform: translateY(3px) scale(0.95);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.6),
+    0 0 0 #04252e;
 }
 
 /* Bouton CTA Pourpre Impérial & Or (Mode Dieu) */
@@ -133,27 +171,32 @@ body,
   background: linear-gradient(180deg, #4c1d95 0%, #7e1d4e 54%, #2a0a2e 100%);
   border: 1.5px solid #facc15;
   color: #fef9c3;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+  text-shadow:
+    0 1px 2px rgba(4, 9, 20, 0.92),
+    0 0 1px rgba(4, 9, 20, 0.95);
   box-shadow:
     inset 0 1px 0 rgba(254, 240, 138, 0.42),
-    inset 0 -2px 0 rgba(30, 7, 36, 0.8),
+    inset 0 -1.5px 0 rgba(30, 7, 36, 0.7),
+    0 3.5px 0 #240633,
     0 0 16px rgba(250, 204, 21, 0.25),
     0 0 18px rgba(168, 85, 247, 0.28),
-    0 4px 10px rgba(0, 0, 0, 0.48);
-  transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    0 6px 12px rgba(0, 0, 0, 0.48);
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 120ms ease,
+    opacity 120ms ease;
 }
 
 .royal-god-btn:hover:not(:disabled) {
   filter: brightness(1.1);
-  box-shadow:
-    inset 0 1px 0 rgba(254, 249, 195, 0.55),
-    0 0 22px rgba(250, 204, 21, 0.42),
-    0 0 24px rgba(168, 85, 247, 0.38),
-    0 5px 12px rgba(0, 0, 0, 0.52);
 }
 
 .royal-god-btn:active:not(:disabled) {
-  transform: translateY(1.5px);
+  transition-duration: 55ms;
+  transform: translateY(3px) scale(0.95);
+  box-shadow:
+    inset 0 2px 4px rgba(20, 4, 28, 0.65),
+    0 0 0 #240633;
 }
 
 /* Bouton CTA Cuivre & Chêne Martelé (Camp d'Entraînement) */
@@ -163,29 +206,54 @@ body,
   background: linear-gradient(180deg, #d97706 0%, #b45309 48%, #78350f 100%);
   border: 1.5px solid #fbbf24;
   color: #fef3c7;
-  text-shadow: 0 1px 2px rgba(20, 10, 4, 0.82);
+  text-shadow:
+    0 1px 2px rgba(4, 9, 20, 0.92),
+    0 0 1px rgba(4, 9, 20, 0.95);
   box-shadow:
     inset 0 1.5px 0 rgba(254, 243, 199, 0.52),
-    inset 0 -3px 0 rgba(69, 26, 3, 0.8),
-    0 3px 0 #271306,
+    inset 0 -1.5px 0 rgba(69, 26, 3, 0.7),
+    0 3.5px 0 #431a05,
     0 6px 14px rgba(0, 0, 0, 0.48);
-  transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 120ms ease,
+    opacity 120ms ease;
 }
 
 .royal-training-btn:hover:not(:disabled) {
   filter: brightness(1.09);
-  box-shadow:
-    inset 0 1.5px 0 rgba(254, 243, 199, 0.65),
-    inset 0 -3px 0 rgba(69, 26, 3, 0.8),
-    0 3px 0 #271306,
-    0 0 20px rgba(245, 158, 11, 0.36);
 }
 
 .royal-training-btn:active:not(:disabled) {
-  transform: translateY(2px);
+  transition-duration: 55ms;
+  transform: translateY(3px) scale(0.95);
   box-shadow:
     inset 0 2px 4px rgba(45, 18, 4, 0.72),
-    0 1px 0 #271306;
+    0 0 0 #431a05;
+}
+
+/* États désactivés immédiatement reconnaissables (hors boutons d'ultimes en jeu) */
+.royal-gold-btn:not(.royal-ult-slot):disabled,
+.royal-blue-btn:not(.royal-ult-slot):disabled,
+.royal-god-btn:not(.royal-ult-slot):disabled,
+.royal-training-btn:not(.royal-ult-slot):disabled,
+button.royal-stone-bar:not(.royal-ult-slot):disabled {
+  opacity: 0.5;
+  filter: grayscale(1);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.royal-card-press {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 120ms ease,
+    opacity 120ms ease;
+}
+
+.royal-card-press:active:not(:disabled) {
+  transition-duration: 55ms;
+  transform: scale(0.95);
 }
 
 /* Bannière Rubis Noxien & Or */
@@ -193,6 +261,9 @@ body,
   background: linear-gradient(180deg, rgba(136, 19, 55, 0.92) 0%, rgba(76, 5, 25, 0.96) 100%);
   border: 1.5px solid #c8aa6e;
   color: #ffe4e6;
+  text-shadow:
+    0 1px 2px rgba(4, 9, 20, 0.92),
+    0 0 1px rgba(4, 9, 20, 0.95);
   box-shadow:
     inset 0 1px 0 rgba(254, 205, 211, 0.28),
     0 0 16px rgba(190, 18, 60, 0.3),
@@ -204,6 +275,7 @@ body,
   background: radial-gradient(circle at 32% 28%, #f8e4bc 0%, #c89b3c 55%, #785a28 100%);
   border: 1.5px solid #f0e6d2;
   color: #091428;
+  font-variant-numeric: tabular-nums;
   box-shadow:
     inset 0 1px 0 rgba(255, 250, 235, 0.75),
     0 2px 8px rgba(0, 0, 0, 0.6);
@@ -293,30 +365,6 @@ body,
 }
 
 /* Animations Hextech Arcane (Victoire / Défaite / UI) */
-@keyframes hex-shimmer-sweep {
-  0% {
-    transform: translateX(-140%) skewX(-18deg);
-  }
-  100% {
-    transform: translateX(240%) skewX(-18deg);
-  }
-}
-
-.hex-shimmer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.34) 50%,
-    transparent 100%
-  );
-  animation: hex-shimmer-sweep 2.8s ease-in-out infinite;
-  pointer-events: none;
-}
-
 @keyframes hex-spin {
   from {
     transform: rotate(0deg);
@@ -378,22 +426,122 @@ body,
 }
 
 .hex-backdrop-in {
-  animation: hex-backdrop-in 280ms ease-out forwards;
+  animation: hex-backdrop-in 200ms ease-out both;
 }
 
 @keyframes hex-modal-in {
   0% {
     opacity: 0;
-    transform: scale(0.92) translateY(12px);
+    transform: scale(0.9) translateY(10px);
   }
   100% {
     opacity: 1;
-    transform: none;
+    transform: scale(1) translateY(0);
   }
 }
 
 .hex-modal-in {
-  animation: hex-modal-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: hex-modal-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes ui-view-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ui-view-enter {
+  animation: ui-view-enter 180ms cubic-bezier(0.34, 1.35, 0.64, 1) both;
+}
+
+@keyframes ui-stagger-item {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ui-stagger-item {
+  animation: ui-stagger-item 190ms cubic-bezier(0.34, 1.35, 0.64, 1) both;
+  animation-delay: var(--stagger-delay, 0ms);
+}
+
+@keyframes ui-counter-punch {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.ui-counter-punch {
+  animation: ui-counter-punch 210ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes ui-ambient-breathe {
+  0%,
+  100% {
+    opacity: 0.05;
+  }
+  50% {
+    opacity: 0.1;
+  }
+}
+
+.ui-ambient-breathe {
+  animation: ui-ambient-breathe 12s ease-in-out infinite;
+}
+
+.ui-ambient-rotate {
+  animation: hex-spin 52s linear infinite;
+}
+
+@keyframes ui-fly-icon {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(var(--mid-x, 0px), var(--mid-y, -18px), 0) scale(1.15);
+  }
+  100% {
+    opacity: 0.2;
+    transform: translate3d(var(--fly-x, 0px), var(--fly-y, 0px), 0) scale(0.75);
+  }
+}
+
+.ui-fly-icon {
+  animation: ui-fly-icon var(--fly-dur, 520ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--fly-delay, 0ms);
+}
+
+@keyframes ui-burst-particle {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(45deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--bx, 0px), var(--by, -30px), 0) rotate(135deg) scale(0.35);
+  }
+}
+
+.ui-burst-particle {
+  animation: ui-burst-particle 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes hex-defeat-shake {
@@ -538,7 +686,7 @@ body,
 }
 
 .royal-card-unlock {
-  animation: royal-card-unlock 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: royal-card-unlock 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes royal-card-reject {
@@ -672,4 +820,12 @@ body,
 
 .chest-card-pop {
   animation: chest-card-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-ambient-breathe,
+  .ui-ambient-rotate,
+  .hex-spark-rise {
+    animation: none !important;
+  }
 }

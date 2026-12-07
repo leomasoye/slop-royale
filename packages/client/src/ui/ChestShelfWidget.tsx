@@ -150,7 +150,7 @@ export function ChestShelfWidget() {
               <div className="font-royal font-black text-xs text-[#FAF0D7] truncate">
                 Coffre en Bois Quotidien
               </div>
-              <div className="text-[11px] text-[#A09B8C] truncate">
+              <div className="text-[11px] text-[#A09B8C] truncate tabular-nums">
                 {claimedToday
                   ? `Prochain dans ${formatCountdownMs(remainingMs)}`
                   : 'Gratuit · Or, cartes & chance de cristaux'}
@@ -170,7 +170,7 @@ export function ChestShelfWidget() {
                 audioEngine.playUiClick();
                 void handleClaimDaily();
               }}
-              className="px-3 py-1.5 rounded-lg royal-gold-btn hex-shimmer font-royal font-black text-[11px] uppercase shrink-0 cursor-pointer disabled:opacity-60"
+              className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase shrink-0 cursor-pointer disabled:opacity-60"
             >
               {busyKey === 'daily' ? '…' : 'Ouvrir'}
             </button>
@@ -208,7 +208,7 @@ export function ChestShelfWidget() {
                       audioEngine.playUiClick();
                       void handleOpenChest(chest.id);
                     }}
-                    className="px-3 py-1.5 rounded-lg royal-blue-btn font-royal font-black text-[10px] uppercase shrink-0 cursor-pointer disabled:opacity-60"
+                    className="px-3 py-1.5 rounded-lg royal-blue-btn font-royal font-black text-[10px] uppercase shrink-0 cursor-pointer"
                   >
                     {busyKey === chest.id ? '…' : 'Ouvrir'}
                   </button>

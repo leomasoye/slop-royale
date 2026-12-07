@@ -238,8 +238,8 @@ export function PveTabView({
           <div
             className={
               isCrystalCavern
-                ? 'h-full bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#FACC15] transition-all duration-500'
-                : 'h-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#FACC15] transition-all duration-500'
+                ? 'h-full bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#FACC15] transition-all duration-250'
+                : 'h-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#FACC15] transition-all duration-250'
             }
             style={{ width: `${progressPct}%` }}
           />
@@ -284,8 +284,8 @@ export function PveTabView({
       {!loading && chapterStages.length > 0 && (
         <>
           {/* Parcours des niveaux du monde sélectionné */}
-          <div className="space-y-2 relative">
-            {chapterStages.map((stage) => {
+          <div className="space-y-2.5 relative">
+            {chapterStages.map((stage, idx) => {
               const isSelected = stage.id === selectedStage?.id;
               const isBoss = stage.kind === 'boss_raid';
               const isAssault = stage.kind === 'base_assault';
@@ -295,12 +295,13 @@ export function PveTabView({
                 <button
                   key={stage.id}
                   type="button"
+                  style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 38}ms` }}
                   onClick={() => {
                     audioEngine.playUiClick();
                     setSelectedStageId(stage.id);
                   }}
                   className={[
-                    'w-full text-left rounded-2xl p-3 transition-all cursor-pointer border relative overflow-hidden',
+                    'w-full text-left rounded-2xl p-3 transition-all cursor-pointer border relative overflow-hidden royal-card-press ui-stagger-item',
                     isSelected
                       ? isBoss
                         ? 'bg-[#2A0E16]/95 border-[#FB7185] shadow-[0_0_16px_rgba(244,63,94,0.28)]'
@@ -356,7 +357,7 @@ export function PveTabView({
                                 : `Défense · ${stage.waves?.length ?? 0} vagues`}
                           </span>
                           <span>•</span>
-                          <span className="text-[#C8AA6E]">
+                          <span className="text-[#C8AA6E] tabular-nums">
                             Niv. rec. {stage.recommendedLevel}
                           </span>
                         </div>
@@ -371,7 +372,7 @@ export function PveTabView({
                         </span>
                       )}
                       {stage.cleared && (
-                        <span className="text-[9.5px] font-semibold text-[#94A3B8]">
+                        <span className="text-[9.5px] font-semibold text-[#94A3B8] tabular-nums">
                           Terminé ×{stage.clearCount}
                         </span>
                       )}
@@ -451,15 +452,15 @@ export function PveTabView({
 
                 {!selectedStage.cleared ? (
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15]">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
                       <RoyalGoldIcon className="w-3.5 h-3.5" />
                       +{selectedStage.firstClearRewards.royalGold} Or
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#0AC8B9]/60 text-xs font-bold text-[#67E8F9]">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#0AC8B9]/60 text-xs font-bold text-[#67E8F9] tabular-nums">
                       <TranscendentCrystalIcon className="w-3.5 h-3.5" />
                       +{selectedStage.firstClearRewards.transcendentCrystals} Cristaux
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0]">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
                       +{selectedStage.firstClearRewards.xp} XP
                     </span>
                     {selectedStage.firstClearRewards.chestTier && (
@@ -474,11 +475,11 @@ export function PveTabView({
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15]">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
                       <RoyalGoldIcon className="w-3.5 h-3.5" />
                       +{selectedStage.repeatRewards.royalGold} Or
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0]">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
                       +{selectedStage.repeatRewards.xp} XP
                     </span>
                   </div>
@@ -523,16 +524,16 @@ export function PveTabView({
                 type="button"
                 disabled={!selectedStage.unlocked || serverStatus !== 'online' || isBusy}
                 onClick={() => {
-                  audioEngine.playUiClick();
+                  audioEngine.playUiConfirm();
                   onStartPveStage(selectedStage.id);
                 }}
                 className={[
-                  'w-full py-3 px-4 rounded-xl font-royal font-black text-sm uppercase tracking-wider transition-all',
+                  'w-full py-3 px-4 rounded-xl font-royal font-black text-sm uppercase tracking-wider',
                   !selectedStage.unlocked || serverStatus !== 'online' || isBusy
-                    ? 'royal-stone-bar text-[#64748B] opacity-70 cursor-not-allowed'
+                    ? 'royal-stone-bar text-[#64748B] cursor-not-allowed'
                     : selectedStage.kind === 'boss_raid'
-                      ? 'royal-god-btn hex-shimmer cursor-pointer'
-                      : 'royal-gold-btn hex-shimmer cursor-pointer',
+                      ? 'royal-god-btn cursor-pointer'
+                      : 'royal-gold-btn cursor-pointer',
                 ].join(' ')}
               >
                 {!selectedStage.unlocked

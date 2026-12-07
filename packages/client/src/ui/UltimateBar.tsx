@@ -120,20 +120,20 @@ export function UltimateBar({
               onClick={() => onActivate(item.defId)}
               title={`${ult.name} : ${ult.description}`}
               className={[
-                'relative min-w-0 h-9 sm:h-11 rounded-lg px-1.5 py-0.5 sm:py-1 flex items-center gap-1.5 text-left transition-transform overflow-hidden select-none',
+                'royal-ult-slot relative min-w-0 h-11 sm:h-13 rounded-lg px-2 py-1 flex items-center gap-2 text-left transition-transform overflow-hidden select-none',
                 absorbingIds[item.defId] !== undefined ? 'royal-ult-absorb' : '',
                 item.canActivate
-                  ? 'royal-gold-btn hex-shimmer royal-ult-ready cursor-pointer active:translate-y-0.5'
+                  ? 'royal-gold-btn royal-ult-ready cursor-pointer active:translate-y-0.5'
                   : item.isActive
                     ? 'royal-blue-btn cursor-default'
                     : isBlockedByTimeStop
                       ? 'royal-stone-bar border-[#818CF8]/60 opacity-75 cursor-not-allowed'
-                      : 'royal-stone-bar opacity-90 cursor-not-allowed',
+                      : 'royal-stone-bar opacity-95 cursor-not-allowed',
               ].join(' ')}
             >
               <div
                 className={[
-                  'w-6 h-6 sm:w-8 sm:h-8 shrink-0 rounded overflow-hidden border bg-[#060D1A]',
+                  'w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded overflow-hidden border bg-[#060D1A]',
                   item.canActivate
                     ? 'border-[#451A03]'
                     : item.isActive
@@ -147,15 +147,15 @@ export function UltimateBar({
                   cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
                   alt={def.name}
                   badge={def.visuals.placeholder.badge}
-                  sizes="36px"
-                  fallbackClassName="text-[9px]"
+                  sizes="40px"
+                  fallbackClassName="text-[10px]"
                 />
               </div>
 
               <div className="flex-1 min-w-0 flex flex-col justify-center gap-0.5">
                 <span
                   className={[
-                    'font-royal font-black text-[9px] uppercase truncate leading-none',
+                    'font-royal font-black text-[10px] sm:text-[11px] uppercase truncate leading-none',
                     item.canActivate ? 'text-[#091428]' : 'text-[#F0E6D2]',
                   ].join(' ')}
                 >
@@ -164,7 +164,7 @@ export function UltimateBar({
 
                 <span
                   className={[
-                    'font-royal font-black text-[8px] uppercase leading-none truncate tabular-nums',
+                    'font-royal font-black text-[9px] sm:text-[10px] uppercase leading-none truncate tabular-nums',
                     item.canActivate
                       ? 'text-[#091428]'
                       : item.isActive
@@ -181,7 +181,7 @@ export function UltimateBar({
 
                 <div
                   className={[
-                    'h-1.5 w-full rounded-sm overflow-hidden border',
+                    'h-2 w-full rounded-sm overflow-hidden border',
                     item.canActivate
                       ? 'bg-[#451A03]/30 border-[#451A03]/60'
                       : 'bg-[#050B16] border-[#785A28]/60',
