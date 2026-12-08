@@ -10,6 +10,7 @@ import {
 import type {
   CardUpgradeResponse,
   ChestOpenResponse,
+  ChestOpenReward,
   EquipSkinResponse,
   PlayerProfile,
 } from '@slop-royale/shared';
@@ -27,6 +28,8 @@ import {
 import {
   claimDailyChestApi,
   openChestApi,
+  previewChestApi,
+  previewDailyChestApi,
   upgradeCardApi,
 } from '../net/progressionApi';
 import { equipSkinApi } from '../net/shopApi';
@@ -73,7 +76,9 @@ interface ProfileContextValue {
   login: (input: { identifier: string; password: string }) => Promise<PlayerProfile>;
   logout: () => Promise<void>;
   startGuestSession: () => Promise<PlayerProfile>;
+  previewDailyChest: () => Promise<{ reward: ChestOpenReward }>;
   claimDailyChest: () => Promise<ChestOpenResponse>;
+  previewChest: (chestId: string) => Promise<{ reward: ChestOpenReward }>;
   openChest: (chestId: string) => Promise<ChestOpenResponse>;
   upgradeCard: (cardId: string) => Promise<CardUpgradeResponse>;
   equipSkin: (cardId: string, skinId: string | null) => Promise<EquipSkinResponse>;
@@ -250,11 +255,19 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     return guest;
   }, [applyServerProfile]);
 
+  const previewDailyChest = useCallback(async () => {
+    return previewDailyChestApi();
+  }, []);
+
   const claimDailyChest = useCallback(async () => {
     const res = await claimDailyChestApi();
     applyServerProfile(res.profile);
     return res;
   }, [applyServerProfile]);
+
+  const previewChest = useCallback(async (chestId: string) => {
+    return previewChestApi(chestId);
+  }, []);
 
   const openChest = useCallback(
     async (chestId: string) => {
@@ -306,7 +319,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         startGuestSession,
+        previewDailyChest,
         claimDailyChest,
+        previewChest,
         openChest,
         upgradeCard,
         equipSkin,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CHEST_TIER_LABELS,
   formatChestSourceLabel,
@@ -16,6 +17,7 @@ import { useRewardFeedback } from './RewardFeedbackProvider';
 
 interface ChestOpeningModalProps {
   reward: ChestOpenReward;
+  onClaim?: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -32,7 +34,7 @@ type RevealItem =
     }
   | { kind: 'xp'; amount: number };
 
-export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
+export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModalProps) {
   const { triggerRewardFly, triggerCelebrationBurst } = useRewardFeedback();
   const items = useMemo<RevealItem[]>(() => {
     const list: RevealItem[] = [{ kind: 'gold', amount: reward.royalGold }];
@@ -58,6 +60,8 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
   // -1 = closed chest ready to burst, 0..items.length-1 = revealing item by item, items.length = summary
   const [step, setStep] = useState<number>(-1);
   const [shaking, setShaking] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   const isIntro = step < 0;
   const isSummary = step >= items.length;
@@ -82,7 +86,24 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
     }
   };
 
-  const finishAndCelebrate = () => {
+  const finishAndCelebrate = async () => {
+    if (claiming) return;
+    setClaimError(null);
+    if (onClaim) {
+      setClaiming(true);
+      try {
+        await onClaim();
+      } catch (err) {
+        setClaimError(
+          err instanceof Error
+            ? err.message
+            : 'Connexion interrompue. Réessaie de récupérer le coffre.'
+        );
+        setClaiming(false);
+        return;
+      }
+      setClaiming(false);
+    }
     audioEngine.playUiConfirm();
     triggerCelebrationBurst(undefined, undefined, 'gold');
     if (reward.royalGold > 0) {
@@ -95,8 +116,9 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
   };
 
   const handleAdvance = () => {
+    if (claiming) return;
     if (isSummary) {
-      finishAndCelebrate();
+      void finishAndCelebrate();
       return;
     }
 
@@ -127,7 +149,7 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
     setStep(items.length);
   };
 
-  return (
+  const modalContent = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/92 backdrop-blur-sm p-4 hex-backdrop-in"
       onClick={handleAdvance}
@@ -136,7 +158,7 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
       aria-label={CHEST_TIER_LABELS[reward.tier]}
     >
       <div
-        className="w-full max-w-sm royal-wood-panel rounded-2xl p-4 space-y-4 hex-modal-in relative overflow-hidden"
+        className="w-full max-w-sm max-h-[90dvh] overflow-y-auto royal-wood-panel rounded-2xl p-4 space-y-4 hex-modal-in relative"
         onClick={(e) => {
           e.stopPropagation();
           handleAdvance();
@@ -334,16 +356,29 @@ export function ChestOpeningModal({ reward, onClose }: ChestOpeningModalProps) {
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={finishAndCelebrate}
-              className="w-full py-2.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase tracking-wider cursor-pointer"
-            >
-              Récupérer
-            </button>
+            <div className="w-full space-y-2">
+              {claimError && (
+                <div className="rounded-lg bg-[#4C0519]/90 border border-[#FB7185]/60 px-2.5 py-1.5 text-[11px] font-semibold text-[#FFE4E6] text-center">
+                  {claimError}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={claiming}
+                onClick={() => void finishAndCelebrate()}
+                className="w-full py-2.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase tracking-wider cursor-pointer disabled:opacity-60"
+              >
+                {claiming ? 'Validation…' : 'Récupérer'}
+              </button>
+            </div>
           )}
         </div>
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }

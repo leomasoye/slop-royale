@@ -64,12 +64,15 @@ export default function App() {
     saveDecks,
     upgradeCard,
     equipSkin,
+    previewChest,
     openChest,
     refreshProfile,
   } = useProfile();
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
-  const [openingChestReward, setOpeningChestReward] =
-    useState<ChestOpenReward | null>(null);
+  const [openingChestPending, setOpeningChestPending] = useState<{
+    chestId: string;
+    reward: ChestOpenReward;
+  } | null>(null);
   const [openingChestId, setOpeningChestId] = useState<string | null>(null);
   const [openedRewardChestIds, setOpenedRewardChestIds] = useState<string[]>([]);
 
@@ -129,7 +132,7 @@ export default function App() {
     clearInputRef.current();
     setShowEndModal(false);
     setOpenedRewardChestIds([]);
-    setOpeningChestReward(null);
+    setOpeningChestPending(null);
     setActiveArenaId(displayState.arenaId);
     setMode('online');
     modeRef.current = 'online';
@@ -203,7 +206,7 @@ export default function App() {
     const wasOnline = modeRef.current === 'online';
     leaveOnlineSession(wasOnline);
     setShowEndModal(false);
-    setOpeningChestReward(null);
+    setOpeningChestPending(null);
     setScreen('lobby');
     if (wasOnline) {
       void refreshProfile();
@@ -215,7 +218,7 @@ export default function App() {
     clearInputState();
     leaveOnlineSession(true);
     setShowEndModal(false);
-    setOpeningChestReward(null);
+    setOpeningChestPending(null);
     setScreen('lobby');
     void refreshProfile();
     onlineMatch.handleStartRankedMatch();
@@ -229,7 +232,7 @@ export default function App() {
         onlineMatch.leaveOnlineSession(true);
       }
       setShowEndModal(false);
-      setOpeningChestReward(null);
+      setOpeningChestPending(null);
       setScreen('lobby');
       void onlineMatch.handleStartPveStage(stageId);
     },
@@ -241,16 +244,13 @@ export default function App() {
       if (openingChestId) return;
       setOpeningChestId(chest.id);
       try {
-        const res = await openChest(chest.id);
-        setOpenedRewardChestIds((prev) =>
-          prev.includes(chest.id) ? prev : [...prev, chest.id]
-        );
-        setOpeningChestReward(res.reward);
+        const res = await previewChest(chest.id);
+        setOpeningChestPending({ chestId: chest.id, reward: res.reward });
       } finally {
         setOpeningChestId(null);
       }
     },
-    [openChest, openingChestId]
+    [previewChest, openingChestId]
   );
 
   const handleActivateUltimate = useCallback(
@@ -865,10 +865,18 @@ export default function App() {
         />
       )}
 
-      {openingChestReward && (
+      {openingChestPending && (
         <ChestOpeningModal
-          reward={openingChestReward}
-          onClose={() => setOpeningChestReward(null)}
+          reward={openingChestPending.reward}
+          onClaim={async () => {
+            await openChest(openingChestPending.chestId);
+            setOpenedRewardChestIds((prev) =>
+              prev.includes(openingChestPending.chestId)
+                ? prev
+                : [...prev, openingChestPending.chestId]
+            );
+          }}
+          onClose={() => setOpeningChestPending(null)}
         />
       )}
     </div>

@@ -9,6 +9,15 @@ export interface SkinPrice {
   amount: number;
 }
 
+export interface SkinVfxOverrides {
+  /** Primary hex color (0xRRGGBB) for attacks, impacts, aura & ultimate. */
+  accentColor?: number;
+  /** Secondary highlight hex color (0xRRGGBB) for particles & inner rings. */
+  secondaryColor?: number;
+  /** Short UI summary of in-game VFX changes (shown in shop & card inspector). */
+  vfxSummary?: string;
+}
+
 export interface SkinDef {
   id: string;
   characterId: string;
@@ -26,6 +35,8 @@ export interface SkinDef {
   questId?: string;
   hiddenUntilOwned?: boolean;
   accentColor?: string;
+  /** Custom in-game combat VFX overrides (used by Legendary & Mythic skins). */
+  vfx?: SkinVfxOverrides;
 }
 
 export type EquippedSkinsMap = Record<string, string>;

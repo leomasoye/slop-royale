@@ -1382,13 +1382,14 @@ export class UnitSpriteFactory {
     } else if (unit.defId === 'elza' && unit.ultTimer > 0) {
       const centerY = -r * 0.85;
       const pulseR = r * (1.36 + 0.12 * Math.sin(elapsed * 8));
+      const isSilver = unit.skinId === 'elza_silver_frost';
       handle.ultOverlay.visible = true;
       handle.ultOverlay
         .circle(0, centerY, pulseR)
-        .fill({ color: 0x7dd3fc, alpha: 0.16 })
-        .stroke({ color: 0x7dd3fc, width: 2.3, alpha: 0.9 })
+        .fill({ color: isSilver ? 0xf1f5f9 : 0x7dd3fc, alpha: isSilver ? 0.2 : 0.16 })
+        .stroke({ color: isSilver ? 0xe2e8f0 : 0x7dd3fc, width: 2.3, alpha: 0.92 })
         .circle(0, centerY, pulseR * 0.74)
-        .stroke({ color: 0xe0f2fe, width: 1.5, alpha: 0.82 });
+        .stroke({ color: isSilver ? 0xffffff : 0xe0f2fe, width: 1.6, alpha: 0.88 });
     } else if (unit.defId === 'yso' && unit.ultYsoActive) {
       const centerY = -r * 0.82;
       const pulseR = r * (1.34 + 0.14 * Math.sin(elapsed * 10));

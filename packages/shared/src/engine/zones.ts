@@ -46,6 +46,7 @@ export function stepZones(state: GameState, dt: number): void {
           dealDamageToUnit(state, zone.team, u, tickDmg, zone.sourceDefId, {
             isProjectile: false,
             fromUltimate: true,
+            sourceSkinId: zone.sourceSkinId,
           });
         }
       }
@@ -63,7 +64,7 @@ export function stepZones(state: GameState, dt: number): void {
           enemyTower.y,
           tickDmg,
           zone.sourceDefId,
-          { isProjectile: false, fromUltimate: true }
+          { isProjectile: false, fromUltimate: true, sourceSkinId: zone.sourceSkinId }
         );
       }
     }

@@ -148,7 +148,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 8200,
-      damage: 180,
+      damage: 200,
       attackInterval: 1.55,
       attackWindup: 0.45,
       range: 42,
@@ -421,7 +421,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 10500,
-      damage: 250,
+      damage: 260,
       attackInterval: 2.15,
       attackWindup: 0.62,
       range: 44,

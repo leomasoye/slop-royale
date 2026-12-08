@@ -18,11 +18,23 @@ function formatCountdownMs(ms: number): string {
 }
 
 export function ChestShelfWidget() {
-  const { status, profile, retryBootstrap, startGuestSession, claimDailyChest, openChest } =
-    useProfile();
+  const {
+    status,
+    profile,
+    retryBootstrap,
+    startGuestSession,
+    previewDailyChest,
+    claimDailyChest,
+    previewChest,
+    openChest,
+  } = useProfile();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeReward, setActiveReward] = useState<ChestOpenReward | null>(null);
+  const [activeChest, setActiveChest] = useState<{
+    kind: 'daily' | 'chest';
+    chestId?: string;
+    reward: ChestOpenReward;
+  } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const claimedToday = profile?.dailyChest.claimedToday ?? false;
@@ -98,8 +110,8 @@ export function ChestShelfWidget() {
     setError(null);
     setBusyKey('daily');
     try {
-      const res = await claimDailyChest();
-      setActiveReward(res.reward);
+      const res = await previewDailyChest();
+      setActiveChest({ kind: 'daily', reward: res.reward });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Impossible d’ouvrir le coffre quotidien.'
@@ -114,8 +126,8 @@ export function ChestShelfWidget() {
     setError(null);
     setBusyKey(chestId);
     try {
-      const res = await openChest(chestId);
-      setActiveReward(res.reward);
+      const res = await previewChest(chestId);
+      setActiveChest({ kind: 'chest', chestId, reward: res.reward });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Impossible d’ouvrir ce coffre.');
     } finally {
@@ -233,10 +245,17 @@ export function ChestShelfWidget() {
         )}
       </div>
 
-      {activeReward && (
+      {activeChest && (
         <ChestOpeningModal
-          reward={activeReward}
-          onClose={() => setActiveReward(null)}
+          reward={activeChest.reward}
+          onClaim={async () => {
+            if (activeChest.kind === 'daily') {
+              await claimDailyChest();
+            } else if (activeChest.chestId) {
+              await openChest(activeChest.chestId);
+            }
+          }}
+          onClose={() => setActiveChest(null)}
         />
       )}
     </>

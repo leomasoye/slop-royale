@@ -86,6 +86,27 @@ export function cryptoRng(): number {
   return buf[0]! / 0x100000000;
 }
 
+/**
+ * Deterministic PRNG seeded by SHA-256 of a server-side chest seed.
+ * Ensures previewing and claiming the same chest always yield identical loot
+ * (no reroll exploit on disconnect/refresh).
+ */
+export async function createDeterministicChestRng(
+  seed: string
+): Promise<() => number> {
+  const encoded = new TextEncoder().encode(seed);
+  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  const words = new Uint32Array(digest);
+  let state = (words[0]! ^ words[1]! ^ words[2]! ^ words[3]!) >>> 0;
+  if (state === 0) state = 0x9e3779b9;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
+  };
+}
+
 function randInt(min: number, max: number, rng: () => number): number {
   if (max <= min) return min;
   return min + Math.floor(rng() * (max - min + 1));

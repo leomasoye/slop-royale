@@ -105,6 +105,7 @@ export interface ProjectileState {
   team: TeamId;
   sourceKind: 'unit' | 'tower';
   sourceDefId?: string;
+  sourceSkinId?: string;
   style:
     | 'tower_shell'
     | 'tagi_orb'
@@ -178,6 +179,7 @@ export interface FxEvent {
   y: number;
   team: TeamId;
   sourceDefId?: string;
+  sourceSkinId?: string;
   hazardKind?: ArenaHazardKind;
   value?: number;
   radius?: number;
@@ -245,6 +247,7 @@ export interface ZoneEffect {
   kind: 'lantoin_vortex' | 'elza_blizzard';
   team: TeamId;
   sourceDefId: string;
+  sourceSkinId?: string;
   x: number;
   y: number;
   radius: number;

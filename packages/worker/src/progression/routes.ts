@@ -18,6 +18,8 @@ import {
   claimDailyWoodenChest,
   loadRecentOpenedChests,
   openPlayerChest,
+  previewDailyWoodenChest,
+  previewPlayerChest,
   upgradePlayerCard,
 } from './service.js';
 
@@ -141,6 +143,21 @@ async function routeProgressionRequest(
     return Response.json(payload, { headers: progressionHeaders(request, env, isHttps) });
   }
 
+  if (method === 'POST' && path === '/api/chests/daily/preview') {
+    const limited = enforceRateLimit(request, env, isHttps, `prog:daily:${ip}`, 30);
+    if (limited) return limited;
+
+    const res = await previewDailyWoodenChest(env.DB, session.userId);
+    if (!res.ok) {
+      return jsonError(request, env, isHttps, res.status, res.error);
+    }
+
+    return Response.json(
+      { reward: res.value.reward },
+      { headers: progressionHeaders(request, env, isHttps) }
+    );
+  }
+
   if (method === 'POST' && path === '/api/chests/daily/claim') {
     const limited = enforceRateLimit(request, env, isHttps, `prog:daily:${ip}`, 15);
     if (limited) return limited;
@@ -160,6 +177,23 @@ async function routeProgressionRequest(
       reward: res.value.reward,
     };
     return Response.json(payload, { headers: progressionHeaders(request, env, isHttps) });
+  }
+
+  const previewMatch = /^\/api\/chests\/([^/]+)\/preview$/.exec(path);
+  if (method === 'POST' && previewMatch) {
+    const limited = enforceRateLimit(request, env, isHttps, `prog:open:${ip}`, 40);
+    if (limited) return limited;
+
+    const chestId = decodeURIComponent(previewMatch[1]!);
+    const res = await previewPlayerChest(env.DB, session.userId, chestId);
+    if (!res.ok) {
+      return jsonError(request, env, isHttps, res.status, res.error);
+    }
+
+    return Response.json(
+      { reward: res.value.reward },
+      { headers: progressionHeaders(request, env, isHttps) }
+    );
   }
 
   const openMatch = /^\/api\/chests\/([^/]+)\/open$/.exec(path);

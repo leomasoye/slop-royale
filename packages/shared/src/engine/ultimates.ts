@@ -322,13 +322,14 @@ export function activateUltimate(
       kind: 'elza_blizzard',
       team,
       sourceDefId: 'elza',
+      sourceSkinId: u.skinId,
       x: bx,
       y: by,
       radius,
       remaining: dur,
       duration: dur,
       pullSpeed: 0,
-      dps: 0,
+      dps: scaled.auraDps ?? ult.auraDps ?? 24,
       tickTimer: 0.05,
       slowFactor: ult.slowFactor ?? 0.45,
     });
@@ -339,6 +340,7 @@ export function activateUltimate(
       y: by,
       team,
       sourceDefId: 'elza',
+      sourceSkinId: u.skinId,
       radius,
       isUltimate: true,
     });
@@ -394,6 +396,7 @@ export function activateUltimate(
     y: u.y,
     team,
     sourceDefId: defId,
+    sourceSkinId: u.skinId,
     radius: def.stats.hitRadius * 2.2,
   });
 

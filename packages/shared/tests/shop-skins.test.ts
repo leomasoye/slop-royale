@@ -3,6 +3,7 @@ import {
   GameRoomCore,
   SKIN_RARITY_CRYSTAL_PRICE,
   SKIN_REGISTRY,
+  activateUltimate,
   createInitialGameState,
   formatChestSourceLabel,
   generateDailyShopOffers,
@@ -224,5 +225,78 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
       badge: 'VK',
     });
     expect(resolveAvatarVisual('nonexistent_avatar').name).toBe('Léoy');
+  });
+
+  it('registers Elza legendary skin with silver VFX propagation and light Blizzard damage', () => {
+    const skin = SKIN_REGISTRY.elza_silver_frost;
+    expect(skin).toBeDefined();
+    expect(skin?.rarity).toBe('legendary');
+    expect(skin?.price?.amount).toBe(SKIN_RARITY_CRYSTAL_PRICE.legendary);
+    expect(skin?.vfx?.accentColor).toBe(0xe2e8f0);
+
+    const state = createInitialGameState(
+      [
+        ['elza', 'tagi', 'leoy', 'aleix'],
+        ['aleix', 'tagi', 'leoy', 'viktor'],
+      ],
+      {
+        arenaId: 'crystal_cavern',
+        shuffle: false,
+        equippedSkins: [{ elza: 'elza_silver_frost' }, {}],
+      }
+    );
+
+    state.players[0].cash = 10;
+    state.players[1].cash = 10;
+    expect(playCard(state, 0, 'elza', 270, 560)).toBe(true);
+    expect(playCard(state, 1, 'aleix', 270, 260)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+
+    const elza = state.units.find((u) => u.team === 0 && u.defId === 'elza')!;
+    const enemy = state.units.find((u) => u.team === 1 && u.defId === 'aleix')!;
+    expect(elza.skinId).toBe('elza_silver_frost');
+
+    // Fire a frost projectile and verify sourceSkinId is propagated
+    elza.x = 270;
+    elza.y = 560;
+    enemy.x = 270;
+    enemy.y = 480;
+    let sawSilverProj = false;
+    for (let i = 0; i < 25; i++) {
+      stepSimulation(state, 0.05);
+      if (
+        state.projectiles.some(
+          (p) => p.style === 'elza_frost' && p.sourceSkinId === 'elza_silver_frost'
+        )
+      ) {
+        sawSilverProj = true;
+        break;
+      }
+    }
+    expect(sawSilverProj).toBe(true);
+
+    // Activate Blizzard ultimate -> zone & FX carry sourceSkinId and deal light frost DPS
+    const enemyHpBeforeUlt = enemy.hp;
+    state.players[0].ultimateCharges.elza = 100;
+    expect(activateUltimate(state, 0, 'elza')).toBe(true);
+
+    const blizzardZone = state.zones.find((z) => z.kind === 'elza_blizzard');
+    expect(blizzardZone?.sourceSkinId).toBe('elza_silver_frost');
+    expect(blizzardZone?.dps).toBeGreaterThan(0);
+    expect(
+      state.fxEvents.some(
+        (fx) => fx.type === 'blizzard' && fx.sourceSkinId === 'elza_silver_frost'
+      )
+    ).toBe(true);
+
+    // Move Elza out of attack range so only Blizzard DPS hits the enemy
+    elza.y = 750;
+    state.projectiles = [];
+    for (let i = 0; i < 15; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(enemy.hp).toBeLessThan(enemyHpBeforeUlt);
   });
 });

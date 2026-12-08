@@ -1,6 +1,7 @@
 import type {
   CardUpgradeResponse,
   ChestOpenResponse,
+  ChestOpenReward,
   ProgressionSnapshotResponse,
 } from '@slop-royale/shared';
 import { resolveApiBase } from './apiBase';
@@ -70,11 +71,30 @@ export async function fetchProgressionApi(): Promise<ProgressionSnapshotResponse
   });
 }
 
+export async function previewDailyChestApi(): Promise<{ reward: ChestOpenReward }> {
+  return requestProgressionJson<{ reward: ChestOpenReward }>('/api/chests/daily/preview', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
 export async function claimDailyChestApi(): Promise<ChestOpenResponse> {
   return requestProgressionJson<ChestOpenResponse>('/api/chests/daily/claim', {
     method: 'POST',
     body: JSON.stringify({}),
   });
+}
+
+export async function previewChestApi(
+  chestId: string
+): Promise<{ reward: ChestOpenReward }> {
+  return requestProgressionJson<{ reward: ChestOpenReward }>(
+    `/api/chests/${encodeURIComponent(chestId)}/preview`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  );
 }
 
 export async function openChestApi(chestId: string): Promise<ChestOpenResponse> {

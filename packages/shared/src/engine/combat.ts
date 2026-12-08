@@ -35,6 +35,7 @@ export interface DamageOptions {
   isProjectile?: boolean;
   fromUltimate?: boolean;
   isPoison?: boolean;
+  sourceSkinId?: string;
 }
 
 export function matchesTargetFilter(
@@ -454,12 +455,17 @@ export function dealDamageToTower(
     options?.fromUltimate
   );
 
+  const resolvedSkinId =
+    options?.sourceSkinId ??
+    (sourceDefId ? state.players[attackerTeam].equippedSkins[sourceDefId] : undefined);
+
   pushFx(state, {
     type: 'tower_hit',
     x: impactX,
     y: impactY,
     team: attackerTeam,
     sourceDefId,
+    sourceSkinId: resolvedSkinId,
     value: finalDamage,
     isUltimate: options?.fromUltimate,
     isPoison: options?.isPoison,
@@ -537,12 +543,17 @@ export function dealDamageToUnit(
     }
   }
 
+  const resolvedSkinId =
+    options?.sourceSkinId ??
+    (sourceDefId ? state.players[attackerTeam].equippedSkins[sourceDefId] : undefined);
+
   pushFx(state, {
     type: 'hit',
     x: targetUnit.x,
     y: targetUnit.y,
     team: attackerTeam,
     sourceDefId,
+    sourceSkinId: resolvedSkinId,
     value: finalDamage,
     shielded,
     isUltimate: options?.fromUltimate,
@@ -1198,6 +1209,7 @@ export function stepUnitInRangeAttack(
             team: unit.team,
             sourceKind: 'unit',
             sourceDefId: unit.defId,
+            sourceSkinId: unit.skinId,
             style,
             x: unit.x + Math.cos(shotAngle) * (def.stats.hitRadius + 4),
             y: unit.y + Math.sin(shotAngle) * (def.stats.hitRadius + 4),

@@ -317,4 +317,122 @@ describe('progression & chest routes', () => {
       expect(openObsidian.value.reward.transcendentCrystals).toBeGreaterThanOrEqual(10);
     }
   });
+
+  it('keeps chests reopenable with identical deterministic loot until explicitly claimed', async () => {
+    const granted = await grantChest(
+      db as unknown as D1Database,
+      userId,
+      'gold',
+      'test_preview',
+      `test:preview:${userId}`
+    );
+    expect(granted.granted).toBe(true);
+    const chestId = granted.chest!.id;
+
+    // 1. Preview twice (simulating disconnect before clicking "Récupérer")
+    const preview1Res = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/preview`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(preview1Res?.status).toBe(200);
+    const preview1 = (await preview1Res!.json()) as { reward: ChestOpenResponse['reward'] };
+
+    const preview2Res = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/preview`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(preview2Res?.status).toBe(200);
+    const preview2 = (await preview2Res!.json()) as { reward: ChestOpenResponse['reward'] };
+    expect(preview2.reward).toEqual(preview1.reward);
+
+    // Chest is still unopened in DB
+    const progBeforeRes = await handleProgressionRequest(
+      new Request('https://sloproyale.gg/api/progression', {
+        method: 'GET',
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    const progBefore = (await progBeforeRes!.json()) as {
+      profile: { unopenedChests: { id: string }[] };
+    };
+    expect(progBefore.profile.unopenedChests.some((c) => c.id === chestId)).toBe(true);
+
+    // 2. Claim ("Récupérer") yields identical loot and marks chest opened
+    const claimRes = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/open`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(claimRes?.status).toBe(200);
+    const claimed = (await claimRes!.json()) as ChestOpenResponse;
+    expect(claimed.reward).toEqual(preview1.reward);
+    expect(claimed.profile.unopenedChests.some((c) => c.id === chestId)).toBe(false);
+
+    // 3. Subsequent preview is rejected with 409
+    const previewAfterRes = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/preview`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(previewAfterRes?.status).toBe(409);
+
+    // 4. Daily chest preview is also non-mutating and deterministic until claimed
+    const dailyPreview1Res = await handleProgressionRequest(
+      new Request('https://sloproyale.gg/api/chests/daily/preview', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(dailyPreview1Res?.status).toBe(200);
+    const dailyPreview1 = (await dailyPreview1Res!.json()) as {
+      reward: ChestOpenResponse['reward'];
+    };
+
+    const dailyClaimRes = await handleProgressionRequest(
+      new Request('https://sloproyale.gg/api/chests/daily/claim', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(dailyClaimRes?.status).toBe(200);
+    const dailyClaimed = (await dailyClaimRes!.json()) as ChestOpenResponse;
+    expect(dailyClaimed.reward.royalGold).toBe(dailyPreview1.reward.royalGold);
+    expect(dailyClaimed.reward.transcendentCrystals).toBe(
+      dailyPreview1.reward.transcendentCrystals
+    );
+    expect(dailyClaimed.reward.cards).toEqual(dailyPreview1.reward.cards);
+  });
 });

@@ -30,7 +30,7 @@ import {
   type RoomMode,
   type TeamId,
 } from '@slop-royale/shared';
-import { cryptoRng, rollChestRewards } from './loot.js';
+import { createDeterministicChestRng, rollChestRewards } from './loot.js';
 import { recordMatchQuestProgress } from '../quests/service.js';
 import { loadPlayerEquippedSkins } from '../shop/service.js';
 
@@ -374,15 +374,87 @@ function buildCardRewardStatements(
   return { statements, cardRewards };
 }
 
+export async function previewDailyWoodenChest(
+  db: D1Database,
+  userId: string,
+  options?: { now?: number; rng?: () => number }
+): Promise<ProgressionServiceResult<{ reward: ChestOpenReward }>> {
+  const nowMs = options?.now ?? Date.now();
+  const claimDate = getUtcDateString(nowMs);
+  const idempotencyKey = `daily-wooden:${userId}:${claimDate}`;
+
+  await ensureStarterCards(db, userId, nowMs);
+
+  const [userRow, existingCards, existingClaim] = await Promise.all([
+    db
+      .prepare(
+        'SELECT id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?'
+      )
+      .bind(userId)
+      .first<UserProgressionRow>(),
+    loadPlayerCards(db, userId),
+    db
+      .prepare(
+        `SELECT claimed_at FROM player_daily_claims
+         WHERE user_id = ? AND claim_type = 'daily_wooden' AND claim_date = ?`
+      )
+      .bind(userId, claimDate)
+      .first<DailyClaimRow>(),
+  ]);
+
+  if (!userRow) {
+    return { ok: false, status: 404, error: 'Profil introuvable.' };
+  }
+  if (existingClaim) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'Tu as déjà ouvert ton Coffre en Bois quotidien aujourd’hui.',
+    };
+  }
+
+  const rng =
+    options?.rng ??
+    (await createDeterministicChestRng(`daily-wooden:${userId}:${claimDate}`));
+  const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
+  const ownedSet = new Set(cardMap.keys());
+  const loot = rollChestRewards('wooden', ownedSet, rng);
+  const { cardRewards } = buildCardRewardStatements(
+    db,
+    userId,
+    cardMap,
+    loot.cards,
+    nowMs
+  );
+
+  return {
+    ok: true,
+    value: {
+      reward: {
+        chestId: `daily:${claimDate}`,
+        tier: 'wooden',
+        source: 'daily_free',
+        royalGold: loot.royalGold,
+        transcendentCrystals: loot.transcendentCrystals,
+        xp: loot.xp,
+        cards: cardRewards,
+        idempotencyKey,
+      },
+    },
+  };
+}
+
 export async function claimDailyWoodenChest(
   db: D1Database,
   userId: string,
   options?: { now?: number; rng?: () => number }
 ): Promise<ProgressionServiceResult<{ reward: ChestOpenReward; grantedMilestoneChests: PlayerChestState[] }>> {
   const nowMs = options?.now ?? Date.now();
-  const rng = options?.rng ?? cryptoRng;
   const claimDate = getUtcDateString(nowMs);
   const idempotencyKey = `daily-wooden:${userId}:${claimDate}`;
+  const rng =
+    options?.rng ??
+    (await createDeterministicChestRng(`daily-wooden:${userId}:${claimDate}`));
 
   await ensureStarterCards(db, userId, nowMs);
 
@@ -516,14 +588,13 @@ export async function claimDailyWoodenChest(
   };
 }
 
-export async function openPlayerChest(
+export async function previewPlayerChest(
   db: D1Database,
   userId: string,
   chestId: string,
   options?: { now?: number; rng?: () => number }
-): Promise<ProgressionServiceResult<{ reward: ChestOpenReward; grantedMilestoneChests: PlayerChestState[] }>> {
+): Promise<ProgressionServiceResult<{ reward: ChestOpenReward }>> {
   const nowMs = options?.now ?? Date.now();
-  const rng = options?.rng ?? cryptoRng;
 
   if (!chestId || chestId.length > 80) {
     return { ok: false, status: 400, error: 'Identifiant de coffre invalide.' };
@@ -558,6 +629,88 @@ export async function openPlayerChest(
   if (chestRow.opened_at !== null) {
     return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
   }
+
+  const idempotencyKey = `chest-open:${userId}:${chestId}`;
+  const rng =
+    options?.rng ??
+    (await createDeterministicChestRng(
+      `chest:${userId}:${chestRow.id}:${chestRow.created_at}`
+    ));
+  const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
+  const ownedSet = new Set(cardMap.keys());
+  const loot = rollChestRewards(chestRow.tier, ownedSet, rng);
+  const { cardRewards } = buildCardRewardStatements(
+    db,
+    userId,
+    cardMap,
+    loot.cards,
+    nowMs
+  );
+
+  return {
+    ok: true,
+    value: {
+      reward: {
+        chestId,
+        tier: chestRow.tier,
+        source: chestRow.source,
+        royalGold: loot.royalGold,
+        transcendentCrystals: loot.transcendentCrystals,
+        xp: loot.xp,
+        cards: cardRewards,
+        idempotencyKey,
+      },
+    },
+  };
+}
+
+export async function openPlayerChest(
+  db: D1Database,
+  userId: string,
+  chestId: string,
+  options?: { now?: number; rng?: () => number }
+): Promise<ProgressionServiceResult<{ reward: ChestOpenReward; grantedMilestoneChests: PlayerChestState[] }>> {
+  const nowMs = options?.now ?? Date.now();
+
+  if (!chestId || chestId.length > 80) {
+    return { ok: false, status: 400, error: 'Identifiant de coffre invalide.' };
+  }
+
+  await ensureStarterCards(db, userId, nowMs);
+
+  const [userRow, chestRow, existingCards] = await Promise.all([
+    db
+      .prepare(
+        'SELECT id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?'
+      )
+      .bind(userId)
+      .first<UserProgressionRow>(),
+    db
+      .prepare(
+        `SELECT id, user_id, tier, source, created_at, opened_at
+         FROM player_chests
+         WHERE id = ? AND user_id = ?`
+      )
+      .bind(chestId, userId)
+      .first<PlayerChestRow>(),
+    loadPlayerCards(db, userId),
+  ]);
+
+  if (!userRow) {
+    return { ok: false, status: 404, error: 'Profil introuvable.' };
+  }
+  if (!chestRow) {
+    return { ok: false, status: 404, error: 'Coffre introuvable.' };
+  }
+  if (chestRow.opened_at !== null) {
+    return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
+  }
+
+  const rng =
+    options?.rng ??
+    (await createDeterministicChestRng(
+      `chest:${userId}:${chestRow.id}:${chestRow.created_at}`
+    ));
 
   const idempotencyKey = `chest-open:${userId}:${chestId}`;
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));

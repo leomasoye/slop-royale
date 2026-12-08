@@ -78,7 +78,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       attackInterval: 1.0,
       attackWindup: 0.28,
       range: 28,
-      moveSpeed: 60,
+      moveSpeed: 40,
       hitRadius: 15,
       aggroRadius: 145,
     },
@@ -136,7 +136,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     stats: {
       hp: 2150,
       damage: 215,
-      attackInterval: 1.65,
+      attackInterval: 1.85,
       attackWindup: 0.5,
       range: 34,
       moveSpeed: 30,
@@ -150,14 +150,14 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     ultimate: {
       kind: 'aleix_hp_shield',
       name: 'Égide du Colosse',
-      shortLabel: '+500 Bouclier',
+      shortLabel: '+800 Bouclier',
       description:
-        'Octroie 1000 PV de bouclier gris pendant 10s qui absorbent les dégâts avant sa vie.',
+        'Octroie 800 PV de bouclier gris pendant 10s qui absorbent les dégâts avant sa vie.',
       maxCharge: 100,
-      chargePerDamage: 0.055,
+      chargePerDamage: 0.045,
       chargePerKill: 12,
       durationSec: 10,
-      shieldHp: 1000,
+      shieldHp: 800,
     },
     visuals: {
       cardArt: '/assets/cards/card-aleix.png',
@@ -585,12 +585,13 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       name: 'Blizzard Royal',
       shortLabel: 'Blizzard 3s',
       description:
-        'Invoque un blizzard (3s) sur les ennemis : vitesse de déplacement et d’attaque fortement réduites dans la zone.',
+        'Invoque un blizzard (3s) sur les ennemis : ralentit fortement leurs déplacements et attaques tout en infligeant de légers dégâts de givre.',
       maxCharge: 100,
       chargePerDamage: 0.14,
       chargePerKill: 20,
       durationSec: 3,
       auraRadius: 125,
+      auraDps: 24,
       slowFactor: 0.99,
     },
     visuals: {

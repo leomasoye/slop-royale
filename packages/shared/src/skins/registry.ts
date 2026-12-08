@@ -47,6 +47,30 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     },
     accentColor: '#A855F7',
   },
+  elza_silver_frost: {
+    id: 'elza_silver_frost',
+    characterId: 'elza',
+    name: 'Elza — Reine d’Argent',
+    shortLabel: 'Reine d’Argent',
+    description:
+      'Skin Légendaire : cheveux argentés, robe blanche magique brodée de motifs argentés et marques lunaires sur les joues. Ses attaques et son Blizzard brillent d’un givre argenté.',
+    rarity: 'legendary',
+    portraitAsset: '/assets/cards/card-elza-silver-frost.png',
+    spriteAsset: '/assets/units/unit-elza-silver-frost-front.png',
+    spriteFrontUrl: '/assets/units/unit-elza-silver-frost-front.png',
+    spriteBackUrl: '/assets/units/unit-elza-silver-frost-back.png',
+    acquisition: 'shop',
+    price: {
+      currency: 'transcendent_crystals',
+      amount: SKIN_RARITY_CRYSTAL_PRICE.legendary,
+    },
+    accentColor: '#E2E8F0',
+    vfx: {
+      accentColor: 0xe2e8f0,
+      secondaryColor: 0xffffff,
+      vfxSummary: 'Attaques & Blizzard argentés',
+    },
+  },
 };
 
 export function getSkinDef(skinId: string | null | undefined): SkinDef | undefined {

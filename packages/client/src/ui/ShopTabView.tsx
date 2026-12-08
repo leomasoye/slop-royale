@@ -377,6 +377,11 @@ export function ShopTabView() {
                         <p className="text-[11px] leading-snug text-[#E2D9C5]">
                           {skin.description}
                         </p>
+                        {skin.vfx?.vfxSummary && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1E293B]/90 border border-[#E2E8F0]/60 font-royal font-bold text-[9px] uppercase text-[#F8FAFC]">
+                            ✦ {skin.vfx.vfxSummary}
+                          </span>
+                        )}
                       </div>
 
                       {/* Aperçu du sprite en jeu */}

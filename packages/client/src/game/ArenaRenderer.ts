@@ -1667,16 +1667,33 @@ export class ArenaRenderer {
       } else if (zone.kind === 'elza_blizzard') {
         const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
         const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;
+        const isSilver = zone.sourceSkinId === 'elza_silver_frost';
 
         this.zonesLayer
           .circle(zone.x, zone.y, zone.radius)
-          .fill({ color: 0xbae6fd, alpha: 0.18 * fade })
-          .stroke({ color: 0x7dd3fc, width: 2.6, alpha: 0.78 * fade });
+          .fill({ color: isSilver ? 0xf1f5f9 : 0xbae6fd, alpha: (isSilver ? 0.2 : 0.18) * fade })
+          .stroke({ color: isSilver ? 0xe2e8f0 : 0x7dd3fc, width: isSilver ? 3.0 : 2.6, alpha: 0.84 * fade });
 
         const innerR = zone.radius * (0.66 + 0.04 * Math.sin(envTime * 7));
         this.zonesLayer
           .circle(zone.x, zone.y, innerR)
-          .stroke({ color: 0xe0f2fe, width: 1.6, alpha: 0.62 * fade });
+          .stroke({ color: isSilver ? 0xffffff : 0xe0f2fe, width: isSilver ? 2.0 : 1.6, alpha: 0.72 * fade });
+
+        if (isSilver) {
+          // Filigrane argenté tournoyant (Blizzard Légendaire Reine d'Argent)
+          const filigreeR = zone.radius * 0.42;
+          this.zonesLayer
+            .circle(zone.x, zone.y, filigreeR)
+            .stroke({ color: 0xcbd5e1, width: 1.4, alpha: 0.65 * fade });
+          for (let s = 0; s < 6; s++) {
+            const ang = envTime * 1.4 + (s * Math.PI) / 3;
+            const sx = zone.x + Math.cos(ang) * innerR;
+            const sy = zone.y + Math.sin(ang) * innerR;
+            this.zonesLayer
+              .poly([sx, sy - 4.5, sx + 3.2, sy, sx, sy + 4.5, sx - 3.2, sy])
+              .fill({ color: 0xffffff, alpha: 0.88 * fade });
+          }
+        }
 
         // 14 rafales / flocons de blizzard déterministes
         for (let k = 0; k < 14; k++) {
@@ -1697,9 +1714,9 @@ export class ArenaRenderer {
           this.zonesLayer
             .moveTo(fx - 4, fy - 2.5)
             .lineTo(fx + 4, fy + 2.5)
-            .stroke({ color: 0xffffff, width: 1.6, alpha: 0.75 * fade })
+            .stroke({ color: isSilver ? 0xe2e8f0 : 0xffffff, width: 1.6, alpha: 0.8 * fade })
             .circle(fx, fy, 1.8 + (k % 2) * 0.8)
-            .fill({ color: 0xffffff, alpha: 0.85 * fade });
+            .fill({ color: 0xffffff, alpha: 0.9 * fade });
         }
       }
     }

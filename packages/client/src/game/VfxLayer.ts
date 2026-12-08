@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 import {
   getCharacterDef,
+  getSkinDef,
   type FxEvent,
   type GameState,
   type GroundDecalKind,
@@ -906,10 +907,11 @@ export class VfxLayer {
   private consumeFxEvent(ev: FxEvent): void {
     const teamColor = ev.team === 0 ? 0x0ac8b9 : 0xf43f5e;
     const def = ev.sourceDefId ? getCharacterDef(ev.sourceDefId) : null;
+    const skinVfx = ev.sourceSkinId ? getSkinDef(ev.sourceSkinId)?.vfx : undefined;
     const fb = def?.feedback;
     const motif: ParticleMotif = fb?.particleMotif ?? 'spark_diamond';
-    const accent = fb?.accentColor ?? 0xfacc15;
-    const secondary = fb?.secondaryColor ?? 0xfef08a;
+    const accent = skinVfx?.accentColor ?? fb?.accentColor ?? 0xfacc15;
+    const secondary = skinVfx?.secondaryColor ?? fb?.secondaryColor ?? 0xfef08a;
 
     if (ev.type === 'ultimate_activate') {
       if (fb?.ultimateSound) {
@@ -978,9 +980,13 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [45, 115], 4.8, 0.32);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'elza') {
-        this.spawnShockwave(ev.x, ev.y, 44, 0x7dd3fc, 0.34);
-        this.spawnShockwave(ev.x, ev.y, 30, 0xe0f2fe, 0.26);
+        const isSilver = ev.sourceSkinId === 'elza_silver_frost';
+        this.spawnShockwave(ev.x, ev.y, 44, accent, 0.34);
+        this.spawnShockwave(ev.x, ev.y, 30, secondary, 0.26);
         this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [45, 115], 5.0, 0.32);
+        if (isSilver) {
+          this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0xffffff, 0xcbd5e1, [55, 140], 4.6, 0.36);
+        }
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'yso') {
         this.spawnShockwave(ev.x, ev.y, 52, 0xf59e0b, 0.38);
@@ -1016,9 +1022,15 @@ export class VfxLayer {
 
     if (ev.type === 'blizzard') {
       const r = ev.radius ?? 125;
-      this.spawnShockwave(ev.x, ev.y, r, 0x7dd3fc, 0.44);
-      this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xe0f2fe, 0.34);
-      this.spawnShapedParticles(ev.x, ev.y, 16, 'frost_crystal', 0xe0f2fe, 0x7dd3fc, [60, 165], 5.2, 0.42);
+      const isSilver = ev.sourceSkinId === 'elza_silver_frost';
+      const primaryColor = skinVfx?.accentColor ?? 0x7dd3fc;
+      const innerColor = skinVfx?.secondaryColor ?? 0xe0f2fe;
+      this.spawnShockwave(ev.x, ev.y, r, primaryColor, 0.44);
+      this.spawnShockwave(ev.x, ev.y, r * 0.68, innerColor, 0.34);
+      this.spawnShapedParticles(ev.x, ev.y, 16, 'frost_crystal', innerColor, primaryColor, [60, 165], 5.2, 0.42);
+      if (isSilver) {
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'spark_diamond', 0xffffff, 0xcbd5e1, [70, 180], 4.8, 0.46);
+      }
       this.spawnDecal(ev.x, ev.y, 'frost', Math.min(78, r * 0.6), ev.team);
       this.shakeIntensity = Math.max(this.shakeIntensity, 3);
       return;
@@ -1758,24 +1770,54 @@ export class VfxLayer {
       } else if (proj.style === 'elza_frost') {
         const nx = -dy;
         const ny = dx;
-        this.projectilesGfx
-          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
-          .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x7dd3fc, width: 5, alpha: 0.62 });
-        this.projectilesGfx
-          .poly([
-            proj.x + dx * 8,
-            proj.y + dy * 8,
-            proj.x + nx * 4.5,
-            proj.y + ny * 4.5,
-            proj.x - dx * 6,
-            proj.y - dy * 6,
-            proj.x - nx * 4.5,
-            proj.y - ny * 4.5,
-          ])
-          .fill({ color: 0xe0f2fe })
-          .stroke({ color: INK, width: 1.5 });
-        this.projectilesGfx.circle(proj.x, proj.y, 2.5).fill({ color: 0x7dd3fc });
+        const isSilver = proj.sourceSkinId === 'elza_silver_frost';
+        if (isSilver) {
+          // Éclat de givre argenté légendaire : traînée platine + étoile cristalline blanche et argent
+          this.projectilesGfx
+            .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+            .lineTo(proj.x, proj.y)
+            .stroke({ color: 0xcbd5e1, width: 5.5, alpha: 0.72 });
+          this.projectilesGfx
+            .moveTo(proj.x - dx * 12, proj.y - dy * 12)
+            .lineTo(proj.x, proj.y)
+            .stroke({ color: 0xffffff, width: 2.4, alpha: 0.9 });
+          this.projectilesGfx
+            .circle(proj.x, proj.y, 7.2)
+            .stroke({ color: 0xe2e8f0, width: 1.4, alpha: 0.75 });
+          this.projectilesGfx
+            .poly([
+              proj.x + dx * 9.5,
+              proj.y + dy * 9.5,
+              proj.x + nx * 5.2,
+              proj.y + ny * 5.2,
+              proj.x - dx * 7,
+              proj.y - dy * 7,
+              proj.x - nx * 5.2,
+              proj.y - ny * 5.2,
+            ])
+            .fill({ color: 0xffffff })
+            .stroke({ color: INK, width: 1.5 });
+          this.projectilesGfx.circle(proj.x, proj.y, 2.6).fill({ color: 0x94a3b8 });
+        } else {
+          this.projectilesGfx
+            .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+            .lineTo(proj.x, proj.y)
+            .stroke({ color: 0x7dd3fc, width: 5, alpha: 0.62 });
+          this.projectilesGfx
+            .poly([
+              proj.x + dx * 8,
+              proj.y + dy * 8,
+              proj.x + nx * 4.5,
+              proj.y + ny * 4.5,
+              proj.x - dx * 6,
+              proj.y - dy * 6,
+              proj.x - nx * 4.5,
+              proj.y - ny * 4.5,
+            ])
+            .fill({ color: 0xe0f2fe })
+            .stroke({ color: INK, width: 1.5 });
+          this.projectilesGfx.circle(proj.x, proj.y, 2.5).fill({ color: 0x7dd3fc });
+        }
       } else {
         this.projectilesGfx
           .moveTo(proj.x - dx * 15, proj.y - dy * 15)
