@@ -285,6 +285,7 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
     const blizzardZone = state.zones.find((z) => z.kind === 'elza_blizzard');
     expect(blizzardZone?.sourceSkinId).toBe('elza_silver_frost');
     expect(blizzardZone?.dps).toBeGreaterThan(0);
+    expect(blizzardZone?.slowFactor).toBeLessThanOrEqual(0.25);
     expect(
       state.fxEvents.some(
         (fx) => fx.type === 'blizzard' && fx.sourceSkinId === 'elza_silver_frost'
