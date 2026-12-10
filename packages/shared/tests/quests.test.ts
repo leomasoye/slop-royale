@@ -3,6 +3,7 @@ import {
   DAILY_ACTION_QUESTS,
   DAILY_MATCH_QUESTS,
   DAILY_QUEST_COUNT,
+  MILESTONE_CHAINS,
   QUEST_REGISTRY,
   computeDailyQuestDelta,
   generateDailyQuests,
@@ -10,6 +11,7 @@ import {
   getMilestoneQuests,
   getQuestDef,
   isDifficultyAtLeast,
+  resolveActiveMilestoneQuests,
   type PlayerMatchStats,
 } from '../src/index.js';
 
@@ -41,13 +43,14 @@ describe('Quests registry, daily rotation & delta helpers', () => {
     }
   });
 
-  it('separates daily static quests from permanent milestone quests including 100% Goblin Glade', () => {
+  it('separates daily static quests from adaptive permanent milestone chains (6 chains, 21 tiers)', () => {
     const daily = getDailyQuests();
     const milestones = getMilestoneQuests();
     expect(daily.length).toBe(
       DAILY_ACTION_QUESTS.length + DAILY_MATCH_QUESTS.length
     );
-    expect(milestones.length).toBe(6);
+    expect(MILESTONE_CHAINS).toHaveLength(6);
+    expect(milestones.length).toBe(21);
 
     const glade100 = getQuestDef('milestone_goblin_glade_100');
     expect(glade100?.category).toBe('milestone');
@@ -55,6 +58,50 @@ describe('Quests registry, daily rotation & delta helpers', () => {
     expect(glade100?.reward.chestTier).toBe('obsidian');
     expect(glade100?.reward.transcendentCrystals).toBe(20);
     expect(glade100?.reward.royalGold).toBe(600);
+
+    const cavern100 = getQuestDef('milestone_crystal_cavern_100');
+    expect(cavern100?.target).toBe(21);
+    expect(cavern100?.tier).toBe(2);
+    expect(cavern100?.totalTiers).toBe(2);
+  });
+
+  it('resolves active milestone tiers adaptively as previous tiers are claimed', () => {
+    const initial = resolveActiveMilestoneQuests(new Set());
+    expect(initial).toHaveLength(6);
+    expect(initial.map((q) => q.id)).toEqual([
+      'milestone_goblin_glade_100',
+      'milestone_defeat_goblin_king',
+      'milestone_reach_bronze_league',
+      'milestone_unlock_6_cards',
+      'milestone_upgrade_card_lv3',
+      'milestone_reach_level_5',
+    ]);
+
+    const afterWorld1AndBronze = resolveActiveMilestoneQuests(
+      new Set(['milestone_goblin_glade_100', 'milestone_reach_bronze_league'])
+    );
+    expect(afterWorld1AndBronze.map((q) => q.id)).toEqual([
+      'milestone_crystal_cavern_100',
+      'milestone_defeat_goblin_king',
+      'milestone_reach_iron_league',
+      'milestone_unlock_6_cards',
+      'milestone_upgrade_card_lv3',
+      'milestone_reach_level_5',
+    ]);
+
+    // When all tiers in a chain are claimed, it keeps the final tier
+    const allLeagueClaimed = resolveActiveMilestoneQuests(
+      new Set([
+        'milestone_reach_bronze_league',
+        'milestone_reach_iron_league',
+        'milestone_reach_royal_gold_league',
+        'milestone_reach_obsidian_league',
+        'milestone_reach_transcendent_league',
+      ])
+    );
+    expect(allLeagueClaimed.find((q) => q.chainId === 'ranked_league')?.id).toBe(
+      'milestone_reach_transcendent_league'
+    );
   });
 
   it('generates exactly 3 deterministic daily quests that rotate across days and respect eligible cards', () => {

@@ -321,5 +321,66 @@ describe('Quests routes, rotating 3 daily quests, 3/3 silver bonus & idempotent 
     expect(db.users.get(player.userId)!.transcendent_crystals).toBe(
       crystalsBefore + 20
     );
+
+    // Adaptive progression: claiming Goblin Glade 100% immediately promotes the slot to Crystal Cavern 100%
+    expect(claimBody.quests.milestoneSummary?.claimedTiers).toBe(1);
+    const cavernQuest = claimBody.quests.quests.find(
+      (q) => q.id === 'milestone_crystal_cavern_100'
+    );
+    expect(cavernQuest).toBeDefined();
+    expect(cavernQuest?.progress).toBe(21);
+    expect(cavernQuest?.completed).toBe(true);
+    expect(cavernQuest?.claimed).toBe(false);
+
+    // Double-claiming the previous tier returns 409 even after the slot adapted
+    const dupGladeClaim = await handleQuestsRequest(
+      new Request('https://sloproyale.gg/api/quests/milestone_goblin_glade_100/claim', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+        },
+      }),
+      env
+    );
+    expect(dupGladeClaim?.status).toBe(409);
+
+    // Ranked league chain adapts from Bronze (300) -> Fer (600, already completed) -> Or Royal (1000)
+    db.users.get(player.userId)!.best_trophies = 700;
+    const bronzeClaim = await handleQuestsRequest(
+      new Request('https://sloproyale.gg/api/quests/milestone_reach_bronze_league/claim', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+        },
+      }),
+      env
+    );
+    expect(bronzeClaim?.status).toBe(200);
+    const bronzeBody = (await bronzeClaim!.json()) as QuestClaimResponse;
+    const ironQuest = bronzeBody.quests.quests.find(
+      (q) => q.id === 'milestone_reach_iron_league'
+    );
+    expect(ironQuest?.progress).toBe(600);
+    expect(ironQuest?.completed).toBe(true);
+
+    const ironClaim = await handleQuestsRequest(
+      new Request('https://sloproyale.gg/api/quests/milestone_reach_iron_league/claim', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+        },
+      }),
+      env
+    );
+    expect(ironClaim?.status).toBe(200);
+    const ironBody = (await ironClaim!.json()) as QuestClaimResponse;
+    const goldLeagueQuest = ironBody.quests.quests.find(
+      (q) => q.id === 'milestone_reach_royal_gold_league'
+    );
+    expect(goldLeagueQuest?.progress).toBe(700);
+    expect(goldLeagueQuest?.completed).toBe(false);
   });
 });

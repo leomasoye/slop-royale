@@ -45,7 +45,7 @@ function QuestCard({
     100,
     Math.round((quest.progress / Math.max(1, quest.target)) * 100)
   );
-  const isFeatured = quest.id === 'milestone_goblin_glade_100';
+  const isFeatured = Boolean(quest.featured);
   const isClaiming = claimingId === quest.id;
   const readyToClaim = quest.completed && !quest.claimed;
 
@@ -74,6 +74,11 @@ function QuestCard({
             >
               {quest.badgeLabel}
             </span>
+            {quest.tier && quest.totalTiers && quest.totalTiers > 1 && (
+              <span className="px-1.5 py-0.5 rounded bg-[#091428] border border-[#C8AA6E]/55 font-royal font-black text-[9px] uppercase text-[#C8AA6E] tabular-nums">
+                Palier {quest.tier}/{quest.totalTiers}
+              </span>
+            )}
             {isFeatured && (
               <span className="px-1.5 py-0.5 rounded bg-[#14532D]/90 border border-[#4ADE80]/70 font-royal font-black text-[9px] uppercase text-[#DCFCE7]">
                 Grosse Récompense
@@ -391,8 +396,9 @@ export function QuestsTabView({ onBack }: QuestsTabViewProps) {
                 Exploits Permanents
               </span>
               <span className="text-[10.5px] text-[#A09B8C] tabular-nums">
-                {milestoneQuests.filter((q) => q.claimed).length}/
-                {milestoneQuests.length} réclamés
+                {data.milestoneSummary
+                  ? `${data.milestoneSummary.claimedTiers}/${data.milestoneSummary.totalTiers} paliers réclamés`
+                  : `${milestoneQuests.filter((q) => q.claimed).length}/${milestoneQuests.length} réclamés`}
               </span>
             </div>
 

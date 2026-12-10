@@ -5,6 +5,14 @@ import type { ChestTier, PlayerChestState } from '../progression/types.js';
 
 export type QuestCategory = 'daily' | 'milestone';
 
+export type MilestoneMetric =
+  | { kind: 'pve_chapter_stars'; chapterId: string }
+  | { kind: 'pve_stage_clear'; stageId: string }
+  | { kind: 'best_trophies' }
+  | { kind: 'owned_cards' }
+  | { kind: 'max_card_level' }
+  | { kind: 'player_level' };
+
 export type QuestMetricCondition =
   | { kind: 'play_matches' }
   | { kind: 'win_matches' }
@@ -40,6 +48,11 @@ export interface QuestDef {
   accentColor: string;
   badgeLabel: string;
   condition?: QuestMetricCondition;
+  chainId?: string;
+  tier?: number;
+  totalTiers?: number;
+  featured?: boolean;
+  milestoneMetric?: MilestoneMetric;
 }
 
 export interface DailyQuestBonusStatus {
@@ -58,11 +71,17 @@ export interface QuestView extends QuestDef {
   expiresAt: number | null;
 }
 
+export interface MilestoneSummary {
+  claimedTiers: number;
+  totalTiers: number;
+}
+
 export interface QuestsResponse {
   dailyResetAt: number;
   periodDate: string;
   claimableCount: number;
   dailyBonus: DailyQuestBonusStatus;
+  milestoneSummary?: MilestoneSummary;
   quests: QuestView[];
 }
 

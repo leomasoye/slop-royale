@@ -33,12 +33,16 @@ export function QuestsBannerWidget({ onOpenQuests }: QuestsBannerWidgetProps) {
   const dailyTotal = questsData
     ? questsData.quests.filter((q) => q.category === 'daily').length
     : DAILY_QUEST_COUNT;
-  const milestoneDone = questsData
-    ? questsData.quests.filter((q) => q.category === 'milestone' && q.completed).length
-    : 0;
-  const milestoneTotal = questsData
-    ? questsData.quests.filter((q) => q.category === 'milestone').length
-    : 6;
+  const milestoneDone =
+    questsData?.milestoneSummary?.claimedTiers ??
+    (questsData
+      ? questsData.quests.filter((q) => q.category === 'milestone' && q.completed).length
+      : 0);
+  const milestoneTotal =
+    questsData?.milestoneSummary?.totalTiers ??
+    (questsData
+      ? questsData.quests.filter((q) => q.category === 'milestone').length
+      : 6);
 
   return (
     <button

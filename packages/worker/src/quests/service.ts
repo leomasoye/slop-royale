@@ -1,13 +1,14 @@
 import {
   DAILY_BONUS_CHEST_TIER,
   DAILY_QUEST_COUNT,
-  PVE_STAGES,
   STARTER_CARD_IDS,
   computeDailyQuestDelta,
   generateDailyQuests,
   getMilestoneQuests,
   getPlayerLevelFromXp,
+  getPveStageDef,
   getQuestDef,
+  resolveActiveMilestoneQuests,
   type BotDifficulty,
   type MatchOutcome,
   type PlayerCardState,
@@ -66,10 +67,6 @@ interface PveProgressRow {
   first_cleared_at: number | null;
   clear_count: number;
 }
-
-const GOBLIN_GLADE_STAGE_IDS = new Set(
-  PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade').map((s) => s.id)
-);
 
 function isMissingTableError(err: unknown, tableFragment?: string): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
@@ -228,7 +225,9 @@ export async function getPlayerQuests(
 
   if (!userId) {
     const dailyDefs = generateDailyQuests(periodDate, null, STARTER_CARD_IDS);
-    const defs = [...dailyDefs, ...getMilestoneQuests()];
+    const allMilestones = getMilestoneQuests();
+    const activeMilestones = resolveActiveMilestoneQuests(new Set());
+    const defs = [...dailyDefs, ...activeMilestones];
     const quests: QuestView[] = defs.map((q) => ({
       ...q,
       periodKey: q.category === 'daily' ? periodDate : 'permanent',
@@ -247,6 +246,10 @@ export async function getPlayerQuests(
         requiredCount: DAILY_QUEST_COUNT,
         chestTier: DAILY_BONUS_CHEST_TIER,
         granted: false,
+      },
+      milestoneSummary: {
+        claimedTiers: 0,
+        totalTiers: allMilestones.length,
       },
       quests,
     };
@@ -272,21 +275,26 @@ export async function getPlayerQuests(
   }
 
   const claimsMap = new Map<string, QuestClaimRow>();
+  const claimedPermanentIds = new Set<string>();
   for (const row of claimRows) {
     claimsMap.set(`${row.quest_id}:${row.period_key}`, row);
+    if (row.period_key === 'permanent') {
+      claimedPermanentIds.add(row.quest_id);
+    }
   }
 
-  let goblinStars = 0;
-  let goblinKingDefeated = false;
+  const chapterStars = new Map<string, number>();
+  const clearedStages = new Set<string>();
   for (const pve of pveRows) {
-    if (GOBLIN_GLADE_STAGE_IDS.has(pve.stage_id)) {
-      goblinStars += pve.best_stars;
+    const stage = getPveStageDef(pve.stage_id);
+    if (stage) {
+      chapterStars.set(
+        stage.chapterId,
+        (chapterStars.get(stage.chapterId) ?? 0) + pve.best_stars
+      );
     }
-    if (
-      pve.stage_id === 'goblin_glade_5' &&
-      (pve.first_cleared_at !== null || pve.clear_count > 0)
-    ) {
-      goblinKingDefeated = true;
+    if (pve.first_cleared_at !== null || pve.clear_count > 0) {
+      clearedStages.add(pve.stage_id);
     }
   }
 
@@ -297,7 +305,9 @@ export async function getPlayerQuests(
 
   const eligibleCardIds = getEligibleDailyCardIds(cards, nowMs);
   const dailyDefs = generateDailyQuests(periodDate, userId, eligibleCardIds);
-  const defs = [...dailyDefs, ...getMilestoneQuests()];
+  const allMilestones = getMilestoneQuests();
+  const activeMilestones = resolveActiveMilestoneQuests(claimedPermanentIds);
+  const defs = [...dailyDefs, ...activeMilestones];
 
   const quests: QuestView[] = defs.map((q) => {
     const periodKey = q.category === 'daily' ? periodDate : 'permanent';
@@ -305,28 +315,26 @@ export async function getPlayerQuests(
 
     if (q.category === 'daily') {
       rawProgress = dailyProgressMap.get(q.id) ?? 0;
-    } else {
-      switch (q.id) {
-        case 'milestone_goblin_glade_100':
-          rawProgress = goblinStars;
+    } else if (q.milestoneMetric) {
+      switch (q.milestoneMetric.kind) {
+        case 'pve_chapter_stars':
+          rawProgress = chapterStars.get(q.milestoneMetric.chapterId) ?? 0;
           break;
-        case 'milestone_defeat_goblin_king':
-          rawProgress = goblinKingDefeated ? 1 : 0;
+        case 'pve_stage_clear':
+          rawProgress = clearedStages.has(q.milestoneMetric.stageId) ? 1 : 0;
           break;
-        case 'milestone_reach_bronze_league':
+        case 'best_trophies':
           rawProgress = bestTrophies;
           break;
-        case 'milestone_unlock_6_cards':
+        case 'owned_cards':
           rawProgress = ownedCardCount;
           break;
-        case 'milestone_upgrade_card_lv3':
+        case 'max_card_level':
           rawProgress = maxCardLevel;
           break;
-        case 'milestone_reach_level_5':
+        case 'player_level':
           rawProgress = playerLevel;
           break;
-        default:
-          rawProgress = 0;
       }
     }
 
@@ -351,6 +359,10 @@ export async function getPlayerQuests(
     (q) => q.category === 'daily' && q.claimed
   ).length;
 
+  const claimedTiersCount = allMilestones.filter((m) =>
+    claimedPermanentIds.has(m.id)
+  ).length;
+
   return {
     dailyResetAt,
     periodDate,
@@ -360,6 +372,10 @@ export async function getPlayerQuests(
       requiredCount: DAILY_QUEST_COUNT,
       chestTier: DAILY_BONUS_CHEST_TIER,
       granted: claimedDailyCount >= DAILY_QUEST_COUNT,
+    },
+    milestoneSummary: {
+      claimedTiers: claimedTiersCount,
+      totalTiers: allMilestones.length,
     },
     quests,
   };
@@ -452,6 +468,24 @@ export async function claimQuestReward(
   const questsBefore = await getPlayerQuests(db, userId, nowMs);
   const targetQuest = questsBefore.quests.find((q) => q.id === questId);
   if (!targetQuest) {
+    if (def.category === 'milestone') {
+      const claimRows = await loadQuestClaimRows(
+        db,
+        userId,
+        getUtcDateString(nowMs)
+      );
+      if (
+        claimRows.some(
+          (r) => r.quest_id === questId && r.period_key === 'permanent'
+        )
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'Cette quête a déjà été réclamée.',
+        };
+      }
+    }
     return { ok: false, status: 404, error: 'Quête introuvable.' };
   }
   if (targetQuest.claimed) {
