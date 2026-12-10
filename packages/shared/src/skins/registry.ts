@@ -71,6 +71,25 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
       vfxSummary: 'Attaques & Blizzard argentés',
     },
   },
+  saasha_scarlet: {
+    id: 'saasha_scarlet',
+    characterId: 'saasha',
+    name: 'Saasha — Écarlate',
+    shortLabel: 'Écarlate',
+    description:
+      'Version écarlate et stylisée de Saasha : chevelure rouge vif, tenue d’archère noir obsidienne et rouge cramoisi, et arc sombre aux flèches rubis.',
+    rarity: 'epic',
+    portraitAsset: '/assets/cards/card-saasha-scarlet.png',
+    spriteAsset: '/assets/units/unit-saasha-scarlet-front.png',
+    spriteFrontUrl: '/assets/units/unit-saasha-scarlet-front.png',
+    spriteBackUrl: '/assets/units/unit-saasha-scarlet-back.png',
+    acquisition: 'shop',
+    price: {
+      currency: 'transcendent_crystals',
+      amount: SKIN_RARITY_CRYSTAL_PRICE.epic,
+    },
+    accentColor: '#DC2626',
+  },
 };
 
 export function getSkinDef(skinId: string | null | undefined): SkinDef | undefined {

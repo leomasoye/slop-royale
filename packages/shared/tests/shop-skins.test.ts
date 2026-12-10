@@ -300,4 +300,28 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
     }
     expect(enemy.hp).toBeLessThan(enemyHpBeforeUlt);
   });
+
+  it('registers Saasha Scarlet epic skin with portrait, sprites and avatar resolution', () => {
+    const skin = SKIN_REGISTRY.saasha_scarlet;
+    expect(skin).toBeDefined();
+    expect(skin?.characterId).toBe('saasha');
+    expect(skin?.rarity).toBe('epic');
+    expect(skin?.price?.currency).toBe('transcendent_crystals');
+    expect(skin?.price?.amount).toBe(SKIN_RARITY_CRYSTAL_PRICE.epic);
+
+    expect(getSkinsForCharacter('saasha').map((s) => s.id)).toContain('saasha_scarlet');
+    expect(resolveCardPortraitArt('saasha', { saasha: 'saasha_scarlet' })).toBe(
+      '/assets/cards/card-saasha-scarlet.png'
+    );
+    expect(resolveUnitSpriteUrls('saasha', 'saasha_scarlet')).toEqual({
+      frontUrl: '/assets/units/unit-saasha-scarlet-front.png',
+      backUrl: '/assets/units/unit-saasha-scarlet-back.png',
+    });
+    expect(isValidAvatarId('saasha_scarlet')).toBe(true);
+    expect(resolveAvatarVisual('saasha_scarlet')).toEqual({
+      cardArt: '/assets/cards/card-saasha-scarlet.png',
+      name: 'Saasha — Écarlate',
+      badge: 'SA',
+    });
+  });
 });
