@@ -64,6 +64,7 @@ export class GameRoomDO extends DurableObject<Env> {
   private expectedUserIds: string[] | null = null;
   private pveStageId: string | null = null;
   private pveDisposeTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingFinalization: Promise<void> | null = null;
   private lastRewards: [MatchRewardPayload | null, MatchRewardPayload | null] = [
     null,
     null,
@@ -265,9 +266,13 @@ export class GameRoomDO extends DurableObject<Env> {
             finishedState.winner !== null
           ) {
             if (mode === 'ranked' || mode === 'quick') {
-              void this.finalizeCompletedMatch(finishedState, Math.max(1, seq));
+              this.trackFinalization(
+                this.finalizeCompletedMatch(finishedState, Math.max(1, seq))
+              );
             } else if (mode === 'pve') {
-              void this.finalizeCompletedPveMatch(finishedState, Math.max(1, seq));
+              this.trackFinalization(
+                this.finalizeCompletedPveMatch(finishedState, Math.max(1, seq))
+              );
             }
           }
         },
@@ -290,16 +295,27 @@ export class GameRoomDO extends DurableObject<Env> {
     );
   }
 
+  private trackFinalization(task: Promise<void>): void {
+    const tracked = task.finally(() => {
+      if (this.pendingFinalization === tracked) {
+        this.pendingFinalization = null;
+      }
+    });
+    this.pendingFinalization = tracked;
+    this.ctx.waitUntil(tracked);
+  }
+
   private async finalizeCompletedPveMatch(
     finishedState: GameState,
     matchSeq: number
   ): Promise<void> {
-    if (!this.room || finishedState.winner === null || !this.pveStageId) return;
+    const room = this.room;
+    if (!room || finishedState.winner === null || !this.pveStageId) return;
     try {
       const result = await finalizePveStage(this.env.DB, {
-        roomCode: this.room.code,
+        roomCode: room.code,
         matchSeq,
-        userId: this.room.getSeatUserId(0),
+        userId: room.getSeatUserId(0),
         stageId: this.pveStageId,
         winner: finishedState.winner,
         finishedState,
@@ -307,7 +323,9 @@ export class GameRoomDO extends DurableObject<Env> {
 
       if (!result.alreadyFinalized && result.reward) {
         this.lastRewards[0] = result.reward;
-        this.room.sendToTeam(0, { type: 'MATCH_REWARDS', reward: result.reward });
+        if (this.room === room) {
+          room.sendToTeam(0, { type: 'MATCH_REWARDS', reward: result.reward });
+        }
       }
     } catch (err) {
       console.error('[GameRoomDO.finalizeCompletedPveMatch]', err);
@@ -331,19 +349,20 @@ export class GameRoomDO extends DurableObject<Env> {
     finishedState: GameState,
     matchSeq: number
   ): Promise<void> {
-    if (!this.room || finishedState.winner === null) return;
+    const room = this.room;
+    if (!room || finishedState.winner === null) return;
     try {
       const result = await finalizeMatch(this.env.DB, {
-        roomCode: this.room.code,
+        roomCode: room.code,
         matchSeq,
-        mode: this.room.mode,
+        mode: room.mode,
         arenaId: finishedState.arenaId,
-        p0UserId: this.room.getSeatUserId(0),
-        p1UserId: this.room.getSeatUserId(1),
+        p0UserId: room.getSeatUserId(0),
+        p1UserId: room.getSeatUserId(1),
         winner: finishedState.winner,
         durationSec: Math.round(finishedState.elapsed),
         levelCapApplied:
-          this.room.mode === 'ranked' ? this.cardLevelCap : null,
+          room.mode === 'ranked' ? this.cardLevelCap : null,
         p0Stats: finishedState.players[0].stats,
         p1Stats: finishedState.players[1].stats,
       });
@@ -354,7 +373,9 @@ export class GameRoomDO extends DurableObject<Env> {
         const reward = result.rewards[team];
         if (!reward) continue;
         this.lastRewards[team] = reward;
-        this.room.sendToTeam(team, { type: 'MATCH_REWARDS', reward });
+        if (this.room === room) {
+          room.sendToTeam(team, { type: 'MATCH_REWARDS', reward });
+        }
       }
     } catch (err) {
       console.error('[GameRoomDO.finalizeCompletedMatch]', err);
@@ -733,6 +754,10 @@ export class GameRoomDO extends DurableObject<Env> {
   private async cleanupIfEmpty(): Promise<void> {
     if (!this.room) return;
     if (this.room.isEmpty()) {
+      if (this.pendingFinalization) {
+        await this.pendingFinalization.catch(() => {});
+      }
+      if (!this.room || !this.room.isEmpty()) return;
       this.room.dispose();
       this.room = null;
       this.ctx.storage.sql.exec('DELETE FROM room_meta');

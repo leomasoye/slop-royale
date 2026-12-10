@@ -128,6 +128,7 @@ export class InMemoryD1 {
     ],
   ]);
   matches = new Map<string, MatchRow>();
+  rankedTablesReady = true;
   pveProgress = new Map<
     string,
     {
@@ -837,7 +838,50 @@ export class InMemoryD1 {
     }
 
     // Ranked & match finalization queries
+    if (sql.startsWith('CREATE TABLE IF NOT EXISTS seasons')) {
+      this.rankedTablesReady = true;
+      return { results: [] };
+    }
+
+    if (sql.startsWith('CREATE TABLE IF NOT EXISTS matches')) {
+      this.rankedTablesReady = true;
+      return { results: [] };
+    }
+
+    if (
+      sql.startsWith('CREATE INDEX IF NOT EXISTS idx_users_trophies_rank') ||
+      sql.startsWith('CREATE INDEX IF NOT EXISTS idx_matches_p0_finished') ||
+      sql.startsWith('CREATE INDEX IF NOT EXISTS idx_matches_p1_finished')
+    ) {
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT OR IGNORE INTO seasons')) {
+      if (!this.rankedTablesReady) {
+        throw new Error('D1_ERROR: no such table: seasons');
+      }
+      const [id, name, starts_at, ends_at] = params as [
+        string,
+        string,
+        number,
+        number,
+      ];
+      if (!this.seasons.has(id)) {
+        this.seasons.set(id, {
+          id,
+          name,
+          starts_at,
+          ends_at,
+          is_active: 1,
+        });
+      }
+      return { results: [] };
+    }
+
     if (sql.startsWith('SELECT id FROM seasons WHERE is_active = 1')) {
+      if (!this.rankedTablesReady) {
+        throw new Error('D1_ERROR: no such table: seasons');
+      }
       const active = Array.from(this.seasons.values())
         .filter((s) => s.is_active === 1)
         .sort((a, b) => b.starts_at - a.starts_at);
@@ -845,6 +889,9 @@ export class InMemoryD1 {
     }
 
     if (sql.startsWith('SELECT id, name, starts_at, ends_at, is_active FROM seasons WHERE is_active = 1')) {
+      if (!this.rankedTablesReady) {
+        throw new Error('D1_ERROR: no such table: seasons');
+      }
       const active = Array.from(this.seasons.values())
         .filter((s) => s.is_active === 1)
         .sort((a, b) => b.starts_at - a.starts_at);
@@ -901,6 +948,9 @@ export class InMemoryD1 {
     }
 
     if (sql.startsWith('INSERT INTO matches')) {
+      if (!this.rankedTablesReady) {
+        throw new Error('D1_ERROR: no such table: matches');
+      }
       const [
         id,
         mode,
@@ -926,6 +976,9 @@ export class InMemoryD1 {
         number,
         number,
       ];
+      if (season_id !== null && !this.seasons.has(season_id)) {
+        throw new Error('FOREIGN KEY constraint failed');
+      }
       if (this.matches.has(id)) {
         throw new Error('UNIQUE constraint failed: matches.id');
       }
@@ -984,6 +1037,9 @@ export class InMemoryD1 {
     }
 
     if (sql.startsWith('SELECT id, mode, arena_id, season_id, p0_user_id, p1_user_id, winner_team, p0_trophy_delta, p1_trophy_delta, duration_sec, finished_at FROM matches WHERE p0_user_id = ? OR p1_user_id = ?')) {
+      if (!this.rankedTablesReady) {
+        throw new Error('D1_ERROR: no such table: matches');
+      }
       const [u0, u1, limit] = params as [string, string, number];
       const rows = Array.from(this.matches.values())
         .filter((m) => m.p0_user_id === u0 || m.p1_user_id === u1)
@@ -1007,6 +1063,9 @@ export class InMemoryD1 {
     }
 
     if (sql.startsWith("SELECT p0_user_id, p1_user_id FROM matches WHERE (p0_user_id = ? OR p1_user_id = ?) AND mode = 'ranked'")) {
+      if (!this.rankedTablesReady) {
+        throw new Error('D1_ERROR: no such table: matches');
+      }
       const [u0, u1] = params as [string, string];
       const rows = Array.from(this.matches.values())
         .filter((m) => m.mode === 'ranked' && (m.p0_user_id === u0 || m.p1_user_id === u1))

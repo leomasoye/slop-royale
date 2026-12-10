@@ -32,6 +32,10 @@ import {
 } from '@slop-royale/shared';
 import { createDeterministicChestRng, rollChestRewards } from './loot.js';
 import { recordMatchQuestProgress } from '../quests/service.js';
+import {
+  ensureRankedTables,
+  isMissingRankedTableError,
+} from '../ranked/service.js';
 import { loadPlayerEquippedSkins } from '../shop/service.js';
 
 export type ProgressionServiceResult<T> =
@@ -1056,6 +1060,23 @@ function getOutcomeForTeam(team: TeamId, winner: TeamId | 'draw'): MatchOutcome 
   return winner === team ? 'victory' : 'defeat';
 }
 
+async function loadActiveSeasonId(db: D1Database): Promise<string | null> {
+  const query = () =>
+    db
+      .prepare('SELECT id FROM seasons WHERE is_active = 1 ORDER BY starts_at DESC LIMIT 1')
+      .first<{ id: string }>();
+
+  try {
+    const row = await query();
+    return row?.id ?? null;
+  } catch (err) {
+    if (!isMissingRankedTableError(err)) throw err;
+    await ensureRankedTables(db);
+    const row = await query();
+    return row?.id ?? null;
+  }
+}
+
 export async function finalizeMatch(
   db: D1Database,
   input: FinalizeMatchInput
@@ -1076,10 +1097,8 @@ export async function finalizeMatch(
   const p1Id =
     input.p1UserId && input.p1UserId !== p0Id ? input.p1UserId : null;
 
-  const [seasonRow, p0Row, p1Row] = await Promise.all([
-    db
-      .prepare('SELECT id FROM seasons WHERE is_active = 1 ORDER BY starts_at DESC LIMIT 1')
-      .first<{ id: string }>(),
+  let [activeSeasonId, p0Row, p1Row] = await Promise.all([
+    loadActiveSeasonId(db),
     p0Id
       ? db
           .prepare(
@@ -1100,7 +1119,12 @@ export async function finalizeMatch(
       : Promise.resolve(null),
   ]);
 
-  const seasonId = seasonRow?.id ?? 'season-1';
+  if (!activeSeasonId) {
+    await ensureRankedTables(db);
+    activeSeasonId = (await loadActiveSeasonId(db)) ?? 'season-1';
+  }
+
+  const seasonId = activeSeasonId;
   const utcDayStartMs = getUtcDayStartMs(nowMs);
   const participants: Array<{ team: TeamId; user: UserMatchRow | null }> = [
     { team: 0, user: p0Row ?? null },
@@ -1285,7 +1309,23 @@ export async function finalizeMatch(
         rewards: [null, null],
       };
     }
-    throw err;
+    if (isMissingRankedTableError(err)) {
+      await ensureRankedTables(db);
+      try {
+        await db.batch(batch);
+      } catch (retryErr) {
+        if (isUniqueConstraintError(retryErr)) {
+          return {
+            matchId,
+            alreadyFinalized: true,
+            rewards: [null, null],
+          };
+        }
+        throw retryErr;
+      }
+    } else {
+      throw err;
+    }
   }
 
   const rewards: [MatchRewardPayload | null, MatchRewardPayload | null] = [

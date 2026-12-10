@@ -66,9 +66,81 @@ function mapLeaderboardEntry(row: LeaderboardUserRow, rank: number): Leaderboard
   };
 }
 
+export function isMissingRankedTableError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes('no such table') &&
+    (msg.includes('seasons') || msg.includes('matches'))
+  );
+}
+
+export async function ensureRankedTables(db: D1Database): Promise<void> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS seasons (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        starts_at INTEGER NOT NULL,
+        ends_at INTEGER NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 0
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS matches (
+        id TEXT PRIMARY KEY NOT NULL,
+        mode TEXT NOT NULL,
+        arena_id TEXT NOT NULL,
+        season_id TEXT,
+        p0_user_id TEXT,
+        p1_user_id TEXT,
+        winner_team INTEGER,
+        p0_trophy_delta INTEGER NOT NULL DEFAULT 0,
+        p1_trophy_delta INTEGER NOT NULL DEFAULT 0,
+        duration_sec INTEGER NOT NULL DEFAULT 0,
+        finished_at INTEGER NOT NULL,
+        FOREIGN KEY (season_id) REFERENCES seasons(id) ON DELETE SET NULL,
+        FOREIGN KEY (p0_user_id) REFERENCES users(id) ON DELETE SET NULL,
+        FOREIGN KEY (p1_user_id) REFERENCES users(id) ON DELETE SET NULL
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE INDEX IF NOT EXISTS idx_users_trophies_rank
+       ON users(trophies DESC, updated_at ASC)`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE INDEX IF NOT EXISTS idx_matches_p0_finished
+       ON matches(p0_user_id, finished_at DESC)`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE INDEX IF NOT EXISTS idx_matches_p1_finished
+       ON matches(p1_user_id, finished_at DESC)`
+    )
+    .run();
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO seasons (id, name, starts_at, ends_at, is_active)
+       VALUES (?, ?, ?, ?, 1)`
+    )
+    .bind(
+      DEFAULT_SEASON.id,
+      DEFAULT_SEASON.name,
+      DEFAULT_SEASON.startsAt,
+      DEFAULT_SEASON.endsAt
+    )
+    .run();
+}
+
 export async function getActiveSeason(db: D1Database): Promise<SeasonInfo> {
-  try {
-    const row = await db
+  const query = () =>
+    db
       .prepare(
         `SELECT id, name, starts_at, ends_at, is_active
          FROM seasons
@@ -77,6 +149,16 @@ export async function getActiveSeason(db: D1Database): Promise<SeasonInfo> {
          LIMIT 1`
       )
       .first<SeasonRow>();
+
+  try {
+    let row: SeasonRow | null = null;
+    try {
+      row = await query();
+    } catch (err) {
+      if (!isMissingRankedTableError(err)) throw err;
+      await ensureRankedTables(db);
+      row = await query();
+    }
 
     if (!row) return DEFAULT_SEASON;
     return {
@@ -165,9 +247,8 @@ export async function getMatchHistory(
   limit = 20
 ): Promise<MatchHistoryResponse> {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
-  let rows: MatchRow[] = [];
-  try {
-    const res = await db
+  const queryMatches = () =>
+    db
       .prepare(
         `SELECT id, mode, arena_id, season_id, p0_user_id, p1_user_id, winner_team,
                 p0_trophy_delta, p1_trophy_delta, duration_sec, finished_at
@@ -178,13 +259,29 @@ export async function getMatchHistory(
       )
       .bind(userId, userId, safeLimit)
       .all<MatchRow>();
+
+  let rows: MatchRow[] = [];
+  try {
+    const res = await queryMatches();
     rows = res.results ?? [];
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.toLowerCase().includes('no such table')) {
-      return { matches: [] };
+    if (isMissingRankedTableError(err) || msg.toLowerCase().includes('no such table')) {
+      try {
+        await ensureRankedTables(db);
+        const res = await queryMatches();
+        rows = res.results ?? [];
+      } catch (retryErr) {
+        const retryMsg =
+          retryErr instanceof Error ? retryErr.message : String(retryErr);
+        if (retryMsg.toLowerCase().includes('no such table')) {
+          return { matches: [] };
+        }
+        throw retryErr;
+      }
+    } else {
+      throw err;
     }
-    throw err;
   }
   const opponentIds = new Set<string>();
   for (const row of rows) {

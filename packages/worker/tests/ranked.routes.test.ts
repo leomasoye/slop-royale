@@ -268,4 +268,66 @@ describe('ranked finalization, leaderboard & match history', () => {
     expect(histBody.matches[0]?.opponent.userId).toBe(p0.userId);
     expect(histBody.matches[0]?.trophyDelta).toBeGreaterThanOrEqual(4);
   });
+
+  it('auto-heals missing ranked tables and seeds season-1 on finalizeMatch & history', async () => {
+    db.rankedTablesReady = false;
+    db.seasons.clear();
+
+    const finalized = await finalizeMatch(db as unknown as D1Database, {
+      roomCode: 'HEAL01',
+      matchSeq: 1,
+      mode: 'ranked',
+      arenaId: 'royal_courtyard',
+      p0UserId: p0.userId,
+      p1UserId: p1.userId,
+      winner: 0,
+      durationSec: 95,
+      levelCapApplied: 3,
+      now: 1_700_000_000_000,
+    });
+
+    expect(db.rankedTablesReady).toBe(true);
+    expect(db.seasons.has('season-1')).toBe(true);
+    expect(finalized.alreadyFinalized).toBe(false);
+    expect(finalized.rewards[0]?.trophyDelta).toBeGreaterThanOrEqual(12);
+    expect(finalized.rewards[1]?.trophyDelta).toBeGreaterThanOrEqual(4);
+    expect(db.matches.get('match:HEAL01:1')).toBeDefined();
+
+    // Also verify getMatchHistory auto-heals if matches table was missing
+    db.rankedTablesReady = false;
+    const histRes = await handleRankedRequest(
+      new Request('https://sloproyale.gg/api/matches/history', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${p0.token}` },
+      }),
+      env
+    );
+    expect(histRes?.status).toBe(200);
+    const histBody = (await histRes!.json()) as MatchHistoryResponse;
+    expect(db.rankedTablesReady).toBe(true);
+    expect(histBody.matches).toHaveLength(1);
+    expect(histBody.matches[0]?.outcome).toBe('victory');
+  });
+
+  it('seeds active season before inserting match when seasons table is empty', async () => {
+    db.rankedTablesReady = true;
+    db.seasons.clear();
+
+    const finalized = await finalizeMatch(db as unknown as D1Database, {
+      roomCode: 'SEED01',
+      matchSeq: 1,
+      mode: 'ranked',
+      arenaId: 'royal_courtyard',
+      p0UserId: p0.userId,
+      p1UserId: p1.userId,
+      winner: 1,
+      durationSec: 110,
+      levelCapApplied: 3,
+      now: 1_700_000_000_000,
+    });
+
+    expect(db.seasons.has('season-1')).toBe(true);
+    expect(finalized.alreadyFinalized).toBe(false);
+    expect(finalized.rewards[1]?.outcome).toBe('victory');
+    expect(db.matches.get('match:SEED01:1')?.season_id).toBe('season-1');
+  });
 });

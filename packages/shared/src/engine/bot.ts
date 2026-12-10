@@ -23,7 +23,21 @@ import {
   isUnitStealthed,
   playCard,
 } from './simulation.js';
-import type { BotDifficulty, GameState, UnitState } from './types.js';
+import { toDisplayState } from './perspective.js';
+import type { BotDifficulty, GameState, TeamId, UnitState } from './types.js';
+
+interface BotActionSink {
+  playCard: (cardId: string, x: number, y: number) => boolean;
+  activateUltimate: (defId: string) => boolean;
+}
+
+let activeBotActionSink: BotActionSink | null = null;
+
+function invokeBotUltimate(state: GameState, defId: string): boolean {
+  return activeBotActionSink
+    ? activeBotActionSink.activateUltimate(defId)
+    : activateUltimate(state, 1, defId);
+}
 
 export interface BotState {
   decisionTimer: number;
@@ -283,7 +297,9 @@ function deployWithJitter(
   const jy = (Math.random() * 2 - 1) * jitter * 0.6;
   const safe = findSafeDeployPosition(state, cardId, x + jx, y + jy);
   if (!safe) return false;
-  return playCard(state, 1, cardId, safe.x, safe.y);
+  return activeBotActionSink
+    ? activeBotActionSink.playCard(cardId, safe.x, safe.y)
+    : playCard(state, 1, cardId, safe.x, safe.y);
 }
 
 function canHitLayer(filter: TargetFilter, layer: TargetLayer): boolean {
@@ -1427,7 +1443,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
                 !isUnitStealthed(e) &&
                 Math.hypot(e.x - u.x, e.y - u.y) <= 185
             )));
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+      if (shouldCast && invokeBotUltimate(state, defId)) return true;
     } else if (defId === 'tagi') {
       const enemiesInRange = state.units.filter(
         (e) =>
@@ -1444,7 +1460,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
         ) ||
           distTower <= 235 ||
           (u.hp <= 110 && (enemiesInRange.length >= 1 || distTower <= 235)));
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+      if (shouldCast && invokeBotUltimate(state, defId)) return true;
     } else if (defId === 'antonn') {
       const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
       const enemiesInRange = state.units.filter(
@@ -1470,7 +1486,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
         (distTower <= 210 ||
           (u.hp <= 220 && enemiesInRange.length >= 1) ||
           hasClusterOrHeavy);
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+      if (shouldCast && invokeBotUltimate(state, defId)) return true;
     } else if (defId === 'drogon') {
       const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
       const shouldCast =
@@ -1484,7 +1500,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 200
           ));
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+      if (shouldCast && invokeBotUltimate(state, defId)) return true;
     } else if (defId === 'aleix') {
       const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
       const shouldCast =
@@ -1499,7 +1515,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 180
           ));
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+      if (shouldCast && invokeBotUltimate(state, defId)) return true;
     } else if (defId === 'saasha') {
       const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
       const validTargets = state.units.filter(
@@ -1515,7 +1531,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
         ((distTower <= 195 && !isTowerPoisoned(enemyTower)) ||
           validTargets.some((e) => e.hp > 140) ||
           (u.hp <= 75 && validTargets.length >= 1));
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+      if (shouldCast && invokeBotUltimate(state, defId)) return true;
     } else if (defId === 'viktor') {
       const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
       const shouldCast =
@@ -1530,7 +1546,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 180
           ));
-      if (shouldCast && activateUltimate(state, 1, defId)) return true;
+      if (shouldCast && invokeBotUltimate(state, defId)) return true;
     } else if (defId === 'al') {
       const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
       const enemiesNearby = state.units.filter(
@@ -1540,7 +1556,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
           !isUnitStealthed(e) &&
           Math.hypot(e.x - u.x, e.y - u.y) <= 185
       ).length;
-      if ((enemiesNearby >= 1 || distTower <= 115) && activateUltimate(state, 1, defId)) {
+      if ((enemiesNearby >= 1 || distTower <= 115) && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'lantoin') {
@@ -1548,7 +1564,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
       const visibleEnemies = state.units.filter(
         (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
       ).length;
-      if ((visibleEnemies >= 2 || (visibleEnemies >= 1 && distTower <= 320)) && activateUltimate(state, 1, defId)) {
+      if ((visibleEnemies >= 2 || (visibleEnemies >= 1 && distTower <= 320)) && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'elza') {
@@ -1560,7 +1576,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
       );
       if (
         (nearbyEnemies.length >= 1 || visibleEnemies.length >= 2) &&
-        activateUltimate(state, 1, defId)
+        invokeBotUltimate(state, defId)
       ) {
         return true;
       }
@@ -1576,7 +1592,7 @@ function tryGodUltimatePhase(state: GameState): boolean {
         !u.ultYsoActive &&
         u.hp > u.maxHp * 0.25 &&
         (hasTargetNearby || u.y >= 340) &&
-        activateUltimate(state, 1, defId)
+        invokeBotUltimate(state, defId)
       ) {
         return true;
       }
@@ -1611,13 +1627,13 @@ function tryUltimatePhase(
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 210
           ));
-      if (hasReadyTagi && activateUltimate(state, 1, defId)) {
+      if (hasReadyTagi && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'viktor') {
       const def = getCharacterDef('viktor');
       const hasViktor = u.ultTimer <= 0 && u.hp > def.stats.hp * 0.3;
-      if (hasViktor && activateUltimate(state, 1, defId)) {
+      if (hasViktor && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'aleix') {
@@ -1633,7 +1649,7 @@ function tryUltimatePhase(
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 180
           ));
-      if (hasAleix && activateUltimate(state, 1, defId)) {
+      if (hasAleix && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'drogon') {
@@ -1647,7 +1663,7 @@ function tryUltimatePhase(
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 195
           ));
-      if (hasDrogon && activateUltimate(state, 1, defId)) {
+      if (hasDrogon && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'leoy') {
@@ -1662,7 +1678,7 @@ function tryUltimatePhase(
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 165
           ));
-      if (hasLeoy && activateUltimate(state, 1, defId)) {
+      if (hasLeoy && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'saasha') {
@@ -1676,7 +1692,7 @@ function tryUltimatePhase(
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 195
           ));
-      if (hasSaasha && activateUltimate(state, 1, defId)) {
+      if (hasSaasha && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'antonn') {
@@ -1690,7 +1706,7 @@ function tryUltimatePhase(
               !isUnitStealthed(e) &&
               Math.hypot(e.x - u.x, e.y - u.y) <= 195
           ));
-      if (hasAntonn && activateUltimate(state, 1, defId)) {
+      if (hasAntonn && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'al') {
@@ -1701,14 +1717,14 @@ function tryUltimatePhase(
           !isUnitStealthed(e) &&
           Math.hypot(e.x - u.x, e.y - u.y) <= 185
       );
-      if ((u.y > 430 || enemiesNearby) && activateUltimate(state, 1, defId)) {
+      if ((u.y > 430 || enemiesNearby) && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'lantoin') {
       const hasEnemies = state.units.some(
         (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
       );
-      if (hasEnemies && activateUltimate(state, 1, defId)) {
+      if (hasEnemies && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'elza') {
@@ -1718,7 +1734,7 @@ function tryUltimatePhase(
       const hasNearby = visibleEnemies.some(
         (e) => Math.hypot(e.x - u.x, e.y - u.y) <= 300
       );
-      if ((hasNearby || visibleEnemies.length >= 2) && activateUltimate(state, 1, defId)) {
+      if ((hasNearby || visibleEnemies.length >= 2) && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'yso') {
@@ -1729,7 +1745,7 @@ function tryUltimatePhase(
           !isUnitStealthed(e) &&
           Math.hypot(e.x - u.x, e.y - u.y) <= 240
       );
-      if (!u.ultYsoActive && (hasNearby || u.y >= 340) && activateUltimate(state, 1, defId)) {
+      if (!u.ultYsoActive && (hasNearby || u.y >= 340) && invokeBotUltimate(state, defId)) {
         return true;
       }
     }
@@ -1756,4 +1772,60 @@ export function stepTrainingBot(
   if (trySupportPhase(state, profile, difficulty)) return;
   if (tryOppositePunishPhase(state, bot, profile)) return;
   tryOffensivePushPhase(state, bot, profile);
+}
+
+/**
+ * Runs the training bot for either team:
+ * - `team === 1` runs directly on `state`.
+ * - `team === 0` mirrors `state` via `toDisplayState(state, 1)` so the bot
+ *   evaluates the arena from Team 1's perspective and maps its actions back to Team 0.
+ */
+export function stepTrainingBotForTeam(
+  state: GameState,
+  bot: BotState,
+  dt: number,
+  difficulty: BotDifficulty = 'normal',
+  team: TeamId = 1
+): void {
+  if (team === 1) {
+    stepTrainingBot(state, bot, dt, difficulty);
+    return;
+  }
+  if (state.status !== 'playing') return;
+
+  const mirrored = toDisplayState(state, 1);
+  if (state.pveState?.kind === 'boss_raid') {
+    const boss = mirrored.units.find((u) => u.isBoss && u.team === 0 && u.hp > 0);
+    if (boss) {
+      mirrored.towers[0] = {
+        ...mirrored.towers[0],
+        x: boss.x,
+        y: boss.y,
+        hp: boss.hp,
+        maxHp: boss.maxHp,
+      };
+    } else {
+      mirrored.towers[0] = {
+        ...mirrored.towers[0],
+        hp: 99999,
+        maxHp: 99999,
+      };
+    }
+  } else if (state.pveState?.kind === 'wave_defense') {
+    mirrored.towers[0] = {
+      ...mirrored.towers[0],
+      hp: 99999,
+      maxHp: 99999,
+    };
+  }
+
+  activeBotActionSink = {
+    playCard: (cardId, x, y) => playCard(state, 0, cardId, x, ARENA_HEIGHT - y),
+    activateUltimate: (defId) => activateUltimate(state, 0, defId),
+  };
+  try {
+    stepTrainingBot(mirrored, bot, dt, difficulty);
+  } finally {
+    activeBotActionSink = null;
+  }
 }

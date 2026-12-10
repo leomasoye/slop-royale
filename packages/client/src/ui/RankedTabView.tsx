@@ -57,17 +57,31 @@ export function RankedTabView({
   const [history, setHistory] = useState<MatchHistoryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setHistoryError(null);
     try {
-      const [lbRes, histRes] = await Promise.all([
-        fetchLeaderboardApi(),
-        profile ? fetchMatchHistoryApi().catch(() => null) : Promise.resolve(null),
-      ]);
+      const lbPromise = fetchLeaderboardApi();
+      const histPromise = profile
+        ? fetchMatchHistoryApi()
+            .then((res) => {
+              setHistory(res);
+              setHistoryError(null);
+            })
+            .catch((err: unknown) => {
+              setHistoryError(
+                err instanceof Error
+                  ? err.message
+                  : 'Impossible de charger l’historique des matchs.'
+              );
+            })
+        : Promise.resolve();
+
+      const [lbRes] = await Promise.all([lbPromise, histPromise]);
       setLeaderboard(lbRes);
-      if (histRes) setHistory(histRes);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Impossible de charger le classement.'
@@ -466,10 +480,18 @@ export function RankedTabView({
             20 derniers duels en ligne
           </div>
 
-          {!history || history.matches.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[#A09B8C]">
-              Aucun match enregistré pour le moment. Lance une Partie Classée ou Rapide !
+          {historyError && (
+            <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold text-[#FFE4E6]">
+              {historyError}
             </div>
+          )}
+
+          {!history || history.matches.length === 0 ? (
+            !historyError && (
+              <div className="py-6 text-center text-xs text-[#A09B8C]">
+                Aucun match enregistré pour le moment. Lance une Partie Classée ou Rapide !
+              </div>
+            )
           ) : (
             <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-0.5">
               {history.matches.map((m, idx) => {

@@ -14,6 +14,7 @@
     "deploy": "npm run build --workspace=@slop-royale/shared && npm run build --workspace=@slop-royale/client && npm run deploy --workspace=@slop-royale/worker",
     "deploy:dry-run": "npm run build --workspace=@slop-royale/shared && npm run build --workspace=@slop-royale/client && npm run deploy:dry-run --workspace=@slop-royale/worker",
     "typecheck": "npm run build --workspace=@slop-royale/shared && npm run typecheck --workspace=@slop-royale/server && npm run typecheck --workspace=@slop-royale/worker && npm run typecheck --workspace=@slop-royale/client",
-    "test": "npm run test --workspace=@slop-royale/shared && npm run test --workspace=@slop-royale/worker"
+    "test": "npm run test --workspace=@slop-royale/shared && npm run test --workspace=@slop-royale/worker",
+    "sim:pve": "npm run build --workspace=@slop-royale/shared && node scripts/sim-pve.mjs"
   }
 }
