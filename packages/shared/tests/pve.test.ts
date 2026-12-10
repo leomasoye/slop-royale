@@ -298,9 +298,9 @@ describe('PvE campaign, wave defense & boss raid', () => {
     stepSimulation(state, 0.05);
     expect(state.pveState?.bossPhase).toBe(3);
 
-    // Phase 3 burst spawns 4 goblins (1 brute + 3 scouts) and periodic spawns are paced (6.5s, 1 minion)
+    // Phase 3 burst spawns 5 goblins (1 brute + 4 scouts) and periodic spawns are paced (5.8s, 1 minion)
     const phase3Burst = state.units.filter((u) => u.team === 1 && !u.isBoss);
-    expect(phase3Burst).toHaveLength(4);
+    expect(phase3Burst).toHaveLength(5);
 
     // Verify Grog does not oscillate facingLeft while surrounded by Phase 3 goblins
     let flips = 0;
@@ -367,7 +367,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
       pveStageId: 'crystal_cavern_2',
     });
     expect(state.pveState?.kind).toBe('base_assault');
-    expect(state.towers[1].hp).toBe(4500);
+    expect(state.towers[1].hp).toBe(5400);
     expect(state.towers[0].damage).toBeGreaterThan(0);
     expect(state.timeRemaining).toBe(120);
 
@@ -441,7 +441,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(state.pveState?.bossTotalPhases).toBe(2);
     const boss = state.units.find((u) => u.isBoss)!;
     expect(boss.defId).toBe('dwarf_king');
-    expect(boss.maxHp).toBe(10500);
+    expect(boss.maxHp).toBe(12800);
 
     // Deploy a frontline tank (Aleix) and a backline ranged unit (Tagi)
     state.players[0].cash = 10;
@@ -492,7 +492,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     });
     expect(state.pveState?.kind).toBe('base_assault');
     expect(state.pveState?.bossName).toBe('Citadelle des Golems');
-    expect(state.towers[1].hp).toBe(6200);
+    expect(state.towers[1].hp).toBe(7800);
     expect(state.timeRemaining).toBe(150);
 
     // Advance 4.5s -> initial golem mite garrison spawns
@@ -532,7 +532,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
       shuffle: false,
     });
     expect(state.pveState?.kind).toBe('wave_defense');
-    expect(state.pveState?.totalWaves).toBe(4);
+    expect(state.pveState?.totalWaves).toBe(5);
 
     // Advance until Wave 1 spawns magma_golem
     for (let i = 0; i < 90; i++) {
@@ -567,8 +567,8 @@ describe('PvE campaign, wave defense & boss raid', () => {
       stepSimulation(state, 0.05);
       if (state.towers[0].hp < towerHpBefore) break;
     }
-    expect(state.towers[0].hp).toBe(towerHpBefore - 480);
-    expect(aleix.hp).toBe(aleixHpBefore - 220);
+    expect(state.towers[0].hp).toBe(towerHpBefore - 504);
+    expect(aleix.hp).toBe(aleixHpBefore - 231);
     expect(state.units.some((u) => u.id === magma!.id)).toBe(false);
 
     // A magma_golem killed far from the tower still explodes on nearby troops without hitting the tower
@@ -592,11 +592,11 @@ describe('PvE campaign, wave defense & boss raid', () => {
     const farAleixHp = farAleix.hp;
     farMagma.hp = 0;
     stepSimulation(farMagmaState, 0.05);
-    expect(farAleix.hp).toBe(farAleixHp - 220);
+    expect(farAleix.hp).toBe(farAleixHp - 231);
     expect(farMagmaState.towers[0].hp).toBe(farTowerHp);
   });
 
-  it('runs Boss Rockaror (crystal_cavern_7) with 20000 HP, 30% Phase 2, rock_rain only, and golemite drops every 10% (P1) / 5% (P2)', () => {
+  it('runs Boss Rockaror (crystal_cavern_7) with 26500 HP, 30% Phase 2, rock_rain only, and golemite drops every 10% (P1) / 5% (P2)', () => {
     const state = createInitialGameState([['drogon', 'aleix', 'tagi', 'leoy'], []], {
       pveStageId: 'crystal_cavern_7',
       shuffle: false,
@@ -607,7 +607,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
 
     const boss = state.units.find((u) => u.isBoss)!;
     expect(boss.defId).toBe('rockaror');
-    expect(boss.maxHp).toBe(20000);
+    expect(boss.maxHp).toBe(26500);
     expect(state.pveState?.bossNextDropHpRatio).toBe(0.9);
 
     // Deploy Drogon (air) and Aleix (ground)

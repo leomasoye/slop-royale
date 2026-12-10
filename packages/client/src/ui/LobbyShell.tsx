@@ -12,7 +12,7 @@ export const LOBBY_TABS: readonly LobbyTabDef[] = [
   { id: 'battle', label: 'Bataille' },
   { id: 'cards', label: 'Cartes' },
   { id: 'shop', label: 'Boutique' },
-  { id: 'pve', label: 'Solo PvE' },
+  { id: 'pve', label: 'Solo' },
   { id: 'ranked', label: 'Classement' },
   { id: 'profile', label: 'Profil' },
 ] as const;
