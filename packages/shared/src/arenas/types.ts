@@ -16,7 +16,8 @@ export type ArenaHazardKind =
   | 'meteor_strike'
   | 'frost_storm'
   | 'arcane_lightning'
-  | 'boss_slam';
+  | 'boss_slam'
+  | 'rock_rain';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 

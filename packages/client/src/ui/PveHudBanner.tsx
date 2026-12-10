@@ -1,10 +1,11 @@
-import type { PveState } from '@slop-royale/shared';
+import { getPveStageDef, type PveState } from '@slop-royale/shared';
 
 interface PveHudBannerProps {
   pveState: PveState;
 }
 
 export function PveHudBanner({ pveState }: PveHudBannerProps) {
+  const stageDef = getPveStageDef(pveState.stageId);
   if (pveState.kind === 'base_assault') {
     const pct = Math.max(
       0,
@@ -44,15 +45,15 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
                 className={`h-full bg-gradient-to-r ${barColor} transition-all duration-150`}
                 style={{ width: `${pct}%` }}
               />
-              {/* Marqueurs de renforts à 30 % et 65 % */}
-              <div
-                aria-hidden="true"
-                className="absolute top-0 bottom-0 left-[30%] w-0.5 bg-[#060D1A]/90"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute top-0 bottom-0 left-[65%] w-0.5 bg-[#060D1A]/90"
-              />
+              {/* Marqueurs de renforts */}
+              {(stageDef?.baseAssault?.defenseWaves ?? []).map((dw, idx) => (
+                <div
+                  key={idx}
+                  aria-hidden="true"
+                  className="absolute top-0 bottom-0 w-0.5 bg-[#060D1A]/90"
+                  style={{ left: `${Math.round(dw.hpThresholdRatio * 100)}%` }}
+                />
+              ))}
             </div>
           </div>
         </div>
@@ -120,23 +121,14 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
                 className={`h-full bg-gradient-to-r ${barColor} transition-all duration-150`}
                 style={{ width: `${pct}%` }}
               />
-              {totalPhases === 2 ? (
+              {(stageDef?.boss?.phases ?? []).map((ph) => (
                 <div
+                  key={ph.phase}
                   aria-hidden="true"
-                  className="absolute top-0 bottom-0 left-[50%] w-0.5 bg-[#060D1A]/90"
+                  className="absolute top-0 bottom-0 w-0.5 bg-[#060D1A]/90"
+                  style={{ left: `${Math.round(ph.hpThresholdRatio * 100)}%` }}
                 />
-              ) : (
-                <>
-                  <div
-                    aria-hidden="true"
-                    className="absolute top-0 bottom-0 left-[33.3%] w-0.5 bg-[#060D1A]/90"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute top-0 bottom-0 left-[66.6%] w-0.5 bg-[#060D1A]/90"
-                  />
-                </>
-              )}
+              ))}
             </div>
           </div>
         </div>

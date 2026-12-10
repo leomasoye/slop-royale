@@ -1509,6 +1509,16 @@ export class ArenaRenderer {
         visual.hpTrailFill.alpha = 1;
         visual.hpText.alpha = 1;
         visual.tag.alpha = 1;
+        if (
+          i === 1 &&
+          state.pveState?.kind === 'base_assault' &&
+          state.pveState.bossName
+        ) {
+          const upperName = state.pveState.bossName.toUpperCase();
+          if (visual.tag.text !== upperName) {
+            visual.tag.text = upperName;
+          }
+        }
 
         if (visual.flashSprite) {
           visual.flashSprite.visible = tower.hitFlash > 0;
@@ -2178,6 +2188,7 @@ export class ArenaRenderer {
         frost_storm: { main: 0x38bdf8, accent: 0xe0f2fe },
         arcane_lightning: { main: 0xa855f7, accent: 0x0ac8b9 },
         boss_slam: { main: 0xef4444, accent: 0xfacc15 },
+        rock_rain: { main: 0x78716c, accent: 0xf59e0b },
       } as const;
       const palette = colorMap[h.kind];
 
@@ -2201,6 +2212,46 @@ export class ArenaRenderer {
             .circle(h.x, h.y, Math.max(6, h.radius * progress))
             .fill({ color: palette.accent, alpha: 0.18 })
             .stroke({ color: palette.main, width: 2, alpha: 0.9 });
+
+          if (h.kind === 'rock_rain') {
+            const fallY = h.y - (1 - progress) * 210;
+            const rockR = 11 + progress * 9;
+            this.hazardsLayer
+              .poly([
+                h.x - rockR * 0.85,
+                fallY - rockR * 0.35,
+                h.x - rockR * 0.2,
+                fallY - rockR * 0.95,
+                h.x + rockR * 0.78,
+                fallY - rockR * 0.55,
+                h.x + rockR * 0.95,
+                fallY + rockR * 0.25,
+                h.x + rockR * 0.18,
+                fallY + rockR * 0.85,
+                h.x - rockR * 0.72,
+                fallY + rockR * 0.5,
+              ])
+              .fill({ color: 0x57534e, alpha: 0.95 })
+              .stroke({ color: INK, width: 2.5, alpha: 0.95 })
+              .poly([
+                h.x - rockR * 0.2,
+                fallY - rockR * 0.85,
+                h.x + rockR * 0.65,
+                fallY - rockR * 0.45,
+                h.x + rockR * 0.1,
+                fallY - rockR * 0.05,
+              ])
+              .fill({ color: 0xa8a29e, alpha: 0.9 })
+              .poly([
+                h.x - rockR * 0.1,
+                fallY - rockR * 0.4,
+                h.x + rockR * 0.28,
+                fallY - rockR * 0.1,
+                h.x,
+                fallY + rockR * 0.32,
+              ])
+              .fill({ color: 0x38bdf8, alpha: 0.88 });
+          }
         } else {
           const left = h.x - h.width * 0.5;
           const top = h.y - h.height * 0.5;

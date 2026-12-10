@@ -1060,6 +1060,10 @@ export function stepUnitInRangeAttack(
       unit.isWindingUp = false;
       unit.windupTimer = 0;
       unit.attackCooldown = Math.max(0.05, effAttackInterval - effAttackWindup);
+      if (def.behaviors?.selfDestructOnAttack) {
+        unit.hp = 0;
+        return;
+      }
       const scaled = getScaledCharacterStats(def, unit.level);
 
       if (unit.defId === 'viktor' && unit.ultTimer > 0) {
@@ -1246,7 +1250,9 @@ export function stepUnitInRangeAttack(
             state.pveState?.kind === 'boss_raid'
               ? getPveStageDef(state.pveState.stageId)?.boss
               : undefined;
-          if (bossCfg?.rangedAttackKind === 'boss_ballista') {
+          if (bossCfg?.rangedAttackKind === 'none') {
+            // Boss strictly melee: skip ranged fallback
+          } else if (bossCfg?.rangedAttackKind === 'boss_ballista') {
             const isEnraged =
               (unit.bossPhase ?? 1) >= (state.pveState?.bossTotalPhases ?? 3);
             fireBossBallista(
@@ -1326,6 +1332,68 @@ export function stepUnitInRangeAttack(
   } else if (unit.attackCooldown <= 0) {
     unit.isWindingUp = true;
     unit.windupTimer = effAttackWindup;
+  }
+}
+
+export function processDeathExplosions(state: GameState): void {
+  for (const u of state.units) {
+    if (u.hp > 0 || isUnitFadingOut(u)) continue;
+    const def = getCharacterDef(u.defId);
+    const exp = def.behaviors?.explodeOnDeath;
+    if (!exp) continue;
+
+    const mult = Math.max(0.1, u.pveStatMult ?? 1);
+    const unitDmg = Math.max(1, Math.round(exp.damage * mult));
+    const towerDmg = Math.max(1, Math.round((exp.towerDamage ?? exp.damage) * mult));
+    const enemyTeam: TeamId = u.team === 0 ? 1 : 0;
+
+    for (const other of state.units) {
+      if (other.team !== enemyTeam || other.hp <= 0 || isUnitFadingOut(other)) {
+        continue;
+      }
+      const otherDef = getCharacterDef(other.defId);
+      const dist = Math.hypot(other.x - u.x, other.y - u.y);
+      if (dist <= exp.radius + otherDef.stats.hitRadius) {
+        dealDamageToUnit(state, u.team, other, unitDmg, u.defId, {
+          isProjectile: false,
+        });
+      }
+    }
+
+    const enemyTower = state.towers[enemyTeam];
+    if (
+      enemyTower.hp > 0 &&
+      Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y) <=
+        exp.radius + enemyTower.radius
+    ) {
+      dealDamageToTower(
+        state,
+        u.team,
+        enemyTower,
+        enemyTower.x,
+        enemyTower.y,
+        towerDmg,
+        u.defId,
+        { isProjectile: false }
+      );
+    }
+
+    pushFx(state, {
+      type: 'flame_geyser',
+      x: u.x,
+      y: u.y,
+      team: u.team,
+      sourceDefId: u.defId,
+      radius: exp.radius,
+    });
+    pushFx(state, {
+      type: 'splash',
+      x: u.x,
+      y: u.y,
+      team: u.team,
+      sourceDefId: u.defId,
+      radius: exp.radius,
+    });
   }
 }
 

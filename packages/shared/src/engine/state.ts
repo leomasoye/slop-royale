@@ -327,6 +327,14 @@ export function createInitialGameState(
         waveClearPauseTimer: 0,
         activeSpawnGroups: [],
         bossPhaseTriggered: [false, false],
+        ...(pveStage.kind === 'boss_raid' && pveStage.boss?.hpDropSpawn
+          ? {
+              bossNextDropHpRatio:
+                Math.round(
+                  (1 - pveStage.boss.hpDropSpawn.phase1StepRatio) * 1000
+                ) / 1000,
+            }
+          : {}),
       }
     : null;
 

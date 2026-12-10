@@ -8,6 +8,7 @@ import {
   acquireUnitTarget,
   fireBossBallista,
   fireBossSpike,
+  processDeathExplosions,
   stepProjectiles,
   stepTowers,
   stepUnitDash,
@@ -212,6 +213,7 @@ export function stepSimulation(state: GameState, dt: number): void {
     const effectiveDist = Math.max(0, centerDist - target.radius - def.stats.hitRadius);
     const bossTargetIsAir =
       Boolean(unit.isBoss) &&
+      bossCfg?.rangedAttackKind !== 'none' &&
       !target.isTower &&
       state.units.some(
         (u) =>
@@ -282,6 +284,7 @@ export function stepSimulation(state: GameState, dt: number): void {
       if (
         unit.isBoss &&
         bossCfg?.rangedAttackKind !== 'boss_ballista' &&
+        bossCfg?.rangedAttackKind !== 'none' &&
         (unit.bossPhase ?? 1) >= 2 &&
         !bossTargetIsAir &&
         !target.isTower &&
@@ -335,6 +338,7 @@ export function stepSimulation(state: GameState, dt: number): void {
     } else if (
       unit.isBoss &&
       bossCfg?.rangedAttackKind !== 'boss_ballista' &&
+      bossCfg?.rangedAttackKind !== 'none' &&
       !target.isTower &&
       target.id !== 'rally_point' &&
       target.id !== 'retreat_north' &&
@@ -375,7 +379,8 @@ export function stepSimulation(state: GameState, dt: number): void {
     stepProjectiles(state, clampedDt);
   }
 
-  // 7. Nettoyage des unités mortes
+  // 7. Explosions de mort & nettoyage des unités mortes
+  processDeathExplosions(state);
   cleanupDeadUnits(state);
 
   // 8. Conditions de victoire & 9. Chrono régulier / Mort Subite

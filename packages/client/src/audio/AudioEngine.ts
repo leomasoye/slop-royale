@@ -2204,11 +2204,25 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'rock_rain': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: jitter(1150, 0.08),
+          freqEnd: 340,
+          q: 1.6,
+          duration: 0.28,
+          gain: 0.08,
+          pan,
+        });
+        break;
+      }
     }
   }
 
   playHazardImpact(x: number, kind: ArenaHazardKind): void {
-    if (!this.canPlay(`haz_imp_${kind}`, 180)) return;
+    const minGap = kind === 'rock_rain' ? 110 : 180;
+    if (!this.canPlay(`haz_imp_${kind}`, minGap)) return;
     const pan = this.panFromArenaX(x);
 
     switch (kind) {
@@ -2312,6 +2326,26 @@ class SlopAudioEngine {
           pan,
         });
         this.vibrate(24);
+        break;
+      }
+      case 'rock_rain': {
+        this.playThump({
+          freqStart: jitter(140, 0.08),
+          freqEnd: 38,
+          duration: 0.24,
+          gain: 0.18,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: jitter(1100, 0.08),
+          freqEnd: 140,
+          duration: 0.22,
+          gain: 0.14,
+          pan,
+        });
+        this.vibrate(16);
         break;
       }
     }

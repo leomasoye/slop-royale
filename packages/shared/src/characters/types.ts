@@ -136,6 +136,12 @@ export interface CharacterBehaviors {
     maxStacks: number;
     alternating?: boolean;
   };
+  selfDestructOnAttack?: boolean;
+  explodeOnDeath?: {
+    damage: number;
+    towerDamage?: number;
+    radius: number;
+  };
 }
 
 export interface CharacterPlaceholderVisual {

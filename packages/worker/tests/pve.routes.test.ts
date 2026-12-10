@@ -61,7 +61,7 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     player = await createGuestUser(env);
   });
 
-  it('lists 9 stages (2 chapters) with only stage 1 unlocked initially and gates World 2 behind goblin_glade_5', async () => {
+  it('lists 12 stages (2 chapters) with only stage 1 unlocked initially and gates World 2 behind goblin_glade_5', async () => {
     const stagesRes = await handlePveRequest(
       new Request('https://sloproyale.gg/api/pve/stages', {
         method: 'GET',
@@ -72,7 +72,7 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     expect(stagesRes?.status).toBe(200);
     const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
     expect(stagesBody.chapters).toHaveLength(2);
-    expect(stagesBody.stages).toHaveLength(9);
+    expect(stagesBody.stages).toHaveLength(12);
     expect(stagesBody.stages[0]?.unlocked).toBe(true);
     expect(stagesBody.stages[1]?.unlocked).toBe(false);
     const world2Stage1 = stagesBody.stages.find((s) => s.id === 'crystal_cavern_1');

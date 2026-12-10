@@ -18,13 +18,11 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     order: 2,
     title: 'Chapitre II — Caverne aux Cristaux',
     subtitle:
-      'Brisez les lignes naines et les golems de pierre dans une caverne ouverte sans pont ni rivière',
+      'Brisez les lignes naines, les golems explosifs et terrassez le colosse Rockaror',
     arenaId: 'crystal_cavern',
     accentHex: '#38BDF8',
     unlockRequiresStageId: 'goblin_glade_5',
     plannedStageCount: 7,
-    upcomingSummary:
-      'Niveaux 5 à 7 à venir : Assauts des Profondeurs & Boss Niv. 7 « Golem aux Cristaux »',
   },
 ] as const;
 
@@ -606,6 +604,279 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     repeatRewards: {
       royalGold: 80,
       xp: 45,
+    },
+  },
+  {
+    id: 'crystal_cavern_5',
+    chapterId: 'crystal_cavern',
+    order: 5,
+    title: '5. Siège de la Citadelle des Golems',
+    description:
+      'Assiégez et détruisez la Citadelle des Golems en moins de 2 min 30 malgré ses colosses de cristal et leurs éclats qui défendent la forteresse !',
+    kind: 'base_assault',
+    arenaId: 'crystal_cavern',
+    timeLimitSec: 150,
+    recommendedLevel: 8,
+    enemyPreviewIds: ['crystal_golem', 'crystal_golem_mite'],
+    baseAssault: {
+      baseName: 'Citadelle des Golems',
+      baseMaxHp: 6200,
+      baseDamage: 105,
+      baseRange: 235,
+      baseAttackInterval: 1.0,
+      initialSpawnDelaySec: 4.0,
+      spawnIntervalSec: 17,
+      garrisonCycle: [
+        {
+          spawns: [
+            {
+              defId: 'crystal_golem_mite',
+              lane: 'both',
+              count: 2,
+              intervalSec: 1.5,
+              statMultiplier: 0.95,
+            },
+          ],
+        },
+        {
+          spawns: [
+            {
+              defId: 'crystal_golem',
+              lane: 'center',
+              count: 1,
+              intervalSec: 1.0,
+              statMultiplier: 0.9,
+            },
+          ],
+        },
+        {
+          spawns: [
+            {
+              defId: 'crystal_golem_mite',
+              lane: 'left',
+              count: 2,
+              intervalSec: 1.4,
+            },
+            {
+              defId: 'crystal_golem_mite',
+              lane: 'right',
+              count: 1,
+              intervalSec: 1.4,
+            },
+          ],
+        },
+      ],
+      defenseWaves: [
+        {
+          hpThresholdRatio: 0.65,
+          bannerTitle: 'LA CITADELLE ÉVEILLE SES GOLEMS !',
+          spawns: [
+            {
+              defId: 'crystal_golem',
+              lane: 'center',
+              count: 1,
+              intervalSec: 1.0,
+              statMultiplier: 0.9,
+            },
+            {
+              defId: 'crystal_golem_mite',
+              lane: 'both',
+              count: 2,
+              intervalSec: 1.2,
+              statMultiplier: 0.9,
+            },
+          ],
+        },
+        {
+          hpThresholdRatio: 0.3,
+          bannerTitle: 'BASTION DE CRISTAL EN ALERTE !',
+          spawns: [
+            {
+              defId: 'crystal_golem',
+              lane: 'left',
+              count: 1,
+              intervalSec: 1.2,
+              statMultiplier: 0.85,
+            },
+            {
+              defId: 'crystal_golem',
+              lane: 'right',
+              count: 1,
+              intervalSec: 1.2,
+              statMultiplier: 0.85,
+            },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 520,
+      transcendentCrystals: 16,
+      xp: 250,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 88,
+      xp: 50,
+    },
+  },
+  {
+    id: 'crystal_cavern_6',
+    chapterId: 'crystal_cavern',
+    order: 6,
+    title: '6. Marée de Magma & Cristal',
+    description:
+      'Défendez votre Donjon contre 4 vagues de Golems de Cristal et de Golems de Magma rouges : lents, explosifs et obsédés par votre tour !',
+    kind: 'wave_defense',
+    arenaId: 'crystal_cavern',
+    timeLimitSec: 0,
+    recommendedLevel: 8,
+    enemyPreviewIds: ['magma_golem', 'crystal_golem', 'crystal_golem_mite'],
+    waves: [
+      {
+        title: 'Vague 1 · Colosse Incandescent',
+        delaySec: 3,
+        spawns: [
+          { defId: 'magma_golem', lane: 'center', count: 1, intervalSec: 1.5 },
+          {
+            defId: 'crystal_golem_mite',
+            lane: 'both',
+            count: 2,
+            intervalSec: 1.6,
+          },
+        ],
+      },
+      {
+        title: 'Vague 2 · Pince Explosive',
+        delaySec: 22,
+        spawns: [
+          { defId: 'magma_golem', lane: 'both', count: 2, intervalSec: 3.5 },
+          { defId: 'crystal_golem', lane: 'center', count: 1, intervalSec: 1.0 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Charge de Magma',
+        delaySec: 46,
+        spawns: [
+          {
+            defId: 'magma_golem',
+            lane: 'both',
+            count: 3,
+            intervalSec: 3.0,
+            statMultiplier: 1.05,
+          },
+          {
+            defId: 'crystal_golem',
+            lane: 'left',
+            count: 1,
+            intervalSec: 1.0,
+            statMultiplier: 1.05,
+          },
+          {
+            defId: 'crystal_golem_mite',
+            lane: 'right',
+            count: 2,
+            intervalSec: 1.5,
+            statMultiplier: 1.05,
+          },
+        ],
+      },
+      {
+        title: 'Vague 4 · Cataclysme des Golems',
+        delaySec: 72,
+        spawns: [
+          {
+            defId: 'crystal_golem',
+            lane: 'both',
+            count: 2,
+            intervalSec: 4.0,
+            statMultiplier: 1.08,
+          },
+          {
+            defId: 'magma_golem',
+            lane: 'both',
+            count: 4,
+            intervalSec: 2.8,
+            statMultiplier: 1.08,
+          },
+          {
+            defId: 'crystal_golem_mite',
+            lane: 'center',
+            count: 2,
+            intervalSec: 1.5,
+            statMultiplier: 1.08,
+          },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 600,
+      transcendentCrystals: 18,
+      xp: 290,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 96,
+      xp: 55,
+    },
+  },
+  {
+    id: 'crystal_cavern_7',
+    chapterId: 'crystal_cavern',
+    order: 7,
+    title: '7. Rockaror, Titan de Cristal',
+    description:
+      'Affrontez Rockaror (2 phases) ! Encaissez sa pluie de roches régulière, brisez les éclats de golem qu’il perd tous les 10 % PV (puis tous les 5 % sous 30 % PV) et terrassez-le en moins de 3 minutes.',
+    kind: 'boss_raid',
+    arenaId: 'crystal_cavern',
+    timeLimitSec: 180,
+    recommendedLevel: 9,
+    enemyPreviewIds: ['rockaror', 'crystal_golem_mite'],
+    boss: {
+      defId: 'rockaror',
+      name: 'Rockaror, Titan de Cristal',
+      statMultiplier: 1,
+      rangedAttackKind: 'none',
+      slamHazardKind: 'rock_rain',
+      slamRadius: 50,
+      slamTelegraphSec: 1.6,
+      slamHitsAir: true,
+      slamTargetsAllMap: true,
+      baseSlamIntervalSec: 5.4,
+      baseSlamDamage: 140,
+      baseSlamCount: 3,
+      enragedMinionCount: 0,
+      hpDropSpawn: {
+        defId: 'crystal_golem_mite',
+        phase1StepRatio: 0.1,
+        phase2StepRatio: 0.05,
+        phase1Count: 2,
+        phase2Count: 2,
+        statMultiplier: 0.5,
+      },
+      phases: [
+        {
+          phase: 2,
+          hpThresholdRatio: 0.3,
+          bannerTitle: 'PHASE 2 · ÉBOULEMENT DE ROCKAROR !',
+          slamIntervalSec: 3.9,
+          slamDamage: 175,
+          slamCount: 4,
+          damageMultiplier: 1.25,
+          attackSpeedMultiplier: 1.2,
+          spawns: [],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 850,
+      transcendentCrystals: 28,
+      xp: 420,
+      chestTier: 'obsidian',
+    },
+    repeatRewards: {
+      royalGold: 120,
+      xp: 68,
     },
   },
 ] as const;

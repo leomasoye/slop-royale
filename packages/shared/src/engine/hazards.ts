@@ -255,24 +255,25 @@ export function stepHazards(state: GameState, dt: number): void {
   for (const hazard of state.hazards) {
     let rule = rulesById.get(hazard.ruleId);
     let onlyTeam0 = false;
-    if (!rule && hazard.kind === 'boss_slam') {
+    if (!rule && (hazard.kind === 'boss_slam' || hazard.kind === 'rock_rain')) {
       const dmgMatch = /_d(\d+)$/.exec(hazard.ruleId);
-      const impactDamage = dmgMatch ? Number(dmgMatch[1]) : 165;
+      const isRockRain = hazard.kind === 'rock_rain';
+      const impactDamage = dmgMatch ? Number(dmgMatch[1]) : isRockRain ? 140 : 165;
       rule = {
         id: hazard.ruleId,
-        kind: 'boss_slam',
+        kind: hazard.kind,
         shape: 'circle',
         initialDelay: 0,
         interval: 99,
-        telegraphDuration: 1.8,
-        activeDuration: 0.45,
+        telegraphDuration: hazard.duration,
+        activeDuration: isRockRain ? 0.35 : 0.45,
         radius: hazard.radius,
         impactDamage,
         dps: 0,
         tickInterval: 0.5,
-        slowFactor: 0.65,
-        slowDuration: 0.9,
-        targetLayer: 'ground',
+        slowFactor: isRockRain ? 0.78 : 0.65,
+        slowDuration: isRockRain ? 0.6 : 0.9,
+        targetLayer: isRockRain ? 'all' : 'ground',
       };
       onlyTeam0 = true;
     }

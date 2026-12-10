@@ -24,6 +24,12 @@ interface PveTabViewProps {
   onStartPveStage: (stageId: string) => void;
 }
 
+function formatStageDuration(sec: number): string {
+  const mins = Math.floor(sec / 60);
+  const rem = Math.max(0, sec % 60);
+  return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
 function StarRow({ stars, max = 3, size = 'sm' }: { stars: number; max?: number; size?: 'sm' | 'md' }) {
   const px = size === 'md' ? 'w-4 h-4' : 'w-3.5 h-3.5';
   return (
@@ -249,7 +255,7 @@ export function PveTabView({
           <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#A09B8C]">
             <span>
               {isCrystalCavern
-                ? 'Sans pont ni rivière · 4/7 niveaux disponibles'
+                ? `Sans pont ni rivière · ${chapterStages.length} niveaux · Niveaux de cartes actifs`
                 : 'Niveaux de cartes actifs (sans plafond)'}
             </span>
             <span className="tabular-nums text-[#C8AA6E] font-semibold">
@@ -339,12 +345,12 @@ export function PveTabView({
                           </span>
                           {isBoss && (
                             <span className="px-1.5 py-0.5 rounded bg-[#7F1D1D]/90 border border-[#FB7185]/70 font-royal font-black text-[8.5px] uppercase text-[#FFE4E6] shrink-0">
-                              Boss · 2:00
+                              Boss · {formatStageDuration(stage.timeLimitSec)}
                             </span>
                           )}
                           {isAssault && (
                             <span className="px-1.5 py-0.5 rounded bg-[#0C4A6E]/90 border border-[#38BDF8]/70 font-royal font-black text-[8.5px] uppercase text-[#E0F2FE] shrink-0">
-                              Siège · 2:00
+                              Siège · {formatStageDuration(stage.timeLimitSec)}
                             </span>
                           )}
                         </div>
@@ -353,7 +359,7 @@ export function PveTabView({
                             {isBoss
                               ? 'Raid Boss multi-phases'
                               : isAssault
-                                ? 'Attaque · Détruire la base (2:00)'
+                                ? `Attaque · Détruire la base (${formatStageDuration(stage.timeLimitSec)})`
                                 : `Défense · ${stage.waves?.length ?? 0} vagues`}
                           </span>
                           <span>•</span>

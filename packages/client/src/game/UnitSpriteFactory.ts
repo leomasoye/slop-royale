@@ -1215,6 +1215,28 @@ export class UnitSpriteFactory {
             .circle(0, -r * 0.85, r * 1.56)
             .stroke({ color: 0xfacc15, width: 1.8, alpha: 0.55 * pulse });
         }
+      } else if (unit.defId === 'rockaror') {
+        const enraged = (unit.bossPhase ?? 1) >= 2;
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * (enraged ? 9.5 : 4.8));
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .ellipse(0, 6, r * (enraged ? 1.65 : 1.48), r * (enraged ? 0.84 : 0.74))
+          .stroke({
+            color: enraged ? 0xef4444 : 0x38bdf8,
+            width: enraged ? 4.2 : 3.4,
+            alpha: 0.85 * pulse,
+          })
+          .circle(0, -r * 0.85, r * (enraged ? 1.42 : 1.3))
+          .stroke({
+            color: enraged ? 0xf59e0b : 0xf59e0b,
+            width: enraged ? 3.0 : 2.2,
+            alpha: (enraged ? 0.75 : 0.52) * pulse,
+          });
+        if (enraged) {
+          handle.ultOverlay
+            .circle(0, -r * 0.85, r * 1.58)
+            .stroke({ color: 0x38bdf8, width: 2.0, alpha: 0.58 * pulse });
+        }
       } else {
         const phaseColor =
           unit.bossPhase === 3

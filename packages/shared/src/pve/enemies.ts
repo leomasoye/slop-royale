@@ -456,6 +456,105 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
       hitstopSec: 0.055,
     },
   },
+
+  magma_golem: {
+    id: 'magma_golem',
+    name: 'Golem de Magma',
+    roleTag: 'Golem · Explosif',
+    starterCard: false,
+    unlockArenaId: 'crystal_cavern',
+    cost: 5,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 1550,
+      damage: 480,
+      attackInterval: 1.5,
+      attackWindup: 0.45,
+      range: 24,
+      moveSpeed: 20,
+      hitRadius: 18,
+      aggroRadius: 160,
+    },
+    targeting: {
+      layer: 'ground',
+      targets: 'buildings',
+    },
+    behaviors: {
+      selfDestructOnAttack: true,
+      explodeOnDeath: {
+        damage: 220,
+        towerDamage: 480,
+        radius: 78,
+      },
+    },
+    visuals: {
+      spriteFrontUrl: '/assets/units/unit-magma_golem-front.png',
+      scale: 1.24,
+      placeholder: {
+        color: '#ef4444',
+        accent: '#7f1d1d',
+        badge: 'GM',
+        shape: 'hex',
+      },
+    },
+    feedback: {
+      weight: 'colossus',
+      impactSound: 'flame_burst',
+      particleMotif: 'ember_tongue',
+      accentColor: 0xef4444,
+      secondaryColor: 0xf97316,
+      groundDecal: 'scorch',
+      hitstopSec: 0.035,
+    },
+  },
+
+  rockaror: {
+    id: 'rockaror',
+    name: 'Rockaror, Titan de Cristal',
+    roleTag: 'Grand Boss · Titan',
+    starterCard: false,
+    unlockArenaId: 'crystal_cavern',
+    cost: 10,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 20000,
+      damage: 250,
+      attackInterval: 2.4,
+      attackWindup: 0.72,
+      range: 46,
+      moveSpeed: 16,
+      hitRadius: 36,
+      aggroRadius: 340,
+    },
+    targeting: {
+      layer: 'ground',
+      targets: 'ground',
+    },
+    behaviors: {
+      splashRadius: 62,
+    },
+    visuals: {
+      spriteFrontUrl: '/assets/units/unit-rockaror-front.png',
+      scale: 2.05,
+      placeholder: {
+        color: '#38bdf8',
+        accent: '#1e1b4b',
+        badge: 'ROCK',
+        shape: 'hex',
+      },
+    },
+    feedback: {
+      weight: 'colossus',
+      impactSound: 'heavy_crush',
+      particleMotif: 'stone_chunk',
+      accentColor: 0x38bdf8,
+      secondaryColor: 0xf59e0b,
+      groundDecal: 'crater',
+      hitstopSec: 0.055,
+    },
+  },
 };
 
 export function getPveEnemyDefs(): CharacterDef[] {

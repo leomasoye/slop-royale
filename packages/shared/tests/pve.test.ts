@@ -16,18 +16,35 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 5 Goblin Glade stages and 4 Crystal Cavern stages with sequential unlock gated on World 1 completion', () => {
+  it('defines 5 Goblin Glade stages and 7 Crystal Cavern stages with sequential unlock gated on World 1 completion', () => {
     expect(PVE_CHAPTERS).toHaveLength(2);
-    expect(PVE_STAGES).toHaveLength(9);
+    expect(PVE_STAGES).toHaveLength(12);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     expect(world1).toHaveLength(5);
     expect(world1.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
     expect(world1[4]?.kind).toBe('boss_raid');
-    expect(world2).toHaveLength(4);
-    expect(world2.map((s) => s.order)).toEqual([1, 2, 3, 4]);
+    expect(world2).toHaveLength(7);
+    expect(world2.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(world2[1]?.kind).toBe('base_assault');
     expect(world2[3]?.kind).toBe('boss_raid');
+    expect(world2[4]?.kind).toBe('base_assault');
+    expect(world2[5]?.kind).toBe('wave_defense');
+    expect(world2[6]?.kind).toBe('boss_raid');
+
+    for (let i = 1; i < world2.length; i++) {
+      const prev = world2[i - 1]!;
+      const cur = world2[i]!;
+      expect(cur.firstClearRewards.royalGold).toBeGreaterThan(
+        prev.firstClearRewards.royalGold
+      );
+      expect(cur.firstClearRewards.transcendentCrystals).toBeGreaterThan(
+        prev.firstClearRewards.transcendentCrystals
+      );
+      expect(cur.repeatRewards.royalGold).toBeGreaterThan(
+        prev.repeatRewards.royalGold
+      );
+    }
 
     for (let i = 1; i < world1.length; i++) {
       const prev = world1[i - 1]!;
@@ -467,5 +484,234 @@ describe('PvE campaign, wave defense & boss raid', () => {
     stepSimulation(state, 0.05);
     expect(state.status).toBe('finished');
     expect(state.winner).toBe(0);
+  });
+
+  it('runs Crystal Cavern level 5 (base_assault) against Golem Citadel with golem garrison, defense waves, and 150s timer', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'crystal_cavern_5',
+    });
+    expect(state.pveState?.kind).toBe('base_assault');
+    expect(state.pveState?.bossName).toBe('Citadelle des Golems');
+    expect(state.towers[1].hp).toBe(6200);
+    expect(state.timeRemaining).toBe(150);
+
+    // Advance 4.5s -> initial golem mite garrison spawns
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.units.some((u) => u.team === 1 && u.defId === 'crystal_golem_mite')).toBe(
+      true
+    );
+
+    // Drop base HP below 65% -> triggers golem defense wave
+    state.towers[1].hp = Math.floor(state.towers[1].maxHp * 0.6);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhaseTriggered[0]).toBe(true);
+    expect(state.pveState?.waveBannerTitle).toContain('CITADELLE');
+
+    // Destroy Citadel -> victory
+    state.towers[1].hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+    expect(computePveStars(getPveStageDef('crystal_cavern_5')!, state)).toBe(3);
+
+    // Timeout -> defeat
+    const timeoutState = createInitialGameState(undefined, {
+      pveStageId: 'crystal_cavern_5',
+    });
+    timeoutState.timeRemaining = 0.02;
+    stepSimulation(timeoutState, 0.05);
+    expect(timeoutState.status).toBe('finished');
+    expect(timeoutState.winner).toBe(1);
+  });
+
+  it('runs Crystal Cavern level 6 with slow, tower-only explosive magma_golem', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'crystal_cavern_6',
+      shuffle: false,
+    });
+    expect(state.pveState?.kind).toBe('wave_defense');
+    expect(state.pveState?.totalWaves).toBe(4);
+
+    // Advance until Wave 1 spawns magma_golem
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const magma = state.units.find((u) => u.defId === 'magma_golem');
+    expect(magma).toBeDefined();
+    const magmaDef = getCharacterDef('magma_golem');
+    expect(magmaDef.stats.moveSpeed).toBe(20);
+    expect(magmaDef.targeting.targets).toBe('buildings');
+
+    // Place an allied Aleix directly in front of the magma golem -> magma_golem must still target tower_0
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', magma!.x, 520)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const aleix = state.units.find((u) => u.defId === 'aleix')!;
+    magma!.x = aleix.x;
+    magma!.y = aleix.y - 22;
+    stepSimulation(state, 0.05);
+    expect(magma!.targetId).toBe('tower_0');
+
+    // Move magma_golem into attack range of tower_0 and let it wind up & self-destruct
+    const towerHpBefore = state.towers[0].hp;
+    const aleixHpBefore = aleix.hp;
+    aleix.x = state.towers[0].x + 25;
+    aleix.y = state.towers[0].y - 10;
+    magma!.x = state.towers[0].x;
+    magma!.y = state.towers[0].y - state.towers[0].radius - magmaDef.stats.hitRadius - 10;
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+      if (state.towers[0].hp < towerHpBefore) break;
+    }
+    expect(state.towers[0].hp).toBe(towerHpBefore - 480);
+    expect(aleix.hp).toBe(aleixHpBefore - 220);
+    expect(state.units.some((u) => u.id === magma!.id)).toBe(false);
+
+    // A magma_golem killed far from the tower still explodes on nearby troops without hitting the tower
+    const farMagmaState = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'crystal_cavern_6',
+      shuffle: false,
+    });
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(farMagmaState, 0.05);
+    }
+    const farMagma = farMagmaState.units.find((u) => u.defId === 'magma_golem')!;
+    farMagmaState.players[0].cash = 10;
+    expect(playCard(farMagmaState, 0, 'aleix', farMagma.x, 500)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(farMagmaState, 0.05);
+    }
+    const farAleix = farMagmaState.units.find((u) => u.defId === 'aleix')!;
+    farAleix.x = farMagma.x + 20;
+    farAleix.y = farMagma.y;
+    const farTowerHp = farMagmaState.towers[0].hp;
+    const farAleixHp = farAleix.hp;
+    farMagma.hp = 0;
+    stepSimulation(farMagmaState, 0.05);
+    expect(farAleix.hp).toBe(farAleixHp - 220);
+    expect(farMagmaState.towers[0].hp).toBe(farTowerHp);
+  });
+
+  it('runs Boss Rockaror (crystal_cavern_7) with 20000 HP, 30% Phase 2, rock_rain only, and golemite drops every 10% (P1) / 5% (P2)', () => {
+    const state = createInitialGameState([['drogon', 'aleix', 'tagi', 'leoy'], []], {
+      pveStageId: 'crystal_cavern_7',
+      shuffle: false,
+    });
+    expect(state.pveState?.kind).toBe('boss_raid');
+    expect(state.pveState?.bossTotalPhases).toBe(2);
+    expect(state.timeRemaining).toBe(180);
+
+    const boss = state.units.find((u) => u.isBoss)!;
+    expect(boss.defId).toBe('rockaror');
+    expect(boss.maxHp).toBe(20000);
+    expect(state.pveState?.bossNextDropHpRatio).toBe(0.9);
+
+    // Deploy Drogon (air) and Aleix (ground)
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'drogon', 270, 500)).toBe(true);
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', 270, 540)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const drogon = state.units.find((u) => u.defId === 'drogon')!;
+    drogon.y = boss.y + 120;
+
+    // Advance 6s: Rockaror must NEVER fire boss_spike or boss_ballista, and must spawn rock_rain hazards
+    let sawRockRain = false;
+    let sawBossRangedProj = false;
+    for (let i = 0; i < 120; i++) {
+      stepSimulation(state, 0.05);
+      if (state.hazards.some((h) => h.kind === 'rock_rain')) sawRockRain = true;
+      if (
+        state.projectiles.some(
+          (p) => p.style === 'boss_spike' || p.style === 'boss_ballista'
+        )
+      ) {
+        sawBossRangedProj = true;
+      }
+    }
+    expect(sawRockRain).toBe(true);
+    expect(sawBossRangedProj).toBe(false);
+
+    // Verify rock_rain hits air units (Drogon) and does NOT hurt enemy golemites
+    const testRockState = createInitialGameState([['drogon', 'aleix', 'tagi', 'leoy'], []], {
+      pveStageId: 'crystal_cavern_7',
+      shuffle: false,
+    });
+    testRockState.players[0].cash = 10;
+    expect(playCard(testRockState, 0, 'drogon', 270, 500)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(testRockState, 0.05);
+    }
+    const airDrogon = testRockState.units.find((u) => u.defId === 'drogon')!;
+    const airHpBefore = airDrogon.hp;
+    testRockState.hazards.push({
+      id: 'haz_test_rock',
+      ruleId: 'rock_rain_d140',
+      kind: 'rock_rain',
+      shape: 'circle',
+      phase: 'telegraph',
+      x: airDrogon.x,
+      y: airDrogon.y,
+      radius: 50,
+      width: 100,
+      height: 100,
+      remaining: 0.04,
+      duration: 1.6,
+      tickTimer: 0,
+      impactApplied: false,
+    });
+    stepSimulation(testRockState, 0.05);
+    expect(airDrogon.hp).toBe(airHpBefore - 140);
+
+    // Verify HP drop spawns: every 10% in Phase 1 (90% -> 40% = 6 triggers * 2 = 12 mites)
+    const dropState = createInitialGameState(undefined, {
+      pveStageId: 'crystal_cavern_7',
+    });
+    const dropBoss = dropState.units.find((u) => u.isBoss)!;
+    dropBoss.hp = Math.floor(dropBoss.maxHp * 0.9);
+    stepSimulation(dropState, 0.05);
+    expect(
+      dropState.units.filter((u) => u.defId === 'crystal_golem_mite')
+    ).toHaveLength(2);
+    expect(dropState.pveState?.bossNextDropHpRatio).toBe(0.8);
+
+    // Drop down to 40% (triggers 80, 70, 60, 50, 40 = 5 more * 2 = 10 -> total 12)
+    dropBoss.hp = Math.floor(dropBoss.maxHp * 0.4);
+    stepSimulation(dropState, 0.05);
+    expect(
+      dropState.units.filter((u) => u.defId === 'crystal_golem_mite')
+    ).toHaveLength(12);
+    expect(dropState.pveState?.bossPhase).toBe(1);
+    expect(dropState.pveState?.bossNextDropHpRatio).toBe(0.3);
+
+    // Drop to 30% -> Phase 2 triggers + 30% drop spawns 2 mites, next threshold becomes 25% (5% step)
+    dropBoss.hp = Math.floor(dropBoss.maxHp * 0.3);
+    stepSimulation(dropState, 0.05);
+    expect(dropState.pveState?.bossPhase).toBe(2);
+    expect(dropState.pveState?.waveBannerTitle).toContain('PHASE 2');
+    expect(
+      dropState.units.filter((u) => u.defId === 'crystal_golem_mite')
+    ).toHaveLength(14);
+    expect(dropState.pveState?.bossNextDropHpRatio).toBe(0.25);
+
+    // Drop to 25% -> spawns 2 more mites, next threshold becomes 20%
+    dropBoss.hp = Math.floor(dropBoss.maxHp * 0.25);
+    stepSimulation(dropState, 0.05);
+    expect(
+      dropState.units.filter((u) => u.defId === 'crystal_golem_mite')
+    ).toHaveLength(16);
+    expect(dropState.pveState?.bossNextDropHpRatio).toBe(0.2);
+
+    // Defeat Rockaror -> victory
+    dropBoss.hp = 0;
+    stepSimulation(dropState, 0.05);
+    expect(dropState.status).toBe('finished');
+    expect(dropState.winner).toBe(0);
   });
 });

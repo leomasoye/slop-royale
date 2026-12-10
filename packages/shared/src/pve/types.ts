@@ -31,6 +31,15 @@ export interface PveBossPhaseTrigger {
   attackSpeedMultiplier?: number;
 }
 
+export interface PveBossHpDropSpawn {
+  defId: string;
+  phase1StepRatio: number;
+  phase2StepRatio: number;
+  phase1Count: number;
+  phase2Count: number;
+  statMultiplier?: number;
+}
+
 export interface PveBossDef {
   defId: string;
   name: string;
@@ -38,7 +47,14 @@ export interface PveBossDef {
   baseSlamIntervalSec: number;
   baseSlamDamage: number;
   phases: readonly PveBossPhaseTrigger[];
-  rangedAttackKind?: 'boss_spike' | 'boss_ballista';
+  rangedAttackKind?: 'boss_spike' | 'boss_ballista' | 'none';
+  slamHazardKind?: 'boss_slam' | 'rock_rain';
+  baseSlamCount?: number;
+  slamRadius?: number;
+  slamTelegraphSec?: number;
+  slamHitsAir?: boolean;
+  slamTargetsAllMap?: boolean;
+  hpDropSpawn?: PveBossHpDropSpawn;
   ballistaIntervalSec?: number;
   ballistaEnragedIntervalSec?: number;
   ballistaVolleyCount?: number;
@@ -143,6 +159,7 @@ export interface PveState {
   waveClearPauseTimer: number;
   activeSpawnGroups: PveActiveSpawnGroup[];
   bossPhaseTriggered: [boolean, boolean];
+  bossNextDropHpRatio?: number;
 }
 
 export interface PveStageProgress {
