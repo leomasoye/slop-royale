@@ -19,6 +19,7 @@ import {
   clampToDeployZone,
   getUltimateTargetUnit,
   isTowerPoisoned,
+  isUnitFadingOut,
   isUnitPoisoned,
   isUnitStealthed,
   playCard,
@@ -550,8 +551,16 @@ function collectThreats(state: GameState, isGod: boolean): ThreatInfo[] {
   return threats;
 }
 
-function canTowerSoloKillThreat(threat: ThreatInfo, threats: ThreatInfo[]): boolean {
-  if (threat.isPending || threat.distToTower > TOWER_RANGE + 75) {
+function canTowerSoloKillThreat(
+  state: GameState,
+  threat: ThreatInfo,
+  threats: ThreatInfo[]
+): boolean {
+  const myTower = state.towers[1];
+  if (myTower.damage <= 0 || myTower.range <= 0) {
+    return false;
+  }
+  if (threat.isPending || threat.distToTower > myTower.range + 75) {
     return false;
   }
   const hasNearbyThreat = threats.some(
@@ -561,7 +570,7 @@ function canTowerSoloKillThreat(threat: ThreatInfo, threats: ThreatInfo[]): bool
   );
   if (hasNearbyThreat) return false;
 
-  if (threat.hp <= 150 && threat.distToTower <= TOWER_RANGE) {
+  if (threat.hp <= 150 && threat.distToTower <= myTower.range) {
     return true;
   }
 
@@ -569,8 +578,8 @@ function canTowerSoloKillThreat(threat: ThreatInfo, threats: ThreatInfo[]): bool
     TOWERS[1].radius + threat.role.def.stats.hitRadius + threat.role.def.stats.range;
   const walkDist = Math.max(0, threat.distToTower - threatAttackDist);
   const walkTime = walkDist / Math.max(1, threat.role.def.stats.moveSpeed);
-  const freeShots = Math.floor(walkTime / TOWER_ATTACK_INTERVAL);
-  const hpAtRange = Math.max(0, threat.hp - freeShots * TOWER_DAMAGE);
+  const freeShots = Math.floor(walkTime / Math.max(0.1, myTower.attackInterval));
+  const hpAtRange = Math.max(0, threat.hp - freeShots * myTower.damage);
   if (hpAtRange <= 0) return true;
 
   const shotsToKill = Math.ceil(hpAtRange / TOWER_DAMAGE);
@@ -762,10 +771,15 @@ function tryDefensePhase(
     if (assignedCount >= 1 && top.distToTower <= 460) {
       assignedPower += 450;
     }
-    if (threats.length === 1 && canTowerSoloKillThreat(top, threats)) {
+    if (threats.length === 1 && canTowerSoloKillThreat(state, top, threats)) {
       return false;
     }
-  } else if (top.distToTower <= TOWER_RANGE && top.hp <= 180 && threats.length === 1) {
+  } else if (
+    state.towers[1].damage > 0 &&
+    top.distToTower <= TOWER_RANGE &&
+    top.hp <= 180 &&
+    threats.length === 1
+  ) {
     return false;
   }
 
@@ -1774,6 +1788,161 @@ export function stepTrainingBot(
   tryOffensivePushPhase(state, bot, profile);
 }
 
+function getLaneBucket(x: number): 'left' | 'center' | 'right' {
+  if (x < 210) return 'left';
+  if (x > 330) return 'right';
+  return 'center';
+}
+
+function stepPveWaveDefense(
+  state: GameState,
+  bot: BotState,
+  dt: number,
+  difficulty: BotDifficulty
+): void {
+  if (state.status !== 'playing') return;
+
+  bot.decisionTimer -= Math.max(0, dt);
+  if (bot.decisionTimer > 0) return;
+
+  const profile = DIFFICULTY_PROFILES[difficulty];
+  bot.decisionTimer = profile.cadence;
+
+  if (tryUltimatePhase(state, difficulty)) return;
+
+  const botPlayer = state.players[1];
+  const cash = botPlayer.cash;
+  const affordable = getAffordableRoles(botPlayer.hand, cash);
+  if (affordable.length === 0) return;
+
+  const enemies = state.units.filter(
+    (u) => u.team === 0 && u.hp > 0 && !isUnitStealthed(u)
+  );
+
+  if (enemies.length === 0) {
+    if (cash >= 9.6 && (state.pveState?.nextWaveCountdown ?? 99) <= 1.2) {
+      const preCard =
+        affordable.find((r) => r.isRanged || r.isHeavyTank) ?? affordable[0]!;
+      deployWithJitter(state, preCard.def.id, 270, 115, profile.jitter);
+    }
+    return;
+  }
+
+  const laneEnemyHp: Record<'left' | 'center' | 'right', number> = {
+    left: 0,
+    center: 0,
+    right: 0,
+  };
+  const laneAllyPower: Record<'left' | 'center' | 'right', number> = {
+    left: 0,
+    center: 0,
+    right: 0,
+  };
+
+  for (const e of enemies) {
+    const lane = getLaneBucket(e.x);
+    laneEnemyHp[lane] += e.y < 480 ? e.hp * 1.5 : e.hp;
+  }
+  for (const u of state.units) {
+    if (u.team !== 1 || u.hp <= 0 || isUnitFadingOut(u)) continue;
+    const lane = getLaneBucket(u.x);
+    laneAllyPower[lane] += u.hp * 0.9;
+  }
+  for (const d of state.pendingDeploys) {
+    if (d.team !== 1) continue;
+    const lane = getLaneBucket(d.x);
+    const def = getCharacterDef(d.defId);
+    laneAllyPower[lane] += def.stats.hp * 0.9;
+  }
+
+  const scoredEnemies = enemies.map((e) => {
+    const distToTower = Math.hypot(e.x - TOWERS[1].x, e.y - TOWERS[1].y);
+    const def = getCharacterDef(e.defId);
+    const buildingBonus = def.targeting.targets === 'buildings' ? 280 : 0;
+    const speedBonus = def.stats.moveSpeed >= 65 ? 90 : 0;
+    const tankBonus = e.maxHp >= 1200 ? 60 : 0;
+    const urgency =
+      (820 - distToTower) * 1.5 + buildingBonus + speedBonus + tankBonus;
+    const lane = getLaneBucket(e.x);
+    const underDefended = laneAllyPower[lane] < laneEnemyHp[lane] * 0.75;
+    return { unit: e, urgency, underDefended };
+  });
+
+  scoredEnemies.sort((a, b) => b.urgency - a.urgency);
+
+  let targetEntry = scoredEnemies.find((s) => s.underDefended);
+  if (!targetEntry) {
+    if (cash < 8.2) return;
+    targetEntry = scoredEnemies[0]!;
+  }
+
+  const target = targetEntry.unit;
+  if (target.y > 560 && cash < 8.5) {
+    return;
+  }
+
+  const clusterCount = enemies.filter(
+    (e) => Math.hypot(e.x - target.x, e.y - target.y) <= 115
+  ).length;
+  const hasFrontline = state.units.some((u) => {
+    if (u.team !== 1 || u.hp <= 0 || isUnitFadingOut(u)) return false;
+    const role = classifyCard(u.defId);
+    const isMeleeOrTank =
+      role.isHeavyTank || role.isTanky || role.def.stats.range <= 60;
+    return isMeleeOrTank && Math.hypot(u.x - target.x, u.y - target.y) <= 140;
+  });
+  const isBuildingOnly =
+    getCharacterDef(target.defId).targeting.targets === 'buildings';
+
+  let bestRole = affordable[0]!;
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  for (const role of affordable) {
+    let score = role.dps * 0.15;
+    if (
+      clusterCount >= 2 &&
+      (role.isSplash ||
+        role.def.id === 'elza' ||
+        role.def.id === 'antonn' ||
+        role.def.id === 'al' ||
+        role.def.id === 'drogon')
+    ) {
+      score += 60;
+    }
+    if (isBuildingOnly) {
+      if (role.isRanged || role.isAir || role.def.id === 'elza') {
+        score += 70;
+      } else if (role.isHeavyTank || role.isTanky) {
+        score -= 30;
+      }
+    } else if (!hasFrontline && (role.isHeavyTank || role.isTanky)) {
+      score += 50;
+    }
+    if (hasFrontline && (role.isRanged || role.isAir || role.def.id === 'lantoin')) {
+      score += 45;
+    }
+    if (!profile.isGod) {
+      score += (Math.random() - 0.5) * 28;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestRole = role;
+    }
+  }
+
+  let dx: number;
+  let dy: number;
+  if (bestRole.isRanged || bestRole.isAir || bestRole.def.id === 'lantoin') {
+    dx = Math.max(70, Math.min(470, target.x + (target.x < 270 ? 20 : -20)));
+    dy = Math.max(105, Math.min(255, target.y - 125));
+  } else {
+    dx = Math.max(70, Math.min(470, target.x));
+    dy = Math.max(125, Math.min(325, target.y - 36));
+  }
+
+  deployWithJitter(state, bestRole.def.id, dx, dy, profile.jitter);
+}
+
 /**
  * Runs the training bot for either team:
  * - `team === 1` runs directly on `state`.
@@ -1785,7 +1954,8 @@ export function stepTrainingBotForTeam(
   bot: BotState,
   dt: number,
   difficulty: BotDifficulty = 'normal',
-  team: TeamId = 1
+  team: TeamId = 1,
+  options?: { pveAware?: boolean }
 ): void {
   if (team === 1) {
     stepTrainingBot(state, bot, dt, difficulty);
@@ -1793,6 +1963,7 @@ export function stepTrainingBotForTeam(
   }
   if (state.status !== 'playing') return;
 
+  const pveAware = options?.pveAware ?? true;
   const mirrored = toDisplayState(state, 1);
   if (state.pveState?.kind === 'boss_raid') {
     const boss = mirrored.units.find((u) => u.isBoss && u.team === 0 && u.hp > 0);
@@ -1824,7 +1995,11 @@ export function stepTrainingBotForTeam(
     activateUltimate: (defId) => activateUltimate(state, 0, defId),
   };
   try {
-    stepTrainingBot(mirrored, bot, dt, difficulty);
+    if (pveAware && state.pveState?.kind === 'wave_defense') {
+      stepPveWaveDefense(mirrored, bot, dt, difficulty);
+    } else {
+      stepTrainingBot(mirrored, bot, dt, difficulty);
+    }
   } finally {
     activeBotActionSink = null;
   }

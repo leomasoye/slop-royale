@@ -13,6 +13,7 @@ export interface PveSimMatchOptions {
   seed?: number;
   dt?: number;
   maxSimSec?: number;
+  pveAware?: boolean;
 }
 
 export interface PveSimMatchResult {
@@ -23,6 +24,10 @@ export interface PveSimMatchResult {
   timeRemaining: number;
   towerHpRatio: number;
   bossHpRatio: number | null;
+  baseHpRatio: number | null;
+  lossReason: 'none' | 'tower_destroyed' | 'timeout';
+  fatalWave: number | null;
+  bossPhaseReached: number | null;
   cardsPlayed: number;
   ultimatesUsed: number;
   unitsKilled: number;
@@ -87,10 +92,11 @@ export function simulatePveMatch(
 
   const bot = createBotState();
   const maxSteps = Math.ceil(maxSimSec / dt);
+  const pveAware = options?.pveAware ?? true;
   let steps = 0;
 
   while (state.status === 'playing' && steps < maxSteps) {
-    stepTrainingBotForTeam(state, bot, dt, difficulty, 0);
+    stepTrainingBotForTeam(state, bot, dt, difficulty, 0, { pveAware });
     stepSimulation(state, dt);
     steps++;
   }
@@ -110,6 +116,21 @@ export function simulatePveMatch(
             Math.max(1, state.pveState?.bossMaxHp ?? 1)
         )
       : null;
+  const baseHpRatio =
+    stage.kind === 'base_assault'
+      ? Math.max(0, state.towers[1].hp / Math.max(1, state.towers[1].maxHp))
+      : null;
+  const lossReason: 'none' | 'tower_destroyed' | 'timeout' = won
+    ? 'none'
+    : state.towers[0].hp <= 0
+      ? 'tower_destroyed'
+      : 'timeout';
+  const fatalWave =
+    !won && stage.kind === 'wave_defense'
+      ? (state.pveState?.currentWave ?? null)
+      : null;
+  const bossPhaseReached =
+    stage.kind === 'boss_raid' ? (state.pveState?.bossPhase ?? 1) : null;
 
   const stats = state.players[0].stats;
   return {
@@ -120,6 +141,10 @@ export function simulatePveMatch(
     timeRemaining: Math.round(state.timeRemaining * 100) / 100,
     towerHpRatio,
     bossHpRatio,
+    baseHpRatio,
+    lossReason,
+    fatalWave,
+    bossPhaseReached,
     cardsPlayed: stats.cardsPlayed,
     ultimatesUsed: stats.ultimatesUsed,
     unitsKilled: stats.unitsKilled,
