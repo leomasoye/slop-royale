@@ -13,7 +13,8 @@ export function stepClockAndCash(state: GameState, dt: number): void {
   if (state.pveState) {
     if (
       state.pveState.kind === 'boss_raid' ||
-      state.pveState.kind === 'base_assault'
+      state.pveState.kind === 'base_assault' ||
+      state.pveState.kind === 'double_relic'
     ) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       state.cashMultiplier =
@@ -22,6 +23,10 @@ export function stepClockAndCash(state: GameState, dt: number): void {
           : state.timeRemaining <= 45
             ? 2
             : 1;
+      state.isDoubleCash = state.cashMultiplier >= 2;
+    } else if (state.pveState.kind === 'survival') {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      state.cashMultiplier = state.timeRemaining <= 30 ? 2 : 1;
       state.isDoubleCash = state.cashMultiplier >= 2;
     } else {
       const isFinalWave =
@@ -89,6 +94,14 @@ export function evaluateWinConditions(
     if (state.pveState.kind === 'wave_defense') {
       const hasAliveEnemy = state.units.some((u) => u.team === 1 && u.hp > 0);
       if (state.pveState.allWavesSpawned && !hasAliveEnemy) {
+        state.status = 'finished';
+        state.winner = 0;
+      }
+      return;
+    }
+
+    if (state.pveState.kind === 'survival') {
+      if (!isTimeStopped && state.timeRemaining <= 0) {
         state.status = 'finished';
         state.winner = 0;
       }

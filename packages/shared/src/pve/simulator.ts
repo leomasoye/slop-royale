@@ -109,7 +109,7 @@ export function simulatePveMatch(
     state.towers[0].hp / Math.max(1, state.towers[0].maxHp)
   );
   const bossHpRatio =
-    stage.kind === 'boss_raid'
+    stage.kind === 'boss_raid' || stage.kind === 'double_relic'
       ? Math.max(
           0,
           (state.pveState?.bossHp ?? 0) /
@@ -126,11 +126,13 @@ export function simulatePveMatch(
       ? 'tower_destroyed'
       : 'timeout';
   const fatalWave =
-    !won && stage.kind === 'wave_defense'
+    !won && (stage.kind === 'wave_defense' || stage.kind === 'survival')
       ? (state.pveState?.currentWave ?? null)
       : null;
   const bossPhaseReached =
-    stage.kind === 'boss_raid' ? (state.pveState?.bossPhase ?? 1) : null;
+    stage.kind === 'boss_raid' || stage.kind === 'double_relic'
+      ? (state.pveState?.bossPhase ?? 1)
+      : null;
 
   const stats = state.players[0].stats;
   return {

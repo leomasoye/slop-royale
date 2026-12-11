@@ -6,6 +6,7 @@ import type {
   ArenaId,
 } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
+import { getPveStageDef } from '../pve/stages.js';
 import { applySlow, pushFx } from './state.js';
 import type { GameState, UnitState } from './types.js';
 
@@ -21,10 +22,14 @@ export function nextHazardRandom(state: GameState): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-export function createInitialHazardCooldowns(arenaId: ArenaId): Record<string, number> {
+export function createInitialHazardCooldowns(
+  arenaId: ArenaId,
+  pveStageId?: string
+): Record<string, number> {
   const arena = getArenaDef(arenaId);
+  const stageHazards = pveStageId ? (getPveStageDef(pveStageId)?.hazards ?? []) : [];
   const cooldowns: Record<string, number> = {};
-  for (const rule of arena.hazards) {
+  for (const rule of [...arena.hazards, ...stageHazards]) {
     cooldowns[rule.id] = rule.initialDelay;
   }
   return cooldowns;
@@ -55,6 +60,8 @@ export function isUnitAffectedByHazard(
   unit: UnitState
 ): boolean {
   if (unit.hp <= 0) return false;
+  if (rule.affectsTeam === 0 && unit.team !== 0) return false;
+  if (rule.affectsTeam === 1 && unit.team !== 1) return false;
   const def = getCharacterDef(unit.defId);
   if (rule.targetLayer === 'ground' && def.targeting.layer !== 'ground') {
     return false;
@@ -232,10 +239,14 @@ export function stepPortals(state: GameState, dt: number): void {
 
 export function stepHazards(state: GameState, dt: number): void {
   const arena = getArenaDef(state.arenaId);
-  if (arena.hazards.length === 0 && state.hazards.length === 0) return;
+  const stageHazards = state.pveState?.stageId
+    ? (getPveStageDef(state.pveState.stageId)?.hazards ?? [])
+    : [];
+  const allRules = [...arena.hazards, ...stageHazards];
+  if (allRules.length === 0 && state.hazards.length === 0) return;
 
   const rulesById = new Map<string, ArenaHazardRule>();
-  for (const rule of arena.hazards) {
+  for (const rule of allRules) {
     rulesById.set(rule.id, rule);
     const prevCooldown = state.hazardCooldowns[rule.id] ?? rule.initialDelay;
     let nextCooldown = prevCooldown - dt;
@@ -299,21 +310,28 @@ export function stepHazards(state: GameState, dt: number): void {
             : Math.max(hazard.width, hazard.height) * 0.5,
       });
 
-      if (!hazard.impactApplied && rule.impactDamage > 0) {
+      if (!hazard.impactApplied && (rule.impactDamage > 0 || (rule.knockbackY ?? 0) !== 0)) {
         hazard.impactApplied = true;
         for (const u of state.units) {
           if (onlyTeam0 && u.team !== 0) continue;
           if (!isUnitAffectedByHazard(hazard, rule, u)) continue;
-          applyHazardDamageToUnit(state, u, rule.impactDamage);
+          if (rule.impactDamage > 0) {
+            applyHazardDamageToUnit(state, u, rule.impactDamage);
+          }
           if (rule.slowFactor && rule.slowFactor < 1) {
             applySlow(u, rule.slowFactor, rule.slowDuration ?? 0.6);
+          }
+          if (rule.knockbackY && !u.isBoss && u.hp > 0) {
+            u.knockbackVx = 0;
+            u.knockbackVy = rule.knockbackY;
+            u.knockbackTimer = Math.max(u.knockbackTimer, 0.35);
           }
         }
       }
     }
 
     if (hazard.phase === 'active') {
-      if (rule.slowFactor && rule.slowFactor < 1 && rule.dps > 0) {
+      if (rule.slowFactor && rule.slowFactor < 1) {
         for (const u of state.units) {
           if (!isUnitAffectedByHazard(hazard, rule, u)) continue;
           applySlow(u, rule.slowFactor, rule.slowDuration ?? 0.4);

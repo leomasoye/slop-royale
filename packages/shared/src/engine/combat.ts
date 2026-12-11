@@ -1186,7 +1186,13 @@ export function stepUnitInRangeAttack(
                         ? 'goblin_spear'
                         : baseProjId === 'dwarf_bolt'
                           ? 'dwarf_bolt'
-                          : 'tagi_orb';
+                          : baseProjId === 'desert_curse'
+                            ? 'desert_curse'
+                            : baseProjId === 'pirate_cannonball'
+                              ? 'pirate_cannonball'
+                              : baseProjId === 'abyss_ray_bolt'
+                                ? 'abyss_ray_bolt'
+                                : 'tagi_orb';
           const speed =
             baseProjId === 'saasha_arrow'
               ? 430
@@ -1198,15 +1204,20 @@ export function stepUnitInRangeAttack(
                     ? 370
                     : baseProjId === 'lantoin_bolt'
                       ? 360
-                      : baseProjId === 'elza_frost'
+                      : baseProjId === 'elza_frost' || baseProjId === 'drogon_fireball'
                         ? 340
-                        : baseProjId === 'drogon_fireball'
-                          ? 340
-                          : 310;
+                        : baseProjId === 'abyss_ray_bolt'
+                          ? 330
+                          : baseProjId === 'desert_curse'
+                            ? 300
+                            : baseProjId === 'pirate_cannonball'
+                              ? 270
+                              : 310;
           const baseDmg = Math.round(scaled.damage * (unit.pveStatMult ?? 1));
           const dmg = isPoisonShot
             ? Math.round(baseDmg * (def.ultimate?.damageMultiplier ?? 1.4))
             : baseDmg;
+          const hitPoison = def.behaviors.poisonOnHit;
 
           const proj: ProjectileState = {
             id: `p_${state.nextEntityId++}`,
@@ -1225,10 +1236,14 @@ export function stepUnitInRangeAttack(
             splashRadius: def.behaviors.splashRadius ?? 0,
             targetFilter: def.targeting.targets,
             fromUltimate: isPoisonShot,
-            poisonDps: isPoisonShot ? (scaled.poisonDps ?? def.ultimate?.poisonDps ?? 85) : undefined,
+            poisonDps: isPoisonShot
+              ? (scaled.poisonDps ?? def.ultimate?.poisonDps ?? 85)
+              : hitPoison
+                ? Math.round(hitPoison.dps * (unit.pveStatMult ?? 1))
+                : undefined,
             poisonDuration: isPoisonShot
               ? (def.ultimate?.poisonDurationSec ?? 7)
-              : undefined,
+              : hitPoison?.duration,
             slowFactor: def.behaviors.slowEffect?.factor,
             slowDuration: def.behaviors.slowEffect?.duration,
           };
@@ -1327,6 +1342,15 @@ export function stepUnitInRangeAttack(
           unit.defId,
           { isProjectile: false, fromUltimate: leoyUlt }
         );
+        if (def.behaviors?.poisonOnHit && !target.isTower) {
+          const hitUnit = state.units.find((u) => u.id === target.id && u.hp > 0);
+          if (hitUnit) {
+            const pDps = Math.round(def.behaviors.poisonOnHit.dps * (unit.pveStatMult ?? 1));
+            hitUnit.poisonTimer = Math.max(hitUnit.poisonTimer, def.behaviors.poisonOnHit.duration);
+            hitUnit.poisonDps = Math.max(hitUnit.poisonDps, pDps);
+            hitUnit.poisonTeam = unit.team;
+          }
+        }
       }
     }
   } else if (unit.attackCooldown <= 0) {

@@ -97,7 +97,9 @@ export function stepSimulation(state: GameState, dt: number): void {
 
   const arenaDef = getArenaDef(state.arenaId);
   const arenaSlowMult = arenaDef.globalSlowFactor ?? 1;
-  const isWaveDefense = state.pveState?.kind === 'wave_defense';
+  const isWaveDefense =
+    state.pveState?.kind === 'wave_defense' ||
+    state.pveState?.kind === 'survival';
   const bridgeExitY =
     arenaDef.riverKind === 'none' ? 155 : arenaDef.riverYMin - 16;
   const bossCfg =

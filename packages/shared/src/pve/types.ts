@@ -1,7 +1,12 @@
-import type { ArenaId } from '../arenas/types.js';
+import type { ArenaHazardRule, ArenaId } from '../arenas/types.js';
 import type { ChestTier } from '../progression/types.js';
 
-export type PveStageKind = 'wave_defense' | 'boss_raid' | 'base_assault';
+export type PveStageKind =
+  | 'wave_defense'
+  | 'boss_raid'
+  | 'base_assault'
+  | 'survival'
+  | 'double_relic';
 export type PveLane = 'left' | 'right' | 'center' | 'both';
 
 export interface PveWaveSpawn {
@@ -85,6 +90,32 @@ export interface PveBaseAssaultDef {
   defenseWaves: readonly PveBaseAssaultDefenseWave[];
 }
 
+export interface PveSurvivalPhase {
+  startSec: number;
+  bannerTitle?: string;
+  spawnIntervalSec: number;
+  spawns: readonly PveWaveSpawn[];
+}
+
+export interface PveSurvivalDef {
+  phases: readonly PveSurvivalPhase[];
+}
+
+export interface PveDoubleRelicDef {
+  relicName: string;
+  relicDefId: string;
+  relicStatMultiplier?: number;
+  leftX: number;
+  rightX: number;
+  y: number;
+  initialSpawnDelaySec: number;
+  spawnIntervalSec: number;
+  enragedSpawnIntervalSec: number;
+  garrisonCycle: readonly { spawns: readonly PveWaveSpawn[] }[];
+  enragedBannerTitle: string;
+  enragedBurstSpawns: readonly PveWaveSpawn[];
+}
+
 export interface PveRewardBundle {
   royalGold: number;
   transcendentCrystals: number;
@@ -100,6 +131,8 @@ export interface PveRepeatRewardBundle {
 export interface PveChapterDef {
   id: string;
   order: number;
+  worldLabel?: string;
+  branchLabel?: string;
   title: string;
   subtitle: string;
   arenaId: ArenaId;
@@ -123,6 +156,9 @@ export interface PveStageDef {
   waves?: readonly PveWaveDef[];
   boss?: PveBossDef;
   baseAssault?: PveBaseAssaultDef;
+  survival?: PveSurvivalDef;
+  doubleRelic?: PveDoubleRelicDef;
+  hazards?: readonly ArenaHazardRule[];
   firstClearRewards: PveRewardBundle;
   repeatRewards: PveRepeatRewardBundle;
 }

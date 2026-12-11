@@ -71,7 +71,8 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
     );
   }
 
-  if (pveState.kind === 'boss_raid') {
+  if (pveState.kind === 'boss_raid' || pveState.kind === 'double_relic') {
+    const isRelic = pveState.kind === 'double_relic';
     const totalPhases = pveState.bossTotalPhases ?? 3;
     const isFinalPhase = pveState.bossPhase >= totalPhases;
     const pct = Math.max(
@@ -82,7 +83,9 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
       ? 'from-[#991B1B] via-[#EF4444] to-[#FCA5A5]'
       : pveState.bossPhase === 2
         ? 'from-[#B45309] via-[#F59E0B] to-[#FDE047]'
-        : 'from-[#15803D] via-[#22C55E] to-[#86EFAC]';
+        : isRelic
+          ? 'from-[#B45309] via-[#F59E0B] to-[#FDE68A]'
+          : 'from-[#15803D] via-[#22C55E] to-[#86EFAC]';
 
     return (
       <>
@@ -90,7 +93,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
           <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#C8AA6E]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs">👑</span>
+                <span className="text-xs">{isRelic ? '🏛️' : '👑'}</span>
                 <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
                   {pveState.bossName ?? 'Grand Boss'}
                 </span>
@@ -106,8 +109,11 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
                         : 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]',
                   ].join(' ')}
                 >
-                  Phase {pveState.bossPhase}/{totalPhases}
-                  {totalPhases === 2 && isFinalPhase ? ' · ENRAGÉ' : ''}
+                  {isRelic
+                    ? isFinalPhase
+                      ? '1/2 · ENRAGÉ'
+                      : '2/2 Reliques'
+                    : `Phase ${pveState.bossPhase}/${totalPhases}${totalPhases === 2 && isFinalPhase ? ' · ENRAGÉ' : ''}`}
                 </span>
                 <span className="font-royal font-black text-[11px] text-[#F0E6D2] tabular-nums">
                   {Math.ceil(pveState.bossHp).toLocaleString('fr-FR')} /{' '}
@@ -137,6 +143,38 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
           <div className="pointer-events-none fixed inset-x-0 top-28 z-20 flex justify-center px-4">
             <div className="royal-crimson-banner rounded-xl px-4 py-1.5 border border-[#FACC15]/80 shadow-[0_0_20px_rgba(239,68,68,0.55)] animate-pulse">
               <span className="font-royal font-black text-xs uppercase tracking-widest text-[#FEF9C3]">
+                {pveState.waveBannerTitle}
+              </span>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (pveState.kind === 'survival') {
+    return (
+      <>
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div className="royal-wood-panel rounded-xl px-3 py-1 flex items-center justify-between gap-2 border border-[#F59E0B]/80">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="px-1.5 py-0.5 rounded bg-[#78350F] border border-[#FBBF24]/75 font-royal font-black text-[9.5px] uppercase text-[#FEF3C7] shrink-0">
+                ⏳ Survie · Phase {Math.max(1, pveState.currentWave)}/{Math.max(1, pveState.totalWaves)}
+              </span>
+              <span className="text-[11px] font-semibold text-[#F0E6D2] truncate">
+                {pveState.title}
+              </span>
+            </div>
+            <span className="font-royal font-bold text-[10.5px] text-[#FACC15] tabular-nums shrink-0">
+              Ennemis : {pveState.enemiesRemaining}
+            </span>
+          </div>
+        </div>
+
+        {pveState.waveBannerTimer > 0 && pveState.waveBannerTitle && (
+          <div className="pointer-events-none fixed inset-x-0 top-28 z-20 flex justify-center px-4">
+            <div className="royal-wood-panel rounded-xl px-4 py-1.5 border border-[#F59E0B]/85 shadow-[0_0_18px_rgba(245,158,11,0.4)]">
+              <span className="font-royal font-black text-xs uppercase tracking-widest text-[#FEF3C7]">
                 {pveState.waveBannerTitle}
               </span>
             </div>

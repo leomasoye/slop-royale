@@ -1200,6 +1200,27 @@ export class VfxLayer {
         this.shakeIntensity = Math.max(this.shakeIntensity, 7.5);
         this.triggerZoomPunch(0.02);
         this.triggerHitstop(0.035);
+      } else if (kind === 'sandstorm') {
+        this.spawnShockwave(ev.x, ev.y, r, 0xf59e0b, 0.42);
+        this.spawnShockwave(ev.x, ev.y, r * 0.65, 0xfde68a, 0.32);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'stone_chunk', 0xd97706, 0xfde68a, [55, 145], 4.8, 0.4);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
+      } else if (kind === 'cannon_barrage') {
+        this.spawnShockwave(ev.x, ev.y, r * 1.1, 0xef4444, 0.4);
+        this.spawnShockwave(ev.x, ev.y, r * 0.7, 0xfacc15, 0.28);
+        this.spawnShapedParticles(ev.x, ev.y, 14, 'ember_tongue', 0xfef08a, 0xef4444, [75, 195], 5.8, 0.38);
+        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.min(52, r * 0.72), ev.team);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.min(58, r * 0.85), 0xfacc15);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 7.2);
+        this.addDirectionalKick(0, 1, 5.0);
+        this.triggerZoomPunch(0.018);
+        this.triggerHitstop(0.028);
+      } else if (kind === 'tidal_wave') {
+        this.spawnShockwave(ev.x, ev.y, r * 0.9, 0x22d3ee, 0.46);
+        this.spawnShockwave(ev.x, ev.y, r * 0.55, 0xe0f2fe, 0.34);
+        this.spawnShapedParticles(ev.x, ev.y, 16, 'frost_crystal', 0x67e8f9, 0x0284c7, [70, 180], 5.2, 0.44);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4.8);
+        this.addDirectionalKick(0, 1, 5.5);
       }
       return;
     }
@@ -1729,6 +1750,39 @@ export class VfxLayer {
           ])
           .fill({ color: 0x67e8f9 })
           .stroke({ color: INK, width: 1.6 });
+      } else if (proj.style === 'desert_curse') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 18, proj.y - dy * 18)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xf59e0b, width: 6, alpha: 0.45 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 7)
+          .fill({ color: 0xd97706 })
+          .stroke({ color: INK, width: 2 })
+          .circle(proj.x, proj.y, 3.5)
+          .fill({ color: 0xfef08a });
+      } else if (proj.style === 'pirate_cannonball') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xf97316, width: 5, alpha: 0.5 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 6.8)
+          .fill({ color: 0x1e293b })
+          .stroke({ color: INK, width: 2.2 })
+          .circle(proj.x - 1.8, proj.y - 1.8, 2.2)
+          .fill({ color: 0xfb923c });
+      } else if (proj.style === 'abyss_ray_bolt') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x06b6d4, width: 5, alpha: 0.55 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 5.5)
+          .fill({ color: 0x22d3ee })
+          .stroke({ color: INK, width: 1.8 })
+          .circle(proj.x, proj.y, 2.5)
+          .fill({ color: 0xe0f2fe });
       } else if (proj.style === 'antonn_spear') {
         const nx = -dy;
         const ny = dx;

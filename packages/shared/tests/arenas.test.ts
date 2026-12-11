@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 7 arenas (including goblin_glade and crystal_cavern PvE) and filters versus arenas properly', () => {
+  it('exposes the 9 arenas (including 4 PvE arenas) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -34,19 +34,27 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'arcane_spire',
       'goblin_glade',
       'crystal_cavern',
+      'desert_ruins',
+      'abyss_archipelago',
     ]);
 
     const versus = getSelectableVersusArenas();
     expect(versus.map((a) => a.id)).not.toContain('training_camp');
     expect(versus.map((a) => a.id)).not.toContain('goblin_glade');
     expect(versus.map((a) => a.id)).not.toContain('crystal_cavern');
+    expect(versus.map((a) => a.id)).not.toContain('desert_ruins');
+    expect(versus.map((a) => a.id)).not.toContain('abyss_archipelago');
     expect(versus).toHaveLength(4);
     expect(resolveVersusArenaId('training_camp')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('goblin_glade')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('crystal_cavern')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('desert_ruins')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('abyss_archipelago')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
     expect(getArenaBridges('training_camp')).toHaveLength(1);
+    expect(getArenaBridges('desert_ruins')).toHaveLength(1);
+    expect(getArenaBridges('abyss_archipelago')).toHaveLength(2);
     expect(getArenaBridges('crystal_cavern')).toHaveLength(0);
     expect(ARENA_REGISTRY.volcano_caldera.bridges).toHaveLength(1);
   });

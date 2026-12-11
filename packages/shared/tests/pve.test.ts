@@ -16,11 +16,13 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 5 Goblin Glade stages and 7 Crystal Cavern stages with sequential unlock gated on World 1 completion', () => {
-    expect(PVE_CHAPTERS).toHaveLength(2);
-    expect(PVE_STAGES).toHaveLength(12);
+  it('defines 4 chapters (including branching World 3A & 3B) and 16 stages unlocked cleanly', () => {
+    expect(PVE_CHAPTERS).toHaveLength(4);
+    expect(PVE_STAGES).toHaveLength(16);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
+    const world3a = PVE_STAGES.filter((s) => s.chapterId === 'desert_ruins');
+    const world3b = PVE_STAGES.filter((s) => s.chapterId === 'abyss_archipelago');
     expect(world1).toHaveLength(5);
     expect(world1.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
     expect(world1[4]?.kind).toBe('boss_raid');
@@ -31,6 +33,12 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(world2[4]?.kind).toBe('base_assault');
     expect(world2[5]?.kind).toBe('wave_defense');
     expect(world2[6]?.kind).toBe('boss_raid');
+    expect(world3a).toHaveLength(2);
+    expect(world3a[0]?.kind).toBe('survival');
+    expect(world3a[1]?.kind).toBe('double_relic');
+    expect(world3b).toHaveLength(2);
+    expect(world3b[0]?.kind).toBe('wave_defense');
+    expect(world3b[1]?.kind).toBe('base_assault');
 
     for (let i = 1; i < world2.length; i++) {
       const prev = world2[i - 1]!;
@@ -76,6 +84,17 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(isPveChapterUnlocked('crystal_cavern', cleared)).toBe(true);
     expect(isPveStageUnlocked('crystal_cavern_1', cleared)).toBe(true);
     expect(isPveStageUnlocked('crystal_cavern_2', cleared)).toBe(false);
+    expect(isPveChapterUnlocked('desert_ruins', cleared)).toBe(false);
+    expect(isPveChapterUnlocked('abyss_archipelago', cleared)).toBe(false);
+
+    // Defeating Rockaror unlocks BOTH branching chapters simultaneously!
+    cleared.add('crystal_cavern_7');
+    expect(isPveChapterUnlocked('desert_ruins', cleared)).toBe(true);
+    expect(isPveChapterUnlocked('abyss_archipelago', cleared)).toBe(true);
+    expect(isPveStageUnlocked('desert_ruins_1', cleared)).toBe(true);
+    expect(isPveStageUnlocked('desert_ruins_2', cleared)).toBe(false);
+    expect(isPveStageUnlocked('abyss_archipelago_1', cleared)).toBe(true);
+    expect(isPveStageUnlocked('abyss_archipelago_2', cleared)).toBe(false);
   });
 
   it('spawns waves in wave_defense and finishes with victory when all goblins are defeated', () => {
@@ -713,5 +732,147 @@ describe('PvE campaign, wave defense & boss raid', () => {
     stepSimulation(dropState, 0.05);
     expect(dropState.status).toBe('finished');
     expect(dropState.winner).toBe(0);
+  });
+
+  it('runs World 3A Desert Ruins level 1 (survival) with sandstorm slow, scorpion poison-on-hit, and timer victory', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'desert_ruins_1',
+      shuffle: false,
+    });
+    expect(state.pveState?.kind).toBe('survival');
+    expect(state.timeRemaining).toBe(90);
+
+    // Advance 3s -> phase 1 spawns sand_scarab & dune_scorpion
+    for (let i = 0; i < 60; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const scorpion = state.units.find((u) => u.defId === 'dune_scorpion');
+    expect(scorpion).toBeDefined();
+
+    // Verify poisonOnHit from dune_scorpion melee attack
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', scorpion!.x, 520)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const aleix = state.units.find((u) => u.defId === 'aleix')!;
+    state.units = [aleix, scorpion!];
+    scorpion!.x = 270;
+    scorpion!.y = 500;
+    aleix.x = 270;
+    aleix.y = 528;
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(aleix.poisonTimer).toBeGreaterThan(0);
+
+    // Survive until timer expires -> victory
+    state.timeRemaining = 0.03;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+  });
+
+  it('runs World 3A Desert Ruins level 2 (double_relic) with 2 obelisks, enrage on first destroyed, and victory when both fall', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'desert_ruins_2',
+    });
+    expect(state.pveState?.kind).toBe('double_relic');
+    const obelisks = state.units.filter((u) => u.defId === 'desert_obelisk');
+    expect(obelisks).toHaveLength(2);
+    expect(state.pveState?.bossPhase).toBe(1);
+
+    // Destroy first obelisk -> phase 2 enrage triggers
+    obelisks[0]!.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(2);
+    expect(state.status).toBe('playing');
+
+    // Destroy second obelisk -> victory
+    obelisks[1]!.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+  });
+
+  it('runs World 3B Abyss Archipelago level 1 (cannon_barrage hits both teams, abyss_ray is air) & level 2 (tidal_wave knockback)', () => {
+    const state1 = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_1',
+      shuffle: false,
+    });
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(state1, 0.05);
+    }
+    const ray = state1.units.find((u) => u.defId === 'abyss_ray');
+    expect(ray).toBeDefined();
+    expect(getCharacterDef('abyss_ray').targeting.layer).toBe('air');
+
+    // Verify cannon_barrage damages BOTH enemy and ally inside telegraph radius
+    state1.players[0].cash = 10;
+    expect(playCard(state1, 0, 'aleix', 270, 520)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state1, 0.05);
+    }
+    const aleix = state1.units.find((u) => u.defId === 'aleix')!;
+    const corsair = state1.units.find((u) => u.defId === 'skeleton_corsair')!;
+    aleix.x = 270;
+    aleix.y = 500;
+    corsair.x = 275;
+    corsair.y = 505;
+    const aleixHpBefore = aleix.hp;
+    const corsairHpBefore = corsair.hp;
+    state1.hazards.push({
+      id: 'haz_test_cannon',
+      ruleId: 'abyss_cannon_barrage_1',
+      kind: 'cannon_barrage',
+      shape: 'circle',
+      phase: 'telegraph',
+      x: 270,
+      y: 500,
+      radius: 66,
+      width: 0,
+      height: 0,
+      remaining: 0.04,
+      duration: 1.75,
+      tickTimer: 0,
+      impactApplied: false,
+    });
+    stepSimulation(state1, 0.05);
+    expect(aleix.hp).toBeLessThan(aleixHpBefore);
+    expect(corsair.hp).toBeLessThan(corsairHpBefore);
+
+    // Level 2: tidal_wave pushes Team 0 ground units back
+    const state2 = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_2',
+      shuffle: false,
+    });
+    expect(state2.pveState?.kind).toBe('base_assault');
+    state2.players[0].cash = 10;
+    expect(playCard(state2, 0, 'aleix', 270, 520)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state2, 0.05);
+    }
+    const aleix2 = state2.units.find((u) => u.defId === 'aleix')!;
+    aleix2.x = 270;
+    aleix2.y = 420;
+    state2.hazards.push({
+      id: 'haz_test_tide',
+      ruleId: 'abyss_tidal_wave_2',
+      kind: 'tidal_wave',
+      shape: 'band',
+      phase: 'telegraph',
+      x: 270,
+      y: 420,
+      radius: 0,
+      width: 500,
+      height: 170,
+      remaining: 0.04,
+      duration: 2.0,
+      tickTimer: 0,
+      impactApplied: false,
+    });
+    stepSimulation(state2, 0.05);
+    expect(aleix2.knockbackVy).toBeGreaterThan(0);
+    expect(aleix2.knockbackTimer).toBeGreaterThan(0);
   });
 });

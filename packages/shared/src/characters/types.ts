@@ -121,6 +121,7 @@ export interface CharacterBehaviors {
   chargeMultiplier?: number;
   spawnOnDeath?: { id: string; count: number };
   slowEffect?: { factor: number; duration: number };
+  poisonOnHit?: { dps: number; duration: number };
   pounce?: {
     sprintMultiplier: number;
     leapRange: number;

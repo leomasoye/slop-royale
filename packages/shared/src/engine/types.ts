@@ -122,7 +122,10 @@ export interface ProjectileState {
     | 'goblin_spear'
     | 'dwarf_bolt'
     | 'boss_spike'
-    | 'boss_ballista';
+    | 'boss_ballista'
+    | 'desert_curse'
+    | 'pirate_cannonball'
+    | 'abyss_ray_bolt';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;

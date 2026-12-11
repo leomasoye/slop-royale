@@ -115,7 +115,9 @@ export function PveTabView({
     (chapterStars / Math.max(1, chapterMaxStars)) * 100
   );
   const isChapterUnlocked = chapterStages.some((s) => s.unlocked);
-  const isCrystalCavern = activeChapter?.id === 'crystal_cavern';
+  const activeAccent = activeChapter?.accentHex ?? '#22C55E';
+  const shortChapterTitle = (title: string) =>
+    title.includes('—') ? title.split('—')[1]!.trim() : title;
 
   const handleSelectChapter = (chapterId: string) => {
     audioEngine.playUiClick();
@@ -146,16 +148,15 @@ export function PveTabView({
         <AudioToggleButton />
       </div>
 
-      {/* Sélecteur de Monde (Switch Monde 1 / Monde 2) */}
+      {/* Sélecteur de Monde (Grille 2x2 avec embranchement Monde 3A / 3B) */}
       {chapters.length > 1 && (
         <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Sélection du monde PvE">
           {chapters.map((ch) => {
             const chStages = allStages.filter((s) => s.chapterId === ch.id);
             const chUnlocked = chStages.some((s) => s.unlocked);
             const chStars = chStages.reduce((acc, s) => acc + s.bestStars, 0);
-            const chMaxStars = chStages.length * 3;
+            const chMaxStars = Math.max(3, chStages.length * 3);
             const isSelected = ch.id === activeChapter?.id;
-            const isWorld2 = ch.id === 'crystal_cavern';
 
             return (
               <button
@@ -164,12 +165,19 @@ export function PveTabView({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleSelectChapter(ch.id)}
+                style={
+                  isSelected
+                    ? {
+                        borderColor: ch.accentHex,
+                        boxShadow: `0 0 14px ${ch.accentHex}44`,
+                        backgroundColor: `${ch.accentHex}1A`,
+                      }
+                    : undefined
+                }
                 className={[
                   'rounded-xl px-2.5 py-2 text-left transition-all cursor-pointer border relative overflow-hidden',
                   isSelected
-                    ? isWorld2
-                      ? 'bg-[#0B2136] border-[#38BDF8] shadow-[0_0_14px_rgba(56,189,248,0.28)]'
-                      : 'bg-[#0B291C] border-[#4ADE80] shadow-[0_0_14px_rgba(74,222,128,0.25)]'
+                    ? ''
                     : chUnlocked
                       ? 'royal-stone-bar border-[#785A28]/70 hover:border-[#C8AA6E]'
                       : 'bg-[#070E1C]/85 border-[#1E293B] opacity-85 hover:opacity-100',
@@ -180,7 +188,7 @@ export function PveTabView({
                     className="font-royal font-black text-[9.5px] uppercase tracking-wider"
                     style={{ color: ch.accentHex }}
                   >
-                    Monde {ch.order}
+                    {ch.worldLabel ?? `Monde ${ch.order}`}
                   </span>
                   {!chUnlocked ? (
                     <span className="text-[9.5px] font-bold text-[#94A3B8]">
@@ -193,7 +201,7 @@ export function PveTabView({
                   )}
                 </div>
                 <div className="font-royal font-black text-xs text-[#FAF0D7] truncate mt-0.5">
-                  {isWorld2 ? 'Caverne aux Cristaux' : 'Clairière des Gobelins'}
+                  {shortChapterTitle(ch.title)}
                 </div>
               </button>
             );
@@ -207,29 +215,25 @@ export function PveTabView({
           aria-hidden="true"
           className="absolute inset-0 opacity-20 pointer-events-none"
           style={{
-            background: isCrystalCavern
-              ? 'radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.45), transparent 60%)'
-              : 'radial-gradient(circle at 85% 20%, rgba(34, 197, 94, 0.45), transparent 60%)',
+            background: `radial-gradient(circle at 85% 20%, ${activeAccent}73, transparent 60%)`,
           }}
         />
         <div className="relative flex items-center justify-between gap-2 mb-2">
           <div>
             <span
-              className={[
-                'inline-block px-2 py-0.5 rounded font-royal font-bold text-[9.5px] uppercase tracking-wider mb-1 border',
-                isCrystalCavern
-                  ? 'bg-[#082032]/90 border-[#38BDF8]/60 text-[#BAE6FD]'
-                  : 'bg-[#052E16]/90 border-[#22C55E]/60 text-[#86EFAC]',
-              ].join(' ')}
+              className="inline-block px-2 py-0.5 rounded font-royal font-bold text-[9.5px] uppercase tracking-wider mb-1 border"
+              style={{
+                backgroundColor: `${activeAccent}22`,
+                borderColor: `${activeAccent}99`,
+                color: '#FAF0D7',
+              }}
             >
-              {isCrystalCavern
-                ? 'Chapitre II · Caverne Ouverte'
-                : 'Chapitre I · Arène PvE'}
+              {activeChapter?.worldLabel
+                ? `${activeChapter.worldLabel}${activeChapter.branchLabel ? ` · ${activeChapter.branchLabel}` : ''} · Arène PvE`
+                : 'Chapitre · Arène PvE'}
             </span>
             <h3 className="font-royal font-black text-sm text-[#FAF0D7] uppercase tracking-wide">
-              {isCrystalCavern
-                ? 'Caverne aux Cristaux'
-                : 'Clairière des Gobelins'}
+              {activeChapter ? shortChapterTitle(activeChapter.title) : 'Campagne'}
             </h3>
           </div>
           <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
@@ -242,21 +246,18 @@ export function PveTabView({
 
         <div className="h-2 rounded-full bg-[#060D1A] border border-[#785A28]/70 overflow-hidden">
           <div
-            className={
-              isCrystalCavern
-                ? 'h-full bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#FACC15] transition-all duration-250'
-                : 'h-full bg-gradient-to-r from-[#16A34A] via-[#22C55E] to-[#FACC15] transition-all duration-250'
-            }
-            style={{ width: `${progressPct}%` }}
+            className="h-full transition-all duration-250"
+            style={{
+              width: `${progressPct}%`,
+              background: `linear-gradient(90deg, ${activeAccent}, #FACC15)`,
+            }}
           />
         </div>
 
         {data && (
           <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#A09B8C]">
             <span>
-              {isCrystalCavern
-                ? `Sans pont ni rivière · ${chapterStages.length} niveaux · Niveaux de cartes actifs`
-                : 'Niveaux de cartes actifs (sans plafond)'}
+              {`${chapterStages.length} niveaux · Niveaux de cartes actifs`}
             </span>
             <span className="tabular-nums text-[#C8AA6E] font-semibold">
               Bonus répétition : {data.repeatRewardsRemainingToday}/
@@ -270,7 +271,9 @@ export function PveTabView({
         <div className="royal-crimson-banner rounded-xl px-3.5 py-2.5 text-xs text-[#FFE4E6] font-semibold flex items-center gap-2">
           <span>🔒</span>
           <span>
-            Vainquez Grog, Roi des Gobelins (Monde 1 · Niveau 5) pour débloquer la Caverne aux Cristaux.
+            {activeChapter.unlockRequiresStageId === 'crystal_cavern_7'
+              ? 'Vainquez Rockaror, Titan de Cristal (Monde 2 · Niveau 7) pour débloquer les 2 voies du Monde 3.'
+              : 'Vainquez Grog, Roi des Gobelins (Monde 1 · Niveau 5) pour débloquer la Caverne aux Cristaux.'}
           </span>
         </div>
       )}
@@ -295,6 +298,8 @@ export function PveTabView({
               const isSelected = stage.id === selectedStage?.id;
               const isBoss = stage.kind === 'boss_raid';
               const isAssault = stage.kind === 'base_assault';
+              const isSurvival = stage.kind === 'survival';
+              const isDoubleRelic = stage.kind === 'double_relic';
               const locked = !stage.unlocked;
 
               return (
@@ -335,7 +340,17 @@ export function PveTabView({
                                   : 'bg-[#1E3A5F] border-[#C8AA6E] text-[#FAF0D7]',
                         ].join(' ')}
                       >
-                        {locked ? '🔒' : isBoss ? '👑' : isAssault ? '⚔️' : stage.order}
+                        {locked
+                          ? '🔒'
+                          : isBoss
+                            ? '👑'
+                            : isDoubleRelic
+                              ? '🏛️'
+                              : isAssault
+                                ? '⚔️'
+                                : isSurvival
+                                  ? '⏳'
+                                  : stage.order}
                       </div>
 
                       <div className="min-w-0">
@@ -348,9 +363,19 @@ export function PveTabView({
                               Boss · {formatStageDuration(stage.timeLimitSec)}
                             </span>
                           )}
+                          {isDoubleRelic && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#78350F]/90 border border-[#FBBF24]/70 font-royal font-black text-[8.5px] uppercase text-[#FEF3C7] shrink-0">
+                              Reliques · {formatStageDuration(stage.timeLimitSec)}
+                            </span>
+                          )}
                           {isAssault && (
                             <span className="px-1.5 py-0.5 rounded bg-[#0C4A6E]/90 border border-[#38BDF8]/70 font-royal font-black text-[8.5px] uppercase text-[#E0F2FE] shrink-0">
                               Siège · {formatStageDuration(stage.timeLimitSec)}
+                            </span>
+                          )}
+                          {isSurvival && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#78350F]/90 border border-[#F59E0B]/70 font-royal font-black text-[8.5px] uppercase text-[#FEF3C7] shrink-0">
+                              Survie · {formatStageDuration(stage.timeLimitSec)}
                             </span>
                           )}
                         </div>
@@ -358,9 +383,13 @@ export function PveTabView({
                           <span>
                             {isBoss
                               ? 'Raid Boss multi-phases'
-                              : isAssault
-                                ? `Attaque · Détruire la base (${formatStageDuration(stage.timeLimitSec)})`
-                                : `Défense · ${stage.waves?.length ?? 0} vagues`}
+                              : isDoubleRelic
+                                ? `Double Relique (${formatStageDuration(stage.timeLimitSec)})`
+                                : isAssault
+                                  ? `Attaque · Détruire la base (${formatStageDuration(stage.timeLimitSec)})`
+                                  : isSurvival
+                                    ? `Survie · Tenir ${formatStageDuration(stage.timeLimitSec)}`
+                                    : `Défense · ${stage.waves?.length ?? 0} vagues`}
                           </span>
                           <span>•</span>
                           <span className="text-[#C8AA6E] tabular-nums">
@@ -415,7 +444,7 @@ export function PveTabView({
               {/* Ennemis rencontrés */}
               <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
                 <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
-                  {isCrystalCavern ? 'Forces de la Caverne' : 'Forces Gobelines'}
+                  Forces ennemies
                 </span>
                 <div className="flex items-center gap-2 flex-wrap">
                   {selectedStage.enemyPreviewIds.map((enemyId) => {
@@ -550,9 +579,13 @@ export function PveTabView({
                       ? 'Connexion à l’arène…'
                       : selectedStage.kind === 'boss_raid'
                         ? 'Affronter le Boss'
-                        : selectedStage.kind === 'base_assault'
-                          ? 'Lancer le Siège'
-                          : 'Défendre le Donjon'}
+                        : selectedStage.kind === 'double_relic'
+                          ? 'Briser les Obélisques'
+                          : selectedStage.kind === 'base_assault'
+                            ? 'Lancer le Siège'
+                            : selectedStage.kind === 'survival'
+                              ? 'Survivre à la Tempête'
+                              : 'Défendre le Donjon'}
               </button>
             </div>
           )}

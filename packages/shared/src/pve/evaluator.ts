@@ -181,6 +181,52 @@ export function computeStageStaticMetrics(stageId: string): PveStageStaticMetric
 
     spanSec = Math.max(1, stage.timeLimitSec);
     requiredDps = Math.round(ba.baseMaxHp / spanSec);
+  } else if (stage.kind === 'survival' && stage.survival) {
+    const phases = stage.survival.phases;
+    spanSec = Math.max(1, stage.timeLimitSec);
+    for (let i = 0; i < phases.length; i++) {
+      const p = phases[i]!;
+      const nextStart = phases[i + 1]?.startSec ?? spanSec;
+      const dur = Math.max(0, nextStart - p.startSec);
+      const ticks = Math.max(1, Math.floor(dur / Math.max(1, p.spawnIntervalSec)));
+      for (const s of p.spawns) {
+        const mult = s.statMultiplier ?? 1;
+        totalEnemyHp += effectiveUnitHp(s.defId, mult) * s.count * ticks;
+        totalDpsPool += effectiveUnitDps(s.defId, mult) * s.count * ticks;
+        totalEnemyCount += s.count * ticks;
+      }
+    }
+  } else if (stage.kind === 'double_relic' && stage.doubleRelic) {
+    const dr = stage.doubleRelic;
+    const mult = dr.relicStatMultiplier ?? 1;
+    const relicHp = effectiveUnitHp(dr.relicDefId, mult) * 2;
+    totalEnemyHp += relicHp;
+    totalDpsPool += effectiveUnitDps(dr.relicDefId, mult) * 2;
+    totalEnemyCount += 2;
+
+    const cycleLen = Math.max(1, dr.garrisonCycle.length);
+    const estCycles = Math.floor(
+      Math.max(0, stage.timeLimitSec - dr.initialSpawnDelaySec) /
+        Math.max(1, dr.spawnIntervalSec)
+    );
+    for (let i = 0; i < estCycles; i++) {
+      const entry = dr.garrisonCycle[i % cycleLen]!;
+      for (const s of entry.spawns) {
+        const sMult = s.statMultiplier ?? 1;
+        totalEnemyHp += effectiveUnitHp(s.defId, sMult) * s.count * 2;
+        totalDpsPool += effectiveUnitDps(s.defId, sMult) * s.count * 2;
+        totalEnemyCount += s.count * 2;
+      }
+    }
+    for (const s of dr.enragedBurstSpawns) {
+      const sMult = s.statMultiplier ?? 1;
+      totalEnemyHp += effectiveUnitHp(s.defId, sMult) * s.count;
+      totalDpsPool += effectiveUnitDps(s.defId, sMult) * s.count;
+      totalEnemyCount += s.count;
+    }
+
+    spanSec = Math.max(1, stage.timeLimitSec);
+    requiredDps = Math.round(relicHp / spanSec);
   }
 
   return {
@@ -218,7 +264,7 @@ function summarizeDominantFailure(
 ): string {
   if (losses.length === 0) return 'Aucune défaite';
 
-  if (kind === 'wave_defense') {
+  if (kind === 'wave_defense' || kind === 'survival') {
     const waveCounts = new Map<number, number>();
     for (const l of losses) {
       const w = l.fatalWave ?? 1;
@@ -233,7 +279,7 @@ function summarizeDominantFailure(
       }
     }
     const pct = Math.round((topCount / losses.length) * 100);
-    return `Vague ${topWave} (${pct}%)`;
+    return kind === 'survival' ? `Phase ${topWave} (${pct}%)` : `Vague ${topWave} (${pct}%)`;
   }
 
   const timeouts = losses.filter((l) => l.lossReason === 'timeout');
@@ -243,7 +289,7 @@ function summarizeDominantFailure(
     ((isTimeoutDominant ? timeouts.length : towerBreaks.length) / losses.length) * 100
   );
 
-  if (kind === 'boss_raid') {
+  if (kind === 'boss_raid' || kind === 'double_relic') {
     const avgBossLeft = Math.round(
       (losses.reduce((s, l) => s + (l.bossHpRatio ?? 0), 0) / losses.length) * 100
     );
@@ -251,8 +297,9 @@ function summarizeDominantFailure(
       Math.round(
         (losses.reduce((s, l) => s + (l.bossPhaseReached ?? 1), 0) / losses.length) * 10
       ) / 10;
+    const label = kind === 'double_relic' ? 'Reliques' : 'Boss';
     return isTimeoutDominant
-      ? `Timeout (${pct}%, Boss ~${avgBossLeft}% PV)`
+      ? `Timeout (${pct}%, ${label} ~${avgBossLeft}% PV)`
       : `Tour détruite (${pct}%, P${avgPhase})`;
   }
 
@@ -376,7 +423,7 @@ export function evaluatePveStage(
   let victoryMarginPct = 0;
   let victoryMarginLabel = '-';
   if (expWins.length > 0) {
-    if (stage.kind === 'wave_defense') {
+    if (stage.kind === 'wave_defense' || stage.kind === 'survival') {
       victoryMarginPct = round1(
         (expWins.reduce((s, r) => s + r.towerHpRatio, 0) / expWins.length) * 100
       );

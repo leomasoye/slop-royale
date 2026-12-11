@@ -71,8 +71,8 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     );
     expect(stagesRes?.status).toBe(200);
     const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
-    expect(stagesBody.chapters).toHaveLength(2);
-    expect(stagesBody.stages).toHaveLength(12);
+    expect(stagesBody.chapters).toHaveLength(4);
+    expect(stagesBody.stages).toHaveLength(16);
     expect(stagesBody.stages[0]?.unlocked).toBe(true);
     expect(stagesBody.stages[1]?.unlocked).toBe(false);
     const world2Stage1 = stagesBody.stages.find((s) => s.id === 'crystal_cavern_1');

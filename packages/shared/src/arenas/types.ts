@@ -5,7 +5,9 @@ export type ArenaId =
   | 'frost_citadel'
   | 'arcane_spire'
   | 'goblin_glade'
-  | 'crystal_cavern';
+  | 'crystal_cavern'
+  | 'desert_ruins'
+  | 'abyss_archipelago';
 
 export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'none';
 
@@ -17,7 +19,10 @@ export type ArenaHazardKind =
   | 'frost_storm'
   | 'arcane_lightning'
   | 'boss_slam'
-  | 'rock_rain';
+  | 'rock_rain'
+  | 'sandstorm'
+  | 'cannon_barrage'
+  | 'tidal_wave';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 
@@ -53,6 +58,8 @@ export interface ArenaHazardRule {
   slowDuration?: number;
   targetLayer: 'all' | 'ground';
   affectsTowers?: boolean;
+  affectsTeam?: 0 | 1 | 'all';
+  knockbackY?: number;
 }
 
 export interface ArenaHazardState {

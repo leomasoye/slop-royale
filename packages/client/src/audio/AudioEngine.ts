@@ -1092,7 +1092,7 @@ class SlopAudioEngine {
         gain: 0.11,
         pan,
       });
-    } else if (style === 'dwarf_bolt') {
+    } else if (style === 'dwarf_bolt' || style === 'abyss_ray_bolt') {
       this.playNoiseBurst({
         noise: 'white',
         filterType: 'bandpass',
@@ -1110,7 +1110,7 @@ class SlopAudioEngine {
         gain: 0.04,
         pan,
       });
-    } else if (style === 'tower_shell') {
+    } else if (style === 'tower_shell' || style === 'pirate_cannonball') {
       this.playThump({
         freqStart: jitter(155, 0.06),
         freqEnd: 54,
@@ -1125,6 +1125,17 @@ class SlopAudioEngine {
         freqEnd: 160,
         duration: 0.09,
         gain: 0.09,
+        pan,
+      });
+    } else if (style === 'desert_curse') {
+      this.playNoiseBurst({
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: jitter(900, 0.08),
+        freqEnd: 420,
+        q: 2.0,
+        duration: 0.12,
+        gain: 0.07,
         pan,
       });
     } else {
@@ -2217,6 +2228,44 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'sandstorm': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: jitter(900, 0.1),
+          freqEnd: 460,
+          q: 1.2,
+          duration: 0.3,
+          gain: 0.07,
+          pan,
+        });
+        break;
+      }
+      case 'cannon_barrage': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(1800, 0.08),
+          freqEnd: 380,
+          q: 1.8,
+          duration: 0.24,
+          gain: 0.075,
+          pan,
+        });
+        break;
+      }
+      case 'tidal_wave': {
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: 680,
+          freqEnd: 240,
+          duration: 0.36,
+          gain: 0.09,
+          pan,
+        });
+        break;
+      }
     }
   }
 
@@ -2343,6 +2392,60 @@ class SlopAudioEngine {
           freqEnd: 140,
           duration: 0.22,
           gain: 0.14,
+          pan,
+        });
+        this.vibrate(16);
+        break;
+      }
+      case 'sandstorm': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: jitter(1250, 0.08),
+          freqEnd: 420,
+          q: 1.1,
+          duration: 0.34,
+          gain: 0.11,
+          pan,
+        });
+        this.vibrate(10);
+        break;
+      }
+      case 'cannon_barrage': {
+        this.playThump({
+          freqStart: jitter(150, 0.06),
+          freqEnd: 34,
+          duration: 0.3,
+          gain: 0.22,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: 950,
+          freqEnd: 110,
+          duration: 0.28,
+          gain: 0.17,
+          pan,
+        });
+        this.vibrate(22);
+        break;
+      }
+      case 'tidal_wave': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'lowpass',
+          freqStart: 1400,
+          freqEnd: 220,
+          duration: 0.42,
+          gain: 0.15,
+          pan,
+        });
+        this.playThump({
+          freqStart: 110,
+          freqEnd: 44,
+          duration: 0.24,
+          gain: 0.13,
           pan,
         });
         this.vibrate(16);

@@ -162,11 +162,181 @@ export function stepBaseAssaultDirector(state: GameState, dt: number): void {
   pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
 }
 
+export function stepSurvivalDirector(state: GameState, dt: number): void {
+  const pve = state.pveState;
+  if (!pve || pve.kind !== 'survival') return;
+
+  if (pve.waveBannerTimer > 0) {
+    pve.waveBannerTimer = Math.max(0, pve.waveBannerTimer - dt);
+    if (pve.waveBannerTimer === 0) {
+      pve.waveBannerTitle = null;
+    }
+  }
+
+  const stage = getPveStageDef(pve.stageId);
+  const phases = stage?.survival?.phases ?? [];
+  if (phases.length === 0) return;
+
+  const elapsed = Math.max(0, (stage?.timeLimitSec ?? 90) - state.timeRemaining);
+  let activeIdx = 0;
+  for (let i = 0; i < phases.length; i++) {
+    if (elapsed >= phases[i]!.startSec) {
+      activeIdx = i;
+    }
+  }
+  const activePhase = phases[activeIdx]!;
+  if (activeIdx + 1 > pve.currentWave) {
+    pve.currentWave = activeIdx + 1;
+    if (activePhase.bannerTitle) {
+      pve.waveBannerTitle = activePhase.bannerTitle;
+      pve.waveBannerTimer = 2.6;
+      pushFx(state, { type: 'wave_banner', x: 270, y: 260, team: 1 });
+    }
+  }
+
+  pve.nextWaveCountdown = Math.max(0, pve.nextWaveCountdown - dt);
+  if (pve.nextWaveCountdown <= 0) {
+    pve.nextWaveCountdown = Math.max(2, activePhase.spawnIntervalSec);
+    for (const s of activePhase.spawns) {
+      pve.activeSpawnGroups.push({
+        defId: s.defId,
+        lane: s.lane,
+        remaining: s.count,
+        intervalSec: Math.max(0.25, s.intervalSec),
+        timer: 0,
+        statMultiplier: s.statMultiplier ?? 1,
+        laneToggle: 0,
+      });
+    }
+  }
+
+  const stillActive = [];
+  for (const group of pve.activeSpawnGroups) {
+    group.timer -= dt;
+    while (group.remaining > 0 && group.timer <= 0) {
+      const x = resolveLaneX(state, group.lane, group.laneToggle);
+      const y = 92 + nextHazardRandom(state) * 32;
+      spawnPveUnit(state, group.defId, x, y, group.statMultiplier, false);
+      group.remaining -= 1;
+      group.laneToggle += 1;
+      group.timer += group.intervalSec;
+    }
+    if (group.remaining > 0) {
+      stillActive.push(group);
+    }
+  }
+  pve.activeSpawnGroups = stillActive;
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
+export function stepDoubleRelicDirector(state: GameState, dt: number): void {
+  const pve = state.pveState;
+  if (!pve || pve.kind !== 'double_relic') return;
+
+  if (pve.waveBannerTimer > 0) {
+    pve.waveBannerTimer = Math.max(0, pve.waveBannerTimer - dt);
+    if (pve.waveBannerTimer === 0) {
+      pve.waveBannerTitle = null;
+    }
+  }
+
+  const stage = getPveStageDef(pve.stageId);
+  const cfg = stage?.doubleRelic;
+  if (!cfg) return;
+
+  const aliveRelics = state.units.filter((u) => u.team === 1 && u.isBoss && u.hp > 0);
+  pve.bossHp = aliveRelics.reduce((sum, u) => sum + u.hp, 0);
+  pve.bossUnitId = aliveRelics[0]?.id ?? null;
+
+  if (!pve.bossPhaseTriggered[0] && aliveRelics.length === 1) {
+    pve.bossPhaseTriggered[0] = true;
+    pve.bossPhase = 2;
+    pve.waveBannerTitle = cfg.enragedBannerTitle;
+    pve.waveBannerTimer = 2.8;
+    const survivor = aliveRelics[0]!;
+    pushFx(state, {
+      type: 'boss_roar',
+      x: survivor.x,
+      y: survivor.y,
+      team: 1,
+      radius: 130,
+      color: '#f59e0b',
+    });
+    for (const s of cfg.enragedBurstSpawns) {
+      pve.activeSpawnGroups.push({
+        defId: s.defId,
+        lane: survivor.x < 270 ? 'left' : 'right',
+        remaining: s.count,
+        intervalSec: Math.max(0.25, s.intervalSec),
+        timer: 0,
+        statMultiplier: s.statMultiplier ?? 1,
+        laneToggle: 0,
+      });
+    }
+  }
+
+  if (aliveRelics.length > 0 && cfg.garrisonCycle.length > 0) {
+    pve.nextWaveCountdown = Math.max(0, pve.nextWaveCountdown - dt);
+    if (pve.nextWaveCountdown <= 0) {
+      const cycleEntry =
+        cfg.garrisonCycle[pve.nextWaveIndex % cfg.garrisonCycle.length]!;
+      pve.nextWaveIndex += 1;
+      pve.currentWave = pve.nextWaveIndex;
+      pve.nextWaveCountdown =
+        aliveRelics.length === 1 ? cfg.enragedSpawnIntervalSec : cfg.spawnIntervalSec;
+      for (const relic of aliveRelics) {
+        const lane = relic.x < 270 ? 'left' : 'right';
+        for (const s of cycleEntry.spawns) {
+          pve.activeSpawnGroups.push({
+            defId: s.defId,
+            lane,
+            remaining: s.count,
+            intervalSec: Math.max(0.25, s.intervalSec),
+            timer: 0,
+            statMultiplier: s.statMultiplier ?? 1,
+            laneToggle: 0,
+          });
+        }
+      }
+    }
+  }
+
+  const stillActive = [];
+  for (const group of pve.activeSpawnGroups) {
+    group.timer -= dt;
+    while (group.remaining > 0 && group.timer <= 0) {
+      const baseX = group.lane === 'left' ? cfg.leftX : cfg.rightX;
+      const x = Math.max(
+        48,
+        Math.min(492, baseX + (nextHazardRandom(state) - 0.5) * 44)
+      );
+      const y = cfg.y + 30 + nextHazardRandom(state) * 24;
+      spawnPveUnit(state, group.defId, x, y, group.statMultiplier, false);
+      group.remaining -= 1;
+      group.laneToggle += 1;
+      group.timer += group.intervalSec;
+    }
+    if (group.remaining > 0) {
+      stillActive.push(group);
+    }
+  }
+  pve.activeSpawnGroups = stillActive;
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
 export function stepWaveDirector(state: GameState, dt: number): void {
   const pve = state.pveState;
   if (!pve) return;
   if (pve.kind === 'base_assault') {
     stepBaseAssaultDirector(state, dt);
+    return;
+  }
+  if (pve.kind === 'survival') {
+    stepSurvivalDirector(state, dt);
+    return;
+  }
+  if (pve.kind === 'double_relic') {
+    stepDoubleRelicDirector(state, dt);
     return;
   }
   if (pve.kind !== 'wave_defense') return;

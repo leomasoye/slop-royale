@@ -248,7 +248,7 @@ export class ArenaRenderer {
     ].filter((u): u is string => Boolean(u));
 
     const unitDefs =
-      this.arenaId === 'goblin_glade' || this.arenaId === 'crystal_cavern'
+      !this.arenaDef.selectableInVersus && !this.arenaDef.isTraining
         ? [...getAllCharacters(), ...getPveEnemyDefs()]
         : getAllCharacters();
     const unitUrls = unitDefs.flatMap((c) =>
@@ -2189,6 +2189,9 @@ export class ArenaRenderer {
         arcane_lightning: { main: 0xa855f7, accent: 0x0ac8b9 },
         boss_slam: { main: 0xef4444, accent: 0xfacc15 },
         rock_rain: { main: 0x78716c, accent: 0xf59e0b },
+        sandstorm: { main: 0xd97706, accent: 0xfde68a },
+        cannon_barrage: { main: 0xef4444, accent: 0xf59e0b },
+        tidal_wave: { main: 0x0284c7, accent: 0x67e8f9 },
       } as const;
       const palette = colorMap[h.kind];
 
@@ -2251,6 +2254,15 @@ export class ArenaRenderer {
                 fallY + rockR * 0.32,
               ])
               .fill({ color: 0x38bdf8, alpha: 0.88 });
+          } else if (h.kind === 'cannon_barrage') {
+            const fallY = h.y - (1 - progress) * 230;
+            const ballR = 8 + progress * 6;
+            this.hazardsLayer
+              .circle(h.x, fallY, ballR)
+              .fill({ color: 0x1e293b, alpha: 0.96 })
+              .stroke({ color: INK, width: 2.5, alpha: 0.95 })
+              .circle(h.x - ballR * 0.28, fallY - ballR * 0.28, ballR * 0.35)
+              .fill({ color: 0xf97316, alpha: 0.85 });
           }
         } else {
           const left = h.x - h.width * 0.5;
@@ -2279,15 +2291,16 @@ export class ArenaRenderer {
             .circle(h.x, h.y, h.radius)
             .stroke({ color: palette.accent, width: 2.2, alpha: 0.88 * fade });
 
-          if (h.kind === 'frost_storm') {
+          if (h.kind === 'frost_storm' || h.kind === 'sandstorm') {
+            const speckColor = h.kind === 'sandstorm' ? 0xfef08a : 0xffffff;
             for (let k = 0; k < 10; k++) {
-              const a = envTime * 2.8 + (Math.PI * 2 * k) / 10;
+              const a = envTime * (h.kind === 'sandstorm' ? 3.8 : 2.8) + (Math.PI * 2 * k) / 10;
               const dist = h.radius * (0.32 + (k % 3) * 0.22);
               const fx = h.x + Math.cos(a) * dist;
               const fy = h.y + Math.sin(a) * dist;
               this.hazardsLayer
-                .circle(fx, fy, 2.5)
-                .fill({ color: 0xffffff, alpha: 0.85 * fade });
+                .circle(fx, fy, h.kind === 'sandstorm' ? 3.0 : 2.5)
+                .fill({ color: speckColor, alpha: 0.85 * fade });
             }
           }
         } else {

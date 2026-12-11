@@ -1965,8 +1965,10 @@ export function stepTrainingBotForTeam(
 
   const pveAware = options?.pveAware ?? true;
   const mirrored = toDisplayState(state, 1);
-  if (state.pveState?.kind === 'boss_raid') {
-    const boss = mirrored.units.find((u) => u.isBoss && u.team === 0 && u.hp > 0);
+  if (state.pveState?.kind === 'boss_raid' || state.pveState?.kind === 'double_relic') {
+    const relics = mirrored.units.filter((u) => u.isBoss && u.team === 0 && u.hp > 0);
+    relics.sort((a, b) => b.y - a.y);
+    const boss = relics[0];
     if (boss) {
       mirrored.towers[0] = {
         ...mirrored.towers[0],
@@ -1982,7 +1984,10 @@ export function stepTrainingBotForTeam(
         maxHp: 99999,
       };
     }
-  } else if (state.pveState?.kind === 'wave_defense') {
+  } else if (
+    state.pveState?.kind === 'wave_defense' ||
+    state.pveState?.kind === 'survival'
+  ) {
     mirrored.towers[0] = {
       ...mirrored.towers[0],
       hp: 99999,
@@ -1995,7 +2000,11 @@ export function stepTrainingBotForTeam(
     activateUltimate: (defId) => activateUltimate(state, 0, defId),
   };
   try {
-    if (pveAware && state.pveState?.kind === 'wave_defense') {
+    if (
+      pveAware &&
+      (state.pveState?.kind === 'wave_defense' ||
+        state.pveState?.kind === 'survival')
+    ) {
       stepPveWaveDefense(mirrored, bot, dt, difficulty);
     } else {
       stepTrainingBot(mirrored, bot, dt, difficulty);

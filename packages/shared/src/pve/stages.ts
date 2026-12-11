@@ -7,6 +7,7 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
   {
     id: 'goblin_glade',
     order: 1,
+    worldLabel: 'Monde 1',
     title: 'Chapitre I — Clairière des Gobelins',
     subtitle: 'Repoussez les tribus vertes et terrassez leur roi Grog',
     arenaId: 'goblin_glade',
@@ -16,6 +17,7 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
   {
     id: 'crystal_cavern',
     order: 2,
+    worldLabel: 'Monde 2',
     title: 'Chapitre II — Caverne aux Cristaux',
     subtitle:
       'Brisez les lignes naines, les golems explosifs et terrassez le colosse Rockaror',
@@ -23,6 +25,32 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     accentHex: '#38BDF8',
     unlockRequiresStageId: 'goblin_glade_5',
     plannedStageCount: 7,
+  },
+  {
+    id: 'desert_ruins',
+    order: 3,
+    worldLabel: 'Monde 3A',
+    branchLabel: 'Voie A',
+    title: 'Chapitre III-A — Désert des Ruines',
+    subtitle:
+      'Survivez aux tempêtes de sable et brisez les obélisques maudits des dunes',
+    arenaId: 'desert_ruins',
+    accentHex: '#F59E0B',
+    unlockRequiresStageId: 'crystal_cavern_7',
+    plannedStageCount: 2,
+  },
+  {
+    id: 'abyss_archipelago',
+    order: 4,
+    worldLabel: 'Monde 3B',
+    branchLabel: 'Voie B',
+    title: 'Chapitre III-B — Archipel des Abysses',
+    subtitle:
+      'Affrontez la flotte squelette, les raies aériennes et la marée du Galion Noir',
+    arenaId: 'abyss_archipelago',
+    accentHex: '#06B6D4',
+    unlockRequiresStageId: 'crystal_cavern_7',
+    plannedStageCount: 2,
   },
 ] as const;
 
@@ -992,6 +1020,345 @@ export const PVE_STAGES: readonly PveStageDef[] = [
       xp: 68,
     },
   },
+  {
+    id: 'desert_ruins_1',
+    chapterId: 'desert_ruins',
+    order: 1,
+    title: '1. Tempête des Sables',
+    description:
+      'Mode Survie (1 min 30) : tenez bon face aux nuées de scarabées, scorpions venimeux et momies tout en évitant les tourbillons de sable qui ralentissent vos troupes.',
+    kind: 'survival',
+    arenaId: 'desert_ruins',
+    timeLimitSec: 90,
+    recommendedLevel: 9,
+    enemyPreviewIds: ['sand_scarab', 'dune_scorpion', 'sand_mummy'],
+    hazards: [
+      {
+        id: 'desert_sandstorm_1',
+        kind: 'sandstorm',
+        shape: 'circle',
+        initialDelay: 6,
+        interval: 10,
+        intervalMin: 6.5,
+        rampDuration: 75,
+        telegraphDuration: 1.6,
+        activeDuration: 4.5,
+        radius: 76,
+        impactDamage: 35,
+        dps: 14,
+        tickInterval: 0.5,
+        slowFactor: 0.55,
+        slowDuration: 0.7,
+        targetLayer: 'ground',
+        affectsTeam: 0,
+      },
+    ],
+    survival: {
+      phases: [
+        {
+          startSec: 0,
+          bannerTitle: 'SURVIE · AVANT-GARDE DES DUNES !',
+          spawnIntervalSec: 7.5,
+          spawns: [
+            { defId: 'sand_scarab', lane: 'center', count: 4, intervalSec: 0.65, statMultiplier: 1.05 },
+            { defId: 'dune_scorpion', lane: 'center', count: 1, intervalSec: 1.0, statMultiplier: 1.05 },
+          ],
+        },
+        {
+          startSec: 22,
+          bannerTitle: 'ESSAIM & VENIN DU DÉSERT !',
+          spawnIntervalSec: 7.0,
+          spawns: [
+            { defId: 'sand_scarab', lane: 'center', count: 5, intervalSec: 0.6, statMultiplier: 1.1 },
+            { defId: 'dune_scorpion', lane: 'center', count: 2, intervalSec: 1.3, statMultiplier: 1.1 },
+          ],
+        },
+        {
+          startSec: 45,
+          bannerTitle: 'LES MOMIES S’ÉVEILLENT !',
+          spawnIntervalSec: 8.5,
+          spawns: [
+            { defId: 'sand_mummy', lane: 'center', count: 1, intervalSec: 1.0, statMultiplier: 1.14 },
+            { defId: 'dune_scorpion', lane: 'center', count: 2, intervalSec: 1.2, statMultiplier: 1.14 },
+            { defId: 'sand_scarab', lane: 'center', count: 4, intervalSec: 0.6, statMultiplier: 1.14 },
+          ],
+        },
+        {
+          startSec: 68,
+          bannerTitle: 'TEMPÊTE FINALE · TENEZ BON !',
+          spawnIntervalSec: 6.5,
+          spawns: [
+            { defId: 'sand_mummy', lane: 'center', count: 1, intervalSec: 1.0, statMultiplier: 1.18 },
+            { defId: 'dune_scorpion', lane: 'center', count: 2, intervalSec: 1.1, statMultiplier: 1.18 },
+            { defId: 'sand_scarab', lane: 'center', count: 6, intervalSec: 0.55, statMultiplier: 1.18 },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 920,
+      transcendentCrystals: 30,
+      xp: 450,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 130,
+      xp: 72,
+    },
+  },
+  {
+    id: 'desert_ruins_2',
+    chapterId: 'desert_ruins',
+    order: 2,
+    title: '2. Les Obélisques Maudits',
+    description:
+      'Double Relique (2 min 30) : détruisez les deux Obélisques Maudits qui défendent les flancs du désert. Lorsque le premier tombe, le second entre en fureur !',
+    kind: 'double_relic',
+    arenaId: 'desert_ruins',
+    timeLimitSec: 150,
+    recommendedLevel: 10,
+    enemyPreviewIds: ['desert_obelisk', 'sand_mummy', 'dune_scorpion', 'sand_scarab'],
+    hazards: [
+      {
+        id: 'desert_sandstorm_2',
+        kind: 'sandstorm',
+        shape: 'circle',
+        initialDelay: 9,
+        interval: 13,
+        telegraphDuration: 1.6,
+        activeDuration: 4.0,
+        radius: 72,
+        impactDamage: 30,
+        dps: 12,
+        tickInterval: 0.5,
+        slowFactor: 0.6,
+        slowDuration: 0.7,
+        targetLayer: 'ground',
+        affectsTeam: 0,
+      },
+    ],
+    doubleRelic: {
+      relicName: 'Obélisques Maudits',
+      relicDefId: 'desert_obelisk',
+      relicStatMultiplier: 1.05,
+      leftX: 132,
+      rightX: 408,
+      y: 170,
+      initialSpawnDelaySec: 3.5,
+      spawnIntervalSec: 14.0,
+      enragedSpawnIntervalSec: 9.2,
+      garrisonCycle: [
+        {
+          spawns: [
+            { defId: 'sand_scarab', lane: 'center', count: 3, intervalSec: 0.7, statMultiplier: 1.05 },
+            { defId: 'dune_scorpion', lane: 'center', count: 1, intervalSec: 1.0, statMultiplier: 1.05 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'sand_mummy', lane: 'center', count: 1, intervalSec: 1.0, statMultiplier: 1.05 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'dune_scorpion', lane: 'center', count: 1, intervalSec: 1.1, statMultiplier: 1.08 },
+            { defId: 'sand_scarab', lane: 'center', count: 3, intervalSec: 0.65, statMultiplier: 1.08 },
+          ],
+        },
+      ],
+      enragedBannerTitle: 'LE DERNIER OBÉLISQUE SE DÉCHAÎNE !',
+      enragedBurstSpawns: [
+        { defId: 'sand_mummy', lane: 'center', count: 1, intervalSec: 0.8, statMultiplier: 1.1 },
+        { defId: 'dune_scorpion', lane: 'center', count: 1, intervalSec: 0.9, statMultiplier: 1.1 },
+        { defId: 'sand_scarab', lane: 'center', count: 3, intervalSec: 0.55, statMultiplier: 1.1 },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 1080,
+      transcendentCrystals: 36,
+      xp: 520,
+      chestTier: 'obsidian',
+    },
+    repeatRewards: {
+      royalGold: 150,
+      xp: 84,
+    },
+  },
+  {
+    id: 'abyss_archipelago_1',
+    chapterId: 'abyss_archipelago',
+    order: 1,
+    title: '1. Pluie de Boulets',
+    description:
+      'Défendez vos pontons contre les Corsaires Squelettes, Canonniers de zone et Raies aériennes pendant qu’un galion bombarde l’arène — ses boulets blessent aussi les ennemis !',
+    kind: 'wave_defense',
+    arenaId: 'abyss_archipelago',
+    timeLimitSec: 0,
+    recommendedLevel: 9,
+    enemyPreviewIds: ['skeleton_corsair', 'pirate_cannoneer', 'abyss_ray'],
+    hazards: [
+      {
+        id: 'abyss_cannon_barrage_1',
+        kind: 'cannon_barrage',
+        shape: 'circle',
+        initialDelay: 6.5,
+        interval: 9.0,
+        intervalMin: 6.5,
+        rampDuration: 75,
+        telegraphDuration: 1.85,
+        activeDuration: 0.4,
+        radius: 62,
+        impactDamage: 165,
+        dps: 0,
+        tickInterval: 0.5,
+        slowFactor: 0.8,
+        slowDuration: 0.5,
+        targetLayer: 'all',
+        affectsTeam: 'all',
+      },
+    ],
+    waves: [
+      {
+        title: 'Vague 1 · Abordage Squelette',
+        delaySec: 3,
+        spawns: [
+          { defId: 'skeleton_corsair', lane: 'both', count: 3, intervalSec: 1.3, statMultiplier: 0.92 },
+          { defId: 'abyss_ray', lane: 'right', count: 1, intervalSec: 1.5, statMultiplier: 0.92 },
+        ],
+      },
+      {
+        title: 'Vague 2 · Salve des Canonniers',
+        delaySec: 23,
+        spawns: [
+          { defId: 'skeleton_corsair', lane: 'both', count: 3, intervalSec: 1.2, statMultiplier: 0.96 },
+          { defId: 'pirate_cannoneer', lane: 'both', count: 2, intervalSec: 1.8, statMultiplier: 0.96 },
+          { defId: 'abyss_ray', lane: 'left', count: 1, intervalSec: 1.5, statMultiplier: 0.96 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Escadrille des Abysses',
+        delaySec: 46,
+        spawns: [
+          { defId: 'abyss_ray', lane: 'both', count: 3, intervalSec: 1.4, statMultiplier: 1.0 },
+          { defId: 'pirate_cannoneer', lane: 'both', count: 2, intervalSec: 1.7, statMultiplier: 1.0 },
+          { defId: 'skeleton_corsair', lane: 'both', count: 4, intervalSec: 1.1, statMultiplier: 1.0 },
+        ],
+      },
+      {
+        title: 'Vague 4 · Assaut du Chenal',
+        delaySec: 70,
+        spawns: [
+          { defId: 'skeleton_corsair', lane: 'both', count: 5, intervalSec: 1.0, statMultiplier: 1.04 },
+          { defId: 'pirate_cannoneer', lane: 'both', count: 2, intervalSec: 1.6, statMultiplier: 1.04 },
+          { defId: 'abyss_ray', lane: 'both', count: 3, intervalSec: 1.3, statMultiplier: 1.04 },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 920,
+      transcendentCrystals: 30,
+      xp: 450,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 130,
+      xp: 72,
+    },
+  },
+  {
+    id: 'abyss_archipelago_2',
+    chapterId: 'abyss_archipelago',
+    order: 2,
+    title: '2. La Proue du Galion Noir',
+    description:
+      'Assiégez le Galion Noir en moins de 2 min 30 ! Survivez aux vagues de marée qui repoussent vos troupes au sol et percez la défense aérienne des Raies des Abysses.',
+    kind: 'base_assault',
+    arenaId: 'abyss_archipelago',
+    timeLimitSec: 150,
+    recommendedLevel: 10,
+    enemyPreviewIds: ['skeleton_corsair', 'pirate_cannoneer', 'abyss_ray'],
+    hazards: [
+      {
+        id: 'abyss_tidal_wave_2',
+        kind: 'tidal_wave',
+        shape: 'band',
+        initialDelay: 18,
+        interval: 25,
+        telegraphDuration: 2.0,
+        activeDuration: 0.65,
+        bandWidth: 500,
+        bandHeight: 170,
+        bandSideXs: [270],
+        impactDamage: 65,
+        dps: 0,
+        tickInterval: 0.5,
+        slowFactor: 0.72,
+        slowDuration: 1.0,
+        knockbackY: 85,
+        targetLayer: 'ground',
+        affectsTeam: 0,
+      },
+    ],
+    baseAssault: {
+      baseName: 'Galion Noir',
+      baseMaxHp: 10800,
+      baseDamage: 148,
+      baseRange: 235,
+      baseAttackInterval: 0.95,
+      initialSpawnDelaySec: 4.0,
+      spawnIntervalSec: 11.5,
+      garrisonCycle: [
+        {
+          spawns: [
+            { defId: 'skeleton_corsair', lane: 'both', count: 2, intervalSec: 1.2, statMultiplier: 1.12 },
+            { defId: 'abyss_ray', lane: 'left', count: 1, intervalSec: 1.4, statMultiplier: 1.12 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'pirate_cannoneer', lane: 'right', count: 1, intervalSec: 1.4, statMultiplier: 1.14 },
+            { defId: 'skeleton_corsair', lane: 'left', count: 2, intervalSec: 1.1, statMultiplier: 1.14 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'abyss_ray', lane: 'both', count: 2, intervalSec: 1.3, statMultiplier: 1.16 },
+            { defId: 'pirate_cannoneer', lane: 'left', count: 1, intervalSec: 1.4, statMultiplier: 1.16 },
+          ],
+        },
+      ],
+      defenseWaves: [
+        {
+          hpThresholdRatio: 0.65,
+          bannerTitle: 'LE GALION NOIR SONNE LE BRANLE-BAS !',
+          spawns: [
+            { defId: 'skeleton_corsair', lane: 'both', count: 3, intervalSec: 1.0, statMultiplier: 1.16 },
+            { defId: 'pirate_cannoneer', lane: 'both', count: 2, intervalSec: 1.3, statMultiplier: 1.16 },
+            { defId: 'abyss_ray', lane: 'center', count: 2, intervalSec: 1.2, statMultiplier: 1.16 },
+          ],
+        },
+        {
+          hpThresholdRatio: 0.3,
+          bannerTitle: 'DERNIÈRE BORDÉE DU GALION NOIR !',
+          spawns: [
+            { defId: 'skeleton_corsair', lane: 'both', count: 3, intervalSec: 0.9, statMultiplier: 1.2 },
+            { defId: 'pirate_cannoneer', lane: 'both', count: 2, intervalSec: 1.2, statMultiplier: 1.2 },
+            { defId: 'abyss_ray', lane: 'both', count: 2, intervalSec: 1.1, statMultiplier: 1.2 },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 1080,
+      transcendentCrystals: 36,
+      xp: 520,
+      chestTier: 'obsidian',
+    },
+    repeatRewards: {
+      royalGold: 150,
+      xp: 84,
+    },
+  },
 ] as const;
 
 export function getPveChapterDef(chapterId: string): PveChapterDef | undefined {
@@ -1032,7 +1399,11 @@ export function isPveStageUnlocked(
 
 export function computePveStars(stage: PveStageDef, state: GameState): number {
   if (state.winner !== 0) return 0;
-  if (stage.kind === 'boss_raid' || stage.kind === 'base_assault') {
+  if (
+    stage.kind === 'boss_raid' ||
+    stage.kind === 'base_assault' ||
+    stage.kind === 'double_relic'
+  ) {
     const limit = Math.max(1, stage.timeLimitSec);
     const ratio = state.timeRemaining / limit;
     if (ratio >= 0.45) return 3;

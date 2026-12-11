@@ -235,7 +235,7 @@ export function createInitialGameState(
     arenaMode === 'training'
       ? { ...createTower(0, 1, 0), range: 0 }
       : pveStage
-        ? pveStage.kind === 'base_assault'
+        ? pveStage.kind === 'base_assault' || pveStage.kind === 'double_relic'
           ? createTower(
               0,
               options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
@@ -280,7 +280,10 @@ export function createInitialGameState(
         kind: pveStage.kind,
         title: pveStage.title,
         currentWave: 0,
-        totalWaves: pveStage.waves?.length ?? 0,
+        totalWaves:
+          pveStage.kind === 'survival'
+            ? (pveStage.survival?.phases.length ?? 4)
+            : (pveStage.waves?.length ?? 0),
         allWavesSpawned: pveStage.kind === 'boss_raid',
         enemiesRemaining:
           pveStage.kind === 'wave_defense'
@@ -288,21 +291,27 @@ export function createInitialGameState(
                 (acc, w) => acc + w.spawns.reduce((sAcc, s) => sAcc + s.count, 0),
                 0
               )
-            : pveStage.kind === 'base_assault'
+            : pveStage.kind === 'base_assault' || pveStage.kind === 'survival'
               ? 0
-              : 1,
+              : pveStage.kind === 'double_relic'
+                ? 2
+                : 1,
         waveBannerTitle:
           pveStage.kind === 'boss_raid'
             ? (pveStage.boss?.name ?? pveStage.title)
             : pveStage.kind === 'base_assault'
               ? (pveStage.baseAssault?.baseName ?? pveStage.title)
-              : pveStage.title,
+              : pveStage.kind === 'double_relic'
+                ? (pveStage.doubleRelic?.relicName ?? pveStage.title)
+                : pveStage.title,
         waveBannerTimer: 2.6,
         bossUnitId: null,
         bossName:
           pveStage.kind === 'base_assault'
             ? (pveStage.baseAssault?.baseName ?? null)
-            : (pveStage.boss?.name ?? null),
+            : pveStage.kind === 'double_relic'
+              ? (pveStage.doubleRelic?.relicName ?? null)
+              : (pveStage.boss?.name ?? null),
         bossHp:
           pveStage.kind === 'base_assault' && pveStage.baseAssault
             ? pveStage.baseAssault.baseMaxHp
@@ -315,7 +324,9 @@ export function createInitialGameState(
         bossTotalPhases:
           pveStage.kind === 'boss_raid' && pveStage.boss
             ? pveStage.boss.phases.length + 1
-            : 3,
+            : pveStage.kind === 'double_relic'
+              ? 2
+              : 3,
         timeLimitSec: pveStage.timeLimitSec,
         nextWaveIndex: 0,
         nextWaveCountdown:
@@ -323,7 +334,11 @@ export function createInitialGameState(
             ? (pveStage.waves?.[0]?.delaySec ?? 3)
             : pveStage.kind === 'base_assault'
               ? (pveStage.baseAssault?.initialSpawnDelaySec ?? 4)
-              : 0,
+              : pveStage.kind === 'double_relic'
+                ? (pveStage.doubleRelic?.initialSpawnDelaySec ?? 3.5)
+                : pveStage.kind === 'survival'
+                  ? 2.0
+                  : 0,
         waveClearPauseTimer: 0,
         activeSpawnGroups: [],
         bossPhaseTriggered: [false, false],
@@ -343,7 +358,7 @@ export function createInitialGameState(
     arenaMode,
     arenaSeed,
     hazardPrngState: arenaSeed || 1,
-    hazardCooldowns: createInitialHazardCooldowns(arenaId),
+    hazardCooldowns: createInitialHazardCooldowns(arenaId, pveStage?.id),
     hazards: [],
     portals: [],
     portalTimer: arena.portals?.initialDelay ?? 0,
@@ -352,7 +367,10 @@ export function createInitialGameState(
     tick: 0,
     elapsed: 0,
     timeRemaining: pveStage
-      ? pveStage.kind === 'boss_raid' || pveStage.kind === 'base_assault'
+      ? pveStage.kind === 'boss_raid' ||
+        pveStage.kind === 'base_assault' ||
+        pveStage.kind === 'survival' ||
+        pveStage.kind === 'double_relic'
         ? pveStage.timeLimitSec
         : 0
       : MATCH_DURATION_SEC,
@@ -418,6 +436,19 @@ export function createInitialGameState(
       bossUnit.bossSpikeCooldown =
         (pveStage.boss.ballistaIntervalSec ?? 4.0) * 0.65;
     }
+  } else if (
+    pveStage?.kind === 'double_relic' &&
+    pveStage.doubleRelic &&
+    initialState.pveState
+  ) {
+    const dr = pveStage.doubleRelic;
+    const mult = dr.relicStatMultiplier ?? 1;
+    const obLeft = spawnPveUnit(initialState, dr.relicDefId, dr.leftX, dr.y, mult, true);
+    const obRight = spawnPveUnit(initialState, dr.relicDefId, dr.rightX, dr.y, mult, true);
+    initialState.pveState.bossUnitId = obLeft.id;
+    initialState.pveState.bossHp = obLeft.hp + obRight.hp;
+    initialState.pveState.bossMaxHp = obLeft.maxHp + obRight.maxHp;
+    initialState.pveState.bossPhase = 1;
   }
 
   return initialState;
