@@ -164,6 +164,14 @@ export function getScaledCharacterStats(
       def.behaviors?.healAmount !== undefined
         ? Math.round(def.behaviors.healAmount * multiplier)
         : undefined,
+    overhealShieldAmount:
+      def.behaviors?.overhealShield?.amount !== undefined
+        ? Math.round(def.behaviors.overhealShield.amount * multiplier)
+        : undefined,
+    overhealMaxShield:
+      def.behaviors?.overhealShield?.maxShield !== undefined
+        ? Math.round(def.behaviors.overhealShield.maxShield * multiplier)
+        : undefined,
     shieldHp:
       def.ultimate?.shieldHp !== undefined
         ? Math.round(def.ultimate.shieldHp * multiplier)

@@ -14,7 +14,8 @@ export type ImpactMaterial =
   | 'lightning_spear'
   | 'sanctuary_chime'
   | 'frost_crystal'
-  | 'feral_claw';
+  | 'feral_claw'
+  | 'seraph_chime';
 
 export type UltimateAudioKind =
   | 'solar_orb'
@@ -28,7 +29,8 @@ export type UltimateAudioKind =
   | 'vortex_pull'
   | 'blizzard_storm'
   | 'feral_roar'
-  | 'axe_dash';
+  | 'axe_dash'
+  | 'seraph_blessing';
 
 export type ParticleMotif =
   | 'spark_diamond'
@@ -65,7 +67,8 @@ export type UltimateKind =
   | 'lantoin_vortex'
   | 'elza_blizzard'
   | 'yso_pounce_toss'
-  | 'pauwl_axe_dash';
+  | 'pauwl_axe_dash'
+  | 'eeve_guardian_blessing';
 
 export interface CharacterUltimateDef {
   kind: UltimateKind;
@@ -90,6 +93,7 @@ export interface CharacterUltimateDef {
   tauntRadius?: number;
   tauntDurationSec?: number;
   pullSpeed?: number;
+  pullDelaySec?: number;
   slowFactor?: number;
   slowDurationSec?: number;
   knockbackDist?: number;
@@ -132,6 +136,21 @@ export interface CharacterBehaviors {
   healAmount?: number;
   healRange?: number;
   healSearchRadius?: number;
+  healSplashRadius?: number;
+  instantHeal?: boolean;
+  instantAttack?: boolean;
+  canAttackEnemies?: boolean;
+  selfHealWhenAlone?: boolean;
+  moveWhileHealing?: boolean;
+  overhealShield?: {
+    amount: number;
+    maxShield: number;
+    durationSec: number;
+  };
+  overhealDamageBoost?: {
+    multiplier: number;
+    durationSec: number;
+  };
   rampDamage?: {
     bonusPerStack: number;
     maxStacks: number;

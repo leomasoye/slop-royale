@@ -172,6 +172,12 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       maxHp: 2000,
       shieldHp: 0,
       maxShieldHp: 0,
+      shieldTimer: 0,
+      damageBuffTimer: 0,
+      damageBuffMultiplier: 1,
+      attackSpeedBuffTimer: 0,
+      attackSpeedBuffMultiplier: 1,
+      undyingTimer: 0,
       animState: 'idle',
       facingUp: true,
       facingLeft: false,
@@ -311,7 +317,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     const [a, b] = s.portals;
     const unit = {
       id: 'u_p', defId: 'tagi', team: 0, level: 1, x: a!.x, y: a!.y, vx: 0, vy: 0,
-      hp: 500, maxHp: 500, shieldHp: 0, maxShieldHp: 0, animState: 'idle', facingUp: true,
+      hp: 500, maxHp: 500, shieldHp: 0, maxShieldHp: 0, shieldTimer: 0, damageBuffTimer: 0, damageBuffMultiplier: 1, attackSpeedBuffTimer: 0, attackSpeedBuffMultiplier: 1, undyingTimer: 0, animState: 'idle', facingUp: true,
       facingLeft: false, targetId: null, attackCooldown: 0, windupTimer: 0, isWindingUp: false,
       attackAngle: 0, hitFlash: 0, spawnAge: 1, ultTimer: 0, ultRevealTimer: 0,
       ultTagiReady: false, ultSaashaReady: false, ultAntonnReady: false, ultYsoActive: false,
@@ -330,7 +336,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     const s = createInitialGameState(undefined, { arenaId: 'royal_courtyard' });
     const unit = {
       id: 'u_e', defId: 'leoy', team: 0, level: 1, x: 110 + 38 + 8, y: 420, vx: 0, vy: 0,
-      hp: 500, maxHp: 500, shieldHp: 0, maxShieldHp: 0, animState: 'walk', facingUp: true,
+      hp: 500, maxHp: 500, shieldHp: 0, maxShieldHp: 0, shieldTimer: 0, damageBuffTimer: 0, damageBuffMultiplier: 1, attackSpeedBuffTimer: 0, attackSpeedBuffMultiplier: 1, undyingTimer: 0, animState: 'walk', facingUp: true,
       facingLeft: false, targetId: null, attackCooldown: 0, windupTimer: 0, isWindingUp: false,
       attackAngle: 0, hitFlash: 0, spawnAge: 1, ultTimer: 0, ultRevealTimer: 0,
       ultTagiReady: false, ultSaashaReady: false, ultAntonnReady: false, ultYsoActive: false,

@@ -11,6 +11,7 @@ import {
 import {
   ensureUnitStats,
   isUnitDrogonInferno,
+  isUnitFadingOut,
   isUnitStealthed,
   pushFx,
 } from './state.js';
@@ -66,6 +67,38 @@ function findBestEnemyClusterPoint(
   };
 }
 
+function findEeveUltTarget(
+  state: GameState,
+  eeve: UnitState,
+  team: TeamId,
+  radius: number
+): UnitState | null {
+  let best: UnitState | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const other of state.units) {
+    if (
+      other.team !== team ||
+      other.id === eeve.id ||
+      other.hp <= 0 ||
+      isUnitFadingOut(other)
+    ) {
+      continue;
+    }
+    const dist = Math.hypot(other.x - eeve.x, other.y - eeve.y);
+    if (dist > radius) continue;
+
+    const hpRatio = other.hp / Math.max(1, other.maxHp);
+    const score = hpRatio * 100 + (dist / Math.max(1, radius)) * 35;
+    if (score < bestScore) {
+      bestScore = score;
+      best = other;
+    }
+  }
+
+  return best;
+}
+
 export function getUltimateTargetUnit(
   state: GameState,
   team: TeamId,
@@ -87,6 +120,16 @@ export function getUltimateTargetUnit(
   const def = getCharacterDef(defId);
   if (def.ultimate?.kind === 'yso_pounce_toss') {
     return available ?? null;
+  }
+  if (def.ultimate?.kind === 'eeve_guardian_blessing') {
+    const radius = def.ultimate.auraRadius ?? 220;
+    const pool = available ? [available, ...matching] : matching;
+    for (const candidate of pool) {
+      if (findEeveUltTarget(state, candidate, team, radius)) {
+        return candidate;
+      }
+    }
+    return null;
   }
   return available ?? matching[0]!;
 }
@@ -195,7 +238,9 @@ export function activateUltimate(
     u.ultRevealTimer = 0;
   } else if (ult.kind === 'aleix_hp_shield') {
     const shieldAmount = scaled.shieldHp ?? ult.shieldHp ?? 500;
-    u.ultTimer = ult.durationSec ?? 10;
+    const dur = ult.durationSec ?? 10;
+    u.ultTimer = dur;
+    u.shieldTimer = dur;
     u.shieldHp = shieldAmount;
     u.maxShieldHp = shieldAmount;
   } else if (ult.kind === 'drogon_inferno') {
@@ -299,7 +344,8 @@ export function activateUltimate(
       spawnVortex: {
         radius,
         duration: dur,
-        pullSpeed: ult.pullSpeed ?? 150,
+        pullSpeed: ult.pullSpeed ?? 145,
+        pullDelay: ult.pullDelaySec ?? 1.5,
         dps: scaled.auraDps ?? ult.auraDps ?? 45,
       },
     });
@@ -386,6 +432,44 @@ export function activateUltimate(
       team,
       sourceDefId: 'pauwl',
       radius: dashDist,
+      isUltimate: true,
+    });
+  } else if (ult.kind === 'eeve_guardian_blessing') {
+    const dur = ult.durationSec ?? 4;
+    const radius = ult.auraRadius ?? 220;
+    const ally = findEeveUltTarget(state, u, team, radius);
+    if (!ally) return false;
+
+    const dxCast = ally.x - u.x;
+    const dyCast = ally.y - u.y;
+    const castDist = Math.hypot(dxCast, dyCast);
+    if (castDist > 0.001) {
+      u.attackAngle = Math.atan2(dyCast, dxCast);
+      if (Math.abs(dyCast) > 6) u.facingUp = dyCast < 0;
+      if (Math.abs(dxCast) > 6) u.facingLeft = dxCast < 0;
+    }
+
+    u.ultTimer = dur;
+    ally.damageBuffMultiplier = Math.max(
+      ally.damageBuffMultiplier,
+      ult.damageMultiplier ?? 1.25
+    );
+    ally.damageBuffTimer = Math.max(ally.damageBuffTimer, dur);
+    ally.attackSpeedBuffMultiplier = Math.max(
+      ally.attackSpeedBuffMultiplier,
+      ult.attackSpeedMultiplier ?? 1.25
+    );
+    ally.attackSpeedBuffTimer = Math.max(ally.attackSpeedBuffTimer, dur);
+    ally.undyingTimer = Math.max(ally.undyingTimer, dur);
+
+    pushFx(state, {
+      type: 'eeve_blessing',
+      x: ally.x,
+      y: ally.y,
+      team,
+      sourceDefId: 'eeve',
+      sourceSkinId: u.skinId,
+      radius: 44,
       isUltimate: true,
     });
   }

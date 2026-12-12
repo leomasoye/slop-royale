@@ -99,7 +99,11 @@ export function isUnitStealthed(unit: UnitState): boolean {
 }
 
 export function isUnitShielded(unit: UnitState): boolean {
-  return unit.shieldHp > 0 && unit.ultTimer > 0;
+  return unit.shieldHp > 0;
+}
+
+export function isUnitUndying(unit: UnitState): boolean {
+  return unit.undyingTimer > 0;
 }
 
 export function isUnitDrogonInferno(unit: UnitState): boolean {
@@ -479,6 +483,12 @@ export function spawnPveUnit(
     maxHp: hp,
     shieldHp: 0,
     maxShieldHp: 0,
+    shieldTimer: 0,
+    damageBuffTimer: 0,
+    damageBuffMultiplier: 1,
+    attackSpeedBuffTimer: 0,
+    attackSpeedBuffMultiplier: 1,
+    undyingTimer: 0,
     animState: 'walk',
     facingUp: false,
     facingLeft: false,
@@ -647,6 +657,12 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
           maxHp: scaled.hp,
           shieldHp: 0,
           maxShieldHp: 0,
+          shieldTimer: 0,
+          damageBuffTimer: 0,
+          damageBuffMultiplier: 1,
+          attackSpeedBuffTimer: 0,
+          attackSpeedBuffMultiplier: 1,
+          undyingTimer: 0,
           animState: 'walk',
           facingUp: deploy.team === 0,
           facingLeft: false,
@@ -759,6 +775,12 @@ export function cleanupDeadUnits(state: GameState): void {
             maxHp: childHp,
             shieldHp: 0,
             maxShieldHp: 0,
+            shieldTimer: 0,
+            damageBuffTimer: 0,
+            damageBuffMultiplier: 1,
+            attackSpeedBuffTimer: 0,
+            attackSpeedBuffMultiplier: 1,
+            undyingTimer: 0,
             animState: 'walk',
             facingUp: u.team === 0,
             facingLeft: false,

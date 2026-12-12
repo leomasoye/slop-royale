@@ -270,4 +270,211 @@ describe('simulation engine', () => {
     // Enemy should NOT have been pushed northward ahead of Pauwl
     expect(enemy.y).toBeGreaterThanOrEqual(enemyStartY - 12);
   });
+
+  it('delays Lantoin vortex pull until the charge-up duration finishes', () => {
+    const state = createInitialGameState([
+      ['lantoin', 'tagi', 'leoy', 'aleix'],
+      ['aleix', 'tagi', 'leoy', 'viktor'],
+    ], {
+      arenaId: 'crystal_cavern',
+      shuffle: false,
+    });
+    state.players[0].cash = 10;
+    state.players[1].cash = 10;
+
+    expect(playCard(state, 0, 'lantoin', 270, 580)).toBe(true);
+    expect(playCard(state, 1, 'aleix', 270, 220)).toBe(true);
+    stepMany(state, 20, 0.05);
+
+    const lantoin = state.units.find((u) => u.team === 0 && u.defId === 'lantoin')!;
+    const enemy = state.units.find((u) => u.team === 1 && u.defId === 'aleix')!;
+    lantoin.x = 270;
+    lantoin.y = 540;
+    enemy.x = 340;
+    enemy.y = 440;
+    enemy.vx = 0;
+    enemy.vy = 0;
+
+    state.players[0].ultimateCharges.lantoin = 100;
+    expect(activateUltimate(state, 0, 'lantoin')).toBe(true);
+
+    // Step until the vortex orb lands and spawns the zone
+    for (let i = 0; i < 20 && state.zones.length === 0; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.zones).toHaveLength(1);
+    const zone = state.zones[0]!;
+    expect(zone.pullDelayRemaining).toBeGreaterThan(1.0);
+
+    // Position enemy on the right edge of the vortex and step 1.0s (still charging)
+    enemy.x = zone.x + 110;
+    enemy.y = zone.y;
+    const xBeforeDelay = enemy.x;
+    stepMany(state, 20, 0.05);
+    expect(zone.pullDelayRemaining).toBeGreaterThan(0);
+    // Should not be pulled toward center during delay (only normal walking movement)
+    expect(Math.abs(enemy.x - zone.x)).toBeGreaterThan(85);
+    expect(enemy.x).toBeGreaterThanOrEqual(xBeforeDelay - 20);
+
+    // Step another 1.0s so delay finishes and active pull runs
+    stepMany(state, 20, 0.05);
+    expect(zone.pullDelayRemaining).toBe(0);
+    expect(Math.abs(enemy.x - zone.x)).toBeLessThan(65);
+  });
+
+  it('heals allies in AoE with Eeve without projectiles and grants shield + damage boost at full HP', () => {
+    const state = createInitialGameState([
+      ['eeve', 'leoy', 'tagi', 'aleix'],
+      ['aleix', 'tagi', 'leoy', 'viktor'],
+    ], {
+      arenaId: 'crystal_cavern',
+      shuffle: false,
+    });
+    state.players[0].cash = 20;
+    expect(playCard(state, 0, 'eeve', 270, 620)).toBe(true);
+    expect(playCard(state, 0, 'leoy', 250, 560)).toBe(true);
+    expect(playCard(state, 0, 'tagi', 280, 560)).toBe(true);
+    stepMany(state, 20, 0.05);
+
+    const eeve = state.units.find((u) => u.team === 0 && u.defId === 'eeve')!;
+    const leoy = state.units.find((u) => u.team === 0 && u.defId === 'leoy')!;
+    const tagi = state.units.find((u) => u.team === 0 && u.defId === 'tagi')!;
+
+    eeve.x = 270;
+    eeve.y = 610;
+    leoy.x = 255;
+    leoy.y = 550;
+    tagi.x = 285;
+    tagi.y = 550;
+    leoy.hp = leoy.maxHp - 120;
+    tagi.hp = tagi.maxHp - 80;
+
+    // Step through Eeve's heal cast
+    const projectilesBefore = state.projectiles.length;
+    stepMany(state, 15, 0.05);
+    expect(state.projectiles.length).toBe(projectilesBefore);
+    expect(leoy.hp).toBeGreaterThan(leoy.maxHp - 120);
+    expect(tagi.hp).toBeGreaterThan(tagi.maxHp - 80);
+
+    // Now set both allies to full HP and let Eeve cast on full-HP allies
+    leoy.hp = leoy.maxHp;
+    tagi.hp = tagi.maxHp;
+    eeve.attackCooldown = 0;
+    stepMany(state, 35, 0.05);
+
+    expect(leoy.shieldHp).toBeGreaterThan(0);
+    expect(leoy.shieldTimer).toBeGreaterThan(0);
+    expect(leoy.damageBuffTimer).toBeGreaterThan(0);
+    expect(leoy.damageBuffMultiplier).toBeGreaterThan(1);
+
+    // Remove Eeve so she stops re-applying the buff, then verify expiration
+    eeve.hp = 0;
+    stepMany(state, 120, 0.05);
+    expect(leoy.damageBuffTimer).toBe(0);
+    expect(leoy.damageBuffMultiplier).toBe(1);
+    expect(leoy.shieldHp).toBe(0);
+  });
+
+  it('protects the most endangered ally at 1 HP for 4s with Eeve ultimate and boosts their stats', () => {
+    const state = createInitialGameState([
+      ['eeve', 'leoy', 'aleix', 'tagi'],
+      ['aleix', 'tagi', 'leoy', 'viktor'],
+    ], {
+      arenaId: 'crystal_cavern',
+      shuffle: false,
+    });
+    state.players[0].cash = 20;
+    state.players[1].cash = 10;
+    expect(playCard(state, 0, 'eeve', 270, 620)).toBe(true);
+    expect(playCard(state, 0, 'leoy', 250, 560)).toBe(true);
+    expect(playCard(state, 0, 'aleix', 310, 560)).toBe(true);
+    expect(playCard(state, 1, 'tagi', 250, 260)).toBe(true);
+    stepMany(state, 20, 0.05);
+
+    const eeve = state.units.find((u) => u.team === 0 && u.defId === 'eeve')!;
+    const leoy = state.units.find((u) => u.team === 0 && u.defId === 'leoy')!;
+    const aleix = state.units.find((u) => u.team === 0 && u.defId === 'aleix')!;
+    const enemyTagi = state.units.find((u) => u.team === 1 && u.defId === 'tagi')!;
+
+    eeve.x = 270;
+    eeve.y = 610;
+    leoy.x = 250;
+    leoy.y = 540;
+    aleix.x = 290;
+    aleix.y = 540;
+    leoy.hp = 80; // Most endangered
+    aleix.hp = aleix.maxHp;
+
+    state.players[0].ultimateCharges.eeve = 100;
+    expect(activateUltimate(state, 0, 'eeve')).toBe(true);
+
+    expect(leoy.undyingTimer).toBeCloseTo(4, 2);
+    expect(leoy.damageBuffMultiplier).toBeGreaterThan(1);
+    expect(leoy.attackSpeedBuffMultiplier).toBeGreaterThan(1);
+    expect(aleix.undyingTimer).toBe(0);
+
+    // Lethal hits while undying is active clamp Leoy to 1 HP
+    enemyTagi.x = 250;
+    enemyTagi.y = 480;
+    leoy.shieldHp = 0;
+    leoy.hp = 25;
+    stepMany(state, 10, 0.05);
+    expect(leoy.hp).toBeGreaterThanOrEqual(1);
+    expect(leoy.undyingTimer).toBeGreaterThan(3);
+
+    // Advance past the 4s blessing duration
+    stepMany(state, 80, 0.05);
+    expect(leoy.undyingTimer).toBe(0);
+  });
+
+  it('prevents Eeve from attacking enemies, self-heals when alone, and moves while healing allies', () => {
+    const state = createInitialGameState([
+      ['eeve', 'leoy', 'tagi', 'aleix'],
+      ['aleix', 'tagi', 'leoy', 'viktor'],
+    ], {
+      arenaId: 'crystal_cavern',
+      shuffle: false,
+    });
+    state.players[0].cash = 20;
+    state.players[1].cash = 20;
+
+    expect(playCard(state, 0, 'eeve', 270, 620)).toBe(true);
+    expect(playCard(state, 1, 'aleix', 270, 260)).toBe(true);
+    stepMany(state, 20, 0.05);
+
+    const eeve = state.units.find((u) => u.team === 0 && u.defId === 'eeve')!;
+    const enemy = state.units.find((u) => u.team === 1 && u.defId === 'aleix')!;
+    eeve.x = 270;
+    eeve.y = 430;
+    eeve.hp = eeve.maxHp - 200;
+    enemy.x = 270;
+    enemy.y = 360;
+    const enemyStartHp = enemy.hp;
+    const enemyTowerStartHp = state.towers[1].hp;
+
+    // Alone & injured: Eeve heals herself and never damages enemy or enemy tower
+    stepMany(state, 35, 0.05);
+    expect(eeve.hp).toBeGreaterThan(eeve.maxHp - 200);
+    expect(enemy.hp).toBe(enemyStartHp);
+    expect(state.towers[1].hp).toBe(enemyTowerStartHp);
+    expect(state.players[0].stats.byUnit.eeve?.damageDealt ?? 0).toBe(0);
+
+    // Remove enemy so Leoy doesn't take damage during the move-while-healing check
+    enemy.hp = 0;
+    // Spawn an injured ally within healRange (but > 68px away) and verify Eeve moves while healing
+    expect(playCard(state, 0, 'leoy', 270, 520)).toBe(true);
+    stepMany(state, 16, 0.05);
+    const leoy = state.units.find((u) => u.team === 0 && u.defId === 'leoy')!;
+    leoy.x = 270;
+    leoy.y = 435;
+    leoy.hp = leoy.maxHp - 150;
+    eeve.x = 270;
+    eeve.y = 560; // dist = 125, within healRange (145) + hitRadius, > hoverDist (68)
+    eeve.attackCooldown = 0;
+    const eeveStartY = eeve.y;
+
+    stepMany(state, 12, 0.05);
+    expect(eeve.y).toBeLessThan(eeveStartY - 10);
+    expect(leoy.hp).toBeGreaterThan(leoy.maxHp - 150);
+  });
 });

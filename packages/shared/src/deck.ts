@@ -103,8 +103,9 @@ export function generateRandomDeck(rng: () => number = Math.random): string[] {
   }
 
   const hasAnyAntiAir = allIds.some((id) => {
-    const t = CHARACTER_REGISTRY[id]?.targeting.targets;
-    return t === 'all' || t === 'air';
+    const def = CHARACTER_REGISTRY[id];
+    const t = def?.targeting.targets;
+    return (def?.stats.damage ?? 0) > 0 && (t === 'all' || t === 'air');
   });
   const hasAnyEarly = allIds.some((id) => (CHARACTER_REGISTRY[id]?.cost ?? 99) <= 4);
 
@@ -116,8 +117,9 @@ export function generateRandomDeck(rng: () => number = Math.random): string[] {
     const hasAntiAir =
       !hasAnyAntiAir ||
       draw.some((id) => {
-        const t = CHARACTER_REGISTRY[id]?.targeting.targets;
-        return t === 'all' || t === 'air';
+        const def = CHARACTER_REGISTRY[id];
+        const t = def?.targeting.targets;
+        return (def?.stats.damage ?? 0) > 0 && (t === 'all' || t === 'air');
       });
     const hasEarly =
       !hasAnyEarly || draw.some((id) => (CHARACTER_REGISTRY[id]?.cost ?? 99) <= 4);

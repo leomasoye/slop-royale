@@ -15,6 +15,7 @@ import {
   isUnitStealthed,
   pushFx,
 } from './state.js';
+import { stepUnitMovement } from './movement.js';
 import type {
   GameState,
   ProjectileState,
@@ -279,6 +280,9 @@ export function acquireHealTarget(
 
   const healRange = def.behaviors.healRange ?? def.stats.range;
   const searchRadius = def.behaviors.healSearchRadius ?? 250;
+  const supportsOverheal = Boolean(
+    def.behaviors.overhealShield || def.behaviors.overhealDamageBoost
+  );
   let bestTarget: ResolvedTarget | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
 
@@ -287,9 +291,13 @@ export function acquireHealTarget(
       other.team !== unit.team ||
       other.id === unit.id ||
       other.hp <= 0 ||
-      other.hp >= other.maxHp ||
       isUnitFadingOut(other)
     ) {
+      continue;
+    }
+
+    const isInjured = other.hp < other.maxHp;
+    if (!isInjured && !supportsOverheal) {
       continue;
     }
 
@@ -304,7 +312,21 @@ export function acquireHealTarget(
     const inRange = effectiveDist <= healRange;
     const hpRatio = other.hp / Math.max(1, other.maxHp);
     const stickyBonus = unit.targetId === other.id ? -8 : 0;
-    const score = (inRange ? 0 : 1000) + hpRatio * 100 + effectiveDist * 0.05 + stickyBonus;
+
+    let score: number;
+    if (isInjured) {
+      score = (inRange ? 0 : 1000) + hpRatio * 100 + effectiveDist * 0.05 + stickyBonus;
+    } else {
+      const maxCap = def.behaviors.overhealShield?.maxShield ?? 0;
+      const alreadyBuffedAndShielded =
+        other.damageBuffTimer > 0.6 &&
+        (maxCap <= 0 || other.shieldHp >= maxCap * 0.85);
+      score =
+        (inRange ? 250 : 1250) +
+        (alreadyBuffedAndShielded ? 120 : 0) +
+        effectiveDist * 0.05 +
+        stickyBonus;
+    }
 
     if (score < bestScore) {
       bestScore = score;
@@ -498,7 +520,8 @@ export function dealDamageToUnit(
   const remainingDamage = finalDamage - shieldAbsorbed;
   const prevHp = targetUnit.hp;
   if (remainingDamage > 0) {
-    targetUnit.hp = Math.max(0, prevHp - remainingDamage);
+    const minHp = targetUnit.undyingTimer > 0 ? 1 : 0;
+    targetUnit.hp = Math.max(minHp, prevHp - remainingDamage);
   }
   targetUnit.hitFlash = 0.14;
   const actualDamage = shieldAbsorbed + (prevHp - targetUnit.hp);
@@ -1024,6 +1047,249 @@ export function fireBossSpike(
   }
 }
 
+export function applyInstantHealCast(
+  state: GameState,
+  unit: UnitState,
+  targetX: number,
+  targetY: number,
+  primaryTargetId: string,
+  scaledHealAmount: number
+): void {
+  const def = getCharacterDef(unit.defId);
+  const scaled = getScaledCharacterStats(def, unit.level);
+  const splashR = def.behaviors?.healSplashRadius ?? 48;
+  const healerStats = state.players[unit.team].stats;
+  let totalHealApplied = 0;
+  const isSelfCast = primaryTargetId === unit.id;
+
+  for (const ally of state.units) {
+    if (
+      ally.team !== unit.team ||
+      ally.hp <= 0 ||
+      isUnitFadingOut(ally) ||
+      (!isSelfCast && ally.id === unit.id)
+    ) {
+      continue;
+    }
+    const allyDef = getCharacterDef(ally.defId);
+    const inArea =
+      ally.id === primaryTargetId ||
+      Math.hypot(ally.x - targetX, ally.y - targetY) <=
+        splashR + allyDef.stats.hitRadius;
+    if (!inArea) continue;
+
+    if (ally.hp < ally.maxHp) {
+      const actualHeal = Math.max(
+        0,
+        Math.min(ally.maxHp - ally.hp, Math.round(scaledHealAmount))
+      );
+      if (actualHeal > 0) {
+        ally.hp += actualHeal;
+        totalHealApplied += actualHeal;
+        healerStats.totalHealingDone += actualHeal;
+        ensureUnitStats(healerStats, unit.defId).healingDone += actualHeal;
+        addUltimateCharge(state, unit.team, unit.defId, actualHeal, false, false);
+      }
+    } else if (ally.id !== unit.id) {
+      const overShield = def.behaviors?.overhealShield;
+      if (overShield) {
+        const addAmt = scaled.overhealShieldAmount ?? overShield.amount;
+        const maxCap = scaled.overhealMaxShield ?? overShield.maxShield;
+        const prevShield = ally.shieldHp;
+        if (prevShield < maxCap) {
+          ally.shieldHp = Math.min(maxCap, prevShield + addAmt);
+        }
+        const shieldGained = Math.max(0, ally.shieldHp - prevShield);
+        ally.maxShieldHp = Math.max(ally.maxShieldHp, ally.shieldHp);
+        ally.shieldTimer = Math.max(ally.shieldTimer, overShield.durationSec);
+        const ultChargeAmt = Math.max(
+          shieldGained,
+          Math.round(scaledHealAmount * 0.35)
+        );
+        addUltimateCharge(state, unit.team, unit.defId, ultChargeAmt, false, false);
+      }
+      const dmgBoost = def.behaviors?.overhealDamageBoost;
+      if (dmgBoost) {
+        ally.damageBuffMultiplier = Math.max(
+          ally.damageBuffMultiplier,
+          dmgBoost.multiplier
+        );
+        ally.damageBuffTimer = Math.max(ally.damageBuffTimer, dmgBoost.durationSec);
+      }
+    }
+  }
+
+  pushFx(state, {
+    type: 'heal',
+    x: targetX,
+    y: targetY,
+    team: unit.team,
+    sourceDefId: unit.defId,
+    sourceSkinId: unit.skinId,
+    radius: splashR,
+    value: totalHealApplied,
+  });
+}
+
+export function stepPacifistHealer(
+  state: GameState,
+  unit: UnitState,
+  healTarget: ResolvedTarget | null,
+  fallbackTarget: ResolvedTarget,
+  effAttackInterval: number,
+  effAttackWindup: number,
+  effMoveSpeed: number,
+  dt: number
+): void {
+  const def = getCharacterDef(unit.defId);
+  const scaled = getScaledCharacterStats(def, unit.level);
+  const healRange = def.behaviors?.healRange ?? def.stats.range;
+  const moveWhileHealing = Boolean(def.behaviors?.moveWhileHealing);
+
+  if (healTarget) {
+    const dx = healTarget.x - unit.x;
+    const dy = healTarget.y - unit.y;
+    const centerDist = Math.hypot(dx, dy);
+    const effectiveDist = Math.max(0, centerDist - healTarget.radius - def.stats.hitRadius);
+
+    if (effectiveDist <= healRange && scaled.healAmount) {
+      unit.attackAngle =
+        centerDist > 0.001 ? Math.atan2(dy, dx) : unit.attackAngle;
+      if (Math.abs(dy) > 6) unit.facingUp = dy < 0;
+      if (Math.abs(dx) > 6) unit.facingLeft = dx < 0;
+
+      if (unit.isWindingUp) {
+        unit.windupTimer -= dt;
+        if (unit.windupTimer <= 0) {
+          unit.isWindingUp = false;
+          unit.windupTimer = 0;
+          unit.attackCooldown = Math.max(0.05, effAttackInterval - effAttackWindup);
+          applyInstantHealCast(
+            state,
+            unit,
+            healTarget.x,
+            healTarget.y,
+            healTarget.id,
+            scaled.healAmount
+          );
+        }
+      } else if (unit.attackCooldown <= 0) {
+        unit.isWindingUp = true;
+        unit.windupTimer = effAttackWindup;
+      }
+
+      const hoverDist = Math.min(healRange * 0.5, 68);
+      if (moveWhileHealing && effectiveDist > hoverDist) {
+        stepUnitMovement(
+          state,
+          unit,
+          healTarget.x,
+          healTarget.y,
+          false,
+          effMoveSpeed,
+          dt,
+          true
+        );
+      } else {
+        unit.vx = 0;
+        unit.vy = 0;
+      }
+      unit.animState = 'attack';
+      return;
+    }
+
+    stepUnitMovement(
+      state,
+      unit,
+      healTarget.x,
+      healTarget.y,
+      false,
+      effMoveSpeed,
+      dt,
+      false
+    );
+    return;
+  }
+
+  // Aucun allié à portée de recherche : auto-soin si blessée et déplacement vers le prochain allié ou l'objectif
+  if (def.behaviors?.selfHealWhenAlone && unit.hp < unit.maxHp && scaled.healAmount) {
+    if (unit.isWindingUp) {
+      unit.windupTimer -= dt;
+      if (unit.windupTimer <= 0) {
+        unit.isWindingUp = false;
+        unit.windupTimer = 0;
+        unit.attackCooldown = Math.max(0.05, effAttackInterval - effAttackWindup);
+        applyInstantHealCast(state, unit, unit.x, unit.y, unit.id, scaled.healAmount);
+      }
+    } else if (unit.attackCooldown <= 0) {
+      unit.isWindingUp = true;
+      unit.windupTimer = effAttackWindup;
+    }
+  } else {
+    unit.isWindingUp = false;
+    unit.windupTimer = 0;
+  }
+
+  let nearestAlly: UnitState | null = null;
+  let bestAllyDist = Number.POSITIVE_INFINITY;
+  for (const other of state.units) {
+    if (
+      other.team !== unit.team ||
+      other.id === unit.id ||
+      other.hp <= 0 ||
+      isUnitFadingOut(other)
+    ) {
+      continue;
+    }
+    const d = Math.hypot(other.x - unit.x, other.y - unit.y);
+    if (d < bestAllyDist) {
+      bestAllyDist = d;
+      nearestAlly = other;
+    }
+  }
+
+  if (nearestAlly) {
+    stepUnitMovement(
+      state,
+      unit,
+      nearestAlly.x,
+      nearestAlly.y,
+      false,
+      effMoveSpeed,
+      dt,
+      unit.isWindingUp
+    );
+    return;
+  }
+
+  const dxFallback = fallbackTarget.x - unit.x;
+  const dyFallback = fallbackTarget.y - unit.y;
+  const distFallback = Math.max(
+    0,
+    Math.hypot(dxFallback, dyFallback) - fallbackTarget.radius - def.stats.hitRadius
+  );
+  if (
+    fallbackTarget.id !== 'rally_point' &&
+    fallbackTarget.id !== 'retreat_north' &&
+    distFallback <= def.stats.range
+  ) {
+    unit.vx = 0;
+    unit.vy = 0;
+    unit.animState = unit.isWindingUp ? 'attack' : 'idle';
+  } else {
+    stepUnitMovement(
+      state,
+      unit,
+      fallbackTarget.x,
+      fallbackTarget.y,
+      fallbackTarget.isTower,
+      effMoveSpeed,
+      dt,
+      unit.isWindingUp
+    );
+  }
+}
+
 export function stepUnitInRangeAttack(
   state: GameState,
   unit: UnitState,
@@ -1078,6 +1344,7 @@ export function stepUnitInRangeAttack(
         const startX = unit.x + dirX * (def.stats.hitRadius + 6);
         const startY = unit.y + dirY * (def.stats.hitRadius + 6);
         const mult = def.ultimate?.damageMultiplier ?? 2;
+        const dmgBuff = unit.damageBuffTimer > 0 ? unit.damageBuffMultiplier : 1;
         const proj: ProjectileState = {
           id: projId,
           team: unit.team,
@@ -1090,7 +1357,7 @@ export function stepUnitInRangeAttack(
           targetY: startY + dirY * 40,
           targetId: null,
           speed: 330,
-          damage: Math.round(scaled.damage * mult),
+          damage: Math.round(scaled.damage * dmgBuff * mult),
           splashRadius: 0,
           targetFilter: def.targeting.targets,
           piercing: true,
@@ -1110,6 +1377,7 @@ export function stepUnitInRangeAttack(
         const startX = unit.x + dirX * (def.stats.hitRadius + 6);
         const startY = unit.y + dirY * (def.stats.hitRadius + 6);
         const mult = def.ultimate?.damageMultiplier ?? 1.35;
+        const dmgBuff = unit.damageBuffTimer > 0 ? unit.damageBuffMultiplier : 1;
         const proj: ProjectileState = {
           id: projId,
           team: unit.team,
@@ -1122,7 +1390,7 @@ export function stepUnitInRangeAttack(
           targetY: startY + dirY * 50,
           targetId: null,
           speed: 460,
-          damage: Math.round(scaled.damage * mult),
+          damage: Math.round(scaled.damage * dmgBuff * mult),
           splashRadius: 0,
           targetFilter: def.targeting.targets,
           piercing: true,
@@ -1136,24 +1404,35 @@ export function stepUnitInRangeAttack(
         };
         state.projectiles.push(proj);
       } else if (healTarget && scaled.healAmount) {
-        const shotAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
-        state.projectiles.push({
-          id: `p_${state.nextEntityId++}`,
-          team: unit.team,
-          sourceKind: 'unit',
-          sourceDefId: unit.defId,
-          style: 'lantoin_heal',
-          isHeal: true,
-          x: unit.x + Math.cos(shotAngle) * (def.stats.hitRadius + 4),
-          y: unit.y + Math.sin(shotAngle) * (def.stats.hitRadius + 4),
-          targetX: target.x,
-          targetY: target.y,
-          targetId: target.id,
-          speed: 380,
-          damage: scaled.healAmount,
-          splashRadius: 0,
-          targetFilter: 'all',
-        });
+        if (def.behaviors?.instantHeal) {
+          applyInstantHealCast(
+            state,
+            unit,
+            target.x,
+            target.y,
+            target.id,
+            scaled.healAmount
+          );
+        } else {
+          const shotAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
+          state.projectiles.push({
+            id: `p_${state.nextEntityId++}`,
+            team: unit.team,
+            sourceKind: 'unit',
+            sourceDefId: unit.defId,
+            style: 'lantoin_heal',
+            isHeal: true,
+            x: unit.x + Math.cos(shotAngle) * (def.stats.hitRadius + 4),
+            y: unit.y + Math.sin(shotAngle) * (def.stats.hitRadius + 4),
+            targetX: target.x,
+            targetY: target.y,
+            targetId: target.id,
+            speed: 380,
+            damage: scaled.healAmount,
+            splashRadius: 0,
+            targetFilter: 'all',
+          });
+        }
       } else if (def.behaviors?.projectileId) {
         const extraCount = Math.max(0, (def.behaviors.multiTargetCount ?? 1) - 1);
         const targets: ResolvedTarget[] = [
@@ -1213,7 +1492,7 @@ export function stepUnitInRangeAttack(
                             : baseProjId === 'pirate_cannonball'
                               ? 270
                               : 310;
-          const baseDmg = Math.round(scaled.damage * (unit.pveStatMult ?? 1));
+          const baseDmg = effDamage;
           const dmg = isPoisonShot
             ? Math.round(baseDmg * (def.ultimate?.damageMultiplier ?? 1.4))
             : baseDmg;
@@ -1621,6 +1900,8 @@ export function stepProjectiles(state: GameState, dt: number): void {
           remaining: v.duration,
           duration: v.duration,
           pullSpeed: v.pullSpeed,
+          pullDelayRemaining: v.pullDelay ?? 0,
+          pullDelayDuration: v.pullDelay ?? 0,
           dps: v.dps,
           tickTimer: 0.05,
           slowFactor: 1,

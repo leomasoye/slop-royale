@@ -1636,44 +1636,66 @@ export class ArenaRenderer {
       if (zone.kind === 'lantoin_vortex') {
         const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
         const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;
+        const delayRem = zone.pullDelayRemaining ?? 0;
+        const delayDur = Math.max(0.1, zone.pullDelayDuration ?? 1.5);
+        const isCharging = delayRem > 0;
+        const chargeProgress = isCharging ? Math.max(0, Math.min(1, 1 - delayRem / delayDur)) : 1;
         const primary = zone.team === 0 ? 0x10b981 : 0xf43f5e;
         const accent = zone.team === 0 ? 0x5eead4 : 0xfda4af;
-        const spin = envTime * 3.4;
+        const spin = envTime * (isCharging ? 1.1 + chargeProgress * 1.5 : 3.4);
 
         this.zonesLayer
           .circle(zone.x, zone.y, zone.radius)
-          .fill({ color: primary, alpha: 0.14 * fade })
-          .stroke({ color: primary, width: 2.8, alpha: 0.78 * fade });
+          .fill({ color: primary, alpha: (isCharging ? 0.07 + 0.05 * chargeProgress : 0.14) * fade })
+          .stroke({
+            color: isCharging ? 0xfef08a : primary,
+            width: isCharging ? 2.2 : 2.8,
+            alpha: (isCharging ? 0.55 + 0.25 * chargeProgress : 0.78) * fade,
+          });
 
-        const innerR = zone.radius * (0.62 + 0.05 * Math.sin(envTime * 9));
-        this.zonesLayer
-          .circle(zone.x, zone.y, innerR)
-          .stroke({ color: accent, width: 1.8, alpha: 0.65 * fade });
-
-        // 6 bras spiraux convergents vers le centre
-        for (let k = 0; k < 6; k++) {
-          const baseA = spin + (Math.PI * 2 * k) / 6;
-          const x1 = zone.x + Math.cos(baseA) * zone.radius * 0.92;
-          const y1 = zone.y + Math.sin(baseA) * zone.radius * 0.92;
-          const midA = baseA + 0.55;
-          const xm = zone.x + Math.cos(midA) * zone.radius * 0.5;
-          const ym = zone.y + Math.sin(midA) * zone.radius * 0.5;
-          const endA = baseA + 1.15;
-          const x2 = zone.x + Math.cos(endA) * 14;
-          const y2 = zone.y + Math.sin(endA) * 14;
-
+        if (isCharging) {
+          // Anneau de charge convergent avant le regroupement au centre
+          const chargeR = Math.max(14, zone.radius * (1 - chargeProgress * 0.85));
           this.zonesLayer
-            .moveTo(x1, y1)
-            .quadraticCurveTo(xm, ym, x2, y2)
-            .stroke({ color: k % 2 === 0 ? accent : 0xfef08a, width: 2.4, alpha: 0.72 * fade });
-        }
+            .circle(zone.x, zone.y, chargeR)
+            .stroke({ color: accent, width: 2.2, alpha: 0.78 * fade });
 
-        // Noyau gravitationnel central
-        const coreR = 12 + 3 * Math.sin(envTime * 11);
-        this.zonesLayer
-          .circle(zone.x, zone.y, coreR)
-          .fill({ color: 0xfef08a, alpha: 0.35 * fade })
-          .stroke({ color: accent, width: 2.2, alpha: 0.9 * fade });
+          const coreR = 7 + 7 * chargeProgress;
+          this.zonesLayer
+            .circle(zone.x, zone.y, coreR)
+            .fill({ color: 0xfef08a, alpha: (0.2 + 0.25 * chargeProgress) * fade })
+            .stroke({ color: accent, width: 1.8, alpha: 0.75 * fade });
+        } else {
+          const innerR = zone.radius * (0.62 + 0.05 * Math.sin(envTime * 9));
+          this.zonesLayer
+            .circle(zone.x, zone.y, innerR)
+            .stroke({ color: accent, width: 1.8, alpha: 0.65 * fade });
+
+          // 6 bras spiraux convergents vers le centre
+          for (let k = 0; k < 6; k++) {
+            const baseA = spin + (Math.PI * 2 * k) / 6;
+            const x1 = zone.x + Math.cos(baseA) * zone.radius * 0.92;
+            const y1 = zone.y + Math.sin(baseA) * zone.radius * 0.92;
+            const midA = baseA + 0.55;
+            const xm = zone.x + Math.cos(midA) * zone.radius * 0.5;
+            const ym = zone.y + Math.sin(midA) * zone.radius * 0.5;
+            const endA = baseA + 1.15;
+            const x2 = zone.x + Math.cos(endA) * 14;
+            const y2 = zone.y + Math.sin(endA) * 14;
+
+            this.zonesLayer
+              .moveTo(x1, y1)
+              .quadraticCurveTo(xm, ym, x2, y2)
+              .stroke({ color: k % 2 === 0 ? accent : 0xfef08a, width: 2.4, alpha: 0.72 * fade });
+          }
+
+          // Noyau gravitationnel central
+          const coreR = 12 + 3 * Math.sin(envTime * 11);
+          this.zonesLayer
+            .circle(zone.x, zone.y, coreR)
+            .fill({ color: 0xfef08a, alpha: 0.35 * fade })
+            .stroke({ color: accent, width: 2.2, alpha: 0.9 * fade });
+        }
       } else if (zone.kind === 'elza_blizzard') {
         const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
         const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;

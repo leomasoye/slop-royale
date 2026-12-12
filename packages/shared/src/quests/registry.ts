@@ -31,7 +31,7 @@ function buildCharacterDailyQuest(
       const target =
         char.id === 'elza'
           ? 1200
-          : char.id === 'lantoin'
+          : char.id === 'lantoin' || char.id === 'eeve'
             ? 1500
             : char.id === 'al'
               ? 1800
@@ -77,7 +77,7 @@ function buildCharacterDailyQuest(
     }
     case 'kills': {
       const target =
-        char.id === 'elza' || char.id === 'lantoin' || char.id === 'al' ? 5 : 8;
+        char.id === 'elza' || char.id === 'lantoin' || char.id === 'al' || char.id === 'eeve' ? 5 : 8;
       return {
         id: `daily_char_kills_${char.id}`,
         category: 'daily',
@@ -779,8 +779,10 @@ export function generateDailyQuests(
   const chosenCardId =
     poolCardIds[Math.floor(rng() * poolCardIds.length)] ?? STARTER_CARD_IDS[0]!;
   const chosenChar = CHARACTER_REGISTRY[chosenCardId]!;
+  const allowedKinds: readonly CharQuestKind[] =
+    chosenChar.stats.damage <= 0 ? ['deploy', 'ult'] : CHAR_QUEST_KINDS;
   const chosenKind =
-    CHAR_QUEST_KINDS[Math.floor(rng() * CHAR_QUEST_KINDS.length)] ?? 'damage';
+    allowedKinds[Math.floor(rng() * allowedKinds.length)] ?? 'deploy';
   const charQuest = buildCharacterDailyQuest(chosenKind, chosenChar);
 
   const actionQuest =

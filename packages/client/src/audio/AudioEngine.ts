@@ -1337,6 +1337,25 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'seraph_chime': {
+        this.playMetallicPartials({
+          fundamental: jitter(1320, 0.06),
+          ratios: [1, 1.5, 2.25],
+          duration: 0.14,
+          gain: 0.055 * boost,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: jitter(2200, 0.06),
+          q: 2.0,
+          duration: 0.05,
+          gain: 0.05 * boost,
+          pan,
+        });
+        break;
+      }
     }
 
     if (opts.shielded) {
@@ -1632,6 +1651,36 @@ class SlopAudioEngine {
           freqEnd: 95,
           duration: 0.16,
           gain: 0.14,
+          pan,
+        });
+        break;
+      }
+      case 'seraph_blessing': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 1200,
+          freqEnd: 3200,
+          q: 1.5,
+          duration: 0.28,
+          gain: 0.11,
+          pan,
+        });
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 880,
+          ratios: [1, 1.25, 1.5, 2],
+          duration: 0.42,
+          gain: 0.11,
+          pan,
+        });
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 190,
+          freqEnd: 72,
+          duration: 0.18,
+          gain: 0.12,
           pan,
         });
         break;

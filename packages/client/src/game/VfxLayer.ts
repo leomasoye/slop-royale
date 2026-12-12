@@ -979,6 +979,11 @@ export class VfxLayer {
         this.spawnShockwave(ev.x, ev.y, 30, 0xfef08a, 0.26);
         this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [45, 115], 4.8, 0.32);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
+      } else if (ev.sourceDefId === 'eeve') {
+        this.spawnShockwave(ev.x, ev.y, 48, 0x38bdf8, 0.36);
+        this.spawnShockwave(ev.x, ev.y, 32, 0xe0f2fe, 0.28);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'spark_diamond', 0x38bdf8, 0xfef08a, [50, 125], 5.0, 0.34);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'elza') {
         const isSilver = ev.sourceSkinId === 'elza_silver_frost';
         this.spawnShockwave(ev.x, ev.y, 44, accent, 0.34);
@@ -1081,9 +1086,27 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'eeve_blessing') {
+      const r = ev.radius ?? 44;
+      this.spawnShockwave(ev.x, ev.y, r, 0x38bdf8, 0.42);
+      this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xfef08a, 0.32);
+      this.spawnShapedParticles(ev.x, ev.y, 14, 'spark_diamond', 0x38bdf8, 0xfef08a, [65, 165], 5.2, 0.38);
+      this.spawnComicImpactLines(ev.x, ev.y, 46, 0x38bdf8);
+      this.triggerZoomPunch(0.016);
+      this.triggerHitstop(0.035);
+      return;
+    }
+
     if (ev.type === 'heal') {
-      this.spawnShockwave(ev.x, ev.y, 24, 0x10b981, 0.28);
-      this.spawnShapedParticles(ev.x, ev.y, 6, 'sanctuary_petal', 0x4ade80, 0xfef08a, [35, 90], 4.6, 0.3);
+      if (ev.sourceDefId === 'eeve') {
+        const healR = ev.radius ?? 48;
+        this.spawnShockwave(ev.x, ev.y, healR, 0x38bdf8, 0.32);
+        this.spawnShockwave(ev.x, ev.y, healR * 0.58, 0xe0f2fe, 0.24);
+        this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0x38bdf8, 0xe0f2fe, [40, 100], 4.4, 0.32);
+      } else {
+        this.spawnShockwave(ev.x, ev.y, 24, 0x10b981, 0.28);
+        this.spawnShapedParticles(ev.x, ev.y, 6, 'sanctuary_petal', 0x4ade80, 0xfef08a, [35, 90], 4.6, 0.3);
+      }
       audioEngine.playHeal(ev.x);
       if (ev.value) {
         this.spawnDamageNumber(ev.x, ev.y, ev.value, false, false, false, false, true);

@@ -9,6 +9,7 @@ import {
   fireBossBallista,
   fireBossSpike,
   processDeathExplosions,
+  stepPacifistHealer,
   stepProjectiles,
   stepTowers,
   stepUnitDash,
@@ -53,6 +54,7 @@ export {
   isUnitPoisoned,
   isUnitShielded,
   isUnitStealthed,
+  isUnitUndying,
   playCard,
   spawnPveUnit,
 } from './state.js';
@@ -144,10 +146,20 @@ export function stepSimulation(state: GameState, dt: number): void {
     unit.attackCooldown = Math.max(0, unit.attackCooldown - clampedDt);
     unit.bossSpikeCooldown = Math.max(0, (unit.bossSpikeCooldown ?? 0) - clampedDt);
     unit.ultTimer = Math.max(0, unit.ultTimer - clampedDt);
-    if (unit.ultTimer <= 0 && unit.shieldHp > 0) {
+    unit.shieldTimer = Math.max(0, unit.shieldTimer - clampedDt);
+    if (unit.shieldTimer <= 0 && unit.shieldHp > 0) {
       unit.shieldHp = 0;
       unit.maxShieldHp = 0;
     }
+    unit.damageBuffTimer = Math.max(0, unit.damageBuffTimer - clampedDt);
+    if (unit.damageBuffTimer <= 0) {
+      unit.damageBuffMultiplier = 1;
+    }
+    unit.attackSpeedBuffTimer = Math.max(0, unit.attackSpeedBuffTimer - clampedDt);
+    if (unit.attackSpeedBuffTimer <= 0) {
+      unit.attackSpeedBuffMultiplier = 1;
+    }
+    unit.undyingTimer = Math.max(0, unit.undyingTimer - clampedDt);
     unit.ultRevealTimer = Math.max(0, unit.ultRevealTimer - clampedDt);
     unit.tauntTimer = Math.max(0, unit.tauntTimer - clampedDt);
     if (unit.tauntTimer <= 0) {
@@ -175,16 +187,20 @@ export function stepSimulation(state: GameState, dt: number): void {
       ? bossCfg?.phases.find((p) => p.phase === (unit.bossPhase ?? 1))
       : undefined;
     const bossAtkSpeedMult = activeBossPhaseCfg?.attackSpeedMultiplier ?? 1;
+    const buffAtkSpeedMult =
+      unit.attackSpeedBuffTimer > 0 ? unit.attackSpeedBuffMultiplier : 1;
     const atkSpeedMult =
       (leoyUlt
         ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
         : drogonUlt
           ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
-          : 1) * bossAtkSpeedMult;
+          : 1) *
+      bossAtkSpeedMult *
+      buffAtkSpeedMult;
     const effAttackInterval = def.stats.attackInterval / (atkSpeedMult * slowMult);
     const effAttackWindup =
       def.stats.attackWindup /
-      (((leoyUlt || drogonUlt ? atkSpeedMult : bossAtkSpeedMult) || 1) * slowMult);
+      ((((leoyUlt || drogonUlt ? atkSpeedMult : bossAtkSpeedMult * buffAtkSpeedMult)) || 1) * slowMult);
     const effMoveSpeed =
       def.stats.moveSpeed *
       (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1) *
@@ -197,8 +213,9 @@ export function stepSimulation(state: GameState, dt: number): void {
             ? 1.15
             : 1))
       : 1;
+    const buffDmgMult = unit.damageBuffTimer > 0 ? unit.damageBuffMultiplier : 1;
     const baseDamage = Math.round(
-      scaled.damage * (unit.pveStatMult ?? 1) * bossPhaseDmgMult
+      scaled.damage * (unit.pveStatMult ?? 1) * bossPhaseDmgMult * buffDmgMult
     );
     const effDamage = leoyUlt
       ? Math.round(baseDamage * (def.ultimate?.damageMultiplier ?? 2.15))
@@ -208,6 +225,20 @@ export function stepSimulation(state: GameState, dt: number): void {
       unit.tauntTimer > 0 ? null : acquireHealTarget(state, unit);
     const target = healTarget ?? acquireUnitTarget(state, unit);
     unit.targetId = target.id;
+
+    if (def.behaviors?.canAttackEnemies === false || def.stats.damage <= 0) {
+      stepPacifistHealer(
+        state,
+        unit,
+        healTarget,
+        target,
+        effAttackInterval,
+        effAttackWindup,
+        effMoveSpeed,
+        clampedDt
+      );
+      continue;
+    }
 
     const dxTarget = target.x - unit.x;
     const dyTarget = target.y - unit.y;

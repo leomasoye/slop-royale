@@ -531,6 +531,46 @@ function buildLantoinRig(
   return orb;
 }
 
+function buildEeveRig(
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  r: number,
+  teamColor: number
+): PIXI.Graphics {
+  const wings = new PIXI.Graphics();
+  wings
+    .poly([-r * 0.35, -r * 0.65, -r * 1.45, -r * 1.25, -r * 1.15, -r * 0.15])
+    .fill({ color: 0x38bdf8, alpha: 0.85 })
+    .stroke({ color: 0xe0f2fe, width: 1.6 })
+    .poly([r * 0.35, -r * 0.65, r * 1.45, -r * 1.25, r * 1.15, -r * 0.15])
+    .fill({ color: 0x38bdf8, alpha: 0.85 })
+    .stroke({ color: 0xe0f2fe, width: 1.6 });
+
+  const angel = new PIXI.Graphics();
+  angel
+    .poly([-r * 0.72, r * 0.25, -r * 0.42, -r * 0.9, r * 0.42, -r * 0.9, r * 0.72, r * 0.25])
+    .fill({ color: 0x1d4ed8 })
+    .stroke({ color: INK, width: 2.3 });
+  angel.roundRect(-r * 0.46, -r * 0.35, r * 0.92, 4, 2).fill({ color: teamColor });
+  angel
+    .circle(0, -r * 1.22, r * 0.44)
+    .fill({ color: 0xe0f2fe })
+    .stroke({ color: INK, width: 2.1 });
+  angel
+    .ellipse(0, -r * 1.82, r * 0.48, r * 0.16)
+    .stroke({ color: 0x38bdf8, width: 2.4 });
+  body.addChild(wings, angel);
+
+  const orb = new PIXI.Graphics();
+  orb.position.set(r * 1.1, -r * 0.2);
+  orb
+    .circle(0, 0, r * 0.34)
+    .fill({ color: 0x38bdf8 })
+    .stroke({ color: 0xfef08a, width: 1.8 });
+  weaponPivot.addChild(orb);
+  return orb;
+}
+
 function buildProceduralRig(
   defId: string,
   body: PIXI.Container,
@@ -558,6 +598,8 @@ function buildProceduralRig(
     buildAlRig(body, weaponPivot, radius, teamRingColor);
   } else if (defId === 'lantoin') {
     magicOrb = buildLantoinRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'eeve') {
+    magicOrb = buildEeveRig(body, weaponPivot, radius, teamRingColor);
   } else {
     buildViktorRig(body, weaponPivot, radius, teamRingColor);
   }
@@ -1412,6 +1454,16 @@ export class UnitSpriteFactory {
         .stroke({ color: isSilver ? 0xe2e8f0 : 0x7dd3fc, width: 2.3, alpha: 0.92 })
         .circle(0, centerY, pulseR * 0.74)
         .stroke({ color: isSilver ? 0xffffff : 0xe0f2fe, width: 1.6, alpha: 0.88 });
+    } else if (unit.defId === 'eeve' && unit.ultTimer > 0) {
+      const centerY = -r * 0.85;
+      const pulseR = r * (1.36 + 0.12 * Math.sin(elapsed * 8));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, pulseR)
+        .fill({ color: 0x38bdf8, alpha: 0.16 })
+        .stroke({ color: 0x38bdf8, width: 2.3, alpha: 0.92 })
+        .circle(0, centerY, pulseR * 0.74)
+        .stroke({ color: 0xe0f2fe, width: 1.6, alpha: 0.88 });
     } else if (unit.defId === 'yso' && unit.ultYsoActive) {
       const centerY = -r * 0.82;
       const pulseR = r * (1.34 + 0.14 * Math.sin(elapsed * 10));
@@ -1440,6 +1492,26 @@ export class UnitSpriteFactory {
         .circle(0, badgeY, 2.2)
         .fill({ color: 0xf97316 })
         .stroke({ color: INK, width: 1.1 });
+    }
+
+    // Grâce Séraphique (immortalité à 1 PV) & Boost de dégâts d'Eeve
+    if (unit.undyingTimer > 0 && handle.container.alpha > 0) {
+      const uPulse = 0.94 + 0.08 * Math.sin(elapsed * 12);
+      const centerY = isFlying ? -r * 0.85 : -r * 0.65;
+      const auraR = r * 1.42 * uPulse;
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, auraR)
+        .fill({ color: 0x38bdf8, alpha: 0.14 })
+        .stroke({ color: 0xfef08a, width: 2.6, alpha: 0.94 })
+        .ellipse(0, centerY - auraR * 0.82, r * 0.56, r * 0.18)
+        .stroke({ color: 0x38bdf8, width: 2.2, alpha: 0.95 });
+    } else if (unit.damageBuffTimer > 0 && handle.container.alpha > 0) {
+      const bPulse = 0.92 + 0.08 * Math.sin(elapsed * 9);
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, isFlying ? 18 : 3, r * 1.24 * bPulse, r * 0.62 * bPulse)
+        .stroke({ color: 0x38bdf8, width: 2.0, alpha: 0.86 });
     }
 
     // Aura de poison continu sur toute unité empoisonnée (visible tant qu'elle n'est pas invisible)

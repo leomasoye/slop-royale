@@ -91,7 +91,8 @@ export function applyHazardDamageToUnit(
   }
 
   if (remaining > 0) {
-    unit.hp = Math.max(0, unit.hp - remaining);
+    const minHp = unit.undyingTimer > 0 ? 1 : 0;
+    unit.hp = Math.max(minHp, unit.hp - remaining);
   }
 
   unit.hitFlash = 0.14;

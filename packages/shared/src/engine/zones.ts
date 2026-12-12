@@ -1,6 +1,6 @@
 import { getCharacterDef } from '../characters/registry.js';
 import { dealDamageToTower, dealDamageToUnit } from './combat.js';
-import { applySlow } from './state.js';
+import { applySlow, pushFx } from './state.js';
 import type { GameState, TeamId } from './types.js';
 
 export function stepZones(state: GameState, dt: number): void {
@@ -9,8 +9,29 @@ export function stepZones(state: GameState, dt: number): void {
   const activeZones = [];
   for (const zone of state.zones) {
     zone.remaining -= dt;
-    zone.tickTimer -= dt;
     const enemyTeam: TeamId = zone.team === 0 ? 1 : 0;
+
+    if ((zone.pullDelayRemaining ?? 0) > 0) {
+      zone.pullDelayRemaining = Math.max(0, (zone.pullDelayRemaining ?? 0) - dt);
+      if (zone.pullDelayRemaining <= 0) {
+        pushFx(state, {
+          type: 'splash',
+          x: zone.x,
+          y: zone.y,
+          team: zone.team,
+          sourceDefId: zone.sourceDefId,
+          sourceSkinId: zone.sourceSkinId,
+          radius: zone.radius,
+          isUltimate: true,
+        });
+      }
+      if (zone.remaining > 0) {
+        activeZones.push(zone);
+      }
+      continue;
+    }
+
+    zone.tickTimer -= dt;
 
     if (zone.pullSpeed > 0) {
       for (const u of state.units) {

@@ -48,6 +48,12 @@ export interface UnitState {
   maxHp: number;
   shieldHp: number;
   maxShieldHp: number;
+  shieldTimer: number;
+  damageBuffTimer: number;
+  damageBuffMultiplier: number;
+  attackSpeedBuffTimer: number;
+  attackSpeedBuffMultiplier: number;
+  undyingTimer: number;
   animState: UnitAnimState;
   facingUp: boolean;
   facingLeft: boolean;
@@ -132,6 +138,7 @@ export interface ProjectileState {
     duration: number;
     pullSpeed: number;
     dps: number;
+    pullDelay?: number;
   };
   x: number;
   y: number;
@@ -176,6 +183,7 @@ export interface FxEvent {
     | 'hazard_impact'
     | 'portal_teleport'
     | 'pauwl_dash'
+    | 'eeve_blessing'
     | 'boss_roar'
     | 'wave_banner';
   x: number;
@@ -257,6 +265,8 @@ export interface ZoneEffect {
   remaining: number;
   duration: number;
   pullSpeed: number;
+  pullDelayRemaining?: number;
+  pullDelayDuration?: number;
   dps: number;
   tickTimer: number;
   slowFactor: number;

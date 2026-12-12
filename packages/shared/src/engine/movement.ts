@@ -181,13 +181,16 @@ export function stepUnitMovement(
   targetY: number,
   targetIsTower: boolean,
   effMoveSpeed: number,
-  dt: number
+  dt: number,
+  preserveWindup = false
 ): void {
   const def = getCharacterDef(unit.defId);
   const pounce = def.behaviors?.pounce;
 
-  unit.isWindingUp = false;
-  unit.windupTimer = 0;
+  if (!preserveWindup) {
+    unit.isWindingUp = false;
+    unit.windupTimer = 0;
+  }
 
   const isFlying = def.targeting.layer === 'air';
   const arena = getArenaDef(state.arenaId);

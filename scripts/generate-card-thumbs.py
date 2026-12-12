@@ -9,6 +9,7 @@ BASE_CARDS = (
     "card-aleix-dark-arc.png",
     "card-antonn.png",
     "card-drogon.png",
+    "card-eeve.png",
     "card-elza.png",
     "card-elza-silver-frost.png",
     "card-lantoin.png",

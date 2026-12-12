@@ -1581,6 +1581,19 @@ function tryGodUltimatePhase(state: GameState): boolean {
       if ((visibleEnemies >= 2 || (visibleEnemies >= 1 && distTower <= 320)) && invokeBotUltimate(state, defId)) {
         return true;
       }
+    } else if (defId === 'eeve') {
+      const radius = getCharacterDef('eeve').ultimate?.auraRadius ?? 220;
+      const hasWorthwhileAlly = state.units.some(
+        (a) =>
+          a.team === 1 &&
+          a.id !== u.id &&
+          a.hp > 0 &&
+          Math.hypot(a.x - u.x, a.y - u.y) <= radius &&
+          (a.hp < a.maxHp * 0.65 || a.animState === 'attack')
+      );
+      if (hasWorthwhileAlly && invokeBotUltimate(state, defId)) {
+        return true;
+      }
     } else if (defId === 'elza') {
       const visibleEnemies = state.units.filter(
         (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
@@ -1739,6 +1752,18 @@ function tryUltimatePhase(
         (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
       );
       if (hasEnemies && invokeBotUltimate(state, defId)) {
+        return true;
+      }
+    } else if (defId === 'eeve') {
+      const radius = getCharacterDef('eeve').ultimate?.auraRadius ?? 220;
+      const hasAlly = state.units.some(
+        (a) =>
+          a.team === 1 &&
+          a.id !== u.id &&
+          a.hp > 0 &&
+          Math.hypot(a.x - u.x, a.y - u.y) <= radius
+      );
+      if (hasAlly && invokeBotUltimate(state, defId)) {
         return true;
       }
     } else if (defId === 'elza') {
@@ -1918,7 +1943,7 @@ function stepPveWaveDefense(
     } else if (!hasFrontline && (role.isHeavyTank || role.isTanky)) {
       score += 50;
     }
-    if (hasFrontline && (role.isRanged || role.isAir || role.def.id === 'lantoin')) {
+    if (hasFrontline && (role.isRanged || role.isAir || role.def.id === 'lantoin' || role.def.id === 'eeve')) {
       score += 45;
     }
     if (!profile.isGod) {
@@ -1932,7 +1957,7 @@ function stepPveWaveDefense(
 
   let dx: number;
   let dy: number;
-  if (bestRole.isRanged || bestRole.isAir || bestRole.def.id === 'lantoin') {
+  if (bestRole.isRanged || bestRole.isAir || bestRole.def.id === 'lantoin' || bestRole.def.id === 'eeve') {
     dx = Math.max(70, Math.min(470, target.x + (target.x < 270 ? 20 : -20)));
     dy = Math.max(105, Math.min(255, target.y - 125));
   } else {
