@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 import {
   getCharacterDef,
+  isStaticUnit,
   isUnitDrogonInferno,
   isUnitLeoyTimeStop,
   isUnitPoisoned,
@@ -851,6 +852,7 @@ export class UnitSpriteFactory {
   ): void {
     handle.container.position.set(unit.x, unit.y);
 
+    const isStatic = isStaticUnit(handle.def);
     const weight = handle.def.feedback?.weight ?? 'medium';
     const dropHeight =
       weight === 'colossus' ? 28 : weight === 'heavy' ? 22 : weight === 'medium' ? 16 : 12;
@@ -860,7 +862,7 @@ export class UnitSpriteFactory {
     let dropOffsetY = 0;
     let spawnScaleX = 1;
     let spawnScaleY = 1;
-    if (unit.spawnAge < 0.28) {
+    if (!isStatic && unit.spawnAge < 0.28) {
       if (unit.spawnAge < 0.12) {
         const t = unit.spawnAge / 0.12;
         dropOffsetY = -dropHeight * (1 - t * t);
@@ -880,7 +882,7 @@ export class UnitSpriteFactory {
     const baseY = isFlying
       ? -16 + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
       : 2;
-    const flipX = unit.facingLeft ? -1 : 1;
+    const flipX = isStatic ? 1 : unit.facingLeft ? -1 : 1;
 
     // Détection exacte du déclenchement d'attaque (fin du windup)
     if (!isFrozen) {
@@ -952,7 +954,7 @@ export class UnitSpriteFactory {
 
     if (isFrozen) {
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
-    } else if (unit.animState === 'walk') {
+    } else if (unit.animState === 'walk' && !isStatic) {
       const stride = Math.sin(elapsed * 10 + unit.x * 0.05);
       const hop = Math.abs(stride) * (isFlying ? 1.6 : 4.2);
       offsetY = baseY - hop;
@@ -979,6 +981,14 @@ export class UnitSpriteFactory {
           : 0;
 
       if (unit.isWindingUp) {
+        if (isStatic) {
+          handle.castAura.visible = true;
+          handle.castAura
+            .ellipse(0, 4, r * (1.05 + windupRatio * 0.28), r * 0.54 * (1.05 + windupRatio * 0.28))
+            .stroke({ color: 0xf59e0b, width: 2.6, alpha: 0.4 + windupRatio * 0.5 })
+            .ellipse(0, 4, r * 0.85, r * 0.42)
+            .stroke({ color: 0xfef08a, width: 1.4, alpha: 0.35 + windupRatio * 0.45 });
+        } else {
         const auraColor =
           handle.def.id === 'tagi'
             ? 0x0ac8b9
@@ -1069,7 +1079,14 @@ export class UnitSpriteFactory {
           -cosA * 4.5 * windupRatio,
           -handle.def.stats.hitRadius * 0.45 - sinA * 4.5 * windupRatio
         );
+        }
       } else if (pulse > 0) {
+        if (isStatic) {
+          const snap = Math.sin(pulse * Math.PI);
+          scaleX *= 1 + 0.024 * snap;
+          scaleY *= 1 - 0.015 * snap;
+          handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
+        } else {
         const snap = Math.sin(pulse * Math.PI);
         if (handle.def.id === 'aleix' || handle.def.id === 'al') {
           // Écrasement lourd au sol / coup de poing blindé
@@ -1112,6 +1129,7 @@ export class UnitSpriteFactory {
           cosA * 9 * snap,
           -handle.def.stats.hitRadius * 0.45 + sinA * 9 * snap
         );
+        }
       } else {
         handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
       }
@@ -1122,10 +1140,14 @@ export class UnitSpriteFactory {
     // Secousse et compression à l'impact subi
     if (unit.hitFlash > 0) {
       const hitNorm = Math.min(1, unit.hitFlash / 0.14);
-      offsetX += Math.sin(elapsed * 95 + unit.y) * 2.4 * hitNorm;
-      offsetY += Math.cos(elapsed * 85 + unit.x) * 1.4 * hitNorm;
-      scaleX *= 1 + 0.07 * hitNorm;
-      scaleY *= 1 - 0.07 * hitNorm;
+      if (isStatic) {
+        offsetX += Math.sin(elapsed * 90 + unit.y) * 1.8 * hitNorm;
+      } else {
+        offsetX += Math.sin(elapsed * 95 + unit.y) * 2.4 * hitNorm;
+        offsetY += Math.cos(elapsed * 85 + unit.x) * 1.4 * hitNorm;
+        scaleX *= 1 + 0.07 * hitNorm;
+        scaleY *= 1 - 0.07 * hitNorm;
+      }
     }
 
     const leoyPowered = !isFrozen && isUnitLeoyTimeStop(unit);
@@ -1279,6 +1301,14 @@ export class UnitSpriteFactory {
             .circle(0, -r * 0.85, r * 1.58)
             .stroke({ color: 0x38bdf8, width: 2.0, alpha: 0.58 * pulse });
         }
+      } else if (unit.defId === 'desert_obelisk') {
+        const pulseAmt = 0.75 + 0.25 * Math.sin(elapsed * 4.8);
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .ellipse(0, 5, r * 1.32, r * 0.66)
+          .stroke({ color: 0xf59e0b, width: 3.0, alpha: 0.78 * pulseAmt })
+          .ellipse(0, 5, r * 1.12, r * 0.54)
+          .stroke({ color: 0xfef08a, width: 1.6, alpha: 0.55 * pulseAmt });
       } else {
         const phaseColor =
           unit.bossPhase === 3
@@ -1293,6 +1323,52 @@ export class UnitSpriteFactory {
           .stroke({ color: phaseColor, width: 3.2, alpha: 0.75 * pulse })
           .circle(0, -r * 0.85, r * 1.28)
           .stroke({ color: 0xfacc15, width: 2.0, alpha: 0.45 * pulse });
+      }
+    }
+
+    if (isStatic && handle.def.behaviors?.beamAttack && !isFrozen) {
+      const crystalY = handle.def.behaviors.beamAttack.originOffsetY ?? -r * 2.28;
+      if (unit.isWindingUp && handle.def.stats.attackWindup > 0) {
+        const windupRatio = 1 - Math.max(0, Math.min(1, unit.windupTimer / handle.def.stats.attackWindup));
+        const outerR = 24 - windupRatio * 14;
+        const innerR = 6 - windupRatio * 3;
+        handle.ultOverlay.visible = true;
+        for (let k = 0; k < 6; k++) {
+          const a = elapsed * 2.8 + (Math.PI * 2 * k) / 6;
+          handle.ultOverlay
+            .moveTo(Math.cos(a) * outerR, crystalY + Math.sin(a) * outerR)
+            .lineTo(Math.cos(a) * innerR, crystalY + Math.sin(a) * innerR)
+            .stroke({
+              color: 0xfef08a,
+              width: 2.2,
+              alpha: 0.45 + windupRatio * 0.5,
+              cap: 'round',
+            });
+        }
+        const coreR = 5 + windupRatio * 7;
+        handle.ultOverlay
+          .poly([0, crystalY - coreR * 1.35, coreR * 0.85, crystalY, 0, crystalY + coreR * 1.35, -coreR * 0.85, crystalY])
+          .fill({ color: 0xf59e0b, alpha: 0.45 + windupRatio * 0.45 })
+          .stroke({ color: 0xfef08a, width: 2, alpha: 0.85 })
+          .circle(0, crystalY, 2.5 + windupRatio * 2.5)
+          .fill({ color: 0xffffff, alpha: 0.92 });
+      } else if (pulse > 0) {
+        const flareR = 12 * pulse;
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .poly([
+            0, crystalY - flareR * 1.4,
+            flareR * 0.32, crystalY - flareR * 0.32,
+            flareR * 1.4, crystalY,
+            flareR * 0.32, crystalY + flareR * 0.32,
+            0, crystalY + flareR * 1.4,
+            -flareR * 0.32, crystalY + flareR * 0.32,
+            -flareR * 1.4, crystalY,
+            -flareR * 0.32, crystalY - flareR * 0.32,
+          ])
+          .fill({ color: 0xfef08a, alpha: 0.9 * pulse })
+          .circle(0, crystalY, 4 * pulse)
+          .fill({ color: 0xffffff, alpha: pulse });
       }
     }
 

@@ -103,6 +103,19 @@ interface ImpactLines {
   ttl: number;
 }
 
+interface DefensiveBeam {
+  gfx: PIXI.Graphics;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  accent: number;
+  secondary: number;
+  seed: number;
+  age: number;
+  ttl: number;
+}
+
 export interface VfxUpdateResult {
   shakeX: number;
   shakeY: number;
@@ -129,6 +142,7 @@ export class VfxLayer {
   private lightningBolts: LightningBolt[] = [];
   private decals: GroundDecal[] = [];
   private impactLines: ImpactLines[] = [];
+  private beams: DefensiveBeam[] = [];
 
   private lastFxId = 0;
   private shakeIntensity = 0;
@@ -167,6 +181,7 @@ export class VfxLayer {
     for (const lb of this.lightningBolts) lb.gfx.destroy();
     for (const dc of this.decals) dc.gfx.destroy();
     for (const il of this.impactLines) il.gfx.destroy();
+    for (const b of this.beams) b.gfx.destroy();
 
     this.particles = [];
     this.shockwaves = [];
@@ -178,6 +193,7 @@ export class VfxLayer {
     this.lightningBolts = [];
     this.decals = [];
     this.impactLines = [];
+    this.beams = [];
   }
 
   addDirectionalKick(dx: number, dy: number, mag: number): void {
@@ -640,6 +656,111 @@ export class VfxLayer {
     this.triggerHitstop(0.055);
     this.triggerSkyFlash(0.42);
     audioEngine.playLightningStrike(x);
+  }
+
+  private drawDefensiveBeam(beam: DefensiveBeam): void {
+    const life = Math.max(0, 1 - beam.age / beam.ttl);
+    const widthScale = Math.pow(life, 0.65);
+    const { gfx, startX, startY, endX, endY, accent, secondary, seed } = beam;
+    gfx.clear();
+
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    // 1. Contour sombre encré
+    gfx
+      .moveTo(startX, startY)
+      .lineTo(endX, endY)
+      .stroke({ color: INK, width: 10 * widthScale, alpha: 0.55 * life, cap: 'round' });
+
+    // 2. Halo solaire externe
+    gfx
+      .moveTo(startX, startY)
+      .lineTo(endX, endY)
+      .stroke({ color: accent, width: 14 * widthScale, alpha: 0.42 * life, cap: 'round' });
+
+    // 3. Cœur doré
+    gfx
+      .moveTo(startX, startY)
+      .lineTo(endX, endY)
+      .stroke({ color: secondary, width: 7.2 * widthScale, alpha: 0.92 * life, cap: 'round' });
+
+    // 4. Filament interne blanc incandescent
+    gfx
+      .moveTo(startX, startY)
+      .lineTo(endX, endY)
+      .stroke({ color: 0xffffff, width: 3.0 * widthScale, alpha: life, cap: 'round' });
+
+    // 5. Deux fins arcs runiques crépitants le long du rayon
+    const segments = 6;
+    for (let strand = 0; strand < 2; strand++) {
+      const phase = seed + strand * 2.1 + beam.age * 28;
+      const amp = (strand === 0 ? 5.5 : 4.2) * widthScale;
+      gfx.moveTo(startX, startY);
+      for (let i = 1; i < segments; i++) {
+        const t = i / segments;
+        const env = Math.sin(t * Math.PI);
+        const offset = Math.sin(t * 9.5 + phase) * amp * env;
+        gfx.lineTo(startX + dx * t + nx * offset, startY + dy * t + ny * offset);
+      }
+      gfx.lineTo(endX, endY);
+      gfx.stroke({
+        color: strand === 0 ? secondary : 0xffffff,
+        width: (strand === 0 ? 2.0 : 1.3) * widthScale,
+        alpha: 0.78 * life,
+        cap: 'round',
+        join: 'round',
+      });
+    }
+
+    // 6. Étoile losange à 8 branches au cristal et impact stellaire à l'arrivée
+    const drawStar = (cx: number, cy: number, outerR: number, innerR: number, fillCol: number) => {
+      const pts: number[] = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8;
+        const r = (i % 2 === 0 ? outerR : innerR) * widthScale;
+        pts.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      gfx
+        .poly(pts)
+        .fill({ color: fillCol, alpha: 0.92 * life })
+        .stroke({ color: accent, width: 2 * widthScale, alpha: 0.85 * life });
+    };
+
+    drawStar(startX, startY, 15, 5.5, 0xffffff);
+    drawStar(endX, endY, 20, 7.5, secondary);
+  }
+
+  private spawnDefensiveBeam(
+    startX: number,
+    startY: number,
+    endX: number,
+    endY: number,
+    accent: number,
+    secondary: number
+  ): void {
+    const gfx = new PIXI.Graphics();
+    this.effectsContainer.addChild(gfx);
+    const beam: DefensiveBeam = {
+      gfx,
+      startX,
+      startY,
+      endX,
+      endY,
+      accent,
+      secondary,
+      seed: Math.random() * Math.PI * 2,
+      age: 0,
+      ttl: 0.34,
+    };
+    this.drawDefensiveBeam(beam);
+    this.beams.push(beam);
+
+    this.spawnShapedParticles(endX, endY, 6, 'spark_diamond', accent, secondary, [55, 130], 4.6, 0.25);
+    this.addDirectionalKick(endX - startX, endY - startY, 1.3);
   }
 
   private spawnDamageNumber(
@@ -1485,12 +1606,27 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'defensive_beam') {
+      const startX = ev.fromX ?? ev.x;
+      const originOffsetY = def?.behaviors?.beamAttack?.originOffsetY ?? -56;
+      const startY = (ev.fromY ?? ev.y) + originOffsetY;
+      this.spawnDefensiveBeam(startX, startY, ev.x, ev.y - 10, accent, secondary);
+      audioEngine.playDefensiveBeam(startX);
+      return;
+    }
+
     if (ev.type === 'death') {
       audioEngine.playDeath(ev.x, fb?.weight ?? 'medium');
       this.spawnShapedParticles(ev.x, ev.y, 11, motif, teamColor, accent, [50, 140], 6.0, 0.42);
       this.spawnShapedParticles(ev.x, ev.y, 5, 'spark_diamond', 0xc8aa6e, 0xfef08a, [30, 85], 4.5, 0.34);
       this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 14) * 1.8, teamColor, 0.28);
-      if (fb?.groundDecal === 'venom') {
+      if (ev.sourceDefId === 'desert_obelisk') {
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 28) * 2.5, 0xf59e0b, 0.42);
+        this.spawnDebris(ev.x, ev.y, 12, ev.team, 0.85, 0.9);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'stone_chunk', 0xd97706, 0x78716c, [65, 175], 6.0, 0.45);
+        this.spawnDecal(ev.x, ev.y + 4, 'crater', 46, ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6.5);
+      } else if (fb?.groundDecal === 'venom') {
         this.spawnDecal(ev.x, ev.y, 'venom', 22, ev.team);
       }
       return;
@@ -2130,6 +2266,18 @@ export class VfxLayer {
         nextImpactLines.push(il);
       }
       this.impactLines = nextImpactLines;
+
+      const nextBeams: DefensiveBeam[] = [];
+      for (const b of this.beams) {
+        b.age += dt;
+        if (b.age >= b.ttl) {
+          b.gfx.destroy();
+          continue;
+        }
+        this.drawDefensiveBeam(b);
+        nextBeams.push(b);
+      }
+      this.beams = nextBeams;
     }
 
     let shakeX = this.kickX;

@@ -185,7 +185,10 @@ export interface FxEvent {
     | 'pauwl_dash'
     | 'eeve_blessing'
     | 'boss_roar'
-    | 'wave_banner';
+    | 'wave_banner'
+    | 'defensive_beam';
+  fromX?: number;
+  fromY?: number;
   x: number;
   y: number;
   team: TeamId;

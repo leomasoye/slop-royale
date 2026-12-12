@@ -1,6 +1,6 @@
 import { getCharacterDef } from '../characters/registry.js';
 import { dealDamageToTower, dealDamageToUnit } from './combat.js';
-import { applySlow, pushFx } from './state.js';
+import { applySlow, isStaticUnit, pushFx } from './state.js';
 import type { GameState, TeamId } from './types.js';
 
 export function stepZones(state: GameState, dt: number): void {
@@ -35,7 +35,7 @@ export function stepZones(state: GameState, dt: number): void {
 
     if (zone.pullSpeed > 0) {
       for (const u of state.units) {
-        if (u.team !== enemyTeam || u.hp <= 0) continue;
+        if (u.team !== enemyTeam || u.hp <= 0 || isStaticUnit(u.defId)) continue;
         const dx = zone.x - u.x;
         const dy = zone.y - u.y;
         const dist = Math.hypot(dx, dy);

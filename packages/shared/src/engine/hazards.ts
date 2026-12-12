@@ -7,7 +7,7 @@ import type {
 } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
 import { getPveStageDef } from '../pve/stages.js';
-import { applySlow, pushFx } from './state.js';
+import { applySlow, isStaticUnit, pushFx } from './state.js';
 import type { GameState, UnitState } from './types.js';
 
 /**
@@ -222,7 +222,7 @@ export function stepPortals(state: GameState, dt: number): void {
   if (state.portals.length === 0) return;
 
   for (const u of state.units) {
-    if (u.hp <= 0 || state.portalCooldowns[u.id] !== undefined) continue;
+    if (u.hp <= 0 || state.portalCooldowns[u.id] !== undefined || isStaticUnit(u.defId)) continue;
     for (const p of state.portals) {
       if (Math.hypot(u.x - p.x, u.y - p.y) > p.radius) continue;
       const exit = state.portals.find((q) => q.id === p.pairId);
@@ -322,7 +322,7 @@ export function stepHazards(state: GameState, dt: number): void {
           if (rule.slowFactor && rule.slowFactor < 1) {
             applySlow(u, rule.slowFactor, rule.slowDuration ?? 0.6);
           }
-          if (rule.knockbackY && !u.isBoss && u.hp > 0) {
+          if (rule.knockbackY && !u.isBoss && !isStaticUnit(u.defId) && u.hp > 0) {
             u.knockbackVx = 0;
             u.knockbackVy = rule.knockbackY;
             u.knockbackTimer = Math.max(u.knockbackTimer, 0.35);

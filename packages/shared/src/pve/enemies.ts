@@ -700,7 +700,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
     starterCard: false,
     unlockArenaId: 'desert_ruins',
     cost: 10,
-    kind: 'troop',
+    kind: 'building',
     count: 1,
     stats: {
       hp: 5700,
@@ -717,7 +717,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
       targets: 'all',
     },
     behaviors: {
-      projectileId: 'desert_curse',
+      beamAttack: { originOffsetY: -112 },
       splashRadius: 26,
     },
     visuals: {

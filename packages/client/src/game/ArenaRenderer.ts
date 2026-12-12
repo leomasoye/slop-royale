@@ -11,6 +11,7 @@ import {
   getCharacterDef,
   getPveEnemyDefs,
   isInsideDeployZone,
+  isStaticUnit,
   isTowerPoisoned,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
@@ -1845,7 +1846,7 @@ export class ArenaRenderer {
           this.afterimages.push({ sprite: ghost, age: 0, ttl: 0.24, maxAlpha });
         }
 
-        if (unit.animState === 'walk' && handle.stepDustCooldown <= 0) {
+        if (!isStaticUnit(handle.def) && unit.animState === 'walk' && handle.stepDustCooldown <= 0) {
           handle.stepDustCooldown = 0.22 + Math.random() * 0.1;
           if (unit.team === 0 && isUnitStealthed(unit)) {
             this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
@@ -1958,8 +1959,8 @@ export class ArenaRenderer {
 
     for (const [id, handle] of this.unitHandles) {
       if (!activeIds.has(id)) {
-        // Projection de mort cartoon (fantôme éjecté 0.28s)
-        if (!frozenByHitstop && !handle.isFadingOut && handle.container.alpha > 0.05) {
+        // Projection de mort cartoon (fantôme éjecté 0.28s) — pas pour les bâtiments statiques
+        if (!frozenByHitstop && !handle.isFadingOut && !isStaticUnit(handle.def) && handle.container.alpha > 0.05) {
           while (this.deathGhosts.length >= MAX_DEATH_GHOSTS) {
             const old = this.deathGhosts.shift();
             old?.display.destroy({ children: true });

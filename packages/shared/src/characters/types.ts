@@ -121,6 +121,9 @@ export interface CharacterTargeting {
 export interface CharacterBehaviors {
   splashRadius?: number;
   projectileId?: string;
+  beamAttack?: {
+    originOffsetY?: number;
+  };
   multiTargetCount?: number;
   chargeMultiplier?: number;
   spawnOnDeath?: { id: string; count: number };

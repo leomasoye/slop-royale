@@ -203,6 +203,17 @@ describe('perspective utilities', () => {
         team: 1,
         age: 0,
       });
+      state.fxEvents.push({
+        id: 2,
+        type: 'defensive_beam',
+        fromX: 132,
+        fromY: 170,
+        x: 200,
+        y: 250,
+        team: 1,
+        sourceDefId: 'desert_obelisk',
+        age: 0,
+      });
 
       const display = toDisplayState(state, 1);
 
@@ -237,6 +248,9 @@ describe('perspective utilities', () => {
       expect(display.zones[0]!.y).toBe(ARENA_HEIGHT - 300);
       expect(display.fxEvents[0]!.team).toBe(0);
       expect(display.fxEvents[0]!.y).toBe(ARENA_HEIGHT - 250);
+      expect(display.fxEvents[1]!.fromX).toBe(132);
+      expect(display.fxEvents[1]!.fromY).toBe(ARENA_HEIGHT - 170);
+      expect(display.fxEvents[1]!.y).toBe(ARENA_HEIGHT - 250);
     });
   });
 });

@@ -7,7 +7,7 @@ import {
 } from '../constants.js';
 import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
-import { isUnitFadingOut, isUnitFrozenByTimeStop } from './state.js';
+import { isStaticUnit, isUnitFadingOut, isUnitFrozenByTimeStop } from './state.js';
 import type { GameState, UnitState } from './types.js';
 
 export function getNavigationTarget(
@@ -80,6 +80,8 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     if (a.hp <= 0 || isUnitFadingOut(a)) continue;
     const defA = getCharacterDef(a.defId);
     const aFrozen = isUnitFrozenByTimeStop(state, a);
+    const aStatic = isStaticUnit(defA);
+    const aImmovable = aFrozen || aStatic;
 
     for (let j = i + 1; j < units.length; j++) {
       const b = units[j]!;
@@ -89,7 +91,9 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
       if (defA.targeting.layer !== defB.targeting.layer) continue;
 
       const bFrozen = isUnitFrozenByTimeStop(state, b);
-      if (aFrozen && bFrozen) continue;
+      const bStatic = isStaticUnit(defB);
+      const bImmovable = bFrozen || bStatic;
+      if (aImmovable && bImmovable) continue;
 
       const minDist = defA.stats.hitRadius + defB.stats.hitRadius + 2;
       let dx = b.x - a.x;
@@ -107,10 +111,10 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
       const overlap = (minDist - dist) * 0.45;
       const nx = dx / dist;
       const ny = dy / dist;
-      if (aFrozen || (a.isBoss && !b.isBoss)) {
+      if (aImmovable || (a.isBoss && !b.isBoss)) {
         b.x += nx * overlap * 2;
         b.y += ny * overlap * 2;
-      } else if (bFrozen || (b.isBoss && !a.isBoss)) {
+      } else if (bImmovable || (b.isBoss && !a.isBoss)) {
         a.x -= nx * overlap * 2;
         a.y -= ny * overlap * 2;
       } else {
@@ -135,7 +139,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     u.x = Math.max(r + 8, Math.min(ARENA_WIDTH - r - 8, u.x));
     u.y = Math.max(r + 8, Math.min(ARENA_HEIGHT - r - 8, u.y));
 
-    if (def.targeting.layer === 'ground' && hasRiver) {
+    if (def.targeting.layer === 'ground' && hasRiver && !isStaticUnit(def)) {
       const inRiverBand = u.y > riverYMin - 2 && u.y < riverYMax + 2;
       if (inRiverBand && !isOnAnyBridgeX(u.x, r, bridges)) {
         let nearest = bridges[0];
@@ -157,6 +161,12 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
 
 export function stepUnitKnockback(unit: UnitState, dt: number): boolean {
   if (unit.knockbackTimer <= 0) return false;
+  if (isStaticUnit(unit.defId)) {
+    unit.knockbackTimer = 0;
+    unit.knockbackVx = 0;
+    unit.knockbackVy = 0;
+    return false;
+  }
   const bossResist = unit.isBoss ? 0.2 : 1;
   const kbStep = Math.min(dt, unit.knockbackTimer) * bossResist;
   unit.x += unit.knockbackVx * kbStep;
@@ -190,6 +200,13 @@ export function stepUnitMovement(
   if (!preserveWindup) {
     unit.isWindingUp = false;
     unit.windupTimer = 0;
+  }
+
+  if (isStaticUnit(def) || effMoveSpeed <= 0) {
+    unit.vx = 0;
+    unit.vy = 0;
+    unit.animState = 'idle';
+    return;
   }
 
   const isFlying = def.targeting.layer === 'air';

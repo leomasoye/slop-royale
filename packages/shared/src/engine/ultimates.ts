@@ -10,6 +10,7 @@ import {
 } from './combat.js';
 import {
   ensureUnitStats,
+  isStaticUnit,
   isUnitDrogonInferno,
   isUnitFadingOut,
   isUnitStealthed,
@@ -287,6 +288,7 @@ export function activateUltimate(
       if (
         other.hp > 0 &&
         !isUnitStealthed(other) &&
+        !isStaticUnit(otherDef) &&
         dist <= tauntRadius + otherDef.stats.hitRadius
       ) {
         other.tauntTargetId = u.id;

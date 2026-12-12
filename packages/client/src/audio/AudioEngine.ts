@@ -1726,6 +1726,49 @@ class SlopAudioEngine {
     this.vibrate(28);
   }
 
+  playDefensiveBeam(x: number): void {
+    if (!this.canPlay('obelisk_beam', 90)) return;
+    const pan = this.panFromArenaX(x);
+
+    // Transitoire cristallin
+    this.playNoiseBurst({
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(3200, 0.08),
+      freqEnd: 1150,
+      q: 2.8,
+      duration: 0.045,
+      gain: 0.085,
+      pan,
+    });
+    // Corps résonant cristal / pierre
+    this.playMetallicPartials({
+      fundamental: jitter(520, 0.07),
+      ratios: [1, 1.49, 2.02, 2.98],
+      duration: 0.22,
+      gain: 0.055,
+      pan,
+    });
+    this.playThump({
+      freqStart: jitter(190, 0.06),
+      freqEnd: 78,
+      duration: 0.14,
+      gain: 0.085,
+      pan,
+    });
+    // Queue solaire filtrée
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: jitter(1450, 0.08),
+      freqEnd: 480,
+      q: 1.8,
+      duration: 0.2,
+      gain: 0.075,
+      pan,
+    });
+  }
+
   playGroundSlam(x: number): void {
     if (!this.canPlay('ground_slam', 60)) return;
     const pan = this.panFromArenaX(x);

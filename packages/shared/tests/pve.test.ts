@@ -8,6 +8,7 @@ import {
   getPveStageDef,
   isPveChapterUnlocked,
   isPveStageUnlocked,
+  isStaticUnit,
   isUnitFadingOut,
   playCard,
   sanitizeStateForViewer,
@@ -874,5 +875,99 @@ describe('PvE campaign, wave defense & boss raid', () => {
     stepSimulation(state2, 0.05);
     expect(aleix2.knockbackVy).toBeGreaterThan(0);
     expect(aleix2.knockbackTimer).toBeGreaterThan(0);
+  });
+
+  it('keeps desert_obelisk static against Lantoin vortex, knockback, and separation, and fires defensive_beam', () => {
+    const obeliskDef = getCharacterDef('desert_obelisk');
+    expect(obeliskDef.kind).toBe('building');
+    expect(isStaticUnit('desert_obelisk')).toBe(true);
+
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'desert_ruins_2',
+      shuffle: false,
+    });
+    const obelisks = state.units.filter((u) => u.defId === 'desert_obelisk');
+    expect(obelisks).toHaveLength(2);
+    const leftObelisk = obelisks[0]!;
+    const originX = leftObelisk.x;
+    const originY = leftObelisk.y;
+    expect(leftObelisk.animState).toBe('idle');
+
+    // 1. Idle for 2 seconds -> never moves, never switches to walk or facingLeft
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(leftObelisk.x).toBe(originX);
+    expect(leftObelisk.y).toBe(originY);
+    expect(leftObelisk.animState).toBe('idle');
+    expect(leftObelisk.facingLeft).toBe(false);
+
+    // 2. Active Lantoin vortex nearby -> takes DPS but is NEVER pulled
+    const hpBeforeVortex = leftObelisk.hp;
+    state.zones.push({
+      id: 'z_vortex_test',
+      kind: 'lantoin_vortex',
+      team: 0,
+      sourceDefId: 'lantoin',
+      x: originX + 75,
+      y: originY + 55,
+      radius: 155,
+      remaining: 2.0,
+      duration: 2.0,
+      pullSpeed: 145,
+      pullDelayRemaining: 0,
+      pullDelayDuration: 0,
+      dps: 30,
+      tickTimer: 0.05,
+      slowFactor: 1,
+    });
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(leftObelisk.x).toBe(originX);
+    expect(leftObelisk.y).toBe(originY);
+    expect(leftObelisk.hp).toBeLessThan(hpBeforeVortex);
+
+    // 3. Injected knockback + overlapping ally unit -> still immovable
+    leftObelisk.knockbackTimer = 0.35;
+    leftObelisk.knockbackVx = 180;
+    leftObelisk.knockbackVy = -180;
+
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', 270, 520)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+    const aleix = state.units.find((u) => u.defId === 'aleix')!;
+    aleix.x = originX - 80;
+    aleix.y = originY + 90;
+    const aleixHpBefore = aleix.hp;
+
+    let beamFxSeen = false;
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.05);
+      if (
+        state.fxEvents.some(
+          (fx) =>
+            fx.type === 'defensive_beam' &&
+            fx.sourceDefId === 'desert_obelisk' &&
+            fx.fromX === originX &&
+            fx.fromY === originY
+        )
+      ) {
+        beamFxSeen = true;
+      }
+      expect(
+        state.projectiles.some(
+          (p) => p.style === 'boss_spike' || p.style === 'desert_curse'
+        )
+      ).toBe(false);
+    }
+
+    expect(leftObelisk.x).toBe(originX);
+    expect(leftObelisk.y).toBe(originY);
+    expect(leftObelisk.facingLeft).toBe(false);
+    expect(beamFxSeen).toBe(true);
+    expect(aleix.hp).toBeLessThan(aleixHpBefore);
   });
 });

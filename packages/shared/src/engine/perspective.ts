@@ -207,6 +207,7 @@ export function toDisplayState(
       ...fx,
       team: flipTeam(fx.team),
       y: ARENA_HEIGHT - fx.y,
+      ...(fx.fromY !== undefined ? { fromY: ARENA_HEIGHT - fx.fromY } : {}),
     })),
   };
 }

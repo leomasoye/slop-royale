@@ -46,6 +46,7 @@ export {
   clampToDeployZone,
   createInitialGameState,
   isInsideDeployZone,
+  isStaticUnit,
   isTowerPoisoned,
   isUnitDrogonInferno,
   isUnitFadingOut,
@@ -246,6 +247,7 @@ export function stepSimulation(state: GameState, dt: number): void {
     const effectiveDist = Math.max(0, centerDist - target.radius - def.stats.hitRadius);
     const bossTargetIsAir =
       Boolean(unit.isBoss) &&
+      state.pveState?.kind === 'boss_raid' &&
       bossCfg?.rangedAttackKind !== 'none' &&
       !target.isTower &&
       state.units.some(
@@ -316,6 +318,7 @@ export function stepSimulation(state: GameState, dt: number): void {
       // À partir de la phase 2, le Boss tire aussi ses piques en même temps que ses attaques au corps-à-corps
       if (
         unit.isBoss &&
+        state.pveState?.kind === 'boss_raid' &&
         bossCfg?.rangedAttackKind !== 'boss_ballista' &&
         bossCfg?.rangedAttackKind !== 'none' &&
         (unit.bossPhase ?? 1) >= 2 &&
@@ -370,6 +373,7 @@ export function stepSimulation(state: GameState, dt: number): void {
       }
     } else if (
       unit.isBoss &&
+      state.pveState?.kind === 'boss_raid' &&
       bossCfg?.rangedAttackKind !== 'boss_ballista' &&
       bossCfg?.rangedAttackKind !== 'none' &&
       !target.isTower &&

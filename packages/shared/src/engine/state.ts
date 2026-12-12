@@ -17,6 +17,7 @@ import {
 import { getArenaDef, resolveArenaId } from '../arenas/registry.js';
 import type { ArenaId } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
+import type { CharacterDef } from '../characters/types.js';
 import { sanitizeEquippedSkins } from '../skins/registry.js';
 import { getPveStageDef } from '../pve/stages.js';
 import type { PveState } from '../pve/types.js';
@@ -87,6 +88,11 @@ export function createInitialUltimateCharges(
     }
   }
   return charges;
+}
+
+export function isStaticUnit(defOrId: string | CharacterDef): boolean {
+  const def = typeof defOrId === 'string' ? getCharacterDef(defOrId) : defOrId;
+  return def.kind === 'building' || def.stats.moveSpeed <= 0;
 }
 
 export function isUnitStealthed(unit: UnitState): boolean {
@@ -489,7 +495,7 @@ export function spawnPveUnit(
     attackSpeedBuffTimer: 0,
     attackSpeedBuffMultiplier: 1,
     undyingTimer: 0,
-    animState: 'walk',
+    animState: isStaticUnit(def) ? 'idle' : 'walk',
     facingUp: false,
     facingLeft: false,
     targetId: null,
@@ -663,7 +669,7 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
           attackSpeedBuffTimer: 0,
           attackSpeedBuffMultiplier: 1,
           undyingTimer: 0,
-          animState: 'walk',
+          animState: isStaticUnit(def) ? 'idle' : 'walk',
           facingUp: deploy.team === 0,
           facingLeft: false,
           targetId: null,
@@ -727,6 +733,7 @@ export function cleanupDeadUnits(state: GameState): void {
         x: u.x,
         y: u.y,
         team: u.team,
+        sourceDefId: u.defId,
         color: def.visuals.placeholder.color,
         radius: def.stats.hitRadius,
       });
@@ -781,7 +788,7 @@ export function cleanupDeadUnits(state: GameState): void {
             attackSpeedBuffTimer: 0,
             attackSpeedBuffMultiplier: 1,
             undyingTimer: 0,
-            animState: 'walk',
+            animState: isStaticUnit(childDef) ? 'idle' : 'walk',
             facingUp: u.team === 0,
             facingLeft: false,
             targetId: null,

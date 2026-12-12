@@ -11,6 +11,7 @@ import { getPveStageDef } from '../pve/stages.js';
 import {
   applySlow,
   ensureUnitStats,
+  isStaticUnit,
   isUnitFadingOut,
   isUnitStealthed,
   pushFx,
@@ -257,7 +258,7 @@ export function acquireUnitTarget(
       };
     }
 
-    if (unit.team === 1 && unit.isBoss) {
+    if (unit.team === 1 && unit.isBoss && !isStaticUnit(def)) {
       return {
         id: 'rally_point',
         x: 270,
@@ -762,7 +763,7 @@ export function stepUnitPounce(
         const hitEnemy = state.units.find(
           (e) => e.id === target.id && e.hp > 0
         );
-        if (hitEnemy) {
+        if (hitEnemy && !isStaticUnit(hitEnemy.defId)) {
           const kbDist = def.ultimate?.knockbackDist ?? 64;
           const kbDuration = 0.32;
           let kx = hitEnemy.x - unit.x;
@@ -1306,17 +1307,20 @@ export function stepUnitInRangeAttack(
   dt: number
 ): void {
   const def = getCharacterDef(unit.defId);
+  const isStatic = isStaticUnit(def);
 
   unit.vx = 0;
   unit.vy = 0;
   unit.attackAngle =
     centerDist > 0.001 ? Math.atan2(dyTarget, dxTarget) : unit.attackAngle;
-  if (Math.abs(dyTarget) > 6) {
-    unit.facingUp = dyTarget < 0;
-  }
-  const flipDeadzone = unit.isBoss ? 18 : 6;
-  if (Math.abs(dxTarget) > flipDeadzone) {
-    unit.facingLeft = dxTarget < 0;
+  if (!isStatic) {
+    if (Math.abs(dyTarget) > 6) {
+      unit.facingUp = dyTarget < 0;
+    }
+    const flipDeadzone = unit.isBoss ? 18 : 6;
+    if (Math.abs(dxTarget) > flipDeadzone) {
+      unit.facingLeft = dxTarget < 0;
+    }
   }
   unit.animState = 'attack';
 
@@ -1431,6 +1435,37 @@ export function stepUnitInRangeAttack(
             damage: scaled.healAmount,
             splashRadius: 0,
             targetFilter: 'all',
+          });
+        }
+      } else if (def.behaviors?.beamAttack) {
+        const extraCount = Math.max(0, (def.behaviors.multiTargetCount ?? 1) - 1);
+        const targets: ResolvedTarget[] = [
+          target,
+          ...findSecondaryTargetsInRange(state, unit, target.id, extraCount),
+        ];
+        for (const t of targets) {
+          applyDamage(
+            state,
+            unit.team,
+            t.id,
+            t.x,
+            t.y,
+            effDamage,
+            def.behaviors.splashRadius ?? 0,
+            def.targeting.targets,
+            unit.defId,
+            { isProjectile: true, sourceSkinId: unit.skinId }
+          );
+          pushFx(state, {
+            type: 'defensive_beam',
+            fromX: unit.x,
+            fromY: unit.y,
+            x: t.x,
+            y: t.y,
+            team: unit.team,
+            sourceDefId: unit.defId,
+            sourceSkinId: unit.skinId,
+            radius: def.behaviors.splashRadius ?? 26,
           });
         }
       } else if (def.behaviors?.projectileId) {
