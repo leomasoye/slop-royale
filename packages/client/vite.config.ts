@@ -67,18 +67,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: [
-        'favicon.ico',
-        'icons/favicon-32.png',
-        'icons/favicon-64.png',
-        'icons/icon-192.png',
-        'icons/icon-512.png',
-        'icons/icon-512-maskable.png',
-        'icons/apple-touch-icon.png',
-        'assets/ui/lobby-bg.jpg',
-        'assets/ui/game-icon.png',
-      ],
       manifest: {
+        id: '/',
         name: 'Slop Royale',
         short_name: 'Slop Royale',
         description: 'Jeu de stratégie médiéval-royal 1v1 en ligne entre amis',
@@ -89,19 +79,19 @@ export default defineConfig({
         theme_color: '#060D1A',
         icons: [
           {
-            src: '/icons/icon-192.png',
+            src: '/icons/icon-192-v2.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512.png',
+            src: '/icons/icon-512-v2.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512-maskable.png',
+            src: '/icons/icon-512-maskable-v2.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
