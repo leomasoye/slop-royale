@@ -301,11 +301,20 @@ export interface PveChapterDef {
   branchLabel?: string;
   title: string;
   subtitle: string;
-  arenaId: ArenaId;
+  arenaId?: ArenaId;
   accentHex: string;
   unlockRequiresStageId?: string;
+  unlockRequiresAnyChapterIds?: readonly string[];
+  finalStageId?: string;
+  unlockHint?: string;
+  comingSoon?: boolean;
   plannedStageCount?: number;
   upcomingSummary?: string;
+}
+
+export interface PveChapterView extends PveChapterDef {
+  unlocked: boolean;
+  completed: boolean;
 }
 
 export interface PveStageDef {
@@ -384,7 +393,7 @@ export interface PveStageView extends PveStageDef {
 }
 
 export interface PveStagesResponse {
-  chapters: readonly PveChapterDef[];
+  chapters: readonly PveChapterView[];
   stages: PveStageView[];
   totalStars: number;
   maxStars: number;

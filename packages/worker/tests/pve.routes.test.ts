@@ -72,8 +72,16 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     );
     expect(stagesRes?.status).toBe(200);
     const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
-    expect(stagesBody.chapters).toHaveLength(4);
+    expect(stagesBody.chapters).toHaveLength(6);
     expect(stagesBody.stages).toHaveLength(26);
+    expect(stagesBody.chapters.find((c) => c.id === 'toxic_jungle')).toMatchObject({
+      unlocked: false,
+      completed: false,
+    });
+    expect(stagesBody.chapters.find((c) => c.id === 'snowy_peaks')).toMatchObject({
+      unlocked: false,
+      completed: false,
+    });
     expect(stagesBody.stages[0]?.unlocked).toBe(true);
     expect(stagesBody.stages[1]?.unlocked).toBe(false);
     const world2Stage1 = stagesBody.stages.find((s) => s.id === 'crystal_cavern_1');
@@ -274,6 +282,28 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
 
     const profile = await loadUserProfile(env.DB, player.userId);
     expect(profile?.ownedSkinIds).toContain('pauwl_abyssal_pirate');
+
+    // Verify GET /api/pve/stages marks World 3B completed and unlocks World 4 (while World 5 stays locked)
+    const postLevStagesRes = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/stages', {
+        method: 'GET',
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${player.token}` },
+      }),
+      env
+    );
+    expect(postLevStagesRes?.status).toBe(200);
+    const postLevStages = (await postLevStagesRes!.json()) as PveStagesResponse;
+    expect(postLevStages.chapters.find((c) => c.id === 'abyss_archipelago')).toMatchObject({
+      completed: true,
+    });
+    expect(postLevStages.chapters.find((c) => c.id === 'toxic_jungle')).toMatchObject({
+      unlocked: true,
+      completed: false,
+    });
+    expect(postLevStages.chapters.find((c) => c.id === 'snowy_peaks')).toMatchObject({
+      unlocked: false,
+      completed: false,
+    });
 
     // Repeat clear does not re-grant or error
     const repeat = await finalizePveStage(env.DB, {

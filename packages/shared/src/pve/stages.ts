@@ -12,6 +12,7 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     subtitle: 'Repoussez les tribus vertes et terrassez leur roi Grog',
     arenaId: 'goblin_glade',
     accentHex: '#22C55E',
+    finalStageId: 'goblin_glade_5',
     plannedStageCount: 5,
   },
   {
@@ -24,6 +25,9 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     arenaId: 'crystal_cavern',
     accentHex: '#38BDF8',
     unlockRequiresStageId: 'goblin_glade_5',
+    finalStageId: 'crystal_cavern_7',
+    unlockHint:
+      'Vainquez Grog, Roi des Gobelins (Monde 1 · Niveau 5) pour débloquer la Caverne aux Cristaux.',
     plannedStageCount: 7,
   },
   {
@@ -37,6 +41,9 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     arenaId: 'desert_ruins',
     accentHex: '#F59E0B',
     unlockRequiresStageId: 'crystal_cavern_7',
+    // Monde 3A pas encore terminé : renseigner finalStageId une fois son boss final ajouté.
+    unlockHint:
+      'Vainquez Rockaror, Titan de Cristal (Monde 2 · Niveau 7) pour débloquer les 2 voies du Monde 3.',
     plannedStageCount: 4,
   },
   {
@@ -50,7 +57,36 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     arenaId: 'abyss_archipelago',
     accentHex: '#06B6D4',
     unlockRequiresStageId: 'crystal_cavern_7',
+    finalStageId: 'abyss_archipelago_10',
+    unlockHint:
+      'Vainquez Rockaror, Titan de Cristal (Monde 2 · Niveau 7) pour débloquer les 2 voies du Monde 3.',
     plannedStageCount: 10,
+  },
+  {
+    id: 'toxic_jungle',
+    order: 5,
+    worldLabel: 'Monde 4',
+    title: 'Chapitre IV — Jungle Toxique',
+    subtitle:
+      'Bravez la canopée empoisonnée, les marais acides et les prédateurs venimeux de la jungle',
+    accentHex: '#A3E635',
+    unlockRequiresAnyChapterIds: ['desert_ruins', 'abyss_archipelago'],
+    unlockHint:
+      'Terminez le Monde 3A (Désert des Ruines — en cours de finalisation) ou le Monde 3B (Archipel des Abysses · Niveau 10) pour débloquer la Jungle Toxique.',
+    comingSoon: true,
+  },
+  {
+    id: 'snowy_peaks',
+    order: 6,
+    worldLabel: 'Monde 5',
+    title: 'Chapitre V — Sommets Enneigés',
+    subtitle:
+      'Gravissez les crêtes glacées, survivez au blizzard et affrontez les gardiens des cimes',
+    accentHex: '#93C5FD',
+    unlockRequiresAnyChapterIds: ['toxic_jungle'],
+    unlockHint:
+      'Terminez le Monde 4 (Jungle Toxique) pour débloquer les Sommets Enneigés.',
+    comingSoon: true,
   },
 ] as const;
 
@@ -2258,12 +2294,26 @@ export function getPveChapterDef(chapterId: string): PveChapterDef | undefined {
   return PVE_CHAPTERS.find((c) => c.id === chapterId);
 }
 
+export function isPveChapterCompleted(
+  chapterId: string,
+  clearedStageIds: ReadonlySet<string>
+): boolean {
+  const chapter = getPveChapterDef(chapterId);
+  if (!chapter?.finalStageId) return false;
+  return clearedStageIds.has(chapter.finalStageId);
+}
+
 export function isPveChapterUnlocked(
   chapterId: string,
   clearedStageIds: ReadonlySet<string>
 ): boolean {
   const chapter = getPveChapterDef(chapterId);
   if (!chapter) return false;
+  if (chapter.unlockRequiresAnyChapterIds?.length) {
+    return chapter.unlockRequiresAnyChapterIds.some((reqId) =>
+      isPveChapterCompleted(reqId, clearedStageIds)
+    );
+  }
   if (!chapter.unlockRequiresStageId) return true;
   return clearedStageIds.has(chapter.unlockRequiresStageId);
 }

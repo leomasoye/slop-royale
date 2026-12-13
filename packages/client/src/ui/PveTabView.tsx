@@ -3,6 +3,8 @@ import {
   CHEST_TIER_LABELS,
   getCharacterDef,
   getSkinDef,
+  isPveChapterUnlocked,
+  type PveChapterView,
   type PveStageView,
   type PveStagesResponse,
 } from '@slop-royale/shared';
@@ -16,6 +18,7 @@ import {
   RoyalGoldIcon,
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
+import { PveUpcomingWorldPanel } from './PveUpcomingWorldPanel';
 
 interface PveTabViewProps {
   activeDeck: string[];
@@ -103,6 +106,14 @@ export function PveTabView({
 
   const chapters = data?.chapters ?? [];
   const allStages = data?.stages ?? [];
+  const clearedStageIds = new Set(
+    allStages.filter((s) => s.cleared).map((s) => s.id)
+  );
+  const resolveChapterUnlocked = (ch: PveChapterView): boolean =>
+    typeof ch.unlocked === 'boolean'
+      ? ch.unlocked
+      : isPveChapterUnlocked(ch.id, clearedStageIds);
+
   const activeChapter =
     chapters.find((c) => c.id === selectedChapterId) ?? chapters[0];
   const chapterStages = allStages.filter(
@@ -116,7 +127,9 @@ export function PveTabView({
   const progressPct = Math.round(
     (chapterStars / Math.max(1, chapterMaxStars)) * 100
   );
-  const isChapterUnlocked = chapterStages.some((s) => s.unlocked);
+  const isChapterUnlocked = activeChapter
+    ? resolveChapterUnlocked(activeChapter)
+    : false;
   const activeAccent = activeChapter?.accentHex ?? '#22C55E';
   const shortChapterTitle = (title: string) =>
     title.includes('—') ? title.split('—')[1]!.trim() : title;
@@ -129,9 +142,7 @@ export function PveTabView({
       stagesInChapter.find((s) => s.unlocked && !s.cleared) ??
       [...stagesInChapter].reverse().find((s) => s.unlocked) ??
       stagesInChapter[0];
-    if (nextInChapter) {
-      setSelectedStageId(nextInChapter.id);
-    }
+    setSelectedStageId(nextInChapter?.id ?? '');
   };
 
   return (
@@ -155,7 +166,7 @@ export function PveTabView({
         <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Sélection du monde PvE">
           {chapters.map((ch) => {
             const chStages = allStages.filter((s) => s.chapterId === ch.id);
-            const chUnlocked = chStages.some((s) => s.unlocked);
+            const chUnlocked = resolveChapterUnlocked(ch);
             const chStars = chStages.reduce((acc, s) => acc + s.bestStars, 0);
             const chMaxStars = Math.max(3, chStages.length * 3);
             const isSelected = ch.id === activeChapter?.id;
@@ -195,6 +206,13 @@ export function PveTabView({
                   {!chUnlocked ? (
                     <span className="text-[9.5px] font-bold text-[#94A3B8]">
                       🔒 Verrouillé
+                    </span>
+                  ) : chStages.length === 0 ? (
+                    <span
+                      className="font-royal font-black text-[9.5px] uppercase tracking-wide"
+                      style={{ color: ch.accentHex }}
+                    >
+                      ⏳ Bientôt
                     </span>
                   ) : (
                     <span className="font-royal font-black text-[10px] text-[#FACC15] tabular-nums">
@@ -238,28 +256,52 @@ export function PveTabView({
               {activeChapter ? shortChapterTitle(activeChapter.title) : 'Campagne'}
             </h3>
           </div>
-          <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
-            <StarRow stars={1} max={1} size="md" />
-            <span className="font-royal font-black text-xs text-[#FACC15] tabular-nums">
-              {chapterStars} / {chapterMaxStars}
-            </span>
-          </div>
+          {chapterStages.length === 0 ? (
+            <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
+              <span
+                className="font-royal font-black text-xs uppercase tracking-wide"
+                style={{ color: activeAccent }}
+              >
+                ⏳ À venir
+              </span>
+            </div>
+          ) : (
+            <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
+              <StarRow stars={1} max={1} size="md" />
+              <span className="font-royal font-black text-xs text-[#FACC15] tabular-nums">
+                {chapterStars} / {chapterMaxStars}
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="h-2 rounded-full bg-[#060D1A] border border-[#785A28]/70 overflow-hidden">
-          <div
-            className="h-full transition-all duration-250"
-            style={{
-              width: `${progressPct}%`,
-              background: `linear-gradient(90deg, ${activeAccent}, #FACC15)`,
-            }}
-          />
-        </div>
+        {chapterStages.length === 0 ? (
+          <div className="h-1.5 rounded-full bg-[#060D1A] border border-[#785A28]/55 overflow-hidden">
+            <div
+              className="h-full w-full opacity-80"
+              style={{
+                background: `linear-gradient(90deg, ${activeAccent}33, ${activeAccent}, ${activeAccent}33)`,
+              }}
+            />
+          </div>
+        ) : (
+          <div className="h-2 rounded-full bg-[#060D1A] border border-[#785A28]/70 overflow-hidden">
+            <div
+              className="h-full transition-all duration-250"
+              style={{
+                width: `${progressPct}%`,
+                background: `linear-gradient(90deg, ${activeAccent}, #FACC15)`,
+              }}
+            />
+          </div>
+        )}
 
         {data && (
           <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#A09B8C]">
             <span>
-              {`${chapterStages.length} niveaux · Niveaux de cartes actifs`}
+              {chapterStages.length === 0
+                ? 'Niveaux en préparation · Bientôt jouable'
+                : `${chapterStages.length} niveaux · Niveaux de cartes actifs`}
             </span>
             <span className="tabular-nums text-[#C8AA6E] font-semibold">
               Bonus répétition : {data.repeatRewardsRemainingToday}/
@@ -273,9 +315,8 @@ export function PveTabView({
         <div className="royal-crimson-banner rounded-xl px-3.5 py-2.5 text-xs text-[#FFE4E6] font-semibold flex items-center gap-2">
           <span>🔒</span>
           <span>
-            {activeChapter.unlockRequiresStageId === 'crystal_cavern_7'
-              ? 'Vainquez Rockaror, Titan de Cristal (Monde 2 · Niveau 7) pour débloquer les 2 voies du Monde 3.'
-              : 'Vainquez Grog, Roi des Gobelins (Monde 1 · Niveau 5) pour débloquer la Caverne aux Cristaux.'}
+            {activeChapter.unlockHint ??
+              'Terminez les chapitres précédents pour débloquer ce monde.'}
           </span>
         </div>
       )}
@@ -290,6 +331,16 @@ export function PveTabView({
         <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs text-[#FFE4E6] font-semibold">
           {loadError}
         </div>
+      )}
+
+      {!loading && activeChapter && chapterStages.length === 0 && (
+        <PveUpcomingWorldPanel
+          chapter={activeChapter}
+          allChapters={chapters}
+          allStages={allStages}
+          unlocked={isChapterUnlocked}
+          onSelectChapter={handleSelectChapter}
+        />
       )}
 
       {!loading && chapterStages.length > 0 && (

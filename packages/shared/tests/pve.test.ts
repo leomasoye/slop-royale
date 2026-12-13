@@ -5,7 +5,9 @@ import {
   computePveStars,
   createInitialGameState,
   getCharacterDef,
+  getPveChapterDef,
   getPveStageDef,
+  isPveChapterCompleted,
   isPveChapterUnlocked,
   isPveStageUnlocked,
   isStaticUnit,
@@ -17,8 +19,8 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 4 chapters (including branching World 3A & 3B) and 26 stages unlocked cleanly', () => {
-    expect(PVE_CHAPTERS).toHaveLength(4);
+  it('defines 6 chapters (including branching World 3A & 3B and upcoming Worlds 4 & 5) and 26 stages unlocked cleanly', () => {
+    expect(PVE_CHAPTERS).toHaveLength(6);
     expect(PVE_STAGES).toHaveLength(26);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
@@ -122,6 +124,31 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(isPveStageUnlocked('desert_ruins_2', cleared)).toBe(false);
     expect(isPveStageUnlocked('abyss_archipelago_1', cleared)).toBe(true);
     expect(isPveStageUnlocked('abyss_archipelago_2', cleared)).toBe(false);
+
+    // Upcoming Worlds 4 & 5 metadata (no stages yet)
+    const world4 = getPveChapterDef('toxic_jungle');
+    const world5 = getPveChapterDef('snowy_peaks');
+    expect(world4?.worldLabel).toBe('Monde 4');
+    expect(world4?.title).toContain('Jungle Toxique');
+    expect(world4?.comingSoon).toBe(true);
+    expect(world5?.worldLabel).toBe('Monde 5');
+    expect(world5?.title).toContain('Sommets Enneigés');
+    expect(world5?.comingSoon).toBe(true);
+    expect(PVE_STAGES.filter((s) => s.chapterId === 'toxic_jungle')).toHaveLength(0);
+    expect(PVE_STAGES.filter((s) => s.chapterId === 'snowy_peaks')).toHaveLength(0);
+
+    // Worlds 4 & 5 are initially locked; clearing desert_ruins_4 (unfinished 3A) does not unlock World 4 yet
+    expect(isPveChapterUnlocked('toxic_jungle', cleared)).toBe(false);
+    expect(isPveChapterUnlocked('snowy_peaks', cleared)).toBe(false);
+    cleared.add('desert_ruins_4');
+    expect(isPveChapterCompleted('desert_ruins', cleared)).toBe(false);
+    expect(isPveChapterUnlocked('toxic_jungle', cleared)).toBe(false);
+
+    // Completing World 3B (abyss_archipelago_10) unlocks World 4, while World 5 remains locked
+    cleared.add('abyss_archipelago_10');
+    expect(isPveChapterCompleted('abyss_archipelago', cleared)).toBe(true);
+    expect(isPveChapterUnlocked('toxic_jungle', cleared)).toBe(true);
+    expect(isPveChapterUnlocked('snowy_peaks', cleared)).toBe(false);
   });
 
   it('spawns waves in wave_defense and finishes with victory when all goblins are defeated', () => {

@@ -5,12 +5,15 @@ import {
   computePveStars,
   getLeagueById,
   getPlayerLevelFromXp,
+  getPveChapterDef,
   getPveStageDef,
+  isPveChapterCompleted,
   isPveChapterUnlocked,
   isPveStageUnlocked,
   type GameState,
   type MatchRewardPayload,
   type PlayerChestState,
+  type PveChapterView,
   type PveStageProgress,
   type PveStagesResponse,
   type TeamId,
@@ -161,8 +164,14 @@ export async function getPlayerPveStages(
     };
   });
 
+  const chapters: PveChapterView[] = PVE_CHAPTERS.map((chapter) => ({
+    ...chapter,
+    unlocked: isPveChapterUnlocked(chapter.id, clearedIds),
+    completed: isPveChapterCompleted(chapter.id, clearedIds),
+  }));
+
   return {
-    chapters: PVE_CHAPTERS,
+    chapters,
     stages,
     totalStars,
     maxStars: PVE_STAGES.length * 3,
@@ -190,10 +199,11 @@ export async function canUserStartPveStage(
       .map((r) => r.stage_id)
   );
   if (!isPveChapterUnlocked(stage.chapterId, clearedIds)) {
+    const chapter = getPveChapterDef(stage.chapterId);
     return {
       ok: false,
       status: 403,
-      error: 'Termine d’abord le Monde 1 (Clairière des Gobelins) pour débloquer ce chapitre.',
+      error: chapter?.unlockHint ?? 'Ce chapitre est encore verrouillé.',
     };
   }
   if (!isPveStageUnlocked(stage.id, clearedIds)) {
