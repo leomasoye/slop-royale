@@ -59,6 +59,7 @@ export function PveTabView({
   onStartPveStage,
 }: PveTabViewProps) {
   const { profile } = useProfile();
+  const playerLevel = profile?.level ?? 1;
   const [data, setData] = useState<PveStagesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -392,8 +393,16 @@ export function PveTabView({
                                     : `Défense · ${stage.waves?.length ?? 0} vagues`}
                           </span>
                           <span>•</span>
-                          <span className="text-[#C8AA6E] tabular-nums">
-                            Niv. rec. {stage.recommendedLevel}
+                          <span
+                            className={`tabular-nums font-semibold ${
+                              playerLevel >= stage.recommendedLevel
+                                ? 'text-[#4ADE80]'
+                                : playerLevel >= stage.recommendedLevel - 2
+                                  ? 'text-[#FACC15]'
+                                  : 'text-[#FB7185]'
+                            }`}
+                          >
+                            Niv. joueur rec. {stage.recommendedLevel}
                           </span>
                         </div>
                       </div>
@@ -431,10 +440,23 @@ export function PveTabView({
           {selectedStage && (
             <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h4 className="font-royal font-black text-sm uppercase tracking-wider text-[#FAF0D7]">
-                    {selectedStage.title}
-                  </h4>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-royal font-black text-sm uppercase tracking-wider text-[#FAF0D7]">
+                      {selectedStage.title}
+                    </h4>
+                    <span
+                      className={`px-2 py-0.5 rounded-md bg-[#091428]/90 border text-[10px] font-royal font-bold tabular-nums ${
+                        playerLevel >= selectedStage.recommendedLevel
+                          ? 'border-[#4ADE80]/60 text-[#4ADE80]'
+                          : playerLevel >= selectedStage.recommendedLevel - 2
+                            ? 'border-[#FACC15]/60 text-[#FACC15]'
+                            : 'border-[#FB7185]/60 text-[#FB7185]'
+                      }`}
+                    >
+                      Niv. joueur {playerLevel} / {selectedStage.recommendedLevel} rec.
+                    </span>
+                  </div>
                   <p className="text-xs text-[#CBD5E1] mt-0.5 leading-relaxed">
                     {selectedStage.description}
                   </p>

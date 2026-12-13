@@ -9,7 +9,7 @@ import type {
 } from './types.js';
 
 export const PLAYER_MIN_LEVEL = 1;
-export const PLAYER_MAX_LEVEL = 15;
+export const PLAYER_MAX_LEVEL = 25;
 export const CARD_MIN_LEVEL = 1;
 export const CARD_MAX_LEVEL = 10;
 export const NORMALIZED_CARD_LEVEL = 1;
@@ -56,6 +56,16 @@ export const PLAYER_XP_THRESHOLDS: readonly number[] = [
   7900,  // Lv 13
   10000, // Lv 14
   12500, // Lv 15
+  15500, // Lv 16
+  19100, // Lv 17
+  23400, // Lv 18
+  28500, // Lv 19
+  34500, // Lv 20
+  41500, // Lv 21
+  49700, // Lv 22
+  59300, // Lv 23
+  70500, // Lv 24
+  83500, // Lv 25
 ];
 
 export const PLAYER_LEVEL_MILESTONE_CHESTS: Record<number, ChestTier> = {
@@ -66,6 +76,10 @@ export const PLAYER_LEVEL_MILESTONE_CHESTS: Record<number, ChestTier> = {
   10: 'obsidian',
   12: 'obsidian',
   15: 'obsidian',
+  18: 'obsidian',
+  20: 'obsidian',
+  22: 'obsidian',
+  25: 'obsidian',
 };
 
 const CARD_UPGRADE_COPIES: readonly number[] = [2, 4, 10, 20, 40, 80, 150, 250, 400];
@@ -146,6 +160,24 @@ export function getTowerDamageForPlayerLevel(playerLevel: number): number {
 export function getCardStatMultiplier(level: number): number {
   const lv = clampCardLevel(level);
   return Math.pow(1.08, lv - 1);
+}
+
+/**
+ * Maps a player level (1..25) to the realistic card level expected at that stage
+ * of progression (e.g. player Lv 14-15 -> cards Lv 6).
+ */
+export function getExpectedCardLevelForPlayerLevel(playerLevel: number): number {
+  const lv = clampPlayerLevel(playerLevel);
+  if (lv <= 2) return 1;
+  if (lv <= 5) return 2;
+  if (lv <= 8) return 3;
+  if (lv <= 10) return 4;
+  if (lv <= 13) return 5;
+  if (lv <= 15) return 6;
+  if (lv <= 18) return 7;
+  if (lv <= 21) return 8;
+  if (lv <= 23) return 9;
+  return 10;
 }
 
 export function getScaledCharacterStats(

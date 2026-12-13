@@ -387,7 +387,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
       pveStageId: 'crystal_cavern_2',
     });
     expect(state.pveState?.kind).toBe('base_assault');
-    expect(state.towers[1].hp).toBe(6600);
+    expect(state.towers[1].hp).toBe(4900);
     expect(state.towers[0].damage).toBeGreaterThan(0);
     expect(state.timeRemaining).toBe(120);
 
@@ -461,7 +461,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(state.pveState?.bossTotalPhases).toBe(2);
     const boss = state.units.find((u) => u.isBoss)!;
     expect(boss.defId).toBe('dwarf_king');
-    expect(boss.maxHp).toBe(12800);
+    expect(boss.maxHp).toBe(10752);
 
     // Deploy a frontline tank (Aleix) and a backline ranged unit (Tagi)
     state.players[0].cash = 10;
@@ -512,7 +512,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     });
     expect(state.pveState?.kind).toBe('base_assault');
     expect(state.pveState?.bossName).toBe('Citadelle des Golems');
-    expect(state.towers[1].hp).toBe(9600);
+    expect(state.towers[1].hp).toBe(7400);
     expect(state.timeRemaining).toBe(150);
 
     // Advance 4.5s -> initial golem mite garrison spawns
@@ -587,8 +587,8 @@ describe('PvE campaign, wave defense & boss raid', () => {
       stepSimulation(state, 0.05);
       if (state.towers[0].hp < towerHpBefore) break;
     }
-    expect(state.towers[0].hp).toBe(towerHpBefore - 600);
-    expect(aleix.hp).toBe(aleixHpBefore - 275);
+    expect(state.towers[0].hp).toBe(towerHpBefore - 451);
+    expect(aleix.hp).toBe(aleixHpBefore - 207);
     expect(state.units.some((u) => u.id === magma!.id)).toBe(false);
 
     // A magma_golem killed far from the tower still explodes on nearby troops without hitting the tower
@@ -612,7 +612,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     const farAleixHp = farAleix.hp;
     farMagma.hp = 0;
     stepSimulation(farMagmaState, 0.05);
-    expect(farAleix.hp).toBe(farAleixHp - 275);
+    expect(farAleix.hp).toBe(farAleixHp - 207);
     expect(farMagmaState.towers[0].hp).toBe(farTowerHp);
   });
 
@@ -627,7 +627,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
 
     const boss = state.units.find((u) => u.isBoss)!;
     expect(boss.defId).toBe('rockaror');
-    expect(boss.maxHp).toBe(31500);
+    expect(boss.maxHp).toBe(23940);
     expect(state.pveState?.bossNextDropHpRatio).toBe(0.9);
 
     // Deploy Drogon (air) and Aleix (ground)

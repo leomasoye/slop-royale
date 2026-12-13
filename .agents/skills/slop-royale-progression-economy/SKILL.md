@@ -13,11 +13,12 @@ Ce document fige les formules et contrats de progression introduits en Phase 2 (
 - **Pièces de Bronze** : ressource tactique exclusivement en combat (`0..10`), jamais persistée hors match.
 - **Or Royal** (`royal_gold`) : monnaie principale de progression pour améliorer les cartes.
 - **Cristaux Transcendants** (`transcendent_crystals`) : monnaie rare (coffres, paliers de ligue/saison, premières victoires de Boss PvE).
-- **Niveau Joueur (`1..15`)** :
-  - Seuils XP (`PLAYER_XP_THRESHOLDS`) : `[0, 50, 150, 300, 550, 900, 1350, 1950, 2700, 3650, 4800, 6200, 7900, 10000, 12500]`.
-  - PV Donjon : `round(2500 * (1 + 0.06 * (playerLevel - 1)))` (Niv. 1 = `2500`, Niv. 15 = `4600`).
-  - Dégâts Donjon : `round(90 * (1 + 0.05 * (playerLevel - 1)))` (Niv. 1 = `90`, Niv. 15 = `153`).
-  - Paliers de coffres automatiques (`PLAYER_LEVEL_MILESTONE_CHESTS`) : Niv. 2 (`silver`), 3 (`gold`), 5 (`obsidian`), 8 (`gold`), 10 (`obsidian`), 12 (`obsidian`), 15 (`obsidian`).
+- **Niveau Joueur (`1..25`)** :
+  - Seuils XP (`PLAYER_XP_THRESHOLDS`) : `[0, 50, 150, 300, 550, 900, 1350, 1950, 2700, 3650, 4800, 6200, 7900, 10000, 12500, 15500, 19100, 23400, 28500, 34500, 41500, 49700, 59300, 70500, 83500]`.
+  - PV Donjon : `round(2500 * (1 + 0.06 * (playerLevel - 1)))` (Niv. 1 = `2500`, Niv. 15 = `4600`, Niv. 25 = `6100`).
+  - Dégâts Donjon : `round(90 * (1 + 0.05 * (playerLevel - 1)))` (Niv. 1 = `90`, Niv. 15 = `153`, Niv. 25 = `198`).
+  - Paliers de coffres automatiques (`PLAYER_LEVEL_MILESTONE_CHESTS`) : Niv. 2 (`silver`), 3 (`gold`), 5 (`obsidian`), 8 (`gold`), 10 (`obsidian`), 12 (`obsidian`), 15 (`obsidian`), 18 (`obsidian`), 20 (`obsidian`), 22 (`obsidian`), 25 (`obsidian`).
+  - Correspondance PvE `getExpectedCardLevelForPlayerLevel(playerLevel)` : `1..2→1`, `3..5→2`, `6..8→3`, `9..10→4`, `11..13→5`, `14..15→6`, `16..18→7`, `19..21→8`, `22..23→9`, `24..25→10`. Le `recommendedLevel` des stages PvE désigne le **Niveau Joueur**.
 
 ## 2. Cartes & Scaling (`1..10`)
 

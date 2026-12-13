@@ -1,4 +1,8 @@
 import { getCharacterDef } from '../characters/registry.js';
+import {
+  PLAYER_MAX_LEVEL,
+  getExpectedCardLevelForPlayerLevel,
+} from '../progression/scaling.js';
 import { getPveStageDef } from './stages.js';
 import { simulatePveMatch, type PveSimMatchResult } from './simulator.js';
 import type { PveStageKind } from './types.js';
@@ -41,6 +45,7 @@ export interface PveStageEvaluation {
   chapterId: string;
   kind: PveStageKind;
   recommendedLevel: number;
+  expectedCardLevel: number;
   sweepCurve: { level: number; winRate: number }[];
   lv50: number | null;
   lv85: number | null;
@@ -328,21 +333,23 @@ export function evaluatePveStage(
   const detailRunsPerArchetype = Math.max(1, options?.detailRunsPerArchetype ?? 6);
   const baseSeed = options?.baseSeed ?? 0x2026_bebe;
 
-  // 1. Level Sweep Lv 1..10 with Expert bot across archetypes
+  // 1. Player Level Sweep Lv 1..PLAYER_MAX_LEVEL with Expert bot across archetypes
+  //    using the realistic card level mapped from each player level.
   const sweepCurve: { level: number; winRate: number }[] = [];
   let consecutivePerfect = 0;
 
-  for (let lv = 1; lv <= 10; lv++) {
+  for (let lv = 1; lv <= PLAYER_MAX_LEVEL; lv++) {
     if (consecutivePerfect >= 2) {
       sweepCurve.push({ level: lv, winRate: 100 });
       continue;
     }
+    const mappedCardLv = getExpectedCardLevelForPlayerLevel(lv);
     let wins = 0;
     for (let i = 0; i < sweepRunsPerLevel; i++) {
       const arch = PVE_ARCHETYPE_DECKS[i % PVE_ARCHETYPE_DECKS.length]!;
       const res = simulatePveMatch(stageId, {
         difficulty: 'god',
-        cardLevel: lv,
+        cardLevel: mappedCardLv,
         playerLevel: lv,
         deck: [...arch.deck],
         seed: (baseSeed + lv * 1009 + i * 7919) >>> 0,
@@ -363,6 +370,10 @@ export function evaluatePveStage(
   const lv85 = interpolateThresholdLevel(sweepCurve, 85);
   const levelDelta = lv50 !== null ? round1(lv50 - stage.recommendedLevel) : null;
 
+  const expectedCardLevel = getExpectedCardLevelForPlayerLevel(
+    stage.recommendedLevel
+  );
+
   // 2. Recommended-level runs across 4 archetypes for Expert & Standard
   const expertResults: PveSimMatchResult[] = [];
   const standardResults: PveSimMatchResult[] = [];
@@ -381,7 +392,7 @@ export function evaluatePveStage(
       const seedExp = (baseSeed + 50000 + aIdx * 997 + i * 7919) >>> 0;
       const expRes = simulatePveMatch(stageId, {
         difficulty: 'god',
-        cardLevel: stage.recommendedLevel,
+        cardLevel: expectedCardLevel,
         playerLevel: stage.recommendedLevel,
         deck: [...arch.deck],
         seed: seedExp,
@@ -393,7 +404,7 @@ export function evaluatePveStage(
       const seedStd = (baseSeed + 90000 + aIdx * 997 + i * 7919) >>> 0;
       const stdRes = simulatePveMatch(stageId, {
         difficulty: 'normal',
-        cardLevel: stage.recommendedLevel,
+        cardLevel: expectedCardLevel,
         playerLevel: stage.recommendedLevel,
         deck: [...arch.deck],
         seed: seedStd,
@@ -472,6 +483,7 @@ export function evaluatePveStage(
     chapterId: stage.chapterId,
     kind: stage.kind,
     recommendedLevel: stage.recommendedLevel,
+    expectedCardLevel,
     sweepCurve,
     lv50,
     lv85,

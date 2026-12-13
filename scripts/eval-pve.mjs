@@ -1,4 +1,5 @@
 import {
+  PLAYER_MAX_LEVEL,
   PVE_STAGES,
   evaluatePveStage,
 } from '../packages/shared/dist/index.js';
@@ -54,8 +55,9 @@ console.table(
     Stage: e.stageId,
     Type: e.kind,
     RecLv: e.recommendedLevel,
-    Lv50: e.lv50 === null ? '>10' : e.lv50,
-    Lv85: e.lv85 === null ? '>10' : e.lv85,
+    CardLv: e.expectedCardLevel,
+    Lv50: e.lv50 === null ? `>${PLAYER_MAX_LEVEL}` : e.lv50,
+    Lv85: e.lv85 === null ? `>${PLAYER_MAX_LEVEL}` : e.lv85,
     DeltaLv: e.levelDelta === null ? '>+3' : `${e.levelDelta >= 0 ? '+' : ''}${e.levelDelta}`,
     Std_WR: `${e.winRateStandard}%`,
     Exp_WR: `${e.winRateExpert}%`,

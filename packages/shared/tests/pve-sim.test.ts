@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PLAYER_MAX_LEVEL,
   PVE_STAGES,
   computeStageStaticMetrics,
   evaluatePveStage,
@@ -49,7 +50,7 @@ describe('Solo PvE bot simulator & evaluator', () => {
       detailRunsPerArchetype: 1,
     });
     expect(evaluation.stageId).toBe('goblin_glade_1');
-    expect(evaluation.sweepCurve).toHaveLength(10);
+    expect(evaluation.sweepCurve).toHaveLength(PLAYER_MAX_LEVEL);
     expect(evaluation.difficultyScore).toBeGreaterThanOrEqual(0);
     expect(evaluation.difficultyScore).toBeLessThanOrEqual(100);
     expect(evaluation.archetypeWinRates.starter).toBeGreaterThanOrEqual(0);

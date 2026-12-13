@@ -2,6 +2,7 @@ import { generateBotDeck } from '../deck.js';
 import { createBotState, stepTrainingBotForTeam } from '../engine/bot.js';
 import { createInitialGameState, stepSimulation } from '../engine/simulation.js';
 import type { BotDifficulty } from '../engine/types.js';
+import { getExpectedCardLevelForPlayerLevel } from '../progression/scaling.js';
 import { computePveStars, getPveStageDef } from './stages.js';
 import type { PveStageKind } from './types.js';
 
@@ -71,8 +72,9 @@ export function simulatePveMatch(
   }
 
   const difficulty: BotDifficulty = options?.difficulty ?? 'god';
-  const cardLevel = options?.cardLevel ?? stage.recommendedLevel;
   const playerLevel = options?.playerLevel ?? stage.recommendedLevel;
+  const cardLevel =
+    options?.cardLevel ?? getExpectedCardLevelForPlayerLevel(playerLevel);
   const deck = options?.deck ? [...options.deck] : generateBotDeck(difficulty);
   const dt = options?.dt ?? 0.05;
   const maxSimSec = options?.maxSimSec ?? 240;
@@ -168,8 +170,9 @@ export function simulatePveStageBatch(
   }
 
   const difficulty: BotDifficulty = options?.difficulty ?? 'god';
-  const cardLevel = options?.cardLevel ?? stage.recommendedLevel;
   const playerLevel = options?.playerLevel ?? stage.recommendedLevel;
+  const cardLevel =
+    options?.cardLevel ?? getExpectedCardLevelForPlayerLevel(playerLevel);
   const baseSeed = options?.baseSeed ?? 0x1337_cafe;
 
   const starCounts: [number, number, number, number] = [0, 0, 0, 0];

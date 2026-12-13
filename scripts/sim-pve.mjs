@@ -8,6 +8,7 @@ function parseArgs(argv) {
     chapter: 'goblin_glade',
     runs: 50,
     level: 'recommended',
+    cardLevel: 'auto',
     difficulty: 'god',
   };
   for (const arg of argv) {
@@ -18,6 +19,8 @@ function parseArgs(argv) {
       if (Number.isFinite(n) && n > 0) opts.runs = Math.floor(n);
     } else if (arg.startsWith('--level=')) {
       opts.level = arg.slice('--level='.length);
+    } else if (arg.startsWith('--card-level=')) {
+      opts.cardLevel = arg.slice('--card-level='.length);
     } else if (arg.startsWith('--difficulty=')) {
       opts.difficulty = arg.slice('--difficulty='.length);
     }
@@ -38,16 +41,18 @@ if (stages.length === 0) {
 
 const parsedLevel =
   opts.level === 'recommended' ? undefined : Number(opts.level);
+const parsedCardLevel =
+  opts.cardLevel === 'auto' ? undefined : Number(opts.cardLevel);
 
 console.log(
-  `\n=== Simulation Solo PvE | chapter=${opts.chapter} | bot=${opts.difficulty} | level=${opts.level} | runs=${opts.runs} ===\n`
+  `\n=== Simulation Solo PvE | chapter=${opts.chapter} | bot=${opts.difficulty} | playerLv=${opts.level} | cardLv=${opts.cardLevel} | runs=${opts.runs} ===\n`
 );
 
 const summaries = [];
 for (const stage of stages) {
   const summary = simulatePveStageBatch(stage.id, opts.runs, {
     difficulty: opts.difficulty,
-    cardLevel: Number.isFinite(parsedLevel) ? parsedLevel : undefined,
+    cardLevel: Number.isFinite(parsedCardLevel) ? parsedCardLevel : undefined,
     playerLevel: Number.isFinite(parsedLevel) ? parsedLevel : undefined,
   });
   summaries.push(summary);
@@ -63,7 +68,7 @@ for (const stage of stages) {
       : '';
 
   console.log(
-    `[${summary.stageId}] ${summary.stageTitle} (${summary.kind}, rec Lv${summary.recommendedLevel}, sim Lv${summary.cardLevel})`
+    `[${summary.stageId}] ${summary.stageTitle} (${summary.kind}, rec Player Lv${summary.recommendedLevel}, sim Player Lv${summary.playerLevel} / Card Lv${summary.cardLevel})`
   );
   console.log(
     `  Winrate: ${summary.winRate}% (${summary.wins}/${summary.runs}) | Étoiles moy: ${summary.avgStars}★ (sur victoire: ${summary.avgStarsOnWin}★) | Répartition: [0★:${s0}, 1★:${s1}, 2★:${s2}, 3★:${s3}]`

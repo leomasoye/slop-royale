@@ -11,6 +11,7 @@ import {
   getCardStatMultiplier,
   getCardUpgradeCost,
   getCharacterDef,
+  getExpectedCardLevelForPlayerLevel,
   getPlayerLevelFromXp,
   getPlayerXpProgress,
   getScaledCharacterStats,
@@ -23,13 +24,15 @@ import {
 } from '../src/index.js';
 
 describe('progression & scaling', () => {
-  it('computes player level 1..15 monotonically from XP thresholds', () => {
+  it('computes player level 1..25 monotonically from XP thresholds', () => {
+    expect(PLAYER_MAX_LEVEL).toBe(25);
     expect(PLAYER_XP_THRESHOLDS).toHaveLength(PLAYER_MAX_LEVEL);
     expect(getPlayerLevelFromXp(0)).toBe(1);
     expect(getPlayerLevelFromXp(49)).toBe(1);
     expect(getPlayerLevelFromXp(50)).toBe(2);
     expect(getPlayerLevelFromXp(12500)).toBe(15);
-    expect(getPlayerLevelFromXp(999999)).toBe(15);
+    expect(getPlayerLevelFromXp(83500)).toBe(25);
+    expect(getPlayerLevelFromXp(999999)).toBe(25);
 
     const progress = getPlayerXpProgress(100);
     expect(progress.level).toBe(2);
@@ -38,17 +41,28 @@ describe('progression & scaling', () => {
     expect(progress.progressRatio).toBeCloseTo(0.5, 4);
     expect(progress.isMaxLevel).toBe(false);
 
-    const maxProgress = getPlayerXpProgress(15000);
-    expect(maxProgress.level).toBe(15);
+    const lv15Progress = getPlayerXpProgress(15000);
+    expect(lv15Progress.level).toBe(15);
+    expect(lv15Progress.isMaxLevel).toBe(false);
+
+    const maxProgress = getPlayerXpProgress(90000);
+    expect(maxProgress.level).toBe(25);
     expect(maxProgress.isMaxLevel).toBe(true);
     expect(maxProgress.progressRatio).toBe(1);
   });
 
-  it('scales tower HP/damage and card stats accurately', () => {
+  it('scales tower HP/damage, card stats, and expected card level mapping accurately', () => {
     expect(getTowerMaxHpForPlayerLevel(1)).toBe(2500);
     expect(getTowerMaxHpForPlayerLevel(15)).toBe(4600);
+    expect(getTowerMaxHpForPlayerLevel(25)).toBe(6100);
     expect(getTowerDamageForPlayerLevel(1)).toBe(90);
     expect(getTowerDamageForPlayerLevel(15)).toBe(153);
+    expect(getTowerDamageForPlayerLevel(25)).toBe(198);
+
+    expect(getExpectedCardLevelForPlayerLevel(1)).toBe(1);
+    expect(getExpectedCardLevelForPlayerLevel(14)).toBe(6);
+    expect(getExpectedCardLevelForPlayerLevel(15)).toBe(6);
+    expect(getExpectedCardLevelForPlayerLevel(25)).toBe(10);
 
     expect(getCardStatMultiplier(1)).toBe(1);
     expect(getCardStatMultiplier(10)).toBeCloseTo(Math.pow(1.08, 9), 6);
