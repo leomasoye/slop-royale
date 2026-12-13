@@ -11,6 +11,7 @@ import {
   playCard,
   stepSimulation,
 } from '../src/index.js';
+import { dealDamageToUnit } from '../src/engine/combat.js';
 
 function stepMany(state: ReturnType<typeof createInitialGameState>, steps: number, dt = 0.05) {
   for (let i = 0; i < steps; i++) {
@@ -476,5 +477,69 @@ describe('simulation engine', () => {
     stepMany(state, 12, 0.05);
     expect(eeve.y).toBeLessThan(eeveStartY - 10);
     expect(leoy.hp).toBeGreaterThan(leoy.maxHp - 150);
+  });
+
+  it('buffs Eeve to cost 5 with 115 heal, passive regen after 2s without damage, and solo-only self-shield', () => {
+    const eeveDef = getCharacterDef('eeve');
+    expect(eeveDef.cost).toBe(5);
+    expect(eeveDef.behaviors?.healAmount).toBe(115);
+
+    const state = createInitialGameState([
+      ['eeve', 'leoy', 'tagi', 'aleix'],
+      ['aleix', 'tagi', 'leoy', 'viktor'],
+    ], {
+      arenaId: 'crystal_cavern',
+      shuffle: false,
+    });
+    state.players[0].cash = 20;
+    expect(playCard(state, 0, 'eeve', 270, 620)).toBe(true);
+    expect(playCard(state, 0, 'leoy', 270, 560)).toBe(true);
+    stepMany(state, 20, 0.05);
+
+    const eeve = state.units.find((u) => u.team === 0 && u.defId === 'eeve')!;
+    const leoy = state.units.find((u) => u.team === 0 && u.defId === 'leoy')!;
+    eeve.x = 270;
+    eeve.y = 580;
+    leoy.x = 270;
+    leoy.y = 545; // Inside healSplashRadius (48) of Eeve
+
+    // 1. Eeve takes damage -> no passive regen during first 2s, even while healing Leoy
+    dealDamageToUnit(state, 1, eeve, 200, 'tagi');
+    const hpAfterHit = eeve.hp;
+    expect(eeve.passiveRegenDelayTimer).toBe(2);
+
+    leoy.hp = leoy.maxHp - 300;
+    stepMany(state, 36, 0.05); // 1.8s elapsed (< 2s)
+    expect(eeve.hp).toBe(hpAfterHit);
+    expect(leoy.hp).toBeGreaterThan(leoy.maxHp - 300);
+
+    // 2. After 2s without taking damage, Eeve regenerates passively while continuing to act
+    leoy.hp = leoy.maxHp - 300;
+    stepMany(state, 20, 0.05); // +1.0s (total 2.8s since hit)
+    expect(eeve.hp).toBeGreaterThan(hpAfterHit);
+
+    // Taking new damage resets the 2s delay
+    dealDamageToUnit(state, 1, eeve, 50, 'tagi');
+    const hpAfterSecondHit = eeve.hp;
+    stepMany(state, 30, 0.05); // 1.5s elapsed
+    expect(eeve.hp).toBe(hpAfterSecondHit);
+
+    // 3. Full-HP Eeve with an ally to heal must NEVER gain a shield (neither passively nor from heal splash)
+    eeve.x = 270;
+    eeve.y = 580;
+    leoy.x = 270;
+    leoy.y = 545;
+    eeve.hp = eeve.maxHp;
+    eeve.shieldHp = 0;
+    leoy.hp = leoy.maxHp;
+    eeve.attackCooldown = 0;
+    stepMany(state, 50, 0.05); // 2.5s
+    expect(eeve.shieldHp).toBe(0);
+    expect(leoy.shieldHp).toBeGreaterThan(0);
+
+    // 4. Full-HP Eeve alone (no ally to heal) CAN shield herself via her self-heal cast
+    leoy.hp = 0;
+    stepMany(state, 40, 0.05); // 2.0s -> cleanup + self-heal cast
+    expect(eeve.shieldHp).toBeGreaterThan(0);
   });
 });

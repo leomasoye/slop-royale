@@ -145,6 +145,11 @@ export interface CharacterBehaviors {
   canAttackEnemies?: boolean;
   selfHealWhenAlone?: boolean;
   moveWhileHealing?: boolean;
+  passiveSelfHeal?: {
+    delaySec: number;
+    healPerSec: number;
+    tickIntervalSec?: number;
+  };
   overhealShield?: {
     amount: number;
     maxShield: number;

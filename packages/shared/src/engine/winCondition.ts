@@ -5,6 +5,7 @@ import {
   OVERTIME_DURATION_SEC,
   TRIPLE_CASH_TIME_REMAINING,
 } from '../constants.js';
+import { getArenaDef } from '../arenas/registry.js';
 import { pushFx } from './state.js';
 import type { GameState } from './types.js';
 
@@ -77,8 +78,9 @@ export function evaluateWinConditions(
   state: GameState,
   isTimeStopped: boolean
 ): void {
+  const noTowers = Boolean(getArenaDef(state.arenaId).noTowers);
   if (state.pveState) {
-    if (state.towers[0].hp <= 0) {
+    if (!noTowers && state.towers[0].hp <= 0) {
       pushFx(state, {
         type: 'tower_destroy',
         x: state.towers[0].x,
@@ -156,6 +158,7 @@ export function evaluateWinConditions(
     return;
   }
 
+  if (noTowers) return;
   const t0Dead = state.towers[0].hp <= 0;
   const t1Dead = state.towers[1].hp <= 0;
   if (t0Dead || t1Dead) {

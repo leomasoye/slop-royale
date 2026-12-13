@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 9 arenas (including 4 PvE arenas) and filters versus arenas properly', () => {
+  it('exposes the 10 arenas (including 5 PvE arenas) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -35,6 +35,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'goblin_glade',
       'crystal_cavern',
       'desert_ruins',
+      'shailud_dunes',
       'abyss_archipelago',
     ]);
 
@@ -43,12 +44,14 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(versus.map((a) => a.id)).not.toContain('goblin_glade');
     expect(versus.map((a) => a.id)).not.toContain('crystal_cavern');
     expect(versus.map((a) => a.id)).not.toContain('desert_ruins');
+    expect(versus.map((a) => a.id)).not.toContain('shailud_dunes');
     expect(versus.map((a) => a.id)).not.toContain('abyss_archipelago');
     expect(versus).toHaveLength(4);
     expect(resolveVersusArenaId('training_camp')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('goblin_glade')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('crystal_cavern')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('desert_ruins')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('shailud_dunes')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('abyss_archipelago')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
@@ -411,5 +414,26 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(aleix).toBeDefined();
     expect(aleix!.y).toBeLessThan(380);
     expect(aleix!.x).toBeLessThan(130);
+  });
+
+  it('configures shailud_dunes with noTowers, fullMapDeploy, and allows deploying in the northern half', () => {
+    const dunes = getArenaDef('shailud_dunes');
+    expect(dunes.noTowers).toBe(true);
+    expect(dunes.fullMapDeploy).toBe(true);
+    expect(dunes.riverKind).toBe('none');
+    expect(dunes.bridges).toHaveLength(0);
+
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], undefined], {
+      pveStageId: 'desert_ruins_4',
+      shuffle: false,
+    });
+    expect(state.towers[0].hp).toBe(0);
+    expect(state.towers[1].hp).toBe(0);
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', 270, 120)).toBe(true);
+    stepMany(state, 20, 0.05);
+    const aleix = state.units.find((u) => u.defId === 'aleix');
+    expect(aleix).toBeDefined();
+    expect(aleix!.y).toBeLessThan(200);
   });
 });

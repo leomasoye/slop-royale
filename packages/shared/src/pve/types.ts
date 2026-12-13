@@ -45,6 +45,77 @@ export interface PveBossHpDropSpawn {
   statMultiplier?: number;
 }
 
+export type SandwormPhase =
+  | 'burrowing'
+  | 'telegraph'
+  | 'erupting'
+  | 'vulnerable'
+  | 'submerging';
+
+export interface SandwormTrailPoint {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  width: number;
+}
+
+export interface SandwormExposedSegment {
+  unitId: string;
+  x: number;
+  y: number;
+  angle: number;
+  progress: number;
+  duration: number;
+  elapsed: number;
+  radius: number;
+}
+
+export interface SandwormBossConfig {
+  enrageHpRatio: number;
+  strikeRadius: number;
+  burrowSpeed: number;
+  enragedBurrowSpeed: number;
+  ambushCooldownSec: number;
+  enragedAmbushCooldownSec: number;
+  telegraphSec: number;
+  enragedTelegraphSec: number;
+  eruptSec: number;
+  enragedEruptSec: number;
+  vulnerableSec: number;
+  enragedVulnerableSec: number;
+  submergeSec: number;
+  enragedSubmergeSec: number;
+  segmentIntervalSec: number;
+  enragedSegmentIntervalSec: number;
+  segmentDurationSec: number;
+  enragedSegmentDurationSec: number;
+  maxExposedSegments: number;
+}
+
+export interface SandwormBossState {
+  phase: SandwormPhase;
+  phaseElapsed: number;
+  phaseDuration: number;
+  headX: number;
+  headY: number;
+  headAngle: number;
+  strikeX: number;
+  strikeY: number;
+  strikeRadius: number;
+  enraged: boolean;
+  ambushCooldown: number;
+  segmentCooldown: number;
+  trailSampleTimer: number;
+  spine: Array<{ x: number; y: number; angle: number }>;
+  trails: SandwormTrailPoint[];
+  exposedSegments: SandwormExposedSegment[];
+  waypointX: number;
+  waypointY: number;
+  slitherPhase: number;
+  biteApplied: boolean;
+}
+
 export interface PveBossDef {
   defId: string;
   name: string;
@@ -52,6 +123,8 @@ export interface PveBossDef {
   baseSlamIntervalSec: number;
   baseSlamDamage: number;
   phases: readonly PveBossPhaseTrigger[];
+  bossBehavior?: 'standard' | 'sandworm';
+  sandworm?: SandwormBossConfig;
   rangedAttackKind?: 'boss_spike' | 'boss_ballista' | 'none';
   slamHazardKind?: 'boss_slam' | 'rock_rain';
   baseSlamCount?: number;
@@ -196,6 +269,7 @@ export interface PveState {
   activeSpawnGroups: PveActiveSpawnGroup[];
   bossPhaseTriggered: [boolean, boolean];
   bossNextDropHpRatio?: number;
+  sandworm?: SandwormBossState | null;
 }
 
 export interface PveStageProgress {

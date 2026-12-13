@@ -82,7 +82,7 @@ export function useArenaInput({
       if (!renderer) return false;
       const arenaPos = renderer.screenToArena(clientX, clientY, { clampEdges: isDrag });
       if (!arenaPos) return false;
-      const pos = clampToDeployZone(0, arenaPos.x, arenaPos.y);
+      const pos = clampToDeployZone(0, arenaPos.x, arenaPos.y, renderer.getArenaId());
 
       const placed = onAttemptPlaceCard(cardId, pos.x, pos.y);
       if (placed) {

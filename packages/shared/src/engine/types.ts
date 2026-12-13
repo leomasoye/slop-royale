@@ -102,8 +102,13 @@ export interface UnitState {
   bossSlamCooldown?: number;
   bossSpikeCooldown?: number;
   bossMinionSpawnTimer?: number;
+  wormSubmerged?: boolean;
+  wormLinkBossId?: string;
+  wormPart?: 'head' | 'segment';
   fadeOutTimer?: number;
   fadeOutDuration?: number;
+  passiveRegenDelayTimer?: number;
+  passiveRegenTickTimer?: number;
 }
 
 export interface ProjectileState {
@@ -186,7 +191,10 @@ export interface FxEvent {
     | 'eeve_blessing'
     | 'boss_roar'
     | 'wave_banner'
-    | 'defensive_beam';
+    | 'defensive_beam'
+    | 'worm_erupt'
+    | 'worm_submerge'
+    | 'worm_segment_breach';
   fromX?: number;
   fromY?: number;
   x: number;
@@ -202,6 +210,7 @@ export interface FxEvent {
   shielded?: boolean;
   isUltimate?: boolean;
   isPoison?: boolean;
+  isPassive?: boolean;
   age: number;
 }
 

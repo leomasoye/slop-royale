@@ -1,3 +1,4 @@
+import { getArenaDef } from '../arenas/registry.js';
 import { generateBotDeck } from '../deck.js';
 import { createBotState, stepTrainingBotForTeam } from '../engine/bot.js';
 import { createInitialGameState, stepSimulation } from '../engine/simulation.js';
@@ -106,10 +107,10 @@ export function simulatePveMatch(
   const won = state.status === 'finished' && state.winner === 0;
   const stars = won ? computePveStars(stage, state) : 0;
   const durationSec = Math.round(steps * dt * 100) / 100;
-  const towerHpRatio = Math.max(
-    0,
-    state.towers[0].hp / Math.max(1, state.towers[0].maxHp)
-  );
+  const noTowers = Boolean(getArenaDef(state.arenaId).noTowers);
+  const towerHpRatio = noTowers
+    ? 1
+    : Math.max(0, state.towers[0].hp / Math.max(1, state.towers[0].maxHp));
   const bossHpRatio =
     stage.kind === 'boss_raid' || stage.kind === 'double_relic'
       ? Math.max(
@@ -124,7 +125,7 @@ export function simulatePveMatch(
       : null;
   const lossReason: 'none' | 'tower_destroyed' | 'timeout' = won
     ? 'none'
-    : state.towers[0].hp <= 0
+    : !noTowers && state.towers[0].hp <= 0
       ? 'tower_destroyed'
       : 'timeout';
   const fatalWave =

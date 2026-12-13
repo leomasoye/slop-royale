@@ -73,19 +73,34 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
 
   if (pveState.kind === 'boss_raid' || pveState.kind === 'double_relic') {
     const isRelic = pveState.kind === 'double_relic';
+    const sw = pveState.sandworm;
     const totalPhases = pveState.bossTotalPhases ?? 3;
-    const isFinalPhase = pveState.bossPhase >= totalPhases;
+    const isFinalPhase = sw ? sw.enraged : pveState.bossPhase >= totalPhases;
     const pct = Math.max(
       0,
       Math.min(100, (pveState.bossHp / Math.max(1, pveState.bossMaxHp)) * 100)
     );
     const barColor = isFinalPhase
       ? 'from-[#991B1B] via-[#EF4444] to-[#FCA5A5]'
-      : pveState.bossPhase === 2
+      : sw
         ? 'from-[#B45309] via-[#F59E0B] to-[#FDE047]'
-        : isRelic
-          ? 'from-[#B45309] via-[#F59E0B] to-[#FDE68A]'
-          : 'from-[#15803D] via-[#22C55E] to-[#86EFAC]';
+        : pveState.bossPhase === 2
+          ? 'from-[#B45309] via-[#F59E0B] to-[#FDE047]'
+          : isRelic
+            ? 'from-[#B45309] via-[#F59E0B] to-[#FDE68A]'
+            : 'from-[#15803D] via-[#22C55E] to-[#86EFAC]';
+
+    const swBadge = sw
+      ? sw.phase === 'telegraph'
+        ? { label: '⚠ Embuscade !', cls: 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse' }
+        : sw.phase === 'erupting' || sw.phase === 'vulnerable'
+          ? { label: '⚔ Vulnérable !', cls: 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]' }
+          : sw.phase === 'submerging'
+            ? { label: 'Plonge…', cls: 'bg-[#1E293B] border-[#94A3B8] text-[#E2E8F0]' }
+            : sw.exposedSegments.length > 0
+              ? { label: 'Dos exposé !', cls: 'bg-[#78350F] border-[#FACC15] text-[#FEF3C7]' }
+              : { label: sw.enraged ? 'Souterrain · FRÉNÉSIE' : 'Souterrain', cls: sw.enraged ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6]' : 'bg-[#451A03] border-[#F59E0B] text-[#FDE68A]' }
+      : null;
 
     return (
       <>
@@ -93,28 +108,34 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
           <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#C8AA6E]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs">{isRelic ? '🏛️' : '👑'}</span>
+                <span className="text-xs">{isRelic ? '🏛️' : sw ? '🪱' : '👑'}</span>
                 <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
                   {pveState.bossName ?? 'Grand Boss'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className={[
-                    'px-1.5 py-0.5 rounded font-royal font-black text-[9px] uppercase border',
-                    isFinalPhase
-                      ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse'
-                      : pveState.bossPhase === 2
-                        ? 'bg-[#78350F] border-[#FBBF24] text-[#FEF3C7]'
-                        : 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]',
-                  ].join(' ')}
-                >
-                  {isRelic
-                    ? isFinalPhase
-                      ? '1/2 · ENRAGÉ'
-                      : '2/2 Reliques'
-                    : `Phase ${pveState.bossPhase}/${totalPhases}${totalPhases === 2 && isFinalPhase ? ' · ENRAGÉ' : ''}`}
-                </span>
+                {swBadge ? (
+                  <span className={`px-1.5 py-0.5 rounded font-royal font-black text-[9px] uppercase border ${swBadge.cls}`}>
+                    {swBadge.label}
+                  </span>
+                ) : (
+                  <span
+                    className={[
+                      'px-1.5 py-0.5 rounded font-royal font-black text-[9px] uppercase border',
+                      isFinalPhase
+                        ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse'
+                        : pveState.bossPhase === 2
+                          ? 'bg-[#78350F] border-[#FBBF24] text-[#FEF3C7]'
+                          : 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]',
+                    ].join(' ')}
+                  >
+                    {isRelic
+                      ? isFinalPhase
+                        ? '1/2 · ENRAGÉ'
+                        : '2/2 Reliques'
+                      : `Phase ${pveState.bossPhase}/${totalPhases}${totalPhases === 2 && isFinalPhase ? ' · ENRAGÉ' : ''}`}
+                  </span>
+                )}
                 <span className="font-royal font-black text-[11px] text-[#F0E6D2] tabular-nums">
                   {Math.ceil(pveState.bossHp).toLocaleString('fr-FR')} /{' '}
                   {pveState.bossMaxHp.toLocaleString('fr-FR')}
@@ -127,6 +148,13 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
                 className={`h-full bg-gradient-to-r ${barColor} transition-all duration-150`}
                 style={{ width: `${pct}%` }}
               />
+              {sw && (
+                <div
+                  aria-hidden="true"
+                  className="absolute top-0 bottom-0 w-0.5 bg-[#060D1A]/90"
+                  style={{ left: '40%' }}
+                />
+              )}
               {(stageDef?.boss?.phases ?? []).map((ph) => (
                 <div
                   key={ph.phase}

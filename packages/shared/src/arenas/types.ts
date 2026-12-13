@@ -7,6 +7,7 @@ export type ArenaId =
   | 'goblin_glade'
   | 'crystal_cavern'
   | 'desert_ruins'
+  | 'shailud_dunes'
   | 'abyss_archipelago';
 
 export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'none';
@@ -139,5 +140,9 @@ export interface ArenaDef {
   portals?: ArenaPortalRule;
   /** Multiplicateur de vitesse global appliqué aux unités (ex: 0.6 = ralentissement de 40 %). */
   globalSlowFactor?: number;
+  /** Arène sans donjons (ex: combat de boss spécial Shailud). */
+  noTowers?: boolean;
+  /** Déploiement autorisé sur toute la carte. */
+  fullMapDeploy?: boolean;
   visualTheme: ArenaVisualTheme;
 }

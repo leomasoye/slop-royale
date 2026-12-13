@@ -1207,6 +1207,43 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'worm_erupt') {
+      const r = ev.radius ?? 76;
+      this.spawnShockwave(ev.x, ev.y, r * 1.45, 0xf59e0b, 0.48);
+      this.spawnShockwave(ev.x, ev.y, r * 1.05, 0xfef08a, 0.36);
+      this.spawnShockwave(ev.x, ev.y, r * 0.72, 0xef4444, 0.28);
+      this.spawnShapedParticles(ev.x, ev.y, 18, 'stone_chunk', 0xd97706, 0xfde68a, [95, 240], 6.4, 0.48);
+      this.spawnShapedParticles(ev.x, ev.y, 12, 'spark_diamond', 0xfef08a, 0xef4444, [80, 210], 5.6, 0.4);
+      this.spawnDebris(ev.x, ev.y, 10, ev.team, 0.95, 0.9);
+      this.spawnComicImpactLines(ev.x, ev.y, 78, 0xfacc15);
+      this.spawnDecal(ev.x, ev.y + 6, 'crater', Math.min(68, r * 0.85), ev.team);
+      this.addDirectionalKick(0, -1, 8.5);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 12);
+      this.triggerZoomPunch(0.03);
+      this.triggerHitstop(0.055);
+      audioEngine.playWormErupt(ev.x);
+      return;
+    }
+
+    if (ev.type === 'worm_submerge') {
+      const r = ev.radius ?? 64;
+      this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xd97706, 0.4);
+      this.spawnShockwave(ev.x, ev.y, r * 0.75, 0xfde68a, 0.3);
+      this.spawnShapedParticles(ev.x, ev.y, 12, 'stone_chunk', 0xc28b4e, 0xfde68a, [60, 155], 5.4, 0.42);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+      audioEngine.playWormSubmerge(ev.x);
+      return;
+    }
+
+    if (ev.type === 'worm_segment_breach') {
+      const r = ev.radius ?? 42;
+      this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xf59e0b, 0.34);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'stone_chunk', 0xd97706, 0xfde68a, [50, 130], 4.8, 0.34);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 3.2);
+      audioEngine.playWormSegmentBreach(ev.x);
+      return;
+    }
+
     if (ev.type === 'eeve_blessing') {
       const r = ev.radius ?? 44;
       this.spawnShockwave(ev.x, ev.y, r, 0x38bdf8, 0.42);
@@ -1219,6 +1256,14 @@ export class VfxLayer {
     }
 
     if (ev.type === 'heal') {
+      if (ev.isPassive) {
+        this.spawnShockwave(ev.x, ev.y, ev.radius ?? 20, 0x38bdf8, 0.24);
+        this.spawnShapedParticles(ev.x, ev.y, 4, 'spark_diamond', 0x38bdf8, 0xe0f2fe, [25, 65], 3.8, 0.26);
+        if (ev.value) {
+          this.spawnDamageNumber(ev.x, ev.y, ev.value, false, false, false, false, true);
+        }
+        return;
+      }
       if (ev.sourceDefId === 'eeve') {
         const healR = ev.radius ?? 48;
         this.spawnShockwave(ev.x, ev.y, healR, 0x38bdf8, 0.32);

@@ -7,7 +7,12 @@ import {
 } from '../constants.js';
 import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
-import { isStaticUnit, isUnitFadingOut, isUnitFrozenByTimeStop } from './state.js';
+import {
+  isStaticUnit,
+  isUnitFadingOut,
+  isUnitFrozenByTimeStop,
+  isUnitSubmerged,
+} from './state.js';
 import type { GameState, UnitState } from './types.js';
 
 export function getNavigationTarget(
@@ -77,7 +82,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
   const units = state.units;
   for (let i = 0; i < units.length; i++) {
     const a = units[i]!;
-    if (a.hp <= 0 || isUnitFadingOut(a)) continue;
+    if (a.hp <= 0 || isUnitFadingOut(a) || isUnitSubmerged(a)) continue;
     const defA = getCharacterDef(a.defId);
     const aFrozen = isUnitFrozenByTimeStop(state, a);
     const aStatic = isStaticUnit(defA);
@@ -85,7 +90,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
 
     for (let j = i + 1; j < units.length; j++) {
       const b = units[j]!;
-      if (b.hp <= 0 || isUnitFadingOut(b)) continue;
+      if (b.hp <= 0 || isUnitFadingOut(b) || isUnitSubmerged(b)) continue;
       if (a.dashTimer > 0 || b.dashTimer > 0) continue;
       const defB = getCharacterDef(b.defId);
       if (defA.targeting.layer !== defB.targeting.layer) continue;

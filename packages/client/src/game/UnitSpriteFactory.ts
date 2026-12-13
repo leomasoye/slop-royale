@@ -850,6 +850,11 @@ export class UnitSpriteFactory {
     dt = 0.016,
     isFrozen = false
   ): void {
+    if (unit.defId === 'shailud' || unit.defId === 'shailud_segment') {
+      handle.container.visible = false;
+      return;
+    }
+    handle.container.visible = true;
     handle.container.position.set(unit.x, unit.y);
 
     const isStatic = isStaticUnit(handle.def);

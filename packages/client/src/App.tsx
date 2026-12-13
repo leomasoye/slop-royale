@@ -4,6 +4,7 @@ import {
   PVE_STAGES,
   createInitialGameState,
   generateBotDeck,
+  getArenaDef,
   type ArenaId,
   type BotDifficulty,
   type ChestOpenReward,
@@ -329,23 +330,29 @@ export default function App() {
     syncPreview,
   ]);
 
-  const hasTowerExplosion = hudState.pveState
-    ? hudState.pveState.kind === 'base_assault'
-      ? hudState.myHp <= 0 || hudState.enemyHp <= 0
-      : hudState.myHp <= 0
-    : mode === 'training'
-      ? hudState.enemyHp <= 0
-      : hudState.myHp <= 0 || hudState.enemyHp <= 0;
+  const arenaHasNoTowers = Boolean(getArenaDef(activeArenaId).noTowers);
+  const hasTowerExplosion = arenaHasNoTowers
+    ? false
+    : hudState.pveState
+      ? hudState.pveState.kind === 'base_assault'
+        ? hudState.myHp <= 0 || hudState.enemyHp <= 0
+        : hudState.myHp <= 0
+      : mode === 'training'
+        ? hudState.enemyHp <= 0
+        : hudState.myHp <= 0 || hudState.enemyHp <= 0;
+
+  const sandwormEnraged = Boolean(hudState.pveState?.sandworm?.enraged);
 
   useEffect(() => {
     const active = screen === 'arena' && hudState.status === 'playing';
     const lowTower =
-      (mode !== 'training' && hudState.myHp / Math.max(1, hudState.myMaxHp) < 0.3) ||
-      hudState.enemyHp / Math.max(1, hudState.enemyMaxHp) < 0.3;
+      !arenaHasNoTowers &&
+      ((mode !== 'training' && hudState.myHp / Math.max(1, hudState.myMaxHp) < 0.3) ||
+        hudState.enemyHp / Math.max(1, hudState.enemyMaxHp) < 0.3);
     const intensity: 0 | 1 | 2 =
       hudState.isOvertime || hudState.cashMultiplier === 3
         ? 2
-        : hudState.cashMultiplier === 2 || lowTower
+        : hudState.cashMultiplier === 2 || lowTower || sandwormEnraged
           ? 1
           : 0;
     audioEngine.setMatchAmbience(active, intensity);
@@ -355,6 +362,8 @@ export default function App() {
   }, [
     screen,
     mode,
+    arenaHasNoTowers,
+    sandwormEnraged,
     hudState.status,
     hudState.isOvertime,
     hudState.cashMultiplier,

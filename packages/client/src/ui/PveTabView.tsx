@@ -383,7 +383,9 @@ export function PveTabView({
                         <div className="flex items-center gap-2 mt-0.5 text-[10.5px] text-[#A09B8C]">
                           <span>
                             {isBoss
-                              ? 'Raid Boss multi-phases'
+                              ? stage.boss?.bossBehavior === 'sandworm'
+                                ? `Grand Boss · Arène libre (${formatStageDuration(stage.timeLimitSec)})`
+                                : 'Raid Boss multi-phases'
                               : isDoubleRelic
                                 ? `Double Relique (${formatStageDuration(stage.timeLimitSec)})`
                                 : isAssault

@@ -14,6 +14,7 @@ import {
   stepTowers,
   stepUnitDash,
   stepUnitInRangeAttack,
+  stepUnitPassiveSelfHeal,
   stepUnitPoison,
   stepUnitPounce,
 } from './combat.js';
@@ -28,6 +29,7 @@ import {
   isUnitFadingOut,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
+  isUnitSubmerged,
   stepPendingDeploys,
 } from './state.js';
 import {
@@ -55,6 +57,7 @@ export {
   isUnitPoisoned,
   isUnitShielded,
   isUnitStealthed,
+  isUnitSubmerged,
   isUnitUndying,
   playCard,
   spawnPveUnit,
@@ -117,6 +120,13 @@ export function stepSimulation(state: GameState, dt: number): void {
     unit.hitFlash = Math.max(0, unit.hitFlash - clampedDt);
     unit.spawnAge += clampedDt;
 
+    if (unit.defId === 'shailud' || unit.defId === 'shailud_segment') {
+      if (unit.defId === 'shailud' && !isUnitFrozenByTimeStop(state, unit)) {
+        stepUnitPoison(state, unit, clampedDt);
+      }
+      continue;
+    }
+
     if (isWaveDefense && unit.team === 0 && unit.fadeOutDuration === undefined && unit.y < bridgeExitY) {
       unit.fadeOutDuration = 0.85;
       unit.fadeOutTimer = 0.85;
@@ -177,6 +187,8 @@ export function stepSimulation(state: GameState, dt: number): void {
 
     // Visuel des gerbes enflammées autour de Drogon pendant son ultime (sans dégâts d'aura)
     stepDrogonInfernoFx(state, unit, clampedDt);
+    // Régénération passive hors combat (ex: Eeve après 2s sans subir de dégâts)
+    stepUnitPassiveSelfHeal(state, unit, clampedDt);
 
     const def = getCharacterDef(unit.defId);
     const scaled = getScaledCharacterStats(def, unit.level);

@@ -196,6 +196,10 @@ export function getScaledCharacterStats(
       def.behaviors?.healAmount !== undefined
         ? Math.round(def.behaviors.healAmount * multiplier)
         : undefined,
+    passiveSelfHealPerSec:
+      def.behaviors?.passiveSelfHeal?.healPerSec !== undefined
+        ? Math.round(def.behaviors.passiveSelfHeal.healPerSec * multiplier)
+        : undefined,
     overhealShieldAmount:
       def.behaviors?.overhealShield?.amount !== undefined
         ? Math.round(def.behaviors.overhealShield.amount * multiplier)

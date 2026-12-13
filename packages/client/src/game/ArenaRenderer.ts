@@ -4,6 +4,7 @@ import {
   ARENA_HEIGHT,
   ARENA_WIDTH,
   DEPLOY_ZONE_PLAYER_0,
+  FULL_ARENA_DEPLOY_ZONE,
   TOWERS,
   clampToDeployZone,
   getAllCharacters,
@@ -23,6 +24,7 @@ import {
   type GameState,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
+import { SandwormRenderer } from './SandwormRenderer';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
 import { VfxLayer } from './VfxLayer';
 
@@ -194,6 +196,7 @@ export class ArenaRenderer {
   }> = [];
   private timeStopOverlay = new PIXI.Graphics();
   private skyFlashOverlay = new PIXI.Graphics();
+  private sandwormRenderer = new SandwormRenderer();
   private vfxLayer = new VfxLayer();
   private frozenEnvTime = 0;
   private visualTime = 0;
@@ -228,6 +231,10 @@ export class ArenaRenderer {
   constructor(arenaId: ArenaId = 'royal_courtyard') {
     this.arenaId = arenaId;
     this.arenaDef = getArenaDef(arenaId);
+  }
+
+  getArenaId(): ArenaId {
+    return this.arenaId;
   }
 
   triggerInvalidPlacementFeedback(x: number, y: number): void {
@@ -524,7 +531,8 @@ export class ArenaRenderer {
       }
     }
 
-    // 4. Overlay zone de déploiement (masqué par défaut)
+    // 4. Overlay zone de déploiement (masqué par défaut) & traînées de sable du ver
+    this.world.addChild(this.sandwormRenderer.trailsContainer);
     this.deployOverlay.visible = false;
     this.drawDeployOverlay();
     this.world.addChild(this.deployOverlay);
@@ -541,6 +549,7 @@ export class ArenaRenderer {
 
     // 6. Marques au sol, Hazards, Zones d'effet, Aperçu tactique, Ondes, Déploiements, Afterimages, Fantômes de mort, Unités + Donjons Royaux, Barres de vie des tours, Ambiance, VFX et Fantôme
     this.world.addChild(this.vfxLayer.decalsContainer);
+    this.world.addChild(this.sandwormRenderer.subsurfaceContainer);
     this.world.addChild(this.hazardsLayer);
     this.world.addChild(this.portalsLayer);
     this.world.addChild(this.zonesLayer);
@@ -551,9 +560,15 @@ export class ArenaRenderer {
     this.world.addChild(this.deathGhostsLayer);
     this.unitsLayer.sortableChildren = true;
     this.world.addChild(this.unitsLayer);
+    this.world.addChild(this.sandwormRenderer.bodyContainer);
     this.world.addChild(this.towerHudLayer);
-    this.towerVisuals[1] = this.createTowerVisual(1);
-    this.towerVisuals[0] = isTraining ? null : this.createTowerVisual(0);
+    if (!arena.noTowers) {
+      this.towerVisuals[1] = this.createTowerVisual(1);
+      this.towerVisuals[0] = isTraining ? null : this.createTowerVisual(0);
+    } else {
+      this.towerVisuals[1] = null;
+      this.towerVisuals[0] = null;
+    }
     this.initAmbientMotes();
     this.world.addChild(this.ambientLayer);
     this.initClouds();
@@ -686,10 +701,18 @@ export class ArenaRenderer {
   }
 
   private drawDeployOverlay(): void {
+    this.deployOverlay.clear();
+    if (this.arenaDef.fullMapDeploy) {
+      const z = FULL_ARENA_DEPLOY_ZONE;
+      this.deployOverlay
+        .roundRect(z.xMin, z.yMin, z.xMax - z.xMin, z.yMax - z.yMin, 12)
+        .fill({ color: 0x0ac8b9, alpha: 0.09 })
+        .stroke({ color: 0x0ac8b9, width: 2.5, alpha: 0.8 });
+      return;
+    }
     const z = DEPLOY_ZONE_PLAYER_0;
     const splitY =
       this.arenaDef.riverKind === 'none' ? z.yMin - 6 : this.arenaDef.riverYMax;
-    this.deployOverlay.clear();
     this.deployOverlay.rect(8, 8, ARENA_WIDTH - 16, splitY - 8).fill({
       color: 0x060d1a,
       alpha: 0.42,
@@ -1076,7 +1099,7 @@ export class ArenaRenderer {
     }
 
     const def = getCharacterDef(cardId);
-    const clamped = clampToDeployZone(0, cursorPos.x, cursorPos.y);
+    const clamped = clampToDeployZone(0, cursorPos.x, cursorPos.y, this.arenaId);
     const wasClamped = Math.hypot(clamped.x - cursorPos.x, clamped.y - cursorPos.y) > 2;
     this.previewPos = clamped;
 
@@ -1230,6 +1253,7 @@ export class ArenaRenderer {
     this.timeStopOverlay.visible = false;
     this.skyFlashOverlay.clear();
     this.skyFlashOverlay.visible = false;
+    this.sandwormRenderer.reset();
     this.vfxLayer.reset();
     for (const handle of this.unitHandles.values()) {
       this.unitsLayer.removeChild(handle.container);
@@ -1628,6 +1652,7 @@ export class ArenaRenderer {
     }
 
     // Hazards environnementaux (télégraphes & zones actives)
+    this.sandwormRenderer.sync(state, visualDt, envTime);
     this.renderHazards(state.hazards, envTime);
     this.renderPortals(state.portals, envTime);
 
@@ -2031,7 +2056,7 @@ export class ArenaRenderer {
       this.previewActive &&
       this.previewCardId &&
       this.previewPos &&
-      isInsideDeployZone(0, this.previewPos.x, this.previewPos.y)
+      isInsideDeployZone(0, this.previewPos.x, this.previewPos.y, this.arenaId)
     ) {
       const pDef = getCharacterDef(this.previewCardId);
       const px = this.previewPos.x;
@@ -2386,6 +2411,7 @@ export class ArenaRenderer {
       this.ghostVisual.destroy({ children: true });
       this.ghostVisual = null;
     }
+    this.sandwormRenderer.destroy();
     this.vfxLayer.reset();
     if (this.app) {
       this.app.destroy(true, { children: true });

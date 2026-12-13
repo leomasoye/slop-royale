@@ -2612,6 +2612,118 @@ class SlopAudioEngine {
     this.vibrateSuccess();
   }
 
+  playWormTelegraph(x: number): void {
+    if (!this.canPlay('worm_telegraph', 400)) return;
+    const pan = this.panFromArenaX(x);
+    this.playThump({
+      freqStart: jitter(92, 0.06),
+      freqEnd: 34,
+      duration: 0.45,
+      gain: 0.16,
+      pan,
+    });
+    this.playNoiseBurst({
+      noise: 'brown',
+      filterType: 'bandpass',
+      freqStart: 220,
+      freqEnd: 780,
+      q: 1.4,
+      duration: 0.48,
+      gain: 0.14,
+      pan,
+    });
+    this.vibrate(14);
+  }
+
+  playWormErupt(x: number): void {
+    if (!this.canPlay('worm_erupt', 300)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.35, 0.3, 0.55);
+    this.playThump({
+      busKind: 'hero',
+      freqStart: jitter(128, 0.06),
+      freqEnd: 28,
+      duration: 0.42,
+      gain: 0.28,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 950,
+      freqEnd: 95,
+      duration: 0.46,
+      gain: 0.24,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: 1950,
+      freqEnd: 460,
+      q: 1.3,
+      duration: 0.18,
+      gain: 0.14,
+      pan,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(210, 0.06),
+      ratios: [1, 1.41, 2.15],
+      duration: 0.32,
+      gain: 0.085,
+      pan,
+      delay: 0.03,
+    });
+    this.vibrate(28);
+  }
+
+  playWormSubmerge(x: number): void {
+    if (!this.canPlay('worm_submerge', 300)) return;
+    const pan = this.panFromArenaX(x);
+    this.playThump({
+      freqStart: jitter(108, 0.06),
+      freqEnd: 32,
+      duration: 0.3,
+      gain: 0.17,
+      pan,
+    });
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'lowpass',
+      freqStart: 1100,
+      freqEnd: 160,
+      duration: 0.36,
+      gain: 0.15,
+      pan,
+    });
+    this.vibrate(14);
+  }
+
+  playWormSegmentBreach(x: number): void {
+    if (!this.canPlay('worm_segment', 240)) return;
+    const pan = this.panFromArenaX(x);
+    this.playThump({
+      freqStart: jitter(145, 0.07),
+      freqEnd: 48,
+      duration: 0.18,
+      gain: 0.14,
+      pan,
+    });
+    this.playNoiseBurst({
+      noise: 'brown',
+      filterType: 'bandpass',
+      freqStart: jitter(680, 0.08),
+      freqEnd: 240,
+      q: 1.5,
+      duration: 0.22,
+      gain: 0.12,
+      pan,
+    });
+  }
+
   playSkinEquip(): void {
     if (!this.canPlay('skin_equip', 100)) return;
     const ctx = this.ensureContext();

@@ -883,6 +883,11 @@ export function DeckWorkshop({
                     Soin {inspectedScaled.healAmount}
                   </span>
                 )}
+                {inspectedScaled.passiveSelfHealPerSec && (
+                  <span className="px-1.5 py-0.5 rounded border bg-[#0C4A6E]/85 border-[#38BDF8]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#BAE6FD]">
+                    Régén. {inspectedScaled.passiveSelfHealPerSec}/s
+                  </span>
+                )}
               </div>
             </div>
           </div>

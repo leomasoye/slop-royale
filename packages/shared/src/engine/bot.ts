@@ -234,11 +234,19 @@ export function isPositionHazardousForCard(
   x: number,
   y: number
 ): boolean {
+  const def = getCharacterDef(cardId);
+  const padding = def.stats.hitRadius + 14;
+
+  const sw = state.pveState?.sandworm;
+  if (sw && (sw.phase === 'telegraph' || sw.phase === 'erupting')) {
+    if (Math.hypot(x - sw.strikeX, y - sw.strikeY) <= sw.strikeRadius + padding) {
+      return true;
+    }
+  }
+
   if (state.hazards.length === 0) return false;
   const arena = getArenaDef(state.arenaId);
   const rulesById = new Map(arena.hazards.map((r) => [r.id, r] as const));
-  const def = getCharacterDef(cardId);
-  const padding = def.stats.hitRadius + 14;
 
   for (const hazard of state.hazards) {
     if (hazard.phase !== 'telegraph' && hazard.phase !== 'active') continue;
@@ -259,7 +267,7 @@ function findSafeDeployPosition(
   x: number,
   y: number
 ): { x: number; y: number } | null {
-  const base = clampToDeployZone(1, x, y);
+  const base = clampToDeployZone(1, x, y, state.arenaId);
   if (!isPositionHazardousForCard(state, cardId, base.x, base.y)) {
     return base;
   }
@@ -272,7 +280,7 @@ function findSafeDeployPosition(
   for (const dx of dxOffsets) {
     for (const dy of dyOffsets) {
       if (dx === 0 && dy === 0) continue;
-      const candidate = clampToDeployZone(1, base.x + dx, base.y + dy);
+      const candidate = clampToDeployZone(1, base.x + dx, base.y + dy, state.arenaId);
       if (isPositionHazardousForCard(state, cardId, candidate.x, candidate.y)) {
         continue;
       }

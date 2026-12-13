@@ -756,7 +756,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     roleTag: 'Ange · Soutien',
     starterCard: false,
     unlockArenaId: 'courtyard',
-    cost: 6,
+    cost: 5,
     kind: 'troop',
     count: 1,
     stats: {
@@ -774,7 +774,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       targets: 'all',
     },
     behaviors: {
-      healAmount: 95,
+      healAmount: 115,
       healRange: 145,
       healSearchRadius: 215,
       healSplashRadius: 48,
@@ -782,9 +782,14 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       canAttackEnemies: false,
       selfHealWhenAlone: true,
       moveWhileHealing: true,
+      passiveSelfHeal: {
+        delaySec: 2,
+        healPerSec: 44,
+        tickIntervalSec: 0.5,
+      },
       overhealShield: {
-        amount: 90,
-        maxShield: 180,
+        amount: 100,
+        maxShield: 200,
         durationSec: 5,
       },
       overhealDamageBoost: {

@@ -54,6 +54,7 @@ export interface ScaledCharacterStats {
   hp: number;
   damage: number;
   healAmount?: number;
+  passiveSelfHealPerSec?: number;
   overhealShieldAmount?: number;
   overhealMaxShield?: number;
   shieldHp?: number;

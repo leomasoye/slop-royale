@@ -1,6 +1,6 @@
 import { getCharacterDef } from '../characters/registry.js';
 import { dealDamageToTower, dealDamageToUnit } from './combat.js';
-import { applySlow, isStaticUnit, pushFx } from './state.js';
+import { applySlow, isStaticUnit, isUnitSubmerged, pushFx } from './state.js';
 import type { GameState, TeamId } from './types.js';
 
 export function stepZones(state: GameState, dt: number): void {
@@ -35,7 +35,16 @@ export function stepZones(state: GameState, dt: number): void {
 
     if (zone.pullSpeed > 0) {
       for (const u of state.units) {
-        if (u.team !== enemyTeam || u.hp <= 0 || isStaticUnit(u.defId)) continue;
+        if (
+          u.team !== enemyTeam ||
+          u.hp <= 0 ||
+          isStaticUnit(u.defId) ||
+          isUnitSubmerged(u) ||
+          u.defId === 'shailud' ||
+          u.defId === 'shailud_segment'
+        ) {
+          continue;
+        }
         const dx = zone.x - u.x;
         const dy = zone.y - u.y;
         const dist = Math.hypot(dx, dy);
@@ -49,7 +58,7 @@ export function stepZones(state: GameState, dt: number): void {
 
     if (zone.slowFactor < 1) {
       for (const u of state.units) {
-        if (u.team !== enemyTeam || u.hp <= 0) continue;
+        if (u.team !== enemyTeam || u.hp <= 0 || isUnitSubmerged(u)) continue;
         const uDef = getCharacterDef(u.defId);
         if (Math.hypot(u.x - zone.x, u.y - zone.y) <= zone.radius + uDef.stats.hitRadius) {
           applySlow(u, zone.slowFactor, 0.3);
@@ -61,7 +70,7 @@ export function stepZones(state: GameState, dt: number): void {
       zone.tickTimer += 0.5;
       const tickDmg = Math.max(1, Math.round(zone.dps * 0.5));
       for (const u of state.units) {
-        if (u.team !== enemyTeam || u.hp <= 0) continue;
+        if (u.team !== enemyTeam || u.hp <= 0 || isUnitSubmerged(u)) continue;
         const uDef = getCharacterDef(u.defId);
         if (Math.hypot(u.x - zone.x, u.y - zone.y) <= zone.radius + uDef.stats.hitRadius) {
           dealDamageToUnit(state, zone.team, u, tickDmg, zone.sourceDefId, {

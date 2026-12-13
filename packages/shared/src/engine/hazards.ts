@@ -96,6 +96,11 @@ export function applyHazardDamageToUnit(
   }
 
   unit.hitFlash = 0.14;
+  const passive = getCharacterDef(unit.defId).behaviors?.passiveSelfHeal;
+  if (passive) {
+    unit.passiveRegenDelayTimer = passive.delaySec;
+    unit.passiveRegenTickTimer = 0;
+  }
   pushFx(state, {
     type: 'hit',
     x: unit.x,

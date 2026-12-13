@@ -17,9 +17,9 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 4 chapters (including branching World 3A & 3B) and 16 stages unlocked cleanly', () => {
+  it('defines 4 chapters (including branching World 3A & 3B) and 18 stages unlocked cleanly', () => {
     expect(PVE_CHAPTERS).toHaveLength(4);
-    expect(PVE_STAGES).toHaveLength(16);
+    expect(PVE_STAGES).toHaveLength(18);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     const world3a = PVE_STAGES.filter((s) => s.chapterId === 'desert_ruins');
@@ -34,9 +34,12 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(world2[4]?.kind).toBe('base_assault');
     expect(world2[5]?.kind).toBe('wave_defense');
     expect(world2[6]?.kind).toBe('boss_raid');
-    expect(world3a).toHaveLength(2);
+    expect(world3a).toHaveLength(4);
+    expect(world3a.map((s) => s.order)).toEqual([1, 2, 3, 4]);
     expect(world3a[0]?.kind).toBe('survival');
     expect(world3a[1]?.kind).toBe('double_relic');
+    expect(world3a[2]?.kind).toBe('wave_defense');
+    expect(world3a[3]?.kind).toBe('boss_raid');
     expect(world3b).toHaveLength(2);
     expect(world3b[0]?.kind).toBe('wave_defense');
     expect(world3b[1]?.kind).toBe('base_assault');
@@ -969,5 +972,142 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(leftObelisk.facingLeft).toBe(false);
     expect(beamFxSeen).toBe(true);
     expect(aleix.hp).toBeLessThan(aleixHpBefore);
+  });
+
+  it('runs World 3A Desert Ruins level 3 (Contre-Attaque du Désert) with 5 waves, sandstorm hazard, and victory', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'desert_ruins_3',
+    });
+    expect(state.arenaId).toBe('desert_ruins');
+    expect(state.pveState?.kind).toBe('wave_defense');
+    expect(state.pveState?.totalWaves).toBe(5);
+
+    for (let i = 0; i < 80; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.pveState?.currentWave).toBe(1);
+    expect(state.units.some((u) => u.team === 1)).toBe(true);
+
+    for (let step = 0; step < 1500; step++) {
+      for (const u of state.units) {
+        if (u.team === 1) u.hp = 0;
+      }
+      stepSimulation(state, 0.05);
+      if (state.status === 'finished') break;
+    }
+
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+    expect(state.pveState?.allWavesSpawned).toBe(true);
+  });
+
+  it('runs World 3A Desert Ruins level 4 (Shailud) with no towers, full-map deploy, exposed segments, lethal ambush, vulnerable window, <40% frenzy, and zero minion spawns', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'desert_ruins_4',
+      shuffle: false,
+      arenaSeed: 12345,
+    });
+
+    expect(state.arenaId).toBe('shailud_dunes');
+    expect(state.pveState?.kind).toBe('boss_raid');
+    expect(state.pveState?.bossTotalPhases).toBe(1);
+    expect(state.timeRemaining).toBe(180);
+    expect(state.towers[0].hp).toBe(0);
+    expect(state.towers[1].hp).toBe(0);
+
+    const shailud = state.units.find((u) => u.defId === 'shailud')!;
+    expect(shailud).toBeDefined();
+    expect(shailud.wormSubmerged).toBe(true);
+    expect(state.pveState?.sandworm?.phase).toBe('burrowing');
+
+    // Full-map deploy: placing at y=140 works!
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', 270, 140)).toBe(true);
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'tagi', 120, 620)).toBe(true);
+
+    // Advance until exposed dorsal segment appears & sand trails accumulate
+    let sawSegment = false;
+    for (let i = 0; i < 80; i++) {
+      stepSimulation(state, 0.05);
+      if (state.units.some((u) => u.defId === 'shailud_segment')) {
+        sawSegment = true;
+        break;
+      }
+    }
+    expect(sawSegment).toBe(true);
+    expect(state.pveState!.sandworm!.trails.length).toBeGreaterThan(2);
+
+    // Attacking an exposed segment damages Shailud's HP pool
+    const seg = state.units.find((u) => u.defId === 'shailud_segment')!;
+    const hpBeforeSegHit = shailud.hp;
+    const tagi = state.units.find((u) => u.defId === 'tagi')!;
+    tagi.x = seg.x;
+    tagi.y = seg.y + 80;
+    for (let i = 0; i < 45; i++) {
+      stepSimulation(state, 0.05);
+      if (shailud.hp < hpBeforeSegHit) break;
+    }
+    expect(shailud.hp).toBeLessThan(hpBeforeSegHit);
+
+    // Advance until telegraph -> erupting -> lethal ambush kills troops in strikeRadius, then vulnerable window
+    let sawTelegraph = false;
+    let sawVulnerable = false;
+    for (let i = 0; i < 200; i++) {
+      stepSimulation(state, 0.05);
+      const sw = state.pveState!.sandworm!;
+      if (sw.phase === 'telegraph') sawTelegraph = true;
+      if (sw.phase === 'vulnerable') {
+        sawVulnerable = true;
+        break;
+      }
+    }
+    expect(sawTelegraph).toBe(true);
+    expect(sawVulnerable).toBe(true);
+    expect(shailud.wormSubmerged).toBe(false);
+
+    // Place a troop right next to vulnerable Shailud -> damages Shailud directly
+    const hpBeforeVulnHit = shailud.hp;
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'leoy', shailud.x, Math.min(780, shailud.y + 50))).toBe(true);
+    for (let i = 0; i < 45; i++) {
+      stepSimulation(state, 0.05);
+      if (shailud.hp < hpBeforeVulnHit) break;
+    }
+    expect(shailud.hp).toBeLessThan(hpBeforeVulnHit);
+
+    // Advance until Shailud submerges back under sand
+    for (let i = 0; i < 120; i++) {
+      stepSimulation(state, 0.05);
+      if (state.pveState!.sandworm!.phase === 'burrowing') break;
+    }
+    expect(state.pveState!.sandworm!.phase).toBe('burrowing');
+    expect(shailud.wormSubmerged).toBe(true);
+
+    // Drop HP below 40% -> triggers single-phase frenzy, NO phase 2, NO minion spawns
+    shailud.hp = Math.floor(shailud.maxHp * 0.35);
+    stepSimulation(state, 0.05);
+    expect(state.pveState!.sandworm!.enraged).toBe(true);
+    expect(state.pveState!.bossPhase).toBe(1);
+    expect(state.units.filter((u) => u.team === 1 && u.defId !== 'shailud' && u.defId !== 'shailud_segment')).toHaveLength(0);
+
+    // Verify toDisplayState mirrors sandworm coordinates cleanly for team 1
+    const mirrored = toDisplayState(state, 1);
+    expect(mirrored.pveState?.sandworm?.headY).toBeCloseTo(840 - state.pveState!.sandworm!.headY, 3);
+
+    // Defeat Shailud -> victory
+    shailud.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+
+    // Timeout loss check
+    const timeoutState = createInitialGameState(undefined, {
+      pveStageId: 'desert_ruins_4',
+    });
+    timeoutState.timeRemaining = 0.02;
+    stepSimulation(timeoutState, 0.05);
+    expect(timeoutState.status).toBe('finished');
+    expect(timeoutState.winner).toBe(1);
   });
 });

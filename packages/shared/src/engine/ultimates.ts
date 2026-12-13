@@ -1,4 +1,5 @@
 import { ARENA_HEIGHT, ARENA_WIDTH } from '../constants.js';
+import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import { getScaledCharacterStats } from '../progression/scaling.js';
 import {
@@ -14,6 +15,7 @@ import {
   isUnitDrogonInferno,
   isUnitFadingOut,
   isUnitStealthed,
+  isUnitSubmerged,
   pushFx,
 } from './state.js';
 import type { GameState, TeamId, UnitState } from './types.js';
@@ -29,7 +31,8 @@ function findBestEnemyClusterPoint(
     (other) =>
       other.team === enemyTeam &&
       other.hp > 0 &&
-      !isUnitStealthed(other)
+      !isUnitStealthed(other) &&
+      !isUnitSubmerged(other)
   );
 
   let vx: number;
@@ -56,6 +59,9 @@ function findBestEnemyClusterPoint(
     );
     vx = members.reduce((sum, m) => sum + m.x, 0) / members.length;
     vy = members.reduce((sum, m) => sum + m.y, 0) / members.length;
+  } else if (getArenaDef(state.arenaId).noTowers && state.pveState?.sandworm) {
+    vx = state.pveState.sandworm.headX;
+    vy = state.pveState.sandworm.headY;
   } else {
     const enemyTower = state.towers[enemyTeam];
     vx = enemyTower.x;
@@ -276,7 +282,7 @@ export function activateUltimate(
     });
 
     for (const other of state.units) {
-      if (other.team !== enemyTeam || other.hp <= 0) continue;
+      if (other.team !== enemyTeam || other.hp <= 0 || isUnitSubmerged(other)) continue;
       const otherDef = getCharacterDef(other.defId);
       const dist = Math.hypot(other.x - u.x, other.y - u.y);
       if (dist <= slamRadius + otherDef.stats.hitRadius) {
@@ -289,6 +295,8 @@ export function activateUltimate(
         other.hp > 0 &&
         !isUnitStealthed(other) &&
         !isStaticUnit(otherDef) &&
+        other.defId !== 'shailud' &&
+        other.defId !== 'shailud_segment' &&
         dist <= tauntRadius + otherDef.stats.hitRadius
       ) {
         other.tauntTargetId = u.id;

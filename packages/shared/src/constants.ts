@@ -65,6 +65,13 @@ export const DEPLOY_ZONE_PLAYER_1 = {
   yMax: 380,
 } as const;
 
+export const FULL_ARENA_DEPLOY_ZONE = {
+  xMin: 24,
+  xMax: 516,
+  yMin: 30,
+  yMax: 810,
+} as const;
+
 export const MAX_CASH = 10;
 export const STARTING_CASH = 5;
 export const CASH_REGEN_PER_SEC = 0.45;

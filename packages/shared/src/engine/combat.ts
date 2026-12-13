@@ -14,6 +14,7 @@ import {
   isStaticUnit,
   isUnitFadingOut,
   isUnitStealthed,
+  isUnitSubmerged,
   pushFx,
 } from './state.js';
 import { stepUnitMovement } from './movement.js';
@@ -76,7 +77,7 @@ export function resolveTargetById(
       : null;
   }
   const u = state.units.find((unit) => unit.id === targetId && unit.hp > 0);
-  if (!u) return null;
+  if (!u || isUnitSubmerged(u)) return null;
   const def = getCharacterDef(u.defId);
   return {
     id: u.id,
@@ -104,21 +105,37 @@ export function acquireUnitTarget(
 
   if (def.targeting.targets === 'buildings') {
     if (state.pveState && state.pveState.kind !== 'base_assault' && unit.team === 0) {
-      const boss = state.pveState.bossUnitId
-        ? state.units.find((u) => u.id === state.pveState!.bossUnitId && u.hp > 0)
-        : undefined;
-      if (boss) {
-        const bossDef = getCharacterDef(boss.defId);
+      let bestBoss: UnitState | null = null;
+      let bestBossDist = Number.POSITIVE_INFINITY;
+      for (const u of state.units) {
+        if (u.team !== 1 || !u.isBoss || u.hp <= 0 || isUnitSubmerged(u)) continue;
+        const d = Math.hypot(u.x - unit.x, u.y - unit.y);
+        if (d < bestBossDist) {
+          bestBossDist = d;
+          bestBoss = u;
+        }
+      }
+      if (bestBoss) {
+        const bossDef = getCharacterDef(bestBoss.defId);
         return {
-          id: boss.id,
-          x: boss.x,
-          y: boss.y,
+          id: bestBoss.id,
+          x: bestBoss.x,
+          y: bestBoss.y,
           radius: bossDef.stats.hitRadius,
           isTower: false,
         };
       }
+      const arenaDef = getArenaDef(state.arenaId);
+      if (arenaDef.noTowers) {
+        return {
+          id: 'rally_point',
+          x: Math.max(48, Math.min(ARENA_WIDTH - 48, unit.x)),
+          y: Math.max(170, Math.min(ARENA_HEIGHT - 170, unit.y)),
+          radius: 12,
+          isTower: false,
+        };
+      }
       if (state.pveState.kind === 'wave_defense') {
-        const arenaDef = getArenaDef(state.arenaId);
         if (arenaDef.riverKind === 'none') {
           return {
             id: 'retreat_north',
@@ -180,6 +197,7 @@ export function acquireUnitTarget(
       other.team !== enemyTeam ||
       other.hp <= 0 ||
       isUnitStealthed(other) ||
+      isUnitSubmerged(other) ||
       isUnitFadingOut(other)
     ) {
       continue;
@@ -217,22 +235,38 @@ export function acquireUnitTarget(
 
   if (state.pveState && state.pveState.kind !== 'base_assault') {
     if (unit.team === 0) {
-      if (state.pveState.kind === 'boss_raid' && state.pveState.bossUnitId) {
-        const boss = state.units.find(
-          (u) => u.id === state.pveState!.bossUnitId && u.hp > 0
-        );
-        if (boss) {
-          const bossDef = getCharacterDef(boss.defId);
+      if (state.pveState.kind === 'boss_raid') {
+        let bestBoss: UnitState | null = null;
+        let bestBossDist = Number.POSITIVE_INFINITY;
+        for (const u of state.units) {
+          if (u.team !== 1 || !u.isBoss || u.hp <= 0 || isUnitSubmerged(u)) continue;
+          const d = Math.hypot(u.x - unit.x, u.y - unit.y);
+          if (d < bestBossDist) {
+            bestBossDist = d;
+            bestBoss = u;
+          }
+        }
+        if (bestBoss) {
+          const bossDef = getCharacterDef(bestBoss.defId);
           return {
-            id: boss.id,
-            x: boss.x,
-            y: boss.y,
+            id: bestBoss.id,
+            x: bestBoss.x,
+            y: bestBoss.y,
             radius: bossDef.stats.hitRadius,
             isTower: false,
           };
         }
       }
       const arenaDef = getArenaDef(state.arenaId);
+      if (arenaDef.noTowers) {
+        return {
+          id: 'rally_point',
+          x: Math.max(48, Math.min(ARENA_WIDTH - 48, unit.x)),
+          y: Math.max(170, Math.min(ARENA_HEIGHT - 170, unit.y)),
+          radius: 12,
+          isTower: false,
+        };
+      }
       if (arenaDef.riverKind === 'none') {
         return {
           id: 'retreat_north',
@@ -363,6 +397,7 @@ export function findSecondaryTargetsInRange(
       other.hp <= 0 ||
       other.id === primaryTargetId ||
       isUnitStealthed(other) ||
+      isUnitSubmerged(other) ||
       isUnitFadingOut(other)
     ) {
       continue;
@@ -503,7 +538,65 @@ export function dealDamageToUnit(
   sourceDefId?: string,
   options?: DamageOptions
 ): void {
-  if (targetUnit.hp <= 0) return;
+  if (targetUnit.hp <= 0 || isUnitSubmerged(targetUnit)) return;
+
+  if (targetUnit.wormLinkBossId) {
+    const boss = state.units.find(
+      (u) => u.id === targetUnit.wormLinkBossId && u.hp > 0
+    );
+    if (!boss) return;
+    const finalDamage = Math.max(1, Math.round(rawDamage));
+    const prevHp = boss.hp;
+    boss.hp = Math.max(0, prevHp - finalDamage);
+    const actualDamage = prevHp - boss.hp;
+    const killed = prevHp > 0 && boss.hp <= 0;
+    boss.hitFlash = 0.14;
+    targetUnit.hitFlash = 0.14;
+    targetUnit.hp = boss.hp > 0 ? Math.max(1, boss.hp) : 0;
+
+    if (actualDamage > 0) {
+      const defenderStats = state.players[boss.team].stats;
+      defenderStats.totalDamageTanked += actualDamage;
+      ensureUnitStats(defenderStats, boss.defId).damageTanked += actualDamage;
+    }
+
+    const stats = state.players[attackerTeam].stats;
+    stats.totalDamageDealt += actualDamage;
+    if (killed) stats.unitsKilled += 1;
+    if (sourceDefId) {
+      const unitStats = ensureUnitStats(stats, sourceDefId);
+      unitStats.damageDealt += actualDamage;
+      if (killed) unitStats.kills += 1;
+    }
+
+    addUltimateCharge(
+      state,
+      attackerTeam,
+      sourceDefId,
+      actualDamage,
+      killed,
+      options?.fromUltimate
+    );
+
+    const resolvedSkinId =
+      options?.sourceSkinId ??
+      (sourceDefId ? state.players[attackerTeam].equippedSkins[sourceDefId] : undefined);
+
+    pushFx(state, {
+      type: 'hit',
+      x: targetUnit.x,
+      y: targetUnit.y,
+      team: attackerTeam,
+      sourceDefId,
+      sourceSkinId: resolvedSkinId,
+      value: finalDamage,
+      shielded: false,
+      isUltimate: options?.fromUltimate,
+      isPoison: options?.isPoison,
+    });
+    return;
+  }
+
   const finalDamage = Math.max(1, Math.round(rawDamage));
   const shieldAbsorbed = Math.min(targetUnit.shieldHp, finalDamage);
   const shielded = shieldAbsorbed > 0;
@@ -529,6 +622,12 @@ export function dealDamageToUnit(
   const killed = prevHp > 0 && targetUnit.hp <= 0;
 
   if (actualDamage > 0) {
+    const defenderDef = getCharacterDef(targetUnit.defId);
+    const passive = defenderDef.behaviors?.passiveSelfHeal;
+    if (passive) {
+      targetUnit.passiveRegenDelayTimer = passive.delaySec;
+      targetUnit.passiveRegenTickTimer = 0;
+    }
     const defenderStats = state.players[targetUnit.team].stats;
     defenderStats.totalDamageTanked += actualDamage;
     ensureUnitStats(defenderStats, targetUnit.defId).damageTanked += actualDamage;
@@ -617,6 +716,17 @@ export function applyDamage(
     }
   }
 
+  const hitShailudMaster = new Set<string>();
+  if (targetId) {
+    const primaryUnit = state.units.find((u) => u.id === targetId);
+    if (
+      primaryUnit &&
+      (primaryUnit.defId === 'shailud' || primaryUnit.defId === 'shailud_segment')
+    ) {
+      hitShailudMaster.add('shailud_master');
+    }
+  }
+
   if (splashRadius > 0) {
     pushFx(state, {
       type: 'splash',
@@ -629,7 +739,17 @@ export function applyDamage(
     });
 
     for (const other of state.units) {
-      if (other.team !== enemyTeam || other.hp <= 0 || other.id === targetId) {
+      if (
+        other.team !== enemyTeam ||
+        other.hp <= 0 ||
+        other.id === targetId ||
+        isUnitSubmerged(other)
+      ) {
+        continue;
+      }
+      const isWormPart =
+        other.defId === 'shailud' || other.defId === 'shailud_segment';
+      if (isWormPart && hitShailudMaster.has('shailud_master')) {
         continue;
       }
       const otherDef = getCharacterDef(other.defId);
@@ -638,6 +758,7 @@ export function applyDamage(
       }
       const dist = Math.hypot(other.x - impactX, other.y - impactY);
       if (dist <= splashRadius + otherDef.stats.hitRadius) {
+        if (isWormPart) hitShailudMaster.add('shailud_master');
         dealDamageToUnit(state, attackerTeam, other, damage, sourceDefId, options);
       }
     }
@@ -863,11 +984,15 @@ export function stepUnitDash(
   const enemyTeam: TeamId = unit.team === 0 ? 1 : 0;
 
   for (const other of state.units) {
+    const isWormPart =
+      other.defId === 'shailud' || other.defId === 'shailud_segment';
     if (
       other.team !== enemyTeam ||
       other.hp <= 0 ||
       isUnitStealthed(other) ||
-      unit.dashHitIds.includes(other.id)
+      isUnitSubmerged(other) ||
+      unit.dashHitIds.includes(other.id) ||
+      (isWormPart && unit.dashHitIds.includes('shailud_master'))
     ) {
       continue;
     }
@@ -878,6 +1003,7 @@ export function stepUnitDash(
     const dist = distToSegment(other.x, other.y);
     if (dist <= unit.dashWidth + otherDef.stats.hitRadius) {
       unit.dashHitIds.push(other.id);
+      if (isWormPart) unit.dashHitIds.push('shailud_master');
       dealDamageToUnit(state, unit.team, other, unit.dashDamage, unit.defId, {
         isProjectile: false,
         fromUltimate: true,
@@ -1091,7 +1217,7 @@ export function applyInstantHealCast(
         ensureUnitStats(healerStats, unit.defId).healingDone += actualHeal;
         addUltimateCharge(state, unit.team, unit.defId, actualHeal, false, false);
       }
-    } else if (ally.id !== unit.id) {
+    } else if (ally.id !== unit.id || isSelfCast) {
       const overShield = def.behaviors?.overhealShield;
       if (overShield) {
         const addAmt = scaled.overhealShieldAmount ?? overShield.amount;
@@ -1110,7 +1236,7 @@ export function applyInstantHealCast(
         addUltimateCharge(state, unit.team, unit.defId, ultChargeAmt, false, false);
       }
       const dmgBoost = def.behaviors?.overhealDamageBoost;
-      if (dmgBoost) {
+      if (dmgBoost && !(ally.id === unit.id && def.behaviors?.canAttackEnemies === false)) {
         ally.damageBuffMultiplier = Math.max(
           ally.damageBuffMultiplier,
           dmgBoost.multiplier
@@ -1130,6 +1256,60 @@ export function applyInstantHealCast(
     radius: splashR,
     value: totalHealApplied,
   });
+}
+
+export function stepUnitPassiveSelfHeal(
+  state: GameState,
+  unit: UnitState,
+  dt: number
+): void {
+  if (unit.hp <= 0) return;
+  const def = getCharacterDef(unit.defId);
+  const passive = def.behaviors?.passiveSelfHeal;
+  if (!passive) return;
+
+  if ((unit.passiveRegenDelayTimer ?? 0) > 0) {
+    unit.passiveRegenDelayTimer = Math.max(0, (unit.passiveRegenDelayTimer ?? 0) - dt);
+    return;
+  }
+
+  if (unit.hp >= unit.maxHp) {
+    unit.passiveRegenTickTimer = 0;
+    return;
+  }
+
+  const tickInterval = Math.max(0.1, passive.tickIntervalSec ?? 0.5);
+  const scaled = getScaledCharacterStats(def, unit.level);
+  const healPerSec = scaled.passiveSelfHealPerSec ?? passive.healPerSec;
+  const healPerTick = Math.max(1, Math.round(healPerSec * tickInterval));
+
+  unit.passiveRegenTickTimer = (unit.passiveRegenTickTimer ?? 0) + dt;
+  let totalHealed = 0;
+  while (unit.passiveRegenTickTimer >= tickInterval && unit.hp < unit.maxHp) {
+    unit.passiveRegenTickTimer -= tickInterval;
+    const actualHeal = Math.min(unit.maxHp - unit.hp, healPerTick);
+    if (actualHeal > 0) {
+      unit.hp += actualHeal;
+      totalHealed += actualHeal;
+    }
+  }
+
+  if (totalHealed > 0) {
+    const healerStats = state.players[unit.team].stats;
+    healerStats.totalHealingDone += totalHealed;
+    ensureUnitStats(healerStats, unit.defId).healingDone += totalHealed;
+    pushFx(state, {
+      type: 'heal',
+      x: unit.x,
+      y: unit.y,
+      team: unit.team,
+      sourceDefId: unit.defId,
+      sourceSkinId: unit.skinId,
+      radius: 22,
+      value: totalHealed,
+      isPassive: true,
+    });
+  }
 }
 
 export function stepPacifistHealer(
@@ -1212,8 +1392,14 @@ export function stepPacifistHealer(
     return;
   }
 
-  // Aucun allié à portée de recherche : auto-soin si blessée et déplacement vers le prochain allié ou l'objectif
-  if (def.behaviors?.selfHealWhenAlone && unit.hp < unit.maxHp && scaled.healAmount) {
+  // Aucun allié à portée de recherche : auto-soin (ou bouclier si seule à PV pleins) et déplacement vers le prochain allié ou l'objectif
+  const maxSoloShield = def.behaviors?.overhealShield
+    ? (scaled.overhealMaxShield ?? def.behaviors.overhealShield.maxShield)
+    : 0;
+  const canSoloShield =
+    Boolean(def.behaviors?.overhealShield) &&
+    (unit.shieldHp < maxSoloShield || unit.shieldTimer <= 1.2);
+  if (def.behaviors?.selfHealWhenAlone && scaled.healAmount && (unit.hp < unit.maxHp || canSoloShield)) {
     if (unit.isWindingUp) {
       unit.windupTimer -= dt;
       if (unit.windupTimer <= 0) {
@@ -1847,12 +2033,23 @@ export function stepProjectiles(state: GameState, dt: number): void {
       const enemyTeam: TeamId = proj.team === 0 ? 1 : 0;
 
       for (const u of state.units) {
-        if (u.team !== enemyTeam || u.hp <= 0 || hitIds.includes(u.id)) continue;
+        const isWormPart =
+          u.defId === 'shailud' || u.defId === 'shailud_segment';
+        if (
+          u.team !== enemyTeam ||
+          u.hp <= 0 ||
+          isUnitSubmerged(u) ||
+          hitIds.includes(u.id) ||
+          (isWormPart && hitIds.includes('shailud_master'))
+        ) {
+          continue;
+        }
         const uDef = getCharacterDef(u.defId);
         if (!matchesTargetFilter(uDef.targeting.layer, proj.targetFilter)) continue;
         const d = distToSegment(u.x, u.y, prevX, prevY, proj.x, proj.y);
         if (d <= pierceRadius + uDef.stats.hitRadius) {
           hitIds.push(u.id);
+          if (isWormPart) hitIds.push('shailud_master');
           applyDamage(
             state,
             proj.team,
@@ -2032,10 +2229,15 @@ export function stepProjectiles(state: GameState, dt: number): void {
                 : 0.5;
           }
         } else {
-          const hitUnit = state.units.find(
+          const rawHitUnit = state.units.find(
             (u) => u.id === proj.targetId && u.hp > 0
           );
-          if (hitUnit) {
+          const hitUnit = rawHitUnit?.wormLinkBossId
+            ? state.units.find(
+                (u) => u.id === rawHitUnit.wormLinkBossId && u.hp > 0
+              )
+            : rawHitUnit;
+          if (hitUnit && !isUnitSubmerged(hitUnit)) {
             hitUnit.poisonDps = Math.max(hitUnit.poisonDps, proj.poisonDps);
             hitUnit.poisonTimer = Math.max(
               hitUnit.poisonTimer,

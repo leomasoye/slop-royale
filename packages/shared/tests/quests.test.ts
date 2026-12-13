@@ -4,6 +4,7 @@ import {
   DAILY_MATCH_QUESTS,
   DAILY_QUEST_COUNT,
   MILESTONE_CHAINS,
+  PLAYER_MAX_LEVEL,
   QUEST_REGISTRY,
   computeDailyQuestDelta,
   generateDailyQuests,
@@ -43,14 +44,20 @@ describe('Quests registry, daily rotation & delta helpers', () => {
     }
   });
 
-  it('separates daily static quests from adaptive permanent milestone chains (6 chains, 21 tiers)', () => {
+  it('separates daily static quests from adaptive permanent milestone chains (6 chains, 23 tiers)', () => {
     const daily = getDailyQuests();
     const milestones = getMilestoneQuests();
     expect(daily.length).toBe(
       DAILY_ACTION_QUESTS.length + DAILY_MATCH_QUESTS.length
     );
     expect(MILESTONE_CHAINS).toHaveLength(6);
-    expect(milestones.length).toBe(21);
+    expect(milestones.length).toBe(23);
+
+    const maxLevelQuest = getQuestDef('milestone_reach_level_25');
+    expect(maxLevelQuest?.target).toBe(PLAYER_MAX_LEVEL);
+    expect(maxLevelQuest?.description).toContain('(25)');
+    expect(maxLevelQuest?.tier).toBe(6);
+    expect(maxLevelQuest?.totalTiers).toBe(6);
 
     const glade100 = getQuestDef('milestone_goblin_glade_100');
     expect(glade100?.category).toBe('milestone');

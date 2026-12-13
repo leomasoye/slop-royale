@@ -877,6 +877,93 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
       groundDecal: 'none',
     },
   },
+
+  shailud: {
+    id: 'shailud',
+    name: 'Shailud, le Ver des Sables',
+    roleTag: 'Grand Boss · Ver Géant',
+    starterCard: false,
+    unlockArenaId: 'shailud_dunes',
+    cost: 10,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 28000,
+      damage: 9999,
+      attackInterval: 2.0,
+      attackWindup: 0.5,
+      range: 40,
+      moveSpeed: 0,
+      hitRadius: 46,
+      aggroRadius: 0,
+    },
+    targeting: {
+      layer: 'ground',
+      targets: 'all',
+    },
+    visuals: {
+      spriteFrontUrl: '/assets/units/unit-shailud-front.png',
+      scale: 2.2,
+      placeholder: {
+        color: '#f59e0b',
+        accent: '#78350f',
+        badge: 'SHAI',
+        shape: 'hex',
+      },
+    },
+    feedback: {
+      weight: 'colossus',
+      impactSound: 'heavy_crush',
+      particleMotif: 'stone_chunk',
+      accentColor: 0xf59e0b,
+      secondaryColor: 0xfde68a,
+      groundDecal: 'crater',
+      hitstopSec: 0.055,
+    },
+  },
+
+  shailud_segment: {
+    id: 'shailud_segment',
+    name: 'Anneau de Shailud',
+    roleTag: 'Corps du Ver',
+    starterCard: false,
+    unlockArenaId: 'shailud_dunes',
+    cost: 10,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 28000,
+      damage: 0,
+      attackInterval: 99,
+      attackWindup: 0,
+      range: 0,
+      moveSpeed: 0,
+      hitRadius: 34,
+      aggroRadius: 0,
+    },
+    targeting: {
+      layer: 'ground',
+      targets: 'all',
+    },
+    visuals: {
+      spriteFrontUrl: '/assets/units/unit-shailud-segment-front.png',
+      scale: 1.5,
+      placeholder: {
+        color: '#d97706',
+        accent: '#78350f',
+        badge: 'VER',
+        shape: 'circle',
+      },
+    },
+    feedback: {
+      weight: 'colossus',
+      impactSound: 'heavy_crush',
+      particleMotif: 'stone_chunk',
+      accentColor: 0xd97706,
+      secondaryColor: 0xfde68a,
+      groundDecal: 'none',
+    },
+  },
 };
 
 export function getPveEnemyDefs(): CharacterDef[] {

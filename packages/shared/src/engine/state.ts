@@ -4,6 +4,7 @@ import {
   DEPLOY_DELAY_SEC,
   DEPLOY_ZONE_PLAYER_0,
   DEPLOY_ZONE_PLAYER_1,
+  FULL_ARENA_DEPLOY_ZONE,
   MATCH_DURATION_SEC,
   OVERTIME_DURATION_SEC,
   STARTING_CASH,
@@ -35,7 +36,7 @@ import {
   rotateHandOnPlay,
   sanitizeDeck,
 } from '../deck.js';
-import { createInitialHazardCooldowns } from './hazards.js';
+import { createInitialHazardCooldowns, nextHazardRandom } from './hazards.js';
 import type {
   FxEvent,
   GameState,
@@ -127,6 +128,10 @@ export function isUnitFrozenByTimeStop(state: GameState, unit: UnitState): boole
 
 export function isUnitPoisoned(unit: UnitState): boolean {
   return unit.poisonTimer > 0;
+}
+
+export function isUnitSubmerged(unit: UnitState): boolean {
+  return Boolean(unit.wormSubmerged);
 }
 
 export function isUnitFadingOut(unit: UnitState): boolean {
@@ -241,8 +246,9 @@ export function createInitialGameState(
   const start0 = createStartingHandAndQueue(deck0, shuffle);
   const start1 = createStartingHandAndQueue(deck1, shuffle);
 
-  const tower0 =
-    arenaMode === 'training'
+  const tower0 = arena.noTowers
+    ? { ...createTower(0, 1, 0), hp: 0, maxHp: 0, range: 0, radius: 0 }
+    : arenaMode === 'training'
       ? { ...createTower(0, 1, 0), range: 0 }
       : pveStage
         ? pveStage.kind === 'base_assault' || pveStage.kind === 'double_relic'
@@ -264,25 +270,27 @@ export function createInitialGameState(
             options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
             getTowerDamageForPlayerLevel(playerLevel0)
           );
-  const tower1 = pveStage
-    ? pveStage.kind === 'base_assault' && pveStage.baseAssault
-      ? {
-          ...createTower(
+  const tower1 = arena.noTowers
+    ? { ...createTower(1, 1, 0), hp: 0, maxHp: 0, range: 0, radius: 0 }
+    : pveStage
+      ? pveStage.kind === 'base_assault' && pveStage.baseAssault
+        ? {
+            ...createTower(
+              1,
+              pveStage.baseAssault.baseMaxHp,
+              pveStage.baseAssault.baseDamage
+            ),
+            range: pveStage.baseAssault.baseRange,
+            attackInterval: pveStage.baseAssault.baseAttackInterval,
+          }
+        : { ...createTower(1, 1, 0), hp: 0, range: 0 }
+      : arenaMode === 'training'
+        ? createTower(1, options?.towerMaxHp?.[1] ?? TRAINING_TOWER_MAX_HP, TOWER_DAMAGE)
+        : createTower(
             1,
-            pveStage.baseAssault.baseMaxHp,
-            pveStage.baseAssault.baseDamage
-          ),
-          range: pveStage.baseAssault.baseRange,
-          attackInterval: pveStage.baseAssault.baseAttackInterval,
-        }
-      : { ...createTower(1, 1, 0), hp: 0, range: 0 }
-    : arenaMode === 'training'
-      ? createTower(1, options?.towerMaxHp?.[1] ?? TRAINING_TOWER_MAX_HP, TOWER_DAMAGE)
-      : createTower(
-          1,
-          options?.towerMaxHp?.[1] ?? getTowerMaxHpForPlayerLevel(playerLevel1),
-          getTowerDamageForPlayerLevel(playerLevel1)
-        );
+            options?.towerMaxHp?.[1] ?? getTowerMaxHpForPlayerLevel(playerLevel1),
+            getTowerDamageForPlayerLevel(playerLevel1)
+          );
 
   const pveState: PveState | null = pveStage
     ? {
@@ -429,11 +437,15 @@ export function createInitialGameState(
   };
 
   if (pveStage?.kind === 'boss_raid' && pveStage.boss && initialState.pveState) {
+    const isSandworm =
+      pveStage.boss.bossBehavior === 'sandworm' && Boolean(pveStage.boss.sandworm);
+    const startX = ARENA_WIDTH / 2;
+    const startY = isSandworm ? 260 : 175;
     const bossUnit = spawnPveUnit(
       initialState,
       pveStage.boss.defId,
-      ARENA_WIDTH / 2,
-      175,
+      startX,
+      startY,
       pveStage.boss.statMultiplier,
       true
     );
@@ -441,10 +453,60 @@ export function createInitialGameState(
     initialState.pveState.bossHp = bossUnit.hp;
     initialState.pveState.bossMaxHp = bossUnit.maxHp;
     initialState.pveState.bossPhase = 1;
-    bossUnit.bossSlamCooldown = pveStage.boss.baseSlamIntervalSec * 0.65;
-    if (pveStage.boss.rangedAttackKind === 'boss_ballista') {
-      bossUnit.bossSpikeCooldown =
-        (pveStage.boss.ballistaIntervalSec ?? 4.0) * 0.65;
+    if (isSandworm && pveStage.boss.sandworm) {
+      const swCfg = pveStage.boss.sandworm;
+      initialState.pveState.bossTotalPhases = 1;
+      bossUnit.wormSubmerged = true;
+      bossUnit.wormPart = 'head';
+      const spine: Array<{ x: number; y: number; angle: number }> = [];
+      for (let i = 0; i < 22; i++) {
+        const sx = startX + Math.sin(i * 0.36) * 26;
+        const sy = Math.max(40, startY - i * 22);
+        spine.push({ x: sx, y: sy, angle: Math.PI / 2 });
+      }
+      const trails = [];
+      for (let i = 2; i <= 10; i += 2) {
+        const pt = spine[i];
+        if (pt) {
+          trails.push({
+            x: pt.x,
+            y: pt.y,
+            life: 6.5 - i * 0.35,
+            maxLife: 7.0,
+            width: 56,
+          });
+        }
+      }
+      const wpX = Math.round(80 + nextHazardRandom(initialState) * (ARENA_WIDTH - 160));
+      const wpY = Math.round(140 + nextHazardRandom(initialState) * 520);
+      initialState.pveState.sandworm = {
+        phase: 'burrowing',
+        phaseElapsed: 0,
+        phaseDuration: 999,
+        headX: startX,
+        headY: startY,
+        headAngle: Math.PI / 2,
+        strikeX: startX,
+        strikeY: startY,
+        strikeRadius: swCfg.strikeRadius,
+        enraged: false,
+        ambushCooldown: 2.8,
+        segmentCooldown: 1.8,
+        trailSampleTimer: 0,
+        spine,
+        trails,
+        exposedSegments: [],
+        waypointX: wpX,
+        waypointY: wpY,
+        slitherPhase: 0,
+        biteApplied: false,
+      };
+    } else {
+      bossUnit.bossSlamCooldown = pveStage.boss.baseSlamIntervalSec * 0.65;
+      if (pveStage.boss.rangedAttackKind === 'boss_ballista') {
+        bossUnit.bossSpikeCooldown =
+          (pveStage.boss.ballistaIntervalSec ?? 4.0) * 0.65;
+      }
     }
   } else if (
     pveStage?.kind === 'double_relic' &&
@@ -554,17 +616,33 @@ export function spawnPveUnit(
   return unit;
 }
 
-export function isInsideDeployZone(team: TeamId, x: number, y: number): boolean {
-  const zone = team === 0 ? DEPLOY_ZONE_PLAYER_0 : DEPLOY_ZONE_PLAYER_1;
+export function isInsideDeployZone(
+  team: TeamId,
+  x: number,
+  y: number,
+  arenaId?: ArenaId
+): boolean {
+  const fullMap = arenaId ? Boolean(getArenaDef(arenaId).fullMapDeploy) : false;
+  const zone = fullMap
+    ? FULL_ARENA_DEPLOY_ZONE
+    : team === 0
+      ? DEPLOY_ZONE_PLAYER_0
+      : DEPLOY_ZONE_PLAYER_1;
   return x >= zone.xMin && x <= zone.xMax && y >= zone.yMin && y <= zone.yMax;
 }
 
 export function clampToDeployZone(
   team: TeamId,
   x: number,
-  y: number
+  y: number,
+  arenaId?: ArenaId
 ): { x: number; y: number } {
-  const zone = team === 0 ? DEPLOY_ZONE_PLAYER_0 : DEPLOY_ZONE_PLAYER_1;
+  const fullMap = arenaId ? Boolean(getArenaDef(arenaId).fullMapDeploy) : false;
+  const zone = fullMap
+    ? FULL_ARENA_DEPLOY_ZONE
+    : team === 0
+      ? DEPLOY_ZONE_PLAYER_0
+      : DEPLOY_ZONE_PLAYER_1;
   return {
     x: Math.max(zone.xMin, Math.min(zone.xMax, x)),
     y: Math.max(zone.yMin, Math.min(zone.yMax, y)),
@@ -585,7 +663,7 @@ export function canPlayCard(
   const def = getCharacterDef(cardId);
   if (player.cash < def.cost) return false;
 
-  return isInsideDeployZone(team, x, y);
+  return isInsideDeployZone(team, x, y, state.arenaId);
 }
 
 export function playCard(
@@ -722,11 +800,15 @@ export function stepPendingDeploys(state: GameState, dt: number): void {
 
 export function cleanupDeadUnits(state: GameState): void {
   const survivingUnits: UnitState[] = [];
+  let shailudDied = false;
   for (const u of state.units) {
     if (u.fadeOutDuration !== undefined && (u.fadeOutTimer ?? 0) <= 0) {
       continue;
     }
     if (u.hp <= 0) {
+      if (u.defId === 'shailud') {
+        shailudDied = true;
+      }
       const def = getCharacterDef(u.defId);
       pushFx(state, {
         type: 'death',
@@ -838,7 +920,14 @@ export function cleanupDeadUnits(state: GameState): void {
       survivingUnits.push(u);
     }
   }
-  state.units = survivingUnits;
+  if (shailudDied) {
+    state.units = survivingUnits.filter((u) => u.defId !== 'shailud_segment');
+    if (state.pveState?.sandworm) {
+      state.pveState.sandworm.exposedSegments = [];
+    }
+  } else {
+    state.units = survivingUnits;
+  }
 }
 
 export { ARENA_HEIGHT, ARENA_WIDTH };

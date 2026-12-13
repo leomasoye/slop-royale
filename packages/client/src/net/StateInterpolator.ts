@@ -2,6 +2,13 @@ import type { GameState } from '@slop-royale/shared';
 
 const SNAPSHOT_INTERVAL_MS = 50;
 
+function lerpAngle(a: number, b: number, t: number): number {
+  let diff = b - a;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
+
 export class StateInterpolator {
   private prevState: GameState | null = null;
   private currState: GameState | null = null;
@@ -61,8 +68,46 @@ export class StateInterpolator {
       remaining: Math.max(0, h.remaining - dtSinceSnapshot),
     }));
 
+    const prevSw = this.prevState.pveState?.sandworm;
+    const currSw = this.currState.pveState?.sandworm;
+    let pveState = this.currState.pveState;
+    if (pveState && prevSw && currSw && prevSw.phase === currSw.phase) {
+      const prevSegById = new Map(prevSw.exposedSegments.map((s) => [s.unitId, s]));
+      pveState = {
+        ...pveState,
+        sandworm: {
+          ...currSw,
+          headX: prevSw.headX + (currSw.headX - prevSw.headX) * alpha,
+          headY: prevSw.headY + (currSw.headY - prevSw.headY) * alpha,
+          headAngle: lerpAngle(prevSw.headAngle, currSw.headAngle, alpha),
+          phaseElapsed:
+            prevSw.phaseElapsed + (currSw.phaseElapsed - prevSw.phaseElapsed) * alpha,
+          slitherPhase:
+            prevSw.slitherPhase + (currSw.slitherPhase - prevSw.slitherPhase) * alpha,
+          spine: currSw.spine.map((pt, idx) => {
+            const pPt = prevSw.spine[idx];
+            if (!pPt) return pt;
+            return {
+              x: pPt.x + (pt.x - pPt.x) * alpha,
+              y: pPt.y + (pt.y - pPt.y) * alpha,
+              angle: lerpAngle(pPt.angle, pt.angle, alpha),
+            };
+          }),
+          exposedSegments: currSw.exposedSegments.map((seg) => {
+            const pSeg = prevSegById.get(seg.unitId);
+            if (!pSeg) return seg;
+            return {
+              ...seg,
+              progress: pSeg.progress + (seg.progress - pSeg.progress) * alpha,
+            };
+          }),
+        },
+      };
+    }
+
     return {
       ...this.currState,
+      pveState,
       elapsed: this.currState.elapsed + dtSinceSnapshot * 0.85,
       players: [
         {
