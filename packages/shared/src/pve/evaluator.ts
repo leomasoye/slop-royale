@@ -7,7 +7,7 @@ import { getPveStageDef } from './stages.js';
 import { simulatePveMatch, type PveSimMatchResult } from './simulator.js';
 import type { PveStageKind } from './types.js';
 
-export type PveArchetypeId = 'starter' | 'balanced' | 'aoe' | 'boss_killer';
+export type PveArchetypeId = 'starter' | 'balanced' | 'aoe' | 'boss_killer' | 'meta_sustain';
 
 export interface PveArchetypeDeck {
   id: PveArchetypeId;
@@ -17,9 +17,10 @@ export interface PveArchetypeDeck {
 
 export const PVE_ARCHETYPE_DECKS: readonly PveArchetypeDeck[] = [
   { id: 'starter', label: 'Starter', deck: ['tagi', 'leoy', 'aleix', 'viktor'] },
-  { id: 'balanced', label: 'Équilibré', deck: ['aleix', 'tagi', 'lantoin', 'saasha'] },
+  { id: 'balanced', label: 'Équilibré', deck: ['yso', 'drogon', 'lantoin', 'saasha'] },
   { id: 'aoe', label: 'Anti-Horde / AoE', deck: ['al', 'drogon', 'antonn', 'elza'] },
-  { id: 'boss_killer', label: 'Mono / Boss', deck: ['aleix', 'drogon', 'saasha', 'leoy'] },
+  { id: 'boss_killer', label: 'Mono / Boss', deck: ['aleix', 'drogon', 'saasha', 'elza'] },
+  { id: 'meta_sustain', label: 'Méta Sustain', deck: ['aleix', 'drogon', 'elza', 'eeve'] },
 ];
 
 export interface PveStageStaticMetrics {
@@ -382,6 +383,7 @@ export function evaluatePveStage(
     balanced: 0,
     aoe: 0,
     boss_killer: 0,
+    meta_sustain: 0,
   };
 
   for (let aIdx = 0; aIdx < PVE_ARCHETYPE_DECKS.length; aIdx++) {
@@ -455,12 +457,14 @@ export function evaluatePveStage(
   const dominantFailure = summarizeDominantFailure(stage.kind, allLosses);
   const staticMetrics = computeStageStaticMetrics(stageId);
 
+  const bestArchetypeWr = Math.max(...archValues);
   const difficultyScore = Math.round(
     clamp(
-      0.4 * (100 - winRateExpert) +
-        0.3 * (100 - winRateStandard) +
+      0.35 * (100 - winRateExpert) +
+        0.25 * (100 - bestArchetypeWr) +
+        0.15 * (100 - winRateStandard) +
         0.15 * clamp(50 + (levelDelta ?? 3) * 15, 0, 100) +
-        0.15 * clamp(100 - victoryMarginPct, 0, 100),
+        0.1 * clamp(100 - victoryMarginPct, 0, 100),
       0,
       100
     )

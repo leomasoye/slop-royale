@@ -1122,6 +1122,7 @@ function tryGodOppositePunishPhase(
   bot: BotState,
   profile: BotProfile
 ): boolean {
+  if (state.pveState) return false;
   if (state.elapsed - bot.lastPunishAt < 10) return false;
 
   const hasLocalDanger = state.units.some(
@@ -1185,6 +1186,7 @@ function tryOppositePunishPhase(
   bot: BotState,
   profile: BotProfile
 ): boolean {
+  if (state.pveState) return false;
   if (!profile.useOppositePunish) return false;
   if (profile.isGod) return tryGodOppositePunishPhase(state, bot, profile);
   if (state.elapsed - bot.lastPunishAt < 12) return false;
@@ -1244,6 +1246,7 @@ function tryGodOffensivePushPhase(
       state.timeRemaining < 25 &&
       state.towers[1].hp <= state.towers[0].hp);
   const isLockdown =
+    !state.pveState &&
     !state.isOvertime &&
     state.timeRemaining <= 22 &&
     state.towers[1].hp - state.towers[0].hp >= 300;
@@ -1255,9 +1258,8 @@ function tryGodOffensivePushPhase(
   // Conscience des pushs ennemis en approche : ne jamais dépenser à l'aveugle sur l'autre voie
   const incomingEnemies: Array<{ x: number }> = [];
   for (const u of state.units) {
-    if (u.team === 0 && u.hp > 0 && u.y < 600 && !isUnitStealthed(u)) {
-      incomingEnemies.push({ x: u.x });
-    }
+    if (u.team !== 0 || u.hp <= 0 || u.y >= 600 || u.isBoss || isUnitStealthed(u)) continue;
+    incomingEnemies.push({ x: u.x });
   }
   for (const dep of state.pendingDeploys) {
     if (dep.team === 0 && dep.y < 600) {
@@ -1342,7 +1344,26 @@ function tryGodOffensivePushPhase(
   const pushCard = pool[0]!;
 
   let lane: 'left' | 'right' = bot.preferredLane;
-  if (advancingAllies.length > 0 && !isFinisher) {
+  if (state.pveState?.kind === 'double_relic') {
+    const relics = state.units
+      .filter((u) => u.team === 0 && u.isBoss && u.hp > 0)
+      .sort((a, b) => a.hp - b.hp);
+    if (relics.length > 0) {
+      lane = relics[0]!.x < 270 ? 'left' : 'right';
+    }
+  } else if (state.pveState?.kind === 'boss_raid') {
+    const tentacles = state.units
+      .filter((u) => u.team === 0 && u.defId === 'kraken_tentacle' && u.hp > 0)
+      .sort((a, b) => a.hp - b.hp);
+    if (tentacles.length > 0) {
+      lane = tentacles[0]!.x < 270 ? 'left' : 'right';
+    } else {
+      const bossUnit = state.units.find((u) => u.team === 0 && u.isBoss && u.hp > 0);
+      if (bossUnit) {
+        lane = bossUnit.x < 270 ? 'left' : 'right';
+      }
+    }
+  } else if (advancingAllies.length > 0 && !isFinisher) {
     const avgX =
       advancingAllies.reduce((sum, u) => sum + u.x, 0) / advancingAllies.length;
     lane = avgX < 270 ? 'left' : 'right';
@@ -1421,7 +1442,26 @@ function tryOffensivePushPhase(
   // Choix intelligent de voie : renforce les alliés en marche ou évite les gros packs ennemis
   let lane: 'left' | 'right' = bot.preferredLane;
   const advancingAllies = state.units.filter((u) => u.team === 1 && u.hp > 0 && u.y > 160);
-  if (advancingAllies.length > 0) {
+  if (state.pveState?.kind === 'double_relic') {
+    const relics = state.units
+      .filter((u) => u.team === 0 && u.isBoss && u.hp > 0)
+      .sort((a, b) => a.hp - b.hp);
+    if (relics.length > 0) {
+      lane = relics[0]!.x < 270 ? 'left' : 'right';
+    }
+  } else if (state.pveState?.kind === 'boss_raid') {
+    const tentacles = state.units
+      .filter((u) => u.team === 0 && u.defId === 'kraken_tentacle' && u.hp > 0)
+      .sort((a, b) => a.hp - b.hp);
+    if (tentacles.length > 0) {
+      lane = tentacles[0]!.x < 270 ? 'left' : 'right';
+    } else {
+      const bossUnit = state.units.find((u) => u.team === 0 && u.isBoss && u.hp > 0);
+      if (bossUnit) {
+        lane = bossUnit.x < 270 ? 'left' : 'right';
+      }
+    }
+  } else if (advancingAllies.length > 0) {
     const avgX =
       advancingAllies.reduce((sum, u) => sum + u.x, 0) / advancingAllies.length;
     lane = avgX < 270 ? 'left' : 'right';
@@ -1923,10 +1963,12 @@ function stepPveWaveDefense(
   }
 
   const target = targetEntry.unit;
-  if (target.y > 560 && cash < 8.5) {
+  if (target.y > 620 && cash < 7.5) {
     return;
   }
 
+  const targetDef = getCharacterDef(target.defId);
+  const targetLayer = targetDef.targeting.layer;
   const clusterCount = enemies.filter(
     (e) => Math.hypot(e.x - target.x, e.y - target.y) <= 115
   ).length;
@@ -1937,14 +1979,32 @@ function stepPveWaveDefense(
       role.isHeavyTank || role.isTanky || role.def.stats.range <= 60;
     return isMeleeOrTank && Math.hypot(u.x - target.x, u.y - target.y) <= 140;
   });
-  const isBuildingOnly =
-    getCharacterDef(target.defId).targeting.targets === 'buildings';
+  const isBuildingOnly = targetDef.targeting.targets === 'buildings';
+
+  if (targetLayer === 'air') {
+    const hasAffordableAntiAir = affordable.some((r) =>
+      canHitLayer(r.def.targeting.targets, 'air')
+    );
+    if (!hasAffordableAntiAir) {
+      const hasAntiAirInHand = botPlayer.hand.some((cardId) => {
+        const d = getCharacterDef(cardId);
+        return d.cost <= 10 && canHitLayer(d.targeting.targets, 'air');
+      });
+      if (hasAntiAirInHand && cash < 9.4) {
+        return;
+      }
+    }
+  }
 
   let bestRole = affordable[0]!;
   let bestScore = Number.NEGATIVE_INFINITY;
 
   for (const role of affordable) {
     let score = role.dps * 0.15;
+    const hitsTarget = canHitLayer(role.def.targeting.targets, targetLayer);
+    if (targetLayer === 'air') {
+      score += hitsTarget ? 240 : -500;
+    }
     if (
       clusterCount >= 2 &&
       (role.isSplash ||
@@ -1966,6 +2026,9 @@ function stepPveWaveDefense(
     }
     if (hasFrontline && (role.isRanged || role.isAir || role.def.id === 'lantoin' || role.def.id === 'eeve')) {
       score += 45;
+    }
+    if (hasFrontline && role.isHealer) {
+      score += 70;
     }
     if (!profile.isGod) {
       score += (Math.random() - 0.5) * 28;

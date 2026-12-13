@@ -75,6 +75,7 @@ console.table(
     Equilibre: `${e.archetypeWinRates.balanced}%`,
     AoE: `${e.archetypeWinRates.aoe}%`,
     BossKiller: `${e.archetypeWinRates.boss_killer}%`,
+    MetaSustain: `${e.archetypeWinRates.meta_sustain}%`,
     Ecart: `${e.archetypeSpread}%`,
   }))
 );
