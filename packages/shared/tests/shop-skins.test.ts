@@ -324,4 +324,35 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
       badge: 'SA',
     });
   });
+
+  it('registers Päuwl Abyssal Pirate epic skin, excludes it from shop, and supports equip/VFX when owned', () => {
+    const skin = SKIN_REGISTRY.pauwl_abyssal_pirate;
+    expect(skin).toBeDefined();
+    expect(skin?.characterId).toBe('pauwl');
+    expect(skin?.rarity).toBe('epic');
+    expect(skin?.acquisition).toBe('pve_boss');
+    expect(skin?.pveStageId).toBe('abyss_archipelago_10');
+    expect(skin?.price).toBeUndefined();
+    expect(skin?.vfx?.accentColor).toBe(0x38bdf8);
+
+    // Must never appear in shop catalog whether locked or owned
+    const lockedShop = resolveShopSkinCatalog(new Set(), {});
+    expect(lockedShop.some((s) => s.skin.id === 'pauwl_abyssal_pirate')).toBe(false);
+    const ownedShop = resolveShopSkinCatalog(new Set(['pauwl_abyssal_pirate']), {
+      pauwl: 'pauwl_abyssal_pirate',
+    });
+    expect(ownedShop.some((s) => s.skin.id === 'pauwl_abyssal_pirate')).toBe(false);
+
+    expect(getSkinsForCharacter('pauwl').map((s) => s.id)).toContain('pauwl_abyssal_pirate');
+    expect(
+      sanitizeEquippedSkins({ pauwl: 'pauwl_abyssal_pirate' }, ['pauwl_abyssal_pirate'])
+    ).toEqual({ pauwl: 'pauwl_abyssal_pirate' });
+    expect(resolveCardPortraitArt('pauwl', { pauwl: 'pauwl_abyssal_pirate' })).toBe(
+      '/assets/cards/card-pauwl-abyssal-pirate.png'
+    );
+    expect(resolveUnitSpriteUrls('pauwl', 'pauwl_abyssal_pirate')).toEqual({
+      frontUrl: '/assets/units/unit-pauwl-abyssal-pirate-front.png',
+      backUrl: '/assets/units/unit-pauwl-abyssal-pirate-back.png',
+    });
+  });
 });

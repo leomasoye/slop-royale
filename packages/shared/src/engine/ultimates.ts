@@ -444,6 +444,7 @@ export function activateUltimate(
       y: u.y,
       team,
       sourceDefId: 'pauwl',
+      sourceSkinId: u.skinId,
       radius: dashDist,
       isUltimate: true,
     });

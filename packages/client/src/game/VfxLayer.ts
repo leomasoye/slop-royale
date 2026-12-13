@@ -1187,10 +1187,12 @@ export class VfxLayer {
     }
 
     if (ev.type === 'pauwl_dash') {
-      this.spawnShockwave(ev.x, ev.y, 44, 0xef4444, 0.28);
-      this.spawnShockwave(ev.x, ev.y, 28, 0xfbbf24, 0.22);
-      this.spawnShapedParticles(ev.x, ev.y, 12, 'slash_shard', 0xef4444, 0xfbbf24, [80, 190], 5.2, 0.3);
-      this.spawnComicImpactLines(ev.x, ev.y, 40, 0xfbbf24);
+      const dashPrimary = skinVfx?.accentColor ?? 0xef4444;
+      const dashSecondary = skinVfx?.secondaryColor ?? 0xfbbf24;
+      this.spawnShockwave(ev.x, ev.y, 44, dashPrimary, 0.28);
+      this.spawnShockwave(ev.x, ev.y, 28, dashSecondary, 0.22);
+      this.spawnShapedParticles(ev.x, ev.y, 12, 'slash_shard', dashPrimary, dashSecondary, [80, 190], 5.2, 0.3);
+      this.spawnComicImpactLines(ev.x, ev.y, 40, dashSecondary);
       this.triggerZoomPunch(0.012);
       return;
     }

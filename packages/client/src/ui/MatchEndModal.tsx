@@ -4,6 +4,7 @@ import {
   formatChestSourceLabel,
   getCharacterDef,
   getLeagueById,
+  getSkinDef,
   resolveCardPortraitArt,
   type MatchRewardPayload,
   type PlayerChestState,
@@ -629,6 +630,28 @@ export function MatchEndModal({
                   </span>
                 )}
               </div>
+
+              {matchReward.grantedSkinId && (() => {
+                const unlockedSkin = getSkinDef(matchReward.grantedSkinId);
+                if (!unlockedSkin) return null;
+                return (
+                  <div className="flex items-center gap-2.5 rounded-lg bg-[#1A1033]/90 border border-[#A855F7]/85 px-2.5 py-2 shadow-[0_0_14px_rgba(168,85,247,0.3)]">
+                    <img
+                      src={unlockedSkin.portraitAsset}
+                      alt={unlockedSkin.name}
+                      className="w-10 h-10 rounded-lg object-cover border border-[#C8AA6E] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-royal font-black text-[10px] uppercase tracking-wider text-[#E9D5FF]">
+                        Apparence Épique débloquée !
+                      </div>
+                      <div className="font-royal font-bold text-xs text-[#FAF0D7] truncate">
+                        {unlockedSkin.name}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {earnedChests.length > 0 && (
                 <div className="space-y-1.5 pt-0.5">

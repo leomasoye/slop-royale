@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   CHEST_TIER_LABELS,
   getCharacterDef,
+  getSkinDef,
   type PveStageView,
   type PveStagesResponse,
 } from '@slop-royale/shared';
@@ -386,9 +387,9 @@ export function PveTabView({
                               ? stage.boss?.bossBehavior === 'sandworm'
                                 ? `Grand Boss · Arène libre (${formatStageDuration(stage.timeLimitSec)})`
                                 : stage.boss?.bossBehavior === 'kraken'
-                                  ? `Grand Boss · Kraken (${formatStageDuration(stage.timeLimitSec)})`
+                                  ? `Grand Boss · Krakosp (${formatStageDuration(stage.timeLimitSec)})`
                                   : stage.boss?.bossBehavior === 'leviathan'
-                                    ? `Boss Final · Léviathan (${formatStageDuration(stage.timeLimitSec)})`
+                                    ? `Boss Final · Leviratr (${formatStageDuration(stage.timeLimitSec)})`
                                     : 'Raid Boss multi-phases'
                               : isDoubleRelic
                                 ? `Double Relique (${formatStageDuration(stage.timeLimitSec)})`
@@ -535,6 +536,22 @@ export function PveTabView({
                         {CHEST_TIER_LABELS[selectedStage.firstClearRewards.chestTier]}
                       </span>
                     )}
+                    {(() => {
+                      const rewardSkin = selectedStage.firstClearRewards.skinId
+                        ? getSkinDef(selectedStage.firstClearRewards.skinId)
+                        : undefined;
+                      if (!rewardSkin) return null;
+                      return (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#0C1F38] border border-[#A855F7]/75 text-xs font-bold text-[#E9D5FF]">
+                          <img
+                            src={rewardSkin.portraitAsset}
+                            alt={rewardSkin.name}
+                            className="w-4 h-4 rounded object-cover border border-[#C8AA6E]/70"
+                          />
+                          Skin Épique · {rewardSkin.name}
+                        </span>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 flex-wrap">

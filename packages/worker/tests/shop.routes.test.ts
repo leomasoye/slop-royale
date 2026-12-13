@@ -350,4 +350,20 @@ describe('shop & skins routes', () => {
     const loaded = await loadUserProfile(db as unknown as D1Database, userId);
     expect(loaded?.avatarId).toBe('aleix_dark_arc');
   });
+
+  it('rejects buying PvE boss-exclusive skin pauwl_abyssal_pirate in shop', async () => {
+    const u = db.users.get(userId)!;
+    u.transcendent_crystals = 500;
+    const buyRes = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/skins/pauwl_abyssal_pirate/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(buyRes?.status).toBe(400);
+  });
 });

@@ -473,9 +473,9 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
 
   kraken_maelstrom: {
     id: 'kraken_maelstrom',
-    name: 'Maelström du Kraken',
+    name: 'Maelström de Krakosp',
     description:
-      'Un ponton de corsaires cerné par un gouffre tourbillonnant où surgit le Kraken et ses tentacules abyssaux.',
+      'Un ponton de corsaires cerné par un gouffre tourbillonnant où surgit Krakosp et ses tentacules abyssaux.',
     requiredTrophies: 0,
     isTraining: false,
     selectableInVersus: false,
@@ -508,9 +508,9 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
 
   leviathan_trench: {
     id: 'leviathan_trench',
-    name: 'Fosse du Léviathan',
+    name: 'Fosse de Leviratr',
     description:
-      'Un sanctuaire englouti aux coraux bioluminescents surplombant la fosse où règne le Léviathan titanesque.',
+      'Un sanctuaire englouti aux coraux bioluminescents surplombant la fosse où règne Leviratr le titanesque.',
     requiredTrophies: 0,
     isTraining: false,
     selectableInVersus: false,

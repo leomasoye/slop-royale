@@ -21,6 +21,7 @@ import {
   isUniqueConstraintError,
 } from '../progression/service.js';
 import { recordMatchQuestProgress } from '../quests/service.js';
+import { grantPlayerSkin } from '../shop/service.js';
 
 interface UserPveRow {
   id: string;
@@ -285,6 +286,7 @@ export async function finalizePveStage(
         pveStars: 0,
         pveIsFirstClear: false,
         transcendentCrystals: 0,
+        grantedSkinId: null,
       },
     };
   }
@@ -448,6 +450,21 @@ export async function finalizePveStage(
     nowMs
   );
 
+  let grantedSkinId: string | null = null;
+  if (stage.firstClearRewards.skinId) {
+    const skinRes = await grantPlayerSkin(
+      db,
+      user.id,
+      stage.firstClearRewards.skinId,
+      `pve_boss:${stage.id}`,
+      `pve-skin:${user.id}:${stage.id}`,
+      nowMs
+    );
+    if (skinRes.granted && skinRes.skinId) {
+      grantedSkinId = skinRes.skinId;
+    }
+  }
+
   try {
     await recordMatchQuestProgress(db, {
       userId: user.id,
@@ -487,6 +504,7 @@ export async function finalizePveStage(
       pveStars: stars,
       pveIsFirstClear: isFirstClear,
       transcendentCrystals,
+      grantedSkinId,
     },
   };
 }

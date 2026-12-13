@@ -286,6 +286,7 @@ export interface PveRewardBundle {
   transcendentCrystals: number;
   xp: number;
   chestTier?: ChestTier | null;
+  skinId?: string | null;
 }
 
 export interface PveRepeatRewardBundle {

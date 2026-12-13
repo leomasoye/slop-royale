@@ -1311,7 +1311,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
 
   kraken: {
     id: 'kraken',
-    name: 'Kraken, Terreur des Abysses',
+    name: 'Krakosp, Terreur des Abysses',
     roleTag: 'Grand Boss · Maelström',
     starterCard: false,
     unlockArenaId: 'kraken_maelstrom',
@@ -1358,7 +1358,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
 
   kraken_tentacle: {
     id: 'kraken_tentacle',
-    name: 'Tentacule du Kraken',
+    name: 'Tentacule de Krakosp',
     roleTag: 'Appendice · Contrecoup',
     starterCard: false,
     unlockArenaId: 'kraken_maelstrom',
@@ -1404,7 +1404,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
 
   leviathan: {
     id: 'leviathan',
-    name: 'Léviathan, Souverain des Abysses',
+    name: 'Leviratr, Souverain des Abysses',
     roleTag: 'Boss Final · Fosse',
     starterCard: false,
     unlockArenaId: 'leviathan_trench',

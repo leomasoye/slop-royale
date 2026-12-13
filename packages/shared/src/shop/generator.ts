@@ -102,6 +102,9 @@ export function resolveShopSkinCatalog(
 ): ShopSkinCatalogItem[] {
   const items: ShopSkinCatalogItem[] = [];
   for (const skin of skinsList) {
+    if (skin.acquisition === 'pve_boss') {
+      continue;
+    }
     const owned = ownedSkinIds.has(skin.id);
     if (skin.hiddenUntilOwned && !owned) {
       continue;

@@ -402,8 +402,8 @@ export const MILESTONE_CHAINS: readonly (readonly QuestDef[])[] = [
       chainId: 'pve_boss',
       tier: 4,
       totalTiers: 5,
-      title: 'Chasseur du Kraken',
-      description: 'Vaincre le Kraken, Terreur des Abysses (Monde 3B · Niveau 6)',
+      title: 'Chasseur de Krakosp',
+      description: 'Vaincre Krakosp, Terreur des Abysses (Monde 3B · Niveau 6)',
       target: 1,
       reward: {
         royalGold: 950,
@@ -421,8 +421,8 @@ export const MILESTONE_CHAINS: readonly (readonly QuestDef[])[] = [
       chainId: 'pve_boss',
       tier: 5,
       totalTiers: 5,
-      title: 'Fléau du Léviathan',
-      description: 'Vaincre le Léviathan, Souverain des Abysses (Monde 3B · Niveau 10)',
+      title: 'Fléau de Leviratr',
+      description: 'Vaincre Leviratr, Souverain des Abysses (Monde 3B · Niveau 10)',
       target: 1,
       reward: {
         royalGold: 1500,

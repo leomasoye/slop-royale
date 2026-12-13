@@ -1041,18 +1041,19 @@ export function DeckWorkshop({
                 {inspectedVisibleSkins.map((skin) => {
                   const owned = ownedSkinSet.has(skin.id);
                   const isActive = inspectedEquippedSkinId === skin.id;
+                  const canGoShop = skin.acquisition === 'shop' && Boolean(onOpenShop);
                   return (
                     <button
                       key={skin.id}
                       type="button"
                       disabled={
                         equippingSkinId !== null ||
-                        (owned ? !onEquipSkin || isActive : !onOpenShop)
+                        (owned ? !onEquipSkin || isActive : !canGoShop)
                       }
                       onClick={() => {
                         if (owned) {
                           void handleSelectSkin(inspectedDef.id, skin.id);
-                        } else if (onOpenShop) {
+                        } else if (canGoShop && onOpenShop) {
                           audioEngine.playUiClick();
                           onOpenShop();
                         }
@@ -1060,7 +1061,10 @@ export function DeckWorkshop({
                       title={
                         owned
                           ? skin.description
-                          : `${skin.name} — Débloquable en boutique`
+                          : skin.unlockHint ??
+                            (skin.acquisition === 'shop'
+                              ? `${skin.name} — Débloquable en boutique`
+                              : `${skin.name} — Apparence verrouillée`)
                       }
                       className={[
                         'px-2 py-1 rounded-md font-royal font-bold text-[10px] uppercase transition cursor-pointer inline-flex items-center gap-1 disabled:opacity-65 disabled:cursor-default',
@@ -1077,6 +1081,13 @@ export function DeckWorkshop({
                   );
                 })}
               </div>
+              {inspectedVisibleSkins
+                .filter((s) => !ownedSkinSet.has(s.id) && s.acquisition === 'pve_boss' && s.unlockHint)
+                .map((s) => (
+                  <p key={`${s.id}-hint`} className="text-[10px] text-[#67E8F9] leading-snug">
+                    🔒 {s.unlockHint}
+                  </p>
+                ))}
 
               {skinError && (
                 <div className="text-[10.5px] font-semibold text-[#FB7185]">

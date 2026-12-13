@@ -177,6 +177,7 @@ export interface MatchRewardPayload {
   pveStars?: number;
   pveIsFirstClear?: boolean;
   transcendentCrystals?: number;
+  grantedSkinId?: string | null;
 }
 
 export interface LeaderboardEntry {

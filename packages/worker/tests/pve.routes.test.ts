@@ -10,6 +10,7 @@ import { handleAuthOrProfileRequest } from '../src/auth/routes.js';
 import type { Env } from '../src/env.js';
 import { handlePveRequest } from '../src/pve/routes.js';
 import { finalizePveStage } from '../src/pve/service.js';
+import { loadUserProfile } from '../src/auth/service.js';
 import { resetHttpRateLimitsForTests } from '../src/security.js';
 import { InMemoryD1 } from './helpers/inMemoryD1.js';
 
@@ -247,5 +248,44 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
       env
     );
     expect(okWorld2Start?.status).toBe(201);
+  });
+
+  it('grants Epic skin pauwl_abyssal_pirate idempotently upon defeating Leviratr (abyss_archipelago_10)', async () => {
+    const player = await createGuestUser(env);
+    const levWin = createInitialGameState(undefined, {
+      pveStageId: 'abyss_archipelago_10',
+    });
+    levWin.status = 'finished';
+    levWin.winner = 0;
+    levWin.elapsed = 110;
+    levWin.timeRemaining = 85;
+
+    const first = await finalizePveStage(env.DB, {
+      roomCode: 'PVE910',
+      matchSeq: 1,
+      userId: player.userId,
+      stageId: 'abyss_archipelago_10',
+      winner: 0,
+      finishedState: levWin,
+      now: 1_700_000_200_000,
+    });
+    expect(first.reward?.pveIsFirstClear).toBe(true);
+    expect(first.reward?.grantedSkinId).toBe('pauwl_abyssal_pirate');
+
+    const profile = await loadUserProfile(env.DB, player.userId);
+    expect(profile?.ownedSkinIds).toContain('pauwl_abyssal_pirate');
+
+    // Repeat clear does not re-grant or error
+    const repeat = await finalizePveStage(env.DB, {
+      roomCode: 'PVE910',
+      matchSeq: 2,
+      userId: player.userId,
+      stageId: 'abyss_archipelago_10',
+      winner: 0,
+      finishedState: levWin,
+      now: 1_700_000_210_000,
+    });
+    expect(repeat.reward?.pveIsFirstClear).toBe(false);
+    expect(repeat.reward?.grantedSkinId).toBeNull();
   });
 });

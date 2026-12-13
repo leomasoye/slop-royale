@@ -46,7 +46,7 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     branchLabel: 'Voie B',
     title: 'Chapitre III-B — Archipel des Abysses',
     subtitle:
-      'Affrontez la flotte squelette, les horreurs abyssales, le Kraken des profondeurs et le Léviathan titanesque',
+      'Affrontez la flotte squelette, les horreurs abyssales, Krakosp des profondeurs et Leviratr le titanesque',
     arenaId: 'abyss_archipelago',
     accentHex: '#06B6D4',
     unlockRequiresStageId: 'crystal_cavern_7',
@@ -1773,7 +1773,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     id: 'abyss_archipelago_6',
     chapterId: 'abyss_archipelago',
     order: 6,
-    title: '6. Kraken, Terreur des Abysses',
+    title: '6. Krakosp, Terreur des Abysses',
     description:
       'Grand Boss (3 min · 3 phases) : tranchez ses tentacules pour briser sa Carapace Abyssale (-25 % dégâts) et lui infliger de lourds contrecoups, tout en esquivant son encre et son maelström !',
     kind: 'boss_raid',
@@ -1783,7 +1783,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     enemyPreviewIds: ['kraken', 'kraken_tentacle', 'abyss_siren', 'electric_jellyfish'],
     boss: {
       defId: 'kraken',
-      name: 'Kraken, Terreur des Abysses',
+      name: 'Krakosp, Terreur des Abysses',
       statMultiplier: 1.22,
       bossBehavior: 'kraken',
       rangedAttackKind: 'none',
@@ -1812,7 +1812,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
         {
           phase: 2,
           hpThresholdRatio: 0.65,
-          bannerTitle: 'LE KRAKEN DÉCHAÎNE LE MAELSTRÖM !',
+          bannerTitle: 'KRAKOSP DÉCHAÎNE LE MAELSTRÖM !',
           slamIntervalSec: 999,
           slamDamage: 0,
           spawns: [
@@ -1823,7 +1823,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
         {
           phase: 3,
           hpThresholdRatio: 0.3,
-          bannerTitle: 'FUREUR DES PROFONDEURS · KRAKEN !',
+          bannerTitle: 'FUREUR DES PROFONDEURS · KRAKOSP !',
           slamIntervalSec: 999,
           slamDamage: 0,
           spawns: [
@@ -2047,7 +2047,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 9,
     title: '9. Le Dernier Rempart du Gouffre',
     description:
-      'Survie Ultime (2 min) : tenez face à toutes les forces des abysses tandis que raz-de-marée, geysers et tourbillons se déchaînent avant l’antre du Léviathan.',
+      'Survie Ultime (2 min) : tenez face à toutes les forces des abysses tandis que raz-de-marée, geysers et tourbillons se déchaînent avant l’antre de Leviratr.',
     kind: 'survival',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 120,
@@ -2145,7 +2145,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
         },
         {
           startSec: 90,
-          bannerTitle: 'CATACLYSME AVANT LE LÉVIATHAN !',
+          bannerTitle: 'CATACLYSME AVANT LEVIRATR !',
           spawnIntervalSec: 8.0,
           spawns: [
             { defId: 'abyss_turtle', lane: 'left', count: 1, intervalSec: 1.3, statMultiplier: 1.0 },
@@ -2170,9 +2170,9 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     id: 'abyss_archipelago_10',
     chapterId: 'abyss_archipelago',
     order: 10,
-    title: '10. Léviathan, Souverain des Abysses',
+    title: '10. Leviratr, Souverain des Abysses',
     description:
-      'Boss Final du Monde 3B (3 min 15 · 3 phases) : affrontez le Léviathan serpentin dans sa fosse ! Esquivez ses plongées Raz-de-Marée et ses tempêtes de geysers, puis brisez son Bouclier d’Écailles en Phases 2 et 3 !',
+      'Boss Final du Monde 3B (3 min 15 · 3 phases) : affrontez Leviratr le serpentin dans sa fosse ! Esquivez ses plongées Raz-de-Marée et ses tempêtes de geysers, brisez son Bouclier d’Écailles et débloquez le skin Épique de Päuwl !',
     kind: 'boss_raid',
     arenaId: 'leviathan_trench',
     timeLimitSec: 195,
@@ -2180,7 +2180,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     enemyPreviewIds: ['leviathan', 'abyss_siren', 'electric_jellyfish', 'ghost_captain'],
     boss: {
       defId: 'leviathan',
-      name: 'Léviathan, Souverain des Abysses',
+      name: 'Leviratr, Souverain des Abysses',
       statMultiplier: 1.08,
       bossBehavior: 'leviathan',
       rangedAttackKind: 'none',
@@ -2218,7 +2218,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
         {
           phase: 2,
           hpThresholdRatio: 0.65,
-          bannerTitle: 'ÉVEIL DES ABYSSES · BOUCLIER DU LÉVIATHAN !',
+          bannerTitle: 'ÉVEIL DES ABYSSES · BOUCLIER DE LEVIRATR !',
           slamIntervalSec: 999,
           slamDamage: 0,
           spawns: [
@@ -2229,7 +2229,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
         {
           phase: 3,
           hpThresholdRatio: 0.3,
-          bannerTitle: 'CATACLYSME DU LÉVIATHAN !',
+          bannerTitle: 'CATACLYSME DE LEVIRATR !',
           slamIntervalSec: 999,
           slamDamage: 0,
           spawns: [
@@ -2245,6 +2245,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
       transcendentCrystals: 110,
       xp: 1600,
       chestTier: 'obsidian',
+      skinId: 'pauwl_abyssal_pirate',
     },
     repeatRewards: {
       royalGold: 320,

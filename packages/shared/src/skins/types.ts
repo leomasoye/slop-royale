@@ -1,6 +1,6 @@
 export type SkinRarity = 'rare' | 'epic' | 'legendary' | 'mythic';
 
-export type SkinAcquisition = 'shop' | 'quest' | 'secret_quest' | 'event';
+export type SkinAcquisition = 'shop' | 'quest' | 'secret_quest' | 'event' | 'pve_boss';
 
 export type ShopCurrency = 'royal_gold' | 'transcendent_crystals';
 
@@ -33,6 +33,8 @@ export interface SkinDef {
   acquisition: SkinAcquisition;
   price?: SkinPrice;
   questId?: string;
+  pveStageId?: string;
+  unlockHint?: string;
   hiddenUntilOwned?: boolean;
   accentColor?: string;
   /** Custom in-game combat VFX overrides (used by Legendary & Mythic skins). */

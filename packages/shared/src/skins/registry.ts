@@ -90,6 +90,28 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     },
     accentColor: '#DC2626',
   },
+  pauwl_abyssal_pirate: {
+    id: 'pauwl_abyssal_pirate',
+    characterId: 'pauwl',
+    name: 'Päuwl — Corsaire des Abysses',
+    shortLabel: 'Corsaire',
+    description:
+      'Apparence Épique débloquée en battant Leviratr : Päuwl revêt une tenue de pirate magique brun et doré et manie deux haches runiques chargées d’une énergie bleu lumineux.',
+    rarity: 'epic',
+    portraitAsset: '/assets/cards/card-pauwl-abyssal-pirate.png',
+    spriteAsset: '/assets/units/unit-pauwl-abyssal-pirate-front.png',
+    spriteFrontUrl: '/assets/units/unit-pauwl-abyssal-pirate-front.png',
+    spriteBackUrl: '/assets/units/unit-pauwl-abyssal-pirate-back.png',
+    acquisition: 'pve_boss',
+    pveStageId: 'abyss_archipelago_10',
+    unlockHint: 'Débloqué en battant Leviratr (Monde 3B · Niveau 10)',
+    accentColor: '#38BDF8',
+    vfx: {
+      accentColor: 0x38bdf8,
+      secondaryColor: 0xfacc15,
+      vfxSummary: 'Lames & Ruée bleu lumineux',
+    },
+  },
 };
 
 export function getSkinDef(skinId: string | null | undefined): SkinDef | undefined {
