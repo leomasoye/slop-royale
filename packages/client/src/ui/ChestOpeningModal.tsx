@@ -4,6 +4,7 @@ import {
   CHEST_TIER_LABELS,
   formatChestSourceLabel,
   getCharacterDef,
+  getSkinDef,
   type ChestOpenReward,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
@@ -32,7 +33,13 @@ type RevealItem =
       totalCopies: number;
       level: number;
     }
-  | { kind: 'xp'; amount: number };
+  | { kind: 'xp'; amount: number }
+  | {
+      kind: 'skin';
+      skinId: string;
+      characterId: string;
+      isDuplicate: boolean;
+    };
 
 export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModalProps) {
   const { triggerRewardFly, triggerCelebrationBurst } = useRewardFeedback();
@@ -53,6 +60,14 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
     }
     if (reward.xp > 0) {
       list.push({ kind: 'xp', amount: reward.xp });
+    }
+    if (reward.skin) {
+      list.push({
+        kind: 'skin',
+        skinId: reward.skin.skinId,
+        characterId: reward.skin.characterId,
+        isDuplicate: reward.skin.isDuplicate,
+      });
     }
     return list;
   }, [reward]);
@@ -79,6 +94,8 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
     if (!item) return;
     if (item.kind === 'card') {
       audioEngine.playChestCardReveal(item.isNewUnlock);
+    } else if (item.kind === 'skin') {
+      audioEngine.playChestCardReveal(!item.isDuplicate);
     } else if (item.kind === 'crystals') {
       audioEngine.playChestCardReveal(true);
     } else {
@@ -269,6 +286,43 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
                   </div>
                 );
               })()}
+
+              {currentItem.kind === 'skin' && (() => {
+                const skin = getSkinDef(currentItem.skinId);
+                const charDef = getCharacterDef(currentItem.characterId);
+                const skinName = skin?.shortLabel ?? skin?.name ?? currentItem.skinId;
+                return (
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="relative w-32 h-40 rounded-xl p-1.5 flex flex-col justify-between royal-card-frame border-[#22D3EE]/80">
+                      <span
+                        className={`absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full border font-royal font-black text-[9px] uppercase whitespace-nowrap shadow ${
+                          currentItem.isDuplicate
+                            ? 'bg-[#1E293B] border-[#94A3B8] text-[#E2E8F0]'
+                            : 'bg-[#0A323C] border-[#22D3EE] text-[#CDFAFA]'
+                        }`}
+                      >
+                        {currentItem.isDuplicate ? 'Doublon' : 'Nouveau skin !'}
+                      </span>
+                      <div className="relative flex-1 min-h-0 rounded overflow-hidden border border-[#22D3EE]/60 bg-[#060D1A]">
+                        <CardPortrait
+                          cardArt={skin?.portraitAsset ?? charDef.visuals.cardArt}
+                          alt={skin?.name ?? charDef.name}
+                          badge={charDef.visuals.placeholder.badge}
+                          sizes="128px"
+                        />
+                      </div>
+                      <div className="mt-1 rounded bg-[#091428]/95 border border-[#22D3EE]/50 px-1.5 py-1 text-center leading-tight">
+                        <div className="font-royal font-black text-[11px] text-[#CDFAFA] uppercase truncate">
+                          {skinName}
+                        </div>
+                        <div className="font-royal font-bold text-[9px] text-[#C8AA6E] uppercase truncate">
+                          {charDef.name}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -325,6 +379,31 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
                   );
                 })}
               </div>
+
+              {reward.skin && (() => {
+                const skin = getSkinDef(reward.skin.skinId);
+                const charDef = getCharacterDef(reward.skin.characterId);
+                return (
+                  <div className="rounded-xl p-2 flex items-center gap-2.5 royal-card-frame border-[#22D3EE]/70">
+                    <div className="w-10 h-10 shrink-0 rounded overflow-hidden border border-[#22D3EE]/60 bg-[#060D1A]">
+                      <CardPortrait
+                        cardArt={skin?.portraitAsset ?? charDef.visuals.cardArt}
+                        alt={skin?.name ?? charDef.name}
+                        badge={charDef.visuals.placeholder.badge}
+                        sizes="40px"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-royal font-black text-[11px] text-[#CDFAFA] uppercase truncate">
+                        {skin?.name ?? reward.skin.skinId}
+                      </div>
+                      <div className="font-royal font-bold text-[10px] text-[#22D3EE] uppercase">
+                        {reward.skin.isDuplicate ? 'Skin déjà possédé' : 'Nouveau skin débloqué !'}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

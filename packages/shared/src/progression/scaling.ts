@@ -20,6 +20,7 @@ export const CHEST_TIER_LABELS: Record<ChestTier, string> = {
   silver: 'Coffre d’Argent',
   gold: 'Coffre Royal en Or',
   obsidian: 'Coffre d’Obsidienne',
+  crystal: 'Coffre de Cristal',
 };
 
 export const UNLOCK_ARENA_LABELS: Record<string, string> = {

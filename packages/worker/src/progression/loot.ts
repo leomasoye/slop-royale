@@ -1,7 +1,9 @@
 import {
   getAllCharacters,
+  getAllSkins,
   type CharacterDef,
   type ChestTier,
+  type SkinDef,
 } from '@slop-royale/shared';
 
 export interface RolledChestCard {
@@ -14,6 +16,7 @@ export interface RolledChestLoot {
   transcendentCrystals: number;
   xp: number;
   cards: RolledChestCard[];
+  skinId: string | null;
 }
 
 interface ChestTierConfig {
@@ -77,6 +80,20 @@ const CHEST_LOOT_CONFIG: Record<ChestTier, ChestTierConfig> = {
     slotsMax: 4,
     copiesMin: 32,
     copiesMax: 44,
+  },
+  // Note: player_chests has a CHECK constraint in 0003_progression.sql; add a migration
+  // before granting 'crystal' chests from any live source.
+  crystal: {
+    goldMin: 300,
+    goldMax: 450,
+    crystalChance: 0,
+    crystalsMin: 0,
+    crystalsMax: 0,
+    xp: 80,
+    slotsMin: 3,
+    slotsMax: 3,
+    copiesMin: 20,
+    copiesMax: 28,
   },
 };
 
@@ -150,13 +167,26 @@ function distributeCopies(
   return counts;
 }
 
+function pickCrystalChestSkin(
+  ownedSkinIds: ReadonlySet<string>,
+  rng: () => number
+): SkinDef | null {
+  const allSkins = getAllSkins();
+  if (allSkins.length === 0) return null;
+  const unowned = allSkins.filter((s) => !ownedSkinIds.has(s.id));
+  const pool = unowned.length > 0 ? unowned : allSkins;
+  const idx = randInt(0, pool.length - 1, rng);
+  return pool[idx] ?? null;
+}
+
 /**
  * Generates server-side chest rewards using CSPRNG by default.
  */
 export function rollChestRewards(
   tier: ChestTier,
   ownedCardIds: ReadonlySet<string>,
-  rng: () => number = cryptoRng
+  rng: () => number = cryptoRng,
+  ownedSkinIds: ReadonlySet<string> = new Set()
 ): RolledChestLoot {
   const cfg = CHEST_LOOT_CONFIG[tier];
   const allChars = getAllCharacters();
@@ -189,10 +219,14 @@ export function rollChestRewards(
     copies: copyShares[idx] ?? 1,
   }));
 
+  const skinId =
+    tier === 'crystal' ? (pickCrystalChestSkin(ownedSkinIds, rng)?.id ?? null) : null;
+
   return {
     royalGold,
     transcendentCrystals,
     xp,
     cards,
+    skinId,
   };
 }

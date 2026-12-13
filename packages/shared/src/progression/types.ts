@@ -1,6 +1,6 @@
 import type { PlayerProfile } from '../profile.js';
 
-export type ChestTier = 'wooden' | 'silver' | 'gold' | 'obsidian';
+export type ChestTier = 'wooden' | 'silver' | 'gold' | 'obsidian' | 'crystal';
 
 export interface PlayerCardState {
   cardId: string;
@@ -31,6 +31,12 @@ export interface ChestCardReward {
   level: number;
 }
 
+export interface ChestSkinReward {
+  skinId: string;
+  characterId: string;
+  isDuplicate: boolean;
+}
+
 export interface ChestOpenReward {
   chestId: string;
   tier: ChestTier;
@@ -39,6 +45,7 @@ export interface ChestOpenReward {
   transcendentCrystals: number;
   xp: number;
   cards: ChestCardReward[];
+  skin?: ChestSkinReward | null;
   idempotencyKey: string;
 }
 

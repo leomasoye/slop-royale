@@ -1972,7 +1972,7 @@ class SlopAudioEngine {
   playChestOpen(tier: ChestTier): void {
     if (!this.canPlay('chest_open', 220)) return;
     this.vibrate(24);
-    const isElite = tier === 'gold' || tier === 'obsidian';
+    const isElite = tier === 'gold' || tier === 'obsidian' || tier === 'crystal';
 
     // Loquet qui saute + craquement de couvercle
     this.playNoiseBurst({
@@ -1995,13 +1995,15 @@ class SlopAudioEngine {
 
     // Accord d'ouverture selon le palier
     const baseFreq =
-      tier === 'obsidian'
-        ? 392
-        : tier === 'gold'
-          ? 440
-          : tier === 'silver'
-            ? 494
-            : 349;
+      tier === 'crystal'
+        ? 587
+        : tier === 'obsidian'
+          ? 392
+          : tier === 'gold'
+            ? 440
+            : tier === 'silver'
+              ? 494
+              : 349;
     this.playMetallicPartials({
       busKind: 'hero',
       fundamental: jitter(baseFreq, 0.03),

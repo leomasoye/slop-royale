@@ -105,6 +105,13 @@ const CHEST_PALETTES: Record<
     trim: '#C084FC',
     lock: '#22D3EE',
   },
+  crystal: {
+    bodyTop: '#0891B2',
+    bodyBot: '#164E63',
+    lidTop: '#22D3EE',
+    trim: '#E0F2FE',
+    lock: '#C084FC',
+  },
 };
 
 export function ChestIcon({ tier, opened = false, className = 'w-10 h-10' }: ChestIconProps) {

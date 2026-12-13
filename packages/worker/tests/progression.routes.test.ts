@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   GameRoomCore,
   STARTER_CARD_IDS,
+  getAllSkins,
   type AuthMeResponse,
   type CardUpgradeResponse,
   type ChestOpenResponse,
@@ -10,6 +11,7 @@ import {
 import { SESSION_COOKIE_NAME } from '../src/auth/cookies.js';
 import { handleAuthOrProfileRequest } from '../src/auth/routes.js';
 import type { Env } from '../src/env.js';
+import { rollChestRewards } from '../src/progression/loot.js';
 import { handleProgressionRequest } from '../src/progression/routes.js';
 import {
   claimDailyWoodenChest,
@@ -434,5 +436,81 @@ describe('progression & chest routes', () => {
       dailyPreview1.reward.transcendentCrystals
     );
     expect(dailyClaimed.reward.cards).toEqual(dailyPreview1.reward.cards);
+  });
+
+  it('rolls 0 crystals and a random skin for crystal chests (preferring unowned)', () => {
+    const allSkins = getAllSkins();
+    expect(allSkins.length).toBeGreaterThan(1);
+
+    const ownedCards = new Set(STARTER_CARD_IDS);
+    const mostlyOwned = new Set(allSkins.slice(0, -1).map((s) => s.id));
+    const expectedRemaining = allSkins[allSkins.length - 1]!.id;
+
+    let seed = 0.25;
+    const detRng = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+
+    const crystalLoot = rollChestRewards('crystal', ownedCards, detRng, mostlyOwned);
+    expect(crystalLoot.transcendentCrystals).toBe(0);
+    expect(crystalLoot.skinId).toBe(expectedRemaining);
+    expect(crystalLoot.cards.length).toBe(3);
+
+    const allOwned = new Set(allSkins.map((s) => s.id));
+    const duplicateLoot = rollChestRewards('crystal', ownedCards, detRng, allOwned);
+    expect(duplicateLoot.transcendentCrystals).toBe(0);
+    expect(duplicateLoot.skinId).not.toBeNull();
+    expect(allOwned.has(duplicateLoot.skinId!)).toBe(true);
+
+    const goldLoot = rollChestRewards('gold', ownedCards, detRng, mostlyOwned);
+    expect(goldLoot.skinId).toBeNull();
+  });
+
+  it('grants the rolled skin and 0 crystals when opening a crystal chest via route', async () => {
+    const granted = await grantChest(
+      db as unknown as D1Database,
+      userId,
+      'crystal',
+      'test_crystal',
+      `test:crystal:${userId}`
+    );
+    expect(granted.granted).toBe(true);
+    const chestId = granted.chest!.id;
+
+    const previewRes = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/preview`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(previewRes?.status).toBe(200);
+    const previewBody = (await previewRes!.json()) as {
+      reward: ChestOpenResponse['reward'];
+    };
+    expect(previewBody.reward.tier).toBe('crystal');
+    expect(previewBody.reward.transcendentCrystals).toBe(0);
+    expect(previewBody.reward.skin).toBeTruthy();
+    expect(previewBody.reward.skin?.isDuplicate).toBe(false);
+
+    const openRes = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/open`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(openRes?.status).toBe(200);
+    const openBody = (await openRes!.json()) as ChestOpenResponse;
+    expect(openBody.reward.transcendentCrystals).toBe(0);
+    expect(openBody.reward.skin?.skinId).toBe(previewBody.reward.skin?.skinId);
+    expect(openBody.profile.ownedSkinIds).toContain(openBody.reward.skin!.skinId);
   });
 });

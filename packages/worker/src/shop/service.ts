@@ -55,7 +55,7 @@ function isMissingTableError(err: unknown, tableFragment?: string): boolean {
   return tableFragment ? msg.includes(tableFragment.toLowerCase()) : true;
 }
 
-async function ensureShopTables(db: D1Database): Promise<void> {
+export async function ensureShopTables(db: D1Database): Promise<void> {
   await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS player_skins (

@@ -15,10 +15,12 @@ import {
   getLeagueForTrophies,
   getLeagueIndex,
   getPlayerLevelFromXp,
+  getSkinDef,
   type ArenaId,
   type CardUpgradeCost,
   type ChestCardReward,
   type ChestOpenReward,
+  type ChestSkinReward,
   type ChestTier,
   type DailyChestStatus,
   type LeagueDef,
@@ -36,7 +38,11 @@ import {
   ensureRankedTables,
   isMissingRankedTableError,
 } from '../ranked/service.js';
-import { loadPlayerEquippedSkins } from '../shop/service.js';
+import {
+  ensureShopTables,
+  loadPlayerEquippedSkins,
+  loadPlayerOwnedSkinIds,
+} from '../shop/service.js';
 
 export type ProgressionServiceResult<T> =
   | { ok: true; value: T }
@@ -442,6 +448,7 @@ export async function previewDailyWoodenChest(
         transcendentCrystals: loot.transcendentCrystals,
         xp: loot.xp,
         cards: cardRewards,
+        skin: null,
         idempotencyKey,
       },
     },
@@ -585,6 +592,7 @@ export async function claimDailyWoodenChest(
         transcendentCrystals: loot.transcendentCrystals,
         xp: loot.xp,
         cards: cardRewards,
+        skin: null,
         idempotencyKey,
       },
       grantedMilestoneChests,
@@ -642,7 +650,11 @@ export async function previewPlayerChest(
     ));
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
-  const loot = rollChestRewards(chestRow.tier, ownedSet, rng);
+  const ownedSkinSet =
+    chestRow.tier === 'crystal'
+      ? new Set(await loadPlayerOwnedSkinIds(db, userId))
+      : new Set<string>();
+  const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet);
   const { cardRewards } = buildCardRewardStatements(
     db,
     userId,
@@ -650,6 +662,15 @@ export async function previewPlayerChest(
     loot.cards,
     nowMs
   );
+  const skinDef = loot.skinId ? getSkinDef(loot.skinId) : undefined;
+  const skinReward: ChestSkinReward | null =
+    loot.skinId && skinDef
+      ? {
+          skinId: loot.skinId,
+          characterId: skinDef.characterId,
+          isDuplicate: ownedSkinSet.has(loot.skinId),
+        }
+      : null;
 
   return {
     ok: true,
@@ -662,6 +683,7 @@ export async function previewPlayerChest(
         transcendentCrystals: loot.transcendentCrystals,
         xp: loot.xp,
         cards: cardRewards,
+        skin: skinReward,
         idempotencyKey,
       },
     },
@@ -719,7 +741,21 @@ export async function openPlayerChest(
   const idempotencyKey = `chest-open:${userId}:${chestId}`;
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
-  const loot = rollChestRewards(chestRow.tier, ownedSet, rng);
+  const ownedSkinSet =
+    chestRow.tier === 'crystal'
+      ? new Set(await loadPlayerOwnedSkinIds(db, userId))
+      : new Set<string>();
+  const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet);
+
+  const skinDef = loot.skinId ? getSkinDef(loot.skinId) : undefined;
+  const skinReward: ChestSkinReward | null =
+    loot.skinId && skinDef
+      ? {
+          skinId: loot.skinId,
+          characterId: skinDef.characterId,
+          isDuplicate: ownedSkinSet.has(loot.skinId),
+        }
+      : null;
 
   const nextXp = userRow.xp + loot.xp;
   const nextLevel = getPlayerLevelFromXp(nextXp);
@@ -739,49 +775,74 @@ export async function openPlayerChest(
     tier: chestRow.tier,
     source: chestRow.source,
     cards: loot.cards,
+    skinId: skinReward?.skinId ?? null,
   });
 
-  const batch: D1PreparedStatement[] = [
-    db
-      .prepare(
-        `INSERT INTO reward_ledger (
-          idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        idempotencyKey,
-        userId,
-        `chest_open:${chestRow.tier}`,
-        loot.royalGold,
-        loot.transcendentCrystals,
-        loot.xp,
-        payloadJson,
-        nowMs
-      ),
-    db
-      .prepare(
-        `UPDATE player_chests
-         SET opened_at = ?
-         WHERE id = ? AND user_id = ? AND opened_at IS NULL`
-      )
-      .bind(nowMs, chestId, userId),
-    db
-      .prepare(
-        `UPDATE users
-         SET royal_gold = ?, transcendent_crystals = ?, xp = ?, level = ?, updated_at = ?
-         WHERE id = ?`
-      )
-      .bind(nextGold, nextCrystals, nextXp, nextLevel, nowMs, userId),
-    ...cardStatements,
-  ];
+  const runBatch = () =>
+    db.batch([
+      db
+        .prepare(
+          `INSERT INTO reward_ledger (
+            idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          idempotencyKey,
+          userId,
+          `chest_open:${chestRow.tier}`,
+          loot.royalGold,
+          loot.transcendentCrystals,
+          loot.xp,
+          payloadJson,
+          nowMs
+        ),
+      db
+        .prepare(
+          `UPDATE player_chests
+           SET opened_at = ?
+           WHERE id = ? AND user_id = ? AND opened_at IS NULL`
+        )
+        .bind(nowMs, chestId, userId),
+      db
+        .prepare(
+          `UPDATE users
+           SET royal_gold = ?, transcendent_crystals = ?, xp = ?, level = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(nextGold, nextCrystals, nextXp, nextLevel, nowMs, userId),
+      ...cardStatements,
+      ...(skinReward
+        ? [
+            db
+              .prepare(
+                `INSERT OR IGNORE INTO player_skins (user_id, skin_id, source, acquired_at)
+                 VALUES (?, ?, 'chest_crystal', ?)`
+              )
+              .bind(userId, skinReward.skinId, nowMs),
+          ]
+        : []),
+    ]);
 
   try {
-    await db.batch(batch);
+    await runBatch();
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
     }
-    throw err;
+    const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+    if (skinReward && msg.includes('no such table') && msg.includes('player_skins')) {
+      await ensureShopTables(db);
+      try {
+        await runBatch();
+      } catch (retryErr) {
+        if (isUniqueConstraintError(retryErr)) {
+          return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
+        }
+        throw retryErr;
+      }
+    } else {
+      throw err;
+    }
   }
 
   const grantedMilestoneChests = await grantMilestoneChestsForLevelRange(
@@ -803,6 +864,7 @@ export async function openPlayerChest(
         transcendentCrystals: loot.transcendentCrystals,
         xp: loot.xp,
         cards: cardRewards,
+        skin: skinReward,
         idempotencyKey,
       },
       grantedMilestoneChests,

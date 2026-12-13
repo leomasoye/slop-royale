@@ -36,6 +36,7 @@ Tous les coffres sont à **ouverture instantanée** (aucun timer bloquant) et ti
 - **`silver`** : 90–150 Or Royal, 35 % de 2–4 Cristaux, 25 XP, 3 cartes (9–13 copies totales).
 - **`gold`** : 220–340 Or Royal, 70 % de 4–8 Cristaux, 55 XP, 3–4 cartes (18–26 copies totales).
 - **`obsidian`** : 480–720 Or Royal, 100 % de 10–18 Cristaux, 120 XP, 4 cartes (32–44 copies totales).
+- **`crystal`** *(non obtenable pour le moment)* : 300–450 Or Royal, 0 % de Cristaux Transcendants, 80 XP, 3 cartes (20–28 copies totales), + 1 skin aléatoire en fin d'ouverture (priorité aux skins non possédés).
 
 ## 4. Clés d'Idempotence `reward_ledger`
 
