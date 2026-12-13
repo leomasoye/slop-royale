@@ -272,26 +272,127 @@ export function stepHazards(state: GameState, dt: number): void {
   for (const hazard of state.hazards) {
     let rule = rulesById.get(hazard.ruleId);
     let onlyTeam0 = false;
-    if (!rule && (hazard.kind === 'boss_slam' || hazard.kind === 'rock_rain')) {
+    if (!rule && (
+      hazard.kind === 'boss_slam' ||
+      hazard.kind === 'rock_rain' ||
+      hazard.kind === 'ink_cloud' ||
+      hazard.kind === 'tentacle_whip' ||
+      hazard.kind === 'whirlpool' ||
+      hazard.kind === 'abyss_geyser' ||
+      hazard.kind === 'tidal_wave'
+    )) {
       const dmgMatch = /_d(\d+)$/.exec(hazard.ruleId);
-      const isRockRain = hazard.kind === 'rock_rain';
-      const impactDamage = dmgMatch ? Number(dmgMatch[1]) : isRockRain ? 140 : 165;
-      rule = {
-        id: hazard.ruleId,
-        kind: hazard.kind,
-        shape: 'circle',
-        initialDelay: 0,
-        interval: 99,
-        telegraphDuration: hazard.duration,
-        activeDuration: isRockRain ? 0.35 : 0.45,
-        radius: hazard.radius,
-        impactDamage,
-        dps: 0,
-        tickInterval: 0.5,
-        slowFactor: isRockRain ? 0.78 : 0.65,
-        slowDuration: isRockRain ? 0.6 : 0.9,
-        targetLayer: isRockRain ? 'all' : 'ground',
-      };
+      const val = dmgMatch ? Number(dmgMatch[1]) : 140;
+      if (hazard.kind === 'ink_cloud') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'ink_cloud',
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 4.5,
+          radius: hazard.radius,
+          impactDamage: 0,
+          dps: val,
+          tickInterval: 0.5,
+          slowFactor: 0.52,
+          slowDuration: 0.5,
+          targetLayer: 'all',
+        };
+      } else if (hazard.kind === 'tentacle_whip') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'tentacle_whip',
+          shape: 'band',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 0.45,
+          bandWidth: hazard.width,
+          bandHeight: hazard.height,
+          impactDamage: val,
+          dps: 0,
+          tickInterval: 0.5,
+          slowFactor: 0.7,
+          slowDuration: 0.7,
+          knockbackY: 48,
+          targetLayer: 'ground',
+        };
+      } else if (hazard.kind === 'whirlpool') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'whirlpool',
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 4.5,
+          radius: hazard.radius,
+          impactDamage: 18,
+          dps: val,
+          tickInterval: 0.5,
+          pullSpeed: 68,
+          slowFactor: 0.62,
+          slowDuration: 0.5,
+          targetLayer: 'ground',
+        };
+      } else if (hazard.kind === 'abyss_geyser') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'abyss_geyser',
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 0.45,
+          radius: hazard.radius,
+          impactDamage: val,
+          dps: 0,
+          tickInterval: 0.5,
+          slowFactor: 0.72,
+          slowDuration: 0.8,
+          targetLayer: 'all',
+        };
+      } else if (hazard.kind === 'tidal_wave') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'tidal_wave',
+          shape: 'band',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 0.65,
+          bandWidth: hazard.width,
+          bandHeight: hazard.height,
+          impactDamage: val,
+          dps: 0,
+          tickInterval: 0.5,
+          slowFactor: 0.7,
+          slowDuration: 1.0,
+          knockbackY: 75,
+          targetLayer: 'ground',
+        };
+      } else {
+        const isRockRain = hazard.kind === 'rock_rain';
+        const impactDamage = dmgMatch ? val : isRockRain ? 140 : 165;
+        rule = {
+          id: hazard.ruleId,
+          kind: hazard.kind,
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: isRockRain ? 0.35 : 0.45,
+          radius: hazard.radius,
+          impactDamage,
+          dps: 0,
+          tickInterval: 0.5,
+          slowFactor: isRockRain ? 0.78 : 0.65,
+          slowDuration: isRockRain ? 0.6 : 0.9,
+          targetLayer: isRockRain ? 'all' : 'ground',
+        };
+      }
       onlyTeam0 = true;
     }
     if (!rule) continue;
@@ -344,12 +445,29 @@ export function stepHazards(state: GameState, dt: number): void {
         }
       }
 
+      if (rule.pullSpeed && rule.pullSpeed > 0 && hazard.shape === 'circle') {
+        for (const u of state.units) {
+          if (onlyTeam0 && u.team !== 0) continue;
+          if (u.isBoss || isStaticUnit(u.defId)) continue;
+          if (!isUnitAffectedByHazard(hazard, rule, u)) continue;
+          const dx = hazard.x - u.x;
+          const dy = hazard.y - u.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 8) {
+            const pullStep = Math.min(dist - 6, rule.pullSpeed * dt);
+            u.x += (dx / dist) * pullStep;
+            u.y += (dy / dist) * pullStep;
+          }
+        }
+      }
+
       if (rule.dps > 0) {
         hazard.tickTimer -= dt;
         if (hazard.tickTimer <= 0) {
           hazard.tickTimer += rule.tickInterval;
           const tickDmg = Math.max(1, Math.round(rule.dps * rule.tickInterval));
           for (const u of state.units) {
+            if (onlyTeam0 && u.team !== 0) continue;
             if (!isUnitAffectedByHazard(hazard, rule, u)) continue;
             applyHazardDamageToUnit(state, u, tickDmg);
           }

@@ -545,7 +545,18 @@ export function dealDamageToUnit(
       (u) => u.id === targetUnit.wormLinkBossId && u.hp > 0
     );
     if (!boss) return;
-    const finalDamage = Math.max(1, Math.round(rawDamage));
+    let adjustedRawDamage = rawDamage;
+  if (
+    targetUnit.defId === 'kraken' &&
+    state.pveState?.kraken?.shellActive &&
+    !options?.fromUltimate
+  ) {
+    const reduction =
+      getPveStageDef(state.pveState.stageId)?.boss?.kraken?.shellDamageReduction ?? 0.25;
+    adjustedRawDamage = Math.max(1, Math.round(rawDamage * (1 - reduction)));
+  }
+
+  const finalDamage = Math.max(1, Math.round(adjustedRawDamage));
     const prevHp = boss.hp;
     boss.hp = Math.max(0, prevHp - finalDamage);
     const actualDamage = prevHp - boss.hp;
@@ -597,7 +608,18 @@ export function dealDamageToUnit(
     return;
   }
 
-  const finalDamage = Math.max(1, Math.round(rawDamage));
+  let adjustedRawDamage = rawDamage;
+  if (
+    targetUnit.defId === 'kraken' &&
+    state.pveState?.kraken?.shellActive &&
+    !options?.fromUltimate
+  ) {
+    const reduction =
+      getPveStageDef(state.pveState.stageId)?.boss?.kraken?.shellDamageReduction ?? 0.25;
+    adjustedRawDamage = Math.max(1, Math.round(rawDamage * (1 - reduction)));
+  }
+
+  const finalDamage = Math.max(1, Math.round(adjustedRawDamage));
   const shieldAbsorbed = Math.min(targetUnit.shieldHp, finalDamage);
   const shielded = shieldAbsorbed > 0;
   if (shielded) {
@@ -884,7 +906,7 @@ export function stepUnitPounce(
         const hitEnemy = state.units.find(
           (e) => e.id === target.id && e.hp > 0
         );
-        if (hitEnemy && !isStaticUnit(hitEnemy.defId)) {
+        if (hitEnemy && !isStaticUnit(hitEnemy.defId) && !hitEnemy.isBoss) {
           const kbDist = def.ultimate?.knockbackDist ?? 64;
           const kbDuration = 0.32;
           let kx = hitEnemy.x - unit.x;
@@ -1324,6 +1346,10 @@ export function stepPacifistHealer(
 ): void {
   const def = getCharacterDef(unit.defId);
   const scaled = getScaledCharacterStats(def, unit.level);
+  const effectiveHealAmount =
+    scaled.healAmount !== undefined && unit.team === 1 && unit.pveStatMult !== undefined
+      ? Math.max(1, Math.round(scaled.healAmount * unit.pveStatMult))
+      : scaled.healAmount;
   const healRange = def.behaviors?.healRange ?? def.stats.range;
   const moveWhileHealing = Boolean(def.behaviors?.moveWhileHealing);
 
@@ -1333,7 +1359,7 @@ export function stepPacifistHealer(
     const centerDist = Math.hypot(dx, dy);
     const effectiveDist = Math.max(0, centerDist - healTarget.radius - def.stats.hitRadius);
 
-    if (effectiveDist <= healRange && scaled.healAmount) {
+    if (effectiveDist <= healRange && effectiveHealAmount) {
       unit.attackAngle =
         centerDist > 0.001 ? Math.atan2(dy, dx) : unit.attackAngle;
       if (Math.abs(dy) > 6) unit.facingUp = dy < 0;
@@ -1351,7 +1377,7 @@ export function stepPacifistHealer(
             healTarget.x,
             healTarget.y,
             healTarget.id,
-            scaled.healAmount
+            effectiveHealAmount
           );
         }
       } else if (unit.attackCooldown <= 0) {
@@ -1594,6 +1620,10 @@ export function stepUnitInRangeAttack(
         };
         state.projectiles.push(proj);
       } else if (healTarget && scaled.healAmount) {
+        const effectiveHeal =
+          unit.team === 1 && unit.pveStatMult !== undefined
+            ? Math.max(1, Math.round(scaled.healAmount * unit.pveStatMult))
+            : scaled.healAmount;
         if (def.behaviors?.instantHeal) {
           applyInstantHealCast(
             state,
@@ -1601,7 +1631,7 @@ export function stepUnitInRangeAttack(
             target.x,
             target.y,
             target.id,
-            scaled.healAmount
+            effectiveHeal
           );
         } else {
           const shotAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
@@ -1618,7 +1648,7 @@ export function stepUnitInRangeAttack(
             targetY: target.y,
             targetId: target.id,
             speed: 380,
-            damage: scaled.healAmount,
+            damage: effectiveHeal,
             splashRadius: 0,
             targetFilter: 'all',
           });
@@ -1692,7 +1722,17 @@ export function stepUnitInRangeAttack(
                               ? 'pirate_cannonball'
                               : baseProjId === 'abyss_ray_bolt'
                                 ? 'abyss_ray_bolt'
-                                : 'tagi_orb';
+                                : baseProjId === 'siren_song'
+                                  ? 'siren_song'
+                                  : baseProjId === 'jelly_zap'
+                                    ? 'jelly_zap'
+                                    : baseProjId === 'harpoon_bolt'
+                                      ? 'harpoon_bolt'
+                                      : baseProjId === 'kraken_ink_bolt'
+                                        ? 'kraken_ink_bolt'
+                                        : baseProjId === 'leviathan_plasma'
+                                          ? 'leviathan_plasma'
+                                          : 'tagi_orb';
           const speed =
             baseProjId === 'saasha_arrow'
               ? 430
@@ -1700,19 +1740,25 @@ export function stepUnitInRangeAttack(
                 ? 400
                 : baseProjId === 'antonn_spear'
                   ? 390
-                  : baseProjId === 'goblin_spear'
-                    ? 370
-                    : baseProjId === 'lantoin_bolt'
-                      ? 360
-                      : baseProjId === 'elza_frost' || baseProjId === 'drogon_fireball'
-                        ? 340
-                        : baseProjId === 'abyss_ray_bolt'
-                          ? 330
-                          : baseProjId === 'desert_curse'
-                            ? 300
-                            : baseProjId === 'pirate_cannonball'
-                              ? 270
-                              : 310;
+                  : baseProjId === 'harpoon_bolt'
+                    ? 385
+                    : baseProjId === 'goblin_spear' || baseProjId === 'jelly_zap'
+                      ? 370
+                      : baseProjId === 'lantoin_bolt'
+                        ? 360
+                        : baseProjId === 'elza_frost' ||
+                            baseProjId === 'drogon_fireball' ||
+                            baseProjId === 'leviathan_plasma'
+                          ? 340
+                          : baseProjId === 'abyss_ray_bolt'
+                            ? 330
+                            : baseProjId === 'siren_song' || baseProjId === 'kraken_ink_bolt'
+                              ? 320
+                              : baseProjId === 'desert_curse'
+                                ? 300
+                                : baseProjId === 'pirate_cannonball'
+                                  ? 270
+                                  : 310;
           const baseDmg = effDamage;
           const dmg = isPoisonShot
             ? Math.round(baseDmg * (def.ultimate?.damageMultiplier ?? 1.4))

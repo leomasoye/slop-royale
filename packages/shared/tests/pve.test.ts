@@ -17,9 +17,9 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 4 chapters (including branching World 3A & 3B) and 18 stages unlocked cleanly', () => {
+  it('defines 4 chapters (including branching World 3A & 3B) and 26 stages unlocked cleanly', () => {
     expect(PVE_CHAPTERS).toHaveLength(4);
-    expect(PVE_STAGES).toHaveLength(18);
+    expect(PVE_STAGES).toHaveLength(26);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     const world3a = PVE_STAGES.filter((s) => s.chapterId === 'desert_ruins');
@@ -40,9 +40,32 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(world3a[1]?.kind).toBe('double_relic');
     expect(world3a[2]?.kind).toBe('wave_defense');
     expect(world3a[3]?.kind).toBe('boss_raid');
-    expect(world3b).toHaveLength(2);
+    expect(world3b).toHaveLength(10);
+    expect(world3b.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(world3b[0]?.kind).toBe('wave_defense');
     expect(world3b[1]?.kind).toBe('base_assault');
+    expect(world3b[2]?.kind).toBe('wave_defense');
+    expect(world3b[3]?.kind).toBe('survival');
+    expect(world3b[4]?.kind).toBe('double_relic');
+    expect(world3b[5]?.kind).toBe('boss_raid');
+    expect(world3b[6]?.kind).toBe('base_assault');
+    expect(world3b[7]?.kind).toBe('wave_defense');
+    expect(world3b[8]?.kind).toBe('survival');
+    expect(world3b[9]?.kind).toBe('boss_raid');
+
+    for (let i = 1; i < world3b.length; i++) {
+      const prev = world3b[i - 1]!;
+      const cur = world3b[i]!;
+      expect(cur.firstClearRewards.royalGold).toBeGreaterThan(
+        prev.firstClearRewards.royalGold
+      );
+      expect(cur.firstClearRewards.transcendentCrystals).toBeGreaterThan(
+        prev.firstClearRewards.transcendentCrystals
+      );
+      expect(cur.repeatRewards.royalGold).toBeGreaterThan(
+        prev.repeatRewards.royalGold
+      );
+    }
 
     for (let i = 1; i < world2.length; i++) {
       const prev = world2[i - 1]!;
@@ -1109,5 +1132,168 @@ describe('PvE campaign, wave defense & boss raid', () => {
     stepSimulation(timeoutState, 0.05);
     expect(timeoutState.status).toBe('finished');
     expect(timeoutState.winner).toBe(1);
+  });
+
+  it('runs World 3B level 3 (abyss_siren heals + whirlpool pull), level 4 (electric_jellyfish death shock), and level 5 (double abyss_lighthouse)', () => {
+    const s3 = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_3',
+      shuffle: false,
+    });
+    for (let i = 0; i < 90; i++) stepSimulation(s3, 0.05);
+    const crab = s3.units.find((u) => u.defId === 'armored_crab')!;
+    const siren = s3.units.find((u) => u.defId === 'abyss_siren')!;
+    expect(crab).toBeDefined();
+    expect(siren).toBeDefined();
+    crab.hp = Math.max(1, crab.maxHp - 400);
+    const hpBeforeHeal = crab.hp;
+    siren.x = crab.x;
+    siren.y = crab.y - 40;
+    for (let i = 0; i < 45; i++) {
+      stepSimulation(s3, 0.05);
+      if (crab.hp > hpBeforeHeal) break;
+    }
+    expect(crab.hp).toBeGreaterThan(hpBeforeHeal);
+
+    // Level 4: electric_jellyfish explodes on death
+    const s4 = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_4',
+      shuffle: false,
+    });
+    for (let i = 0; i < 70; i++) stepSimulation(s4, 0.05);
+    const jelly = s4.units.find((u) => u.defId === 'electric_jellyfish')!;
+    expect(jelly).toBeDefined();
+    s4.players[0].cash = 10;
+    expect(playCard(s4, 0, 'aleix', jelly.x, 520)).toBe(true);
+    for (let i = 0; i < 20; i++) stepSimulation(s4, 0.05);
+    const aleix = s4.units.find((u) => u.defId === 'aleix')!;
+    jelly.x = 270;
+    jelly.y = 500;
+    aleix.x = 285;
+    aleix.y = 500;
+    const aleixHpBefore = aleix.hp;
+    jelly.hp = 0;
+    stepSimulation(s4, 0.05);
+    expect(aleix.hp).toBeLessThan(aleixHpBefore);
+
+    // Level 5: double_relic with 2 abyss_lighthouse
+    const s5 = createInitialGameState(undefined, {
+      pveStageId: 'abyss_archipelago_5',
+    });
+    const lighthouses = s5.units.filter((u) => u.defId === 'abyss_lighthouse');
+    expect(lighthouses).toHaveLength(2);
+    lighthouses[0]!.hp = 0;
+    stepSimulation(s5, 0.05);
+    expect(s5.pveState?.bossPhase).toBe(2);
+    lighthouses[1]!.hp = 0;
+    stepSimulation(s5, 0.05);
+    expect(s5.status).toBe('finished');
+    expect(s5.winner).toBe(0);
+  });
+
+  it('runs Boss Kraken (abyss_archipelago_6) with tentacles, Abyssal Shell (-25%), sever counter-damage, hazards, and 3 phases', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_6',
+      shuffle: false,
+      arenaSeed: 4242,
+    });
+    expect(state.arenaId).toBe('kraken_maelstrom');
+    expect(state.pveState?.kind).toBe('boss_raid');
+    expect(state.pveState?.bossTotalPhases).toBe(3);
+    const kraken = state.units.find((u) => u.defId === 'kraken')!;
+    expect(kraken).toBeDefined();
+    expect(state.pveState?.kraken).toBeDefined();
+
+    // Advance until 2 tentacles spawn -> shellActive becomes true
+    for (let i = 0; i < 280; i++) {
+      stepSimulation(state, 0.05);
+      if ((state.pveState?.kraken?.tentacles.length ?? 0) >= 2) break;
+    }
+    expect(state.pveState!.kraken!.tentacles.length).toBeGreaterThanOrEqual(2);
+    expect(state.pveState!.kraken!.shellActive).toBe(true);
+
+    // Killing a tentacle deals direct sever counter-damage to Kraken
+    const tentacleId = state.pveState!.kraken!.tentacles[0]!.unitId;
+    const tentacle = state.units.find((u) => u.id === tentacleId)!;
+    const krakenHpBeforeSever = kraken.hp;
+    tentacle.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(kraken.hp).toBeLessThan(krakenHpBeforeSever - 1000);
+    expect(state.fxEvents.some((fx) => fx.type === 'kraken_sever')).toBe(true);
+
+    // Phase 2 (<= 65%) and Phase 3 (<= 30%)
+    kraken.hp = Math.floor(kraken.maxHp * 0.6);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(2);
+
+    kraken.hp = Math.floor(kraken.maxHp * 0.25);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(3);
+
+    // Defeat Kraken -> victory
+    kraken.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+  });
+
+  it('runs Boss Leviathan (abyss_archipelago_10) with patrol spine, dive surge, geysers, phase shields, and perspective mirror', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_10',
+      shuffle: false,
+      arenaSeed: 9999,
+    });
+    expect(state.arenaId).toBe('leviathan_trench');
+    expect(state.pveState?.kind).toBe('boss_raid');
+    expect(state.pveState?.bossTotalPhases).toBe(3);
+    const leviathan = state.units.find((u) => u.defId === 'leviathan')!;
+    expect(leviathan).toBeDefined();
+    expect(state.pveState?.leviathan?.phase).toBe('patrolling');
+    expect(state.pveState?.leviathan?.spine).toHaveLength(16);
+
+    // Deploy an allied troop so Leviathan targets geysers & dive surge
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'aleix', 270, 520)).toBe(true);
+
+    // Advance until diving_telegraph -> surging -> abyss_geyser
+    let sawDive = false;
+    let sawSurge = false;
+    let sawGeyser = false;
+    for (let i = 0; i < 320; i++) {
+      stepSimulation(state, 0.05);
+      const lv = state.pveState!.leviathan!;
+      if (lv.phase === 'diving_telegraph') sawDive = true;
+      if (lv.phase === 'surging') sawSurge = true;
+      if (state.hazards.some((h) => h.kind === 'abyss_geyser')) sawGeyser = true;
+      if (sawDive && sawSurge && sawGeyser) break;
+    }
+    expect(sawDive).toBe(true);
+    expect(sawSurge).toBe(true);
+    expect(sawGeyser).toBe(true);
+
+    // Drop to <= 65% -> Phase 2 shield activates
+    leviathan.hp = Math.floor(leviathan.maxHp * 0.6);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(2);
+    expect(leviathan.shieldHp).toBeGreaterThan(0);
+    expect(state.pveState?.leviathan?.shieldActive).toBe(true);
+
+    // Drop to <= 30% -> Phase 3 enraged
+    leviathan.hp = Math.floor(leviathan.maxHp * 0.25);
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.bossPhase).toBe(3);
+    expect(state.pveState?.leviathan?.enraged).toBe(true);
+
+    // Mirror check
+    const mirrored = toDisplayState(state, 1);
+    expect(mirrored.pveState?.leviathan?.headY).toBeCloseTo(
+      840 - state.pveState!.leviathan!.headY,
+      3
+    );
+
+    // Defeat Leviathan -> victory
+    leviathan.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
   });
 });

@@ -116,6 +116,96 @@ export interface SandwormBossState {
   biteApplied: boolean;
 }
 
+export interface KrakenBossConfig {
+  tentacleIntervalSec: number;
+  enragedTentacleIntervalSec: number;
+  maxTentaclesP1: number;
+  maxTentaclesP2: number;
+  tentacleStatMult: number;
+  tentacleSeverDamage: number;
+  shellDamageReduction: number;
+  inkIntervalSec: number;
+  inkRadius: number;
+  inkDurationSec: number;
+  inkDps: number;
+  whipIntervalSec: number;
+  whipDamage: number;
+  whirlpoolIntervalSec: number;
+  whirlpoolPullSpeed: number;
+  whirlpoolDps: number;
+}
+
+export interface KrakenTentacleRef {
+  unitId: string;
+  x: number;
+  y: number;
+}
+
+export interface KrakenBossState {
+  shellActive: boolean;
+  tentacles: KrakenTentacleRef[];
+  tentacleCooldown: number;
+  inkCooldown: number;
+  whipCooldown: number;
+  whirlpoolCooldown: number;
+  rangedCooldown: number;
+  severCount: number;
+}
+
+export interface LeviathanBossConfig {
+  patrolMinX: number;
+  patrolMaxX: number;
+  patrolY: number;
+  patrolSpeed: number;
+  enragedPatrolSpeed: number;
+  diveCooldownSec: number;
+  enragedDiveCooldownSec: number;
+  diveTelegraphSec: number;
+  diveSurgeSec: number;
+  diveLaneWidth: number;
+  diveDamage: number;
+  diveKnockbackY: number;
+  geyserIntervalSec: number;
+  enragedGeyserIntervalSec: number;
+  geyserCountP1: number;
+  geyserCountP2: number;
+  geyserCountP3: number;
+  geyserDamage: number;
+  geyserRadius: number;
+  phase2ShieldHp: number;
+  phase3ShieldHp: number;
+  breathIntervalSec: number;
+  enragedBreathIntervalSec: number;
+  breathDamage: number;
+  breathSplashRadius: number;
+}
+
+export type LeviathanPhase =
+  | 'patrolling'
+  | 'diving_telegraph'
+  | 'surging'
+  | 'resurfacing';
+
+export interface LeviathanBossState {
+  phase: LeviathanPhase;
+  phaseElapsed: number;
+  phaseDuration: number;
+  headX: number;
+  headY: number;
+  headAngle: number;
+  patrolPhase: number;
+  diveCooldown: number;
+  geyserCooldown: number;
+  breathCooldown: number;
+  surgeLaneX: number;
+  surgeWidth: number;
+  surgeProgress: number;
+  surgeDamageApplied: boolean;
+  spine: Array<{ x: number; y: number; angle: number }>;
+  shieldActive: boolean;
+  enraged: boolean;
+}
+
 export interface PveBossDef {
   defId: string;
   name: string;
@@ -123,8 +213,10 @@ export interface PveBossDef {
   baseSlamIntervalSec: number;
   baseSlamDamage: number;
   phases: readonly PveBossPhaseTrigger[];
-  bossBehavior?: 'standard' | 'sandworm';
+  bossBehavior?: 'standard' | 'sandworm' | 'kraken' | 'leviathan';
   sandworm?: SandwormBossConfig;
+  kraken?: KrakenBossConfig;
+  leviathan?: LeviathanBossConfig;
   rangedAttackKind?: 'boss_spike' | 'boss_ballista' | 'none';
   slamHazardKind?: 'boss_slam' | 'rock_rain';
   baseSlamCount?: number;
@@ -270,6 +362,8 @@ export interface PveState {
   bossPhaseTriggered: [boolean, boolean];
   bossNextDropHpRatio?: number;
   sandworm?: SandwormBossState | null;
+  kraken?: KrakenBossState | null;
+  leviathan?: LeviathanBossState | null;
 }
 
 export interface PveStageProgress {

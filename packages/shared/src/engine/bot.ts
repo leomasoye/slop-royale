@@ -12,6 +12,7 @@ import {
 import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import type { CharacterDef, TargetFilter, TargetLayer } from '../characters/types.js';
+import { getPveStageDef } from '../pve/stages.js';
 import { isPointInHazard } from './hazards.js';
 import {
   activateUltimate,
@@ -244,9 +245,21 @@ export function isPositionHazardousForCard(
     }
   }
 
+  const lv = state.pveState?.leviathan;
+  if (lv && (lv.phase === 'diving_telegraph' || lv.phase === 'surging')) {
+    if (Math.abs(x - lv.surgeLaneX) <= lv.surgeWidth * 0.5 + padding) {
+      return true;
+    }
+  }
+
   if (state.hazards.length === 0) return false;
   const arena = getArenaDef(state.arenaId);
-  const rulesById = new Map(arena.hazards.map((r) => [r.id, r] as const));
+  const stageHazards = state.pveState?.stageId
+    ? (getPveStageDef(state.pveState.stageId)?.hazards ?? [])
+    : [];
+  const rulesById = new Map(
+    [...arena.hazards, ...stageHazards].map((r) => [r.id, r] as const)
+  );
 
   for (const hazard of state.hazards) {
     if (hazard.phase !== 'telegraph' && hazard.phase !== 'active') continue;

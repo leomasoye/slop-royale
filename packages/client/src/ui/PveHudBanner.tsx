@@ -74,8 +74,14 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
   if (pveState.kind === 'boss_raid' || pveState.kind === 'double_relic') {
     const isRelic = pveState.kind === 'double_relic';
     const sw = pveState.sandworm;
+    const kr = pveState.kraken;
+    const lv = pveState.leviathan;
     const totalPhases = pveState.bossTotalPhases ?? 3;
-    const isFinalPhase = sw ? sw.enraged : pveState.bossPhase >= totalPhases;
+    const isFinalPhase = sw
+      ? sw.enraged
+      : lv
+        ? lv.enraged
+        : pveState.bossPhase >= totalPhases;
     const pct = Math.max(
       0,
       Math.min(100, (pveState.bossHp / Math.max(1, pveState.bossMaxHp)) * 100)
@@ -100,7 +106,31 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
             : sw.exposedSegments.length > 0
               ? { label: 'Dos exposé !', cls: 'bg-[#78350F] border-[#FACC15] text-[#FEF3C7]' }
               : { label: sw.enraged ? 'Souterrain · FRÉNÉSIE' : 'Souterrain', cls: sw.enraged ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6]' : 'bg-[#451A03] border-[#F59E0B] text-[#FDE68A]' }
-      : null;
+      : kr
+        ? kr.shellActive
+          ? { label: `🛡 Carapace (-25%) · ${kr.tentacles.length} Tent.`, cls: 'bg-[#0C4A6E] border-[#22D3EE] text-[#E0F2FE]' }
+          : kr.tentacles.length > 0
+            ? { label: `Phase ${pveState.bossPhase}/${totalPhases} · ${kr.tentacles.length} Tent.`, cls: isFinalPhase ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse' : 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]' }
+            : null
+        : lv
+          ? lv.phase === 'diving_telegraph' || lv.phase === 'surging'
+            ? { label: '⚠ Raz-de-Marée !', cls: 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse' }
+            : lv.shieldActive
+              ? { label: `🛡 Bouclier · Phase ${pveState.bossPhase}/${totalPhases}`, cls: 'bg-[#0C4A6E] border-[#FACC15] text-[#FEF9C3]' }
+              : null
+          : null;
+
+    const bossIcon = isRelic
+      ? stageDef?.doubleRelic?.relicDefId === 'abyss_lighthouse'
+        ? '🗼'
+        : '🏛️'
+      : sw
+        ? '🪱'
+        : kr
+          ? '🐙'
+          : lv
+            ? '🐉'
+            : '👑';
 
     return (
       <>
@@ -108,7 +138,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
           <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#C8AA6E]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs">{isRelic ? '🏛️' : sw ? '🪱' : '👑'}</span>
+                <span className="text-xs">{bossIcon}</span>
                 <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
                   {pveState.bossName ?? 'Grand Boss'}
                 </span>

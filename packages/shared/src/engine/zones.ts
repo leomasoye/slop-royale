@@ -41,7 +41,10 @@ export function stepZones(state: GameState, dt: number): void {
           isStaticUnit(u.defId) ||
           isUnitSubmerged(u) ||
           u.defId === 'shailud' ||
-          u.defId === 'shailud_segment'
+          u.defId === 'shailud_segment' ||
+          u.defId === 'kraken' ||
+          u.defId === 'kraken_tentacle' ||
+          u.defId === 'leviathan'
         ) {
           continue;
         }

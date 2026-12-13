@@ -44,14 +44,14 @@ describe('Quests registry, daily rotation & delta helpers', () => {
     }
   });
 
-  it('separates daily static quests from adaptive permanent milestone chains (6 chains, 23 tiers)', () => {
+  it('separates daily static quests from adaptive permanent milestone chains (6 chains, 25 tiers)', () => {
     const daily = getDailyQuests();
     const milestones = getMilestoneQuests();
     expect(daily.length).toBe(
       DAILY_ACTION_QUESTS.length + DAILY_MATCH_QUESTS.length
     );
     expect(MILESTONE_CHAINS).toHaveLength(6);
-    expect(milestones.length).toBe(23);
+    expect(milestones.length).toBe(25);
 
     const maxLevelQuest = getQuestDef('milestone_reach_level_25');
     expect(maxLevelQuest?.target).toBe(PLAYER_MAX_LEVEL);

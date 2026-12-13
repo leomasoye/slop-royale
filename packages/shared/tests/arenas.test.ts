@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 10 arenas (including 5 PvE arenas) and filters versus arenas properly', () => {
+  it('exposes the 12 arenas (including 7 PvE arenas) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -37,6 +37,8 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'desert_ruins',
       'shailud_dunes',
       'abyss_archipelago',
+      'kraken_maelstrom',
+      'leviathan_trench',
     ]);
 
     const versus = getSelectableVersusArenas();
@@ -46,6 +48,8 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(versus.map((a) => a.id)).not.toContain('desert_ruins');
     expect(versus.map((a) => a.id)).not.toContain('shailud_dunes');
     expect(versus.map((a) => a.id)).not.toContain('abyss_archipelago');
+    expect(versus.map((a) => a.id)).not.toContain('kraken_maelstrom');
+    expect(versus.map((a) => a.id)).not.toContain('leviathan_trench');
     expect(versus).toHaveLength(4);
     expect(resolveVersusArenaId('training_camp')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('goblin_glade')).toBe('royal_courtyard');
@@ -53,6 +57,8 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(resolveVersusArenaId('desert_ruins')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('shailud_dunes')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('abyss_archipelago')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('kraken_maelstrom')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('leviathan_trench')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
     expect(getArenaBridges('training_camp')).toHaveLength(1);

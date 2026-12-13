@@ -136,7 +136,12 @@ export interface ProjectileState {
     | 'boss_ballista'
     | 'desert_curse'
     | 'pirate_cannonball'
-    | 'abyss_ray_bolt';
+    | 'abyss_ray_bolt'
+    | 'siren_song'
+    | 'jelly_zap'
+    | 'harpoon_bolt'
+    | 'kraken_ink_bolt'
+    | 'leviathan_plasma';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;
@@ -194,7 +199,10 @@ export interface FxEvent {
     | 'defensive_beam'
     | 'worm_erupt'
     | 'worm_submerge'
-    | 'worm_segment_breach';
+    | 'worm_segment_breach'
+    | 'kraken_sever'
+    | 'leviathan_dive'
+    | 'leviathan_surge';
   fromX?: number;
   fromY?: number;
   x: number;

@@ -5,7 +5,7 @@ import { getPveStageDef } from '../pve/stages.js';
 import type { PveBossDef } from '../pve/types.js';
 import { dealDamageToUnit } from './combat.js';
 import { nextHazardRandom } from './hazards.js';
-import { isUnitFadingOut, pushFx, spawnPveUnit } from './state.js';
+import { isStaticUnit, isUnitFadingOut, pushFx, spawnPveUnit } from './state.js';
 import type { GameState, UnitState } from './types.js';
 
 function clampVal(v: number, min: number, max: number): number {
@@ -485,6 +485,600 @@ function spawnPhaseMinions(
   }
 }
 
+function stepKrakenBossAi(
+  state: GameState,
+  dt: number,
+  boss: UnitState,
+  bossDef: PveBossDef
+): void {
+  const pve = state.pveState;
+  const kr = pve?.kraken;
+  const cfg = bossDef.kraken;
+  if (!pve || !kr || !cfg) return;
+
+  pve.bossHp = boss.hp;
+  pve.bossMaxHp = boss.maxHp;
+
+  const totalPhases = pve.bossTotalPhases ?? bossDef.phases.length + 1;
+  const hpRatio = boss.hp / Math.max(1, boss.maxHp);
+
+  for (let idx = 0; idx < bossDef.phases.length && idx < 2; idx++) {
+    const phaseTrigger = bossDef.phases[idx]!;
+    if (!pve.bossPhaseTriggered[idx] && hpRatio <= phaseTrigger.hpThresholdRatio) {
+      pve.bossPhaseTriggered[idx] = true;
+      pve.bossPhase = phaseTrigger.phase;
+      boss.bossPhase = phaseTrigger.phase;
+      pve.waveBannerTitle = phaseTrigger.bannerTitle;
+      pve.waveBannerTimer = 2.8;
+      kr.tentacleCooldown = Math.min(kr.tentacleCooldown, 1.2);
+      if (phaseTrigger.phase === 2) {
+        kr.whirlpoolCooldown = Math.min(kr.whirlpoolCooldown, 1.8);
+      }
+
+      pushFx(state, {
+        type: 'boss_roar',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: 140,
+        color: phaseTrigger.phase >= totalPhases ? '#e11d48' : '#06b6d4',
+      });
+
+      spawnPhaseMinions(
+        state,
+        boss,
+        phaseTrigger.spawns,
+        Boolean(phaseTrigger.scatterAcrossMap)
+      );
+    }
+  }
+
+  // Track live tentacles and apply sever counter-damage when any dies
+  const nextTentacles: Array<{ unitId: string; x: number; y: number }> = [];
+  for (const tRef of kr.tentacles) {
+    const live = state.units.find((u) => u.id === tRef.unitId && u.hp > 0);
+    if (live) {
+      nextTentacles.push({ unitId: live.id, x: live.x, y: live.y });
+    } else if (boss.hp > 0) {
+      // Tentacle severed -> direct true damage to Kraken (bypasses Abyssal Shell!)
+      const severDmg = cfg.tentacleSeverDamage;
+      const prevHp = boss.hp;
+      boss.hp = Math.max(0, prevHp - severDmg);
+      boss.hitFlash = 0.22;
+      kr.severCount += 1;
+      const actualDmg = prevHp - boss.hp;
+      if (actualDmg > 0) {
+        const stats0 = state.players[0].stats;
+        stats0.totalDamageDealt += actualDmg;
+        if (boss.hp <= 0) stats0.unitsKilled += 1;
+      }
+      pushFx(state, {
+        type: 'kraken_sever',
+        fromX: tRef.x,
+        fromY: tRef.y,
+        x: boss.x,
+        y: boss.y,
+        team: 0,
+        value: severDmg,
+        radius: 56,
+      });
+    }
+  }
+  kr.tentacles = nextTentacles;
+  kr.shellActive = kr.tentacles.length >= 2;
+  pve.bossHp = boss.hp;
+
+  if (boss.hp <= 0) {
+    pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+    return;
+  }
+
+  const isPhase3 = pve.bossPhase >= 3;
+  const maxTentacles = pve.bossPhase >= 2 ? cfg.maxTentaclesP2 : cfg.maxTentaclesP1;
+  const liveAllies = state.units.filter(
+    (u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u)
+  );
+  const playerTower = state.towers[0];
+
+  // 1. Spawn Tentacles near player troops
+  kr.tentacleCooldown -= dt;
+  if (kr.tentacleCooldown <= 0 && kr.tentacles.length < maxTentacles) {
+    kr.tentacleCooldown = isPhase3
+      ? cfg.enragedTentacleIntervalSec
+      : cfg.tentacleIntervalSec;
+
+    let tx = Math.round(110 + nextHazardRandom(state) * (ARENA_WIDTH - 220));
+    let ty = Math.round(290 + nextHazardRandom(state) * 200);
+    if (liveAllies.length > 0) {
+      const picked =
+        liveAllies[Math.floor(nextHazardRandom(state) * liveAllies.length) % liveAllies.length]!;
+      tx = clampVal(picked.x + (nextHazardRandom(state) - 0.5) * 70, 76, ARENA_WIDTH - 76);
+      ty = clampVal(picked.y - 36 + (nextHazardRandom(state) - 0.5) * 45, 255, 575);
+    }
+    if (Math.hypot(tx - playerTower.x, ty - playerTower.y) < 118) {
+      ty = Math.min(ty, playerTower.y - 122);
+    }
+    const tentacleUnit = spawnPveUnit(
+      state,
+      'kraken_tentacle',
+      tx,
+      ty,
+      cfg.tentacleStatMult * (isPhase3 ? 1.12 : 1),
+      false
+    );
+    kr.tentacles.push({ unitId: tentacleUnit.id, x: tx, y: ty });
+  }
+  kr.shellActive = kr.tentacles.length >= 2;
+
+  // 2. Tentacle Whip band hazard
+  kr.whipCooldown -= dt;
+  if (kr.whipCooldown <= 0 && liveAllies.length > 0) {
+    kr.whipCooldown = isPhase3 ? cfg.whipIntervalSec * 0.78 : cfg.whipIntervalSec;
+    const picked =
+      liveAllies[Math.floor(nextHazardRandom(state) * liveAllies.length) % liveAllies.length]!;
+    const horizontal = nextHazardRandom(state) < 0.65;
+    const wx = horizontal
+      ? ARENA_WIDTH * 0.5
+      : clampVal(picked.x, 90, ARENA_WIDTH - 90);
+    const wy = horizontal
+      ? clampVal(picked.y, 240, 620)
+      : 420;
+    const whipDmg = Math.round(cfg.whipDamage * (isPhase3 ? 1.18 : 1));
+    state.hazards.push({
+      id: `haz_${state.nextEntityId++}`,
+      ruleId: `tentacle_whip_d${whipDmg}`,
+      kind: 'tentacle_whip',
+      shape: 'band',
+      phase: 'telegraph',
+      x: wx,
+      y: wy,
+      radius: 0,
+      width: horizontal ? 440 : 94,
+      height: horizontal ? 88 : 340,
+      remaining: 1.7,
+      duration: 1.7,
+      tickTimer: 0,
+      impactApplied: false,
+    });
+  }
+
+  // 3. Ink Cloud hazard
+  kr.inkCooldown -= dt;
+  if (kr.inkCooldown <= 0 && liveAllies.length > 0) {
+    kr.inkCooldown = isPhase3 ? cfg.inkIntervalSec * 0.8 : cfg.inkIntervalSec;
+    const rangedAllies = liveAllies.filter(
+      (u) => getCharacterDef(u.defId).stats.range >= 90
+    );
+    const pool = rangedAllies.length > 0 ? rangedAllies : liveAllies;
+    const picked = pool[Math.floor(nextHazardRandom(state) * pool.length) % pool.length]!;
+    state.hazards.push({
+      id: `haz_${state.nextEntityId++}`,
+      ruleId: `ink_cloud_d${cfg.inkDps}`,
+      kind: 'ink_cloud',
+      shape: 'circle',
+      phase: 'telegraph',
+      x: clampVal(picked.x, 75, ARENA_WIDTH - 75),
+      y: clampVal(picked.y, 210, 650),
+      radius: cfg.inkRadius,
+      width: cfg.inkRadius * 2,
+      height: cfg.inkRadius * 2,
+      remaining: 1.6,
+      duration: 1.6,
+      tickTimer: 0,
+      impactApplied: false,
+    });
+  }
+
+  // 4. Whirlpool (Phase 2 & 3)
+  if (pve.bossPhase >= 2) {
+    kr.whirlpoolCooldown -= dt;
+    if (kr.whirlpoolCooldown <= 0) {
+      kr.whirlpoolCooldown = isPhase3
+        ? cfg.whirlpoolIntervalSec * 0.78
+        : cfg.whirlpoolIntervalSec;
+      const wx = liveAllies.length > 0
+        ? clampVal(
+            liveAllies[Math.floor(nextHazardRandom(state) * liveAllies.length) % liveAllies.length]!.x,
+            110,
+            ARENA_WIDTH - 110
+          )
+        : ARENA_WIDTH * 0.5;
+      const wy = liveAllies.length > 0
+        ? clampVal(
+            liveAllies[Math.floor(nextHazardRandom(state) * liveAllies.length) % liveAllies.length]!.y,
+            280,
+            560
+          )
+        : 430;
+      state.hazards.push({
+        id: `haz_${state.nextEntityId++}`,
+        ruleId: `whirlpool_d${cfg.whirlpoolDps}`,
+        kind: 'whirlpool',
+        shape: 'circle',
+        phase: 'telegraph',
+        x: wx,
+        y: wy,
+        radius: 86,
+        width: 172,
+        height: 172,
+        remaining: 1.8,
+        duration: 1.8,
+        tickTimer: 0,
+        impactApplied: false,
+      });
+    }
+  }
+
+  // 5. Ranged Ink Bolt against air or backline units out of melee reach
+  kr.rangedCooldown -= dt;
+  if (kr.rangedCooldown <= 0 && liveAllies.length > 0) {
+    const bossDefStats = getCharacterDef(boss.defId).stats;
+    const rangedTargets = liveAllies.filter((u) => {
+      const uDef = getCharacterDef(u.defId);
+      const dist = Math.hypot(u.x - boss.x, u.y - boss.y) - uDef.stats.hitRadius - bossDefStats.hitRadius;
+      return uDef.targeting.layer === 'air' || (dist > bossDefStats.range + 6 && dist <= 340);
+    });
+    if (rangedTargets.length > 0) {
+      kr.rangedCooldown = isPhase3 ? 1.8 : 2.4;
+      rangedTargets.sort(
+        (a, b) =>
+          Math.hypot(a.x - boss.x, a.y - boss.y) -
+          Math.hypot(b.x - boss.x, b.y - boss.y)
+      );
+      const t = rangedTargets[0]!;
+      const ang = Math.atan2(t.y - boss.y, t.x - boss.x);
+      state.projectiles.push({
+        id: `p_${state.nextEntityId++}`,
+        team: 1,
+        sourceKind: 'unit',
+        sourceDefId: boss.defId,
+        style: 'kraken_ink_bolt',
+        x: boss.x + Math.cos(ang) * 38,
+        y: boss.y + Math.sin(ang) * 38,
+        targetX: t.x,
+        targetY: t.y,
+        targetId: t.id,
+        speed: 320,
+        damage: Math.round(bossDefStats.damage * (isPhase3 ? 0.85 : 0.72)),
+        splashRadius: 34,
+        targetFilter: 'all',
+        slowFactor: 0.75,
+        slowDuration: 1.2,
+      });
+    } else {
+      kr.rangedCooldown = 0.6;
+    }
+  }
+
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
+function stepLeviathanBossAi(
+  state: GameState,
+  dt: number,
+  boss: UnitState,
+  bossDef: PveBossDef
+): void {
+  const pve = state.pveState;
+  const lv = pve?.leviathan;
+  const cfg = bossDef.leviathan;
+  if (!pve || !lv || !cfg) return;
+
+  boss.attackCooldown = 999;
+  pve.bossHp = boss.hp;
+  pve.bossMaxHp = boss.maxHp;
+
+  const totalPhases = pve.bossTotalPhases ?? bossDef.phases.length + 1;
+  const hpRatio = boss.hp / Math.max(1, boss.maxHp);
+
+  for (let idx = 0; idx < bossDef.phases.length && idx < 2; idx++) {
+    const phaseTrigger = bossDef.phases[idx]!;
+    if (!pve.bossPhaseTriggered[idx] && hpRatio <= phaseTrigger.hpThresholdRatio) {
+      pve.bossPhaseTriggered[idx] = true;
+      pve.bossPhase = phaseTrigger.phase;
+      boss.bossPhase = phaseTrigger.phase;
+      pve.waveBannerTitle = phaseTrigger.bannerTitle;
+      pve.waveBannerTimer = 2.8;
+
+      const shieldAmt =
+        phaseTrigger.phase === 2 ? cfg.phase2ShieldHp : cfg.phase3ShieldHp;
+      boss.shieldHp = shieldAmt;
+      boss.maxShieldHp = shieldAmt;
+      boss.shieldTimer = 20;
+
+      // Trigger a dramatic tidal wave across the center
+      state.hazards.push({
+        id: `haz_${state.nextEntityId++}`,
+        ruleId: `tidal_wave_d${phaseTrigger.phase === 3 ? 95 : 70}`,
+        kind: 'tidal_wave',
+        shape: 'band',
+        phase: 'telegraph',
+        x: ARENA_WIDTH * 0.5,
+        y: 420,
+        radius: 0,
+        width: 500,
+        height: 175,
+        remaining: 1.85,
+        duration: 1.85,
+        tickTimer: 0,
+        impactApplied: false,
+      });
+
+      pushFx(state, {
+        type: 'boss_roar',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: 150,
+        color: phaseTrigger.phase >= totalPhases ? '#ef4444' : '#22d3ee',
+      });
+
+      spawnPhaseMinions(
+        state,
+        boss,
+        phaseTrigger.spawns,
+        Boolean(phaseTrigger.scatterAcrossMap)
+      );
+    }
+  }
+
+  lv.shieldActive = boss.shieldHp > 0;
+  lv.enraged = pve.bossPhase >= 3;
+
+  const updateSpine = () => {
+    if (lv.spine.length === 0) {
+      for (let i = 0; i < 16; i++) {
+        lv.spine.push({ x: lv.headX - i * 18, y: lv.headY, angle: lv.headAngle });
+      }
+      return;
+    }
+    lv.spine[0] = { x: lv.headX, y: lv.headY, angle: lv.headAngle };
+    const spacing = 18;
+    for (let i = 1; i < lv.spine.length; i++) {
+      const prev = lv.spine[i - 1]!;
+      const cur = lv.spine[i]!;
+      const sdx = prev.x - cur.x;
+      const sdy = prev.y - cur.y;
+      const sdist = Math.hypot(sdx, sdy);
+      if (sdist > 0.001) {
+        const ang = Math.atan2(sdy, sdx);
+        cur.x = prev.x - Math.cos(ang) * spacing;
+        cur.y = prev.y - Math.sin(ang) * spacing;
+        cur.angle = ang;
+      }
+    }
+  };
+
+  const liveAllies = state.units.filter(
+    (u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u)
+  );
+
+  // Periodic Abyss Geyser storm across all phases
+  lv.geyserCooldown -= dt;
+  if (lv.geyserCooldown <= 0 && liveAllies.length > 0) {
+    lv.geyserCooldown = lv.enraged
+      ? cfg.enragedGeyserIntervalSec
+      : cfg.geyserIntervalSec;
+    const gCount =
+      pve.bossPhase >= 3
+        ? cfg.geyserCountP3
+        : pve.bossPhase === 2
+          ? cfg.geyserCountP2
+          : cfg.geyserCountP1;
+    for (let g = 0; g < gCount; g++) {
+      let gx: number;
+      let gy: number;
+      if (g < liveAllies.length) {
+        const picked =
+          liveAllies[Math.floor(nextHazardRandom(state) * liveAllies.length) % liveAllies.length]!;
+        gx = clampVal(picked.x + (nextHazardRandom(state) - 0.5) * 80, 62, ARENA_WIDTH - 62);
+        gy = clampVal(picked.y + (nextHazardRandom(state) - 0.5) * 65, 160, 660);
+      } else {
+        gx = Math.round(70 + nextHazardRandom(state) * (ARENA_WIDTH - 140));
+        gy = Math.round(200 + nextHazardRandom(state) * 420);
+      }
+      const gDmg = Math.round(cfg.geyserDamage * (lv.enraged ? 1.15 : 1));
+      state.hazards.push({
+        id: `haz_${state.nextEntityId++}`,
+        ruleId: `abyss_geyser_d${gDmg}`,
+        kind: 'abyss_geyser',
+        shape: 'circle',
+        phase: 'telegraph',
+        x: gx,
+        y: gy,
+        radius: cfg.geyserRadius,
+        width: cfg.geyserRadius * 2,
+        height: cfg.geyserRadius * 2,
+        remaining: 1.65,
+        duration: 1.65,
+        tickTimer: 0,
+        impactApplied: false,
+      });
+    }
+  }
+
+  lv.phaseElapsed += dt;
+
+  if (lv.phase === 'patrolling') {
+    boss.wormSubmerged = false;
+    const speed = lv.enraged ? cfg.enragedPatrolSpeed : cfg.patrolSpeed;
+    lv.patrolPhase += dt * (speed / 95);
+    const midX = (cfg.patrolMinX + cfg.patrolMaxX) * 0.5;
+    const ampX = (cfg.patrolMaxX - cfg.patrolMinX) * 0.5;
+    const nextX = midX + Math.sin(lv.patrolPhase) * ampX;
+    const nextY = cfg.patrolY + Math.sin(lv.patrolPhase * 2) * 28;
+    const dx = nextX - lv.headX;
+    const dy = nextY - lv.headY;
+    if (Math.hypot(dx, dy) > 0.1) {
+      lv.headAngle = Math.atan2(dy, dx);
+    }
+    lv.headX = nextX;
+    lv.headY = nextY;
+    boss.x = lv.headX;
+    boss.y = lv.headY;
+    boss.facingLeft = dx < 0;
+    updateSpine();
+
+    // Hydro-Plasma Breath attack while gliding
+    lv.breathCooldown -= dt;
+    if (lv.breathCooldown <= 0 && liveAllies.length > 0) {
+      lv.breathCooldown = lv.enraged
+        ? cfg.enragedBreathIntervalSec
+        : cfg.breathIntervalSec;
+      const inRange = liveAllies
+        .map((u) => ({
+          u,
+          d: Math.hypot(u.x - boss.x, u.y - boss.y),
+        }))
+        .filter((entry) => entry.d <= 360)
+        .sort((a, b) => a.d - b.d);
+      if (inRange.length > 0) {
+        const target = inRange[0]!.u;
+        const ang = Math.atan2(target.y - boss.y, target.x - boss.x);
+        state.projectiles.push({
+          id: `p_${state.nextEntityId++}`,
+          team: 1,
+          sourceKind: 'unit',
+          sourceDefId: boss.defId,
+          style: 'leviathan_plasma',
+          x: boss.x + Math.cos(ang) * 34,
+          y: boss.y + Math.sin(ang) * 34,
+          targetX: target.x,
+          targetY: target.y,
+          targetId: target.id,
+          speed: 340,
+          damage: Math.round(cfg.breathDamage * (lv.enraged ? 1.15 : 1)),
+          splashRadius: cfg.breathSplashRadius,
+          targetFilter: 'all',
+          slowFactor: 0.78,
+          slowDuration: 1.0,
+        });
+      }
+    }
+
+    // Check Dive Surge trigger
+    lv.diveCooldown -= dt;
+    if (lv.diveCooldown <= 0) {
+      const lanes = [115, 270, 425];
+      let bestLane = lanes[1]!;
+      let bestScore = -1;
+      for (const lx of lanes) {
+        let count = 0;
+        for (const u of liveAllies) {
+          if (Math.abs(u.x - lx) <= cfg.diveLaneWidth * 0.65) {
+            count += 1;
+          }
+        }
+        if (count > bestScore) {
+          bestScore = count;
+          bestLane = lx;
+        }
+      }
+      if (bestScore <= 0 && liveAllies.length > 0) {
+        bestLane = clampVal(liveAllies[0]!.x, 95, ARENA_WIDTH - 95);
+      }
+
+      lv.phase = 'diving_telegraph';
+      lv.phaseElapsed = 0;
+      lv.phaseDuration = cfg.diveTelegraphSec;
+      lv.surgeLaneX = bestLane;
+      lv.surgeWidth = cfg.diveLaneWidth;
+      lv.surgeProgress = 0;
+      lv.surgeDamageApplied = false;
+      boss.wormSubmerged = true;
+      pushFx(state, {
+        type: 'leviathan_dive',
+        x: lv.headX,
+        y: lv.headY,
+        team: 1,
+        radius: 68,
+      });
+    }
+  } else if (lv.phase === 'diving_telegraph') {
+    boss.wormSubmerged = true;
+    // Slide head underwater toward start of surge lane
+    lv.headX += (lv.surgeLaneX - lv.headX) * Math.min(1, dt * 4.5);
+    lv.headY += (120 - lv.headY) * Math.min(1, dt * 4.5);
+    lv.headAngle = Math.PI / 2;
+    boss.x = lv.headX;
+    boss.y = lv.headY;
+    updateSpine();
+
+    if (lv.phaseElapsed >= lv.phaseDuration) {
+      lv.phase = 'surging';
+      lv.phaseElapsed = 0;
+      lv.phaseDuration = cfg.diveSurgeSec;
+      lv.surgeProgress = 0;
+      lv.surgeDamageApplied = false;
+      pushFx(state, {
+        type: 'leviathan_surge',
+        x: lv.surgeLaneX,
+        y: 360,
+        team: 1,
+        radius: lv.surgeWidth * 0.65,
+      });
+    }
+  } else if (lv.phase === 'surging') {
+    boss.wormSubmerged = true;
+    const prog = Math.min(1, lv.phaseElapsed / Math.max(0.1, lv.phaseDuration));
+    lv.surgeProgress = prog;
+    lv.headX = lv.surgeLaneX;
+    lv.headY = 120 + prog * 530;
+    lv.headAngle = Math.PI / 2;
+    boss.x = lv.headX;
+    boss.y = lv.headY;
+    updateSpine();
+
+    if (!lv.surgeDamageApplied && prog >= 0.42) {
+      lv.surgeDamageApplied = true;
+      const halfW = lv.surgeWidth * 0.5;
+      const dmg = Math.round(cfg.diveDamage * (lv.enraged ? 1.18 : 1));
+      for (const u of state.units) {
+        if (u.team !== 0 || u.hp <= 0 || isUnitFadingOut(u)) continue;
+        const uHitR = getCharacterDef(u.defId).stats.hitRadius;
+        if (Math.abs(u.x - lv.surgeLaneX) <= halfW + uHitR && u.y >= 110 && u.y <= 670) {
+          dealDamageToUnit(state, 1, u, dmg, boss.defId);
+          if (u.hp > 0 && !isStaticUnit(u.defId)) {
+            u.knockbackVx = u.x < lv.surgeLaneX ? -45 : 45;
+            u.knockbackVy = cfg.diveKnockbackY;
+            u.knockbackTimer = Math.max(u.knockbackTimer, 0.36);
+          }
+        }
+      }
+    }
+
+    if (lv.phaseElapsed >= lv.phaseDuration) {
+      lv.phase = 'resurfacing';
+      lv.phaseElapsed = 0;
+      lv.phaseDuration = 0.85;
+    }
+  } else if (lv.phase === 'resurfacing') {
+    const t = Math.min(1, lv.phaseElapsed / Math.max(0.1, lv.phaseDuration));
+    lv.headX = lv.surgeLaneX;
+    lv.headY = 650 - t * (650 - cfg.patrolY);
+    lv.headAngle = -Math.PI / 2;
+    boss.x = lv.headX;
+    boss.y = lv.headY;
+    updateSpine();
+
+    if (t >= 0.55) {
+      boss.wormSubmerged = false;
+    }
+    if (lv.phaseElapsed >= lv.phaseDuration) {
+      boss.wormSubmerged = false;
+      lv.phase = 'patrolling';
+      lv.phaseElapsed = 0;
+      lv.phaseDuration = 999;
+      lv.diveCooldown = lv.enraged
+        ? cfg.enragedDiveCooldownSec
+        : cfg.diveCooldownSec;
+      lv.headAngle = 0;
+    }
+  }
+
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
 export function stepBossAi(state: GameState, dt: number): void {
   const pve = state.pveState;
   if (!pve || pve.kind !== 'boss_raid') return;
@@ -515,6 +1109,14 @@ export function stepBossAi(state: GameState, dt: number): void {
 
   if (bossDef.bossBehavior === 'sandworm' && pve.sandworm) {
     stepSandwormBossAi(state, dt, boss, bossDef);
+    return;
+  }
+  if (bossDef.bossBehavior === 'kraken' && pve.kraken) {
+    stepKrakenBossAi(state, dt, boss, bossDef);
+    return;
+  }
+  if (bossDef.bossBehavior === 'leviathan' && pve.leviathan) {
+    stepLeviathanBossAi(state, dt, boss, bossDef);
     return;
   }
 

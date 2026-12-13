@@ -1244,6 +1244,48 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'kraken_sever') {
+      const r = ev.radius ?? 56;
+      const sx = ev.fromX ?? ev.x;
+      const sy = ev.fromY ?? ev.y;
+      this.spawnShockwave(sx, sy, r * 1.1, 0xfb7185, 0.38);
+      this.spawnShapedParticles(sx, sy, 10, 'slash_shard', 0xfb7185, 0x22d3ee, [70, 180], 5.6, 0.38);
+      this.spawnDefensiveBeam(sx, sy, ev.x, ev.y, 0x22d3ee, 0xfef08a);
+      this.spawnShockwave(ev.x, ev.y, r * 1.4, 0x22d3ee, 0.42);
+      this.spawnComicImpactLines(ev.x, ev.y, 68, 0x22d3ee);
+      if (ev.value) {
+        this.spawnDamageNumber(ev.x, ev.y - 24, ev.value, false, false, true);
+      }
+      this.shakeIntensity = Math.max(this.shakeIntensity, 8.0);
+      this.triggerZoomPunch(0.022);
+      this.triggerHitstop(0.04);
+      audioEngine.playKrakenSever(ev.x);
+      return;
+    }
+
+    if (ev.type === 'leviathan_dive') {
+      const r = ev.radius ?? 68;
+      this.spawnShockwave(ev.x, ev.y, r * 1.2, 0x22d3ee, 0.42);
+      this.spawnShapedParticles(ev.x, ev.y, 12, 'frost_crystal', 0x67e8f9, 0x0284c7, [70, 175], 5.4, 0.4);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+      audioEngine.playLeviathanDive(ev.x);
+      return;
+    }
+
+    if (ev.type === 'leviathan_surge') {
+      const r = ev.radius ?? 72;
+      this.spawnShockwave(ev.x, ev.y, r * 1.5, 0x22d3ee, 0.46);
+      this.spawnShockwave(ev.x, ev.y, r * 0.95, 0xfef08a, 0.34);
+      this.spawnShapedParticles(ev.x, ev.y, 18, 'frost_crystal', 0xe0f2fe, 0x0ea5e9, [95, 240], 6.0, 0.46);
+      this.spawnComicImpactLines(ev.x, ev.y, 82, 0x67e8f9);
+      this.addDirectionalKick(0, 1, 9.0);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 11.0);
+      this.triggerZoomPunch(0.028);
+      this.triggerHitstop(0.05);
+      audioEngine.playLeviathanSurge(ev.x);
+      return;
+    }
+
     if (ev.type === 'eeve_blessing') {
       const r = ev.radius ?? 44;
       this.spawnShockwave(ev.x, ev.y, r, 0x38bdf8, 0.42);
@@ -1410,12 +1452,48 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 16, 'frost_crystal', 0x67e8f9, 0x0284c7, [70, 180], 5.2, 0.44);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4.8);
         this.addDirectionalKick(0, 1, 5.5);
+      } else if (kind === 'whirlpool') {
+        this.spawnShockwave(ev.x, ev.y, r, 0x22d3ee, 0.46);
+        this.spawnShapedParticles(ev.x, ev.y, 14, 'frost_crystal', 0x67e8f9, 0x0e7490, [55, 145], 5.0, 0.42);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.6);
+      } else if (kind === 'abyss_geyser') {
+        this.spawnShockwave(ev.x, ev.y, r * 1.25, 0x22d3ee, 0.42);
+        this.spawnShockwave(ev.x, ev.y, r * 0.8, 0xe0f2fe, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y, 14, 'frost_crystal', 0xe0f2fe, 0x0284c7, [80, 210], 5.8, 0.42);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.min(62, r * 0.9), 0x67e8f9);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 7.2);
+        this.addDirectionalKick(0, -1, 5.5);
+        this.triggerZoomPunch(0.018);
+      } else if (kind === 'ink_cloud') {
+        this.spawnShockwave(ev.x, ev.y, r, 0xa855f7, 0.44);
+        this.spawnShapedParticles(ev.x, ev.y, 14, 'shadow_wisp', 0x7e22ce, 0x0f172a, [55, 145], 5.4, 0.44);
+        this.spawnDecal(ev.x, ev.y, 'venom', Math.min(64, r * 0.72), ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.4);
+      } else if (kind === 'tentacle_whip') {
+        this.spawnShockwave(ev.x, ev.y, r * 0.85, 0xfb7185, 0.4);
+        this.spawnShapedParticles(ev.x, ev.y, 16, 'slash_shard', 0xfb7185, 0x22d3ee, [85, 215], 5.8, 0.4);
+        this.spawnComicImpactLines(ev.x, ev.y, 64, 0xfb7185);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 8.2);
+        this.addDirectionalKick(0, 1, 6.0);
+        this.triggerZoomPunch(0.02);
+        this.triggerHitstop(0.03);
       }
       return;
     }
 
     if (ev.type === 'flame_geyser') {
       const r = ev.radius ?? 68;
+      if (ev.sourceDefId === 'electric_jellyfish') {
+        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0x38bdf8, 0.4);
+        this.spawnShockwave(ev.x, ev.y, r * 0.78, 0xa855f7, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y, 14, 'lightning_arc', 0x67e8f9, 0xa855f7, [70, 185], 5.4, 0.36);
+        this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0xfef08a, 0x38bdf8, [55, 145], 4.8, 0.32);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.min(60, r * 0.85), 0x38bdf8);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+        this.triggerZoomPunch(0.015);
+        audioEngine.playImpact(ev.x, 'lightning_spear', { heavy: true });
+        return;
+      }
       if (ev.sourceDefId === 'magma_golem') {
         this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xef4444, 0.42);
         this.spawnShockwave(ev.x, ev.y, r * 0.78, 0xfacc15, 0.32);
@@ -2115,6 +2193,54 @@ export class VfxLayer {
             .stroke({ color: INK, width: 1.5 });
           this.projectilesGfx.circle(proj.x, proj.y, 2.5).fill({ color: 0x7dd3fc });
         }
+      } else if (proj.style === 'siren_song') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x2dd4bf, width: 5, alpha: 0.6 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 8)
+          .fill({ color: 0x2dd4bf, alpha: 0.32 })
+          .stroke({ color: 0xf472b6, width: 2 });
+        this.projectilesGfx.circle(proj.x, proj.y, 3.6).fill({ color: 0xecfeff });
+      } else if (proj.style === 'jelly_zap') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xa855f7, width: 5, alpha: 0.65 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 6)
+          .fill({ color: 0x38bdf8 })
+          .stroke({ color: INK, width: 1.5 });
+        this.projectilesGfx.circle(proj.x, proj.y, 2.5).fill({ color: 0xfef08a });
+      } else if (proj.style === 'harpoon_bolt') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 22, proj.y - dy * 22)
+          .lineTo(proj.x + dx * 6, proj.y + dy * 6)
+          .stroke({ color: INK, width: 5 })
+          .moveTo(proj.x - dx * 22, proj.y - dy * 22)
+          .lineTo(proj.x + dx * 6, proj.y + dy * 6)
+          .stroke({ color: 0x10b981, width: 2.8 });
+        this.projectilesGfx.circle(proj.x + dx * 6, proj.y + dy * 6, 3.2).fill({ color: 0x86efac });
+      } else if (proj.style === 'kraken_ink_bolt') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x7e22ce, width: 8, alpha: 0.65 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 8.5)
+          .fill({ color: 0x1e1b4b })
+          .stroke({ color: 0x22d3ee, width: 2.2 });
+      } else if (proj.style === 'leviathan_plasma') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 24, proj.y - dy * 24)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x0ea5e9, width: 10, alpha: 0.55 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 10)
+          .fill({ color: 0x22d3ee })
+          .stroke({ color: INK, width: 2 });
+        this.projectilesGfx.circle(proj.x, proj.y, 4.5).fill({ color: 0xfef9c3 });
       } else {
         this.projectilesGfx
           .moveTo(proj.x - dx * 15, proj.y - dy * 15)

@@ -8,7 +8,9 @@ export type ArenaId =
   | 'crystal_cavern'
   | 'desert_ruins'
   | 'shailud_dunes'
-  | 'abyss_archipelago';
+  | 'abyss_archipelago'
+  | 'kraken_maelstrom'
+  | 'leviathan_trench';
 
 export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'none';
 
@@ -23,7 +25,11 @@ export type ArenaHazardKind =
   | 'rock_rain'
   | 'sandstorm'
   | 'cannon_barrage'
-  | 'tidal_wave';
+  | 'tidal_wave'
+  | 'whirlpool'
+  | 'abyss_geyser'
+  | 'ink_cloud'
+  | 'tentacle_whip';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 
@@ -61,6 +67,7 @@ export interface ArenaHazardRule {
   affectsTowers?: boolean;
   affectsTeam?: 0 | 1 | 'all';
   knockbackY?: number;
+  pullSpeed?: number;
 }
 
 export interface ArenaHazardState {

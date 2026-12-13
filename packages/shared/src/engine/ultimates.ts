@@ -297,6 +297,9 @@ export function activateUltimate(
         !isStaticUnit(otherDef) &&
         other.defId !== 'shailud' &&
         other.defId !== 'shailud_segment' &&
+        other.defId !== 'kraken' &&
+        other.defId !== 'kraken_tentacle' &&
+        other.defId !== 'leviathan' &&
         dist <= tauntRadius + otherDef.stats.hitRadius
       ) {
         other.tauntTargetId = u.id;

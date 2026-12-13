@@ -105,6 +105,33 @@ export class StateInterpolator {
       };
     }
 
+    const prevLv = this.prevState.pveState?.leviathan;
+    const currLv = this.currState.pveState?.leviathan;
+    if (pveState && prevLv && currLv && prevLv.phase === currLv.phase) {
+      pveState = {
+        ...pveState,
+        leviathan: {
+          ...currLv,
+          headX: prevLv.headX + (currLv.headX - prevLv.headX) * alpha,
+          headY: prevLv.headY + (currLv.headY - prevLv.headY) * alpha,
+          headAngle: lerpAngle(prevLv.headAngle, currLv.headAngle, alpha),
+          phaseElapsed:
+            prevLv.phaseElapsed + (currLv.phaseElapsed - prevLv.phaseElapsed) * alpha,
+          surgeProgress:
+            prevLv.surgeProgress + (currLv.surgeProgress - prevLv.surgeProgress) * alpha,
+          spine: currLv.spine.map((pt, idx) => {
+            const pPt = prevLv.spine[idx];
+            if (!pPt) return pt;
+            return {
+              x: pPt.x + (pt.x - pPt.x) * alpha,
+              y: pPt.y + (pt.y - pPt.y) * alpha,
+              angle: lerpAngle(pPt.angle, pt.angle, alpha),
+            };
+          }),
+        },
+      };
+    }
+
     return {
       ...this.currState,
       pveState,

@@ -385,7 +385,11 @@ export function PveTabView({
                             {isBoss
                               ? stage.boss?.bossBehavior === 'sandworm'
                                 ? `Grand Boss · Arène libre (${formatStageDuration(stage.timeLimitSec)})`
-                                : 'Raid Boss multi-phases'
+                                : stage.boss?.bossBehavior === 'kraken'
+                                  ? `Grand Boss · Kraken (${formatStageDuration(stage.timeLimitSec)})`
+                                  : stage.boss?.bossBehavior === 'leviathan'
+                                    ? `Boss Final · Léviathan (${formatStageDuration(stage.timeLimitSec)})`
+                                    : 'Raid Boss multi-phases'
                               : isDoubleRelic
                                 ? `Double Relique (${formatStageDuration(stage.timeLimitSec)})`
                                 : isAssault
@@ -604,7 +608,9 @@ export function PveTabView({
                       : selectedStage.kind === 'boss_raid'
                         ? 'Affronter le Boss'
                         : selectedStage.kind === 'double_relic'
-                          ? 'Briser les Obélisques'
+                          ? selectedStage.doubleRelic?.relicDefId === 'abyss_lighthouse'
+                            ? 'Briser les Phares'
+                            : 'Briser les Obélisques'
                           : selectedStage.kind === 'base_assault'
                             ? 'Lancer le Siège'
                             : selectedStage.kind === 'survival'

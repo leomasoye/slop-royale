@@ -2358,6 +2358,54 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'whirlpool': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 540,
+          freqEnd: 920,
+          q: 1.5,
+          duration: 0.32,
+          gain: 0.08,
+          pan,
+        });
+        break;
+      }
+      case 'abyss_geyser': {
+        this.playThump({
+          freqStart: jitter(105, 0.06),
+          freqEnd: 48,
+          duration: 0.24,
+          gain: 0.11,
+          pan,
+        });
+        break;
+      }
+      case 'ink_cloud': {
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: 480,
+          freqEnd: 180,
+          duration: 0.28,
+          gain: 0.08,
+          pan,
+        });
+        break;
+      }
+      case 'tentacle_whip': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 320,
+          freqEnd: 1100,
+          q: 1.4,
+          duration: 0.26,
+          gain: 0.1,
+          pan,
+        });
+        break;
+      }
     }
   }
 
@@ -2541,6 +2589,75 @@ class SlopAudioEngine {
           pan,
         });
         this.vibrate(16);
+        break;
+      }
+      case 'whirlpool': {
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 880,
+          freqEnd: 260,
+          q: 1.3,
+          duration: 0.42,
+          gain: 0.14,
+          pan,
+        });
+        this.vibrate(12);
+        break;
+      }
+      case 'abyss_geyser': {
+        this.playThump({
+          freqStart: jitter(140, 0.06),
+          freqEnd: 38,
+          duration: 0.26,
+          gain: 0.2,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: 1850,
+          freqEnd: 420,
+          q: 1.2,
+          duration: 0.32,
+          gain: 0.15,
+          pan,
+        });
+        this.vibrate(18);
+        break;
+      }
+      case 'ink_cloud': {
+        this.playNoiseBurst({
+          noise: 'brown',
+          filterType: 'lowpass',
+          freqStart: 720,
+          freqEnd: 140,
+          duration: 0.34,
+          gain: 0.14,
+          pan,
+        });
+        this.vibrate(10);
+        break;
+      }
+      case 'tentacle_whip': {
+        this.playThump({
+          freqStart: jitter(130, 0.06),
+          freqEnd: 34,
+          duration: 0.3,
+          gain: 0.22,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: 2200,
+          freqEnd: 480,
+          q: 1.6,
+          duration: 0.18,
+          gain: 0.16,
+          pan,
+        });
+        this.vibrate(22);
         break;
       }
     }
@@ -2744,6 +2861,87 @@ class SlopAudioEngine {
       gain: 0.07,
     });
     this.vibrate(10);
+  }
+
+  playKrakenSever(x: number): void {
+    if (!this.canPlay('kraken_sever', 260)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.42, 0.25, 0.45);
+    this.playThump({
+      busKind: 'hero',
+      freqStart: jitter(155, 0.06),
+      freqEnd: 36,
+      duration: 0.34,
+      gain: 0.24,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: 2600,
+      freqEnd: 520,
+      q: 1.5,
+      duration: 0.22,
+      gain: 0.16,
+      pan,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(520, 0.06),
+      ratios: [1, 1.42, 2.1],
+      duration: 0.28,
+      gain: 0.08,
+      pan,
+    });
+    this.vibrate(24);
+  }
+
+  playLeviathanDive(x: number): void {
+    if (!this.canPlay('leviathan_dive', 350)) return;
+    const pan = this.panFromArenaX(x);
+    this.playThump({
+      freqStart: jitter(110, 0.06),
+      freqEnd: 32,
+      duration: 0.4,
+      gain: 0.18,
+      pan,
+    });
+    this.playNoiseBurst({
+      noise: 'brown',
+      filterType: 'lowpass',
+      freqStart: 920,
+      freqEnd: 140,
+      duration: 0.42,
+      gain: 0.16,
+      pan,
+    });
+    this.vibrate(14);
+  }
+
+  playLeviathanSurge(x: number): void {
+    if (!this.canPlay('leviathan_surge', 350)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.35, 0.3, 0.55);
+    this.playThump({
+      busKind: 'hero',
+      freqStart: jitter(135, 0.06),
+      freqEnd: 28,
+      duration: 0.44,
+      gain: 0.28,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'pink',
+      filterType: 'lowpass',
+      freqStart: 1650,
+      freqEnd: 160,
+      duration: 0.48,
+      gain: 0.22,
+      pan,
+    });
+    this.vibrate(28);
   }
 }
 

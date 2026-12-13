@@ -342,6 +342,11 @@ export default function App() {
         : hudState.myHp <= 0 || hudState.enemyHp <= 0;
 
   const sandwormEnraged = Boolean(hudState.pveState?.sandworm?.enraged);
+  const krakenEnraged = Boolean(
+    hudState.pveState?.kraken && (hudState.pveState?.bossPhase ?? 1) >= 3
+  );
+  const leviathanEnraged = Boolean(hudState.pveState?.leviathan?.enraged);
+  const bossEnraged = sandwormEnraged || krakenEnraged || leviathanEnraged;
 
   useEffect(() => {
     const active = screen === 'arena' && hudState.status === 'playing';
@@ -352,7 +357,7 @@ export default function App() {
     const intensity: 0 | 1 | 2 =
       hudState.isOvertime || hudState.cashMultiplier === 3
         ? 2
-        : hudState.cashMultiplier === 2 || lowTower || sandwormEnraged
+        : hudState.cashMultiplier === 2 || lowTower || bossEnraged
           ? 1
           : 0;
     audioEngine.setMatchAmbience(active, intensity);
@@ -363,7 +368,7 @@ export default function App() {
     screen,
     mode,
     arenaHasNoTowers,
-    sandwormEnraged,
+    bossEnraged,
     hudState.status,
     hudState.isOvertime,
     hudState.cashMultiplier,

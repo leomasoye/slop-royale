@@ -209,31 +209,63 @@ export function toDisplayState(
       y: ARENA_HEIGHT - fx.y,
       ...(fx.fromY !== undefined ? { fromY: ARENA_HEIGHT - fx.fromY } : {}),
     })),
-    ...(canonical.pveState?.sandworm
+    ...(canonical.pveState &&
+    (canonical.pveState.sandworm ||
+      canonical.pveState.kraken ||
+      canonical.pveState.leviathan)
       ? {
           pveState: {
             ...canonical.pveState,
-            sandworm: {
-              ...canonical.pveState.sandworm,
-              headY: ARENA_HEIGHT - canonical.pveState.sandworm.headY,
-              headAngle: -canonical.pveState.sandworm.headAngle,
-              strikeY: ARENA_HEIGHT - canonical.pveState.sandworm.strikeY,
-              waypointY: ARENA_HEIGHT - canonical.pveState.sandworm.waypointY,
-              spine: canonical.pveState.sandworm.spine.map((pt) => ({
-                ...pt,
-                y: ARENA_HEIGHT - pt.y,
-                angle: -pt.angle,
-              })),
-              trails: canonical.pveState.sandworm.trails.map((tr) => ({
-                ...tr,
-                y: ARENA_HEIGHT - tr.y,
-              })),
-              exposedSegments: canonical.pveState.sandworm.exposedSegments.map((seg) => ({
-                ...seg,
-                y: ARENA_HEIGHT - seg.y,
-                angle: -seg.angle,
-              })),
-            },
+            ...(canonical.pveState.sandworm
+              ? {
+                  sandworm: {
+                    ...canonical.pveState.sandworm,
+                    headY: ARENA_HEIGHT - canonical.pveState.sandworm.headY,
+                    headAngle: -canonical.pveState.sandworm.headAngle,
+                    strikeY: ARENA_HEIGHT - canonical.pveState.sandworm.strikeY,
+                    waypointY: ARENA_HEIGHT - canonical.pveState.sandworm.waypointY,
+                    spine: canonical.pveState.sandworm.spine.map((pt) => ({
+                      ...pt,
+                      y: ARENA_HEIGHT - pt.y,
+                      angle: -pt.angle,
+                    })),
+                    trails: canonical.pveState.sandworm.trails.map((tr) => ({
+                      ...tr,
+                      y: ARENA_HEIGHT - tr.y,
+                    })),
+                    exposedSegments: canonical.pveState.sandworm.exposedSegments.map((seg) => ({
+                      ...seg,
+                      y: ARENA_HEIGHT - seg.y,
+                      angle: -seg.angle,
+                    })),
+                  },
+                }
+              : {}),
+            ...(canonical.pveState.kraken
+              ? {
+                  kraken: {
+                    ...canonical.pveState.kraken,
+                    tentacles: canonical.pveState.kraken.tentacles.map((t) => ({
+                      ...t,
+                      y: ARENA_HEIGHT - t.y,
+                    })),
+                  },
+                }
+              : {}),
+            ...(canonical.pveState.leviathan
+              ? {
+                  leviathan: {
+                    ...canonical.pveState.leviathan,
+                    headY: ARENA_HEIGHT - canonical.pveState.leviathan.headY,
+                    headAngle: -canonical.pveState.leviathan.headAngle,
+                    spine: canonical.pveState.leviathan.spine.map((pt) => ({
+                      ...pt,
+                      y: ARENA_HEIGHT - pt.y,
+                      angle: -pt.angle,
+                    })),
+                  },
+                }
+              : {}),
           },
         }
       : {}),

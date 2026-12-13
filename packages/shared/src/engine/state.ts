@@ -501,6 +501,51 @@ export function createInitialGameState(
         slitherPhase: 0,
         biteApplied: false,
       };
+    } else if (pveStage.boss.bossBehavior === 'kraken' && pveStage.boss.kraken) {
+      const kCfg = pveStage.boss.kraken;
+      bossUnit.y = 178;
+      initialState.pveState.kraken = {
+        shellActive: false,
+        tentacles: [],
+        tentacleCooldown: 2.2,
+        inkCooldown: kCfg.inkIntervalSec * 0.5,
+        whipCooldown: kCfg.whipIntervalSec * 0.55,
+        whirlpoolCooldown: kCfg.whirlpoolIntervalSec * 0.6,
+        rangedCooldown: 1.5,
+        severCount: 0,
+      };
+    } else if (pveStage.boss.bossBehavior === 'leviathan' && pveStage.boss.leviathan) {
+      const lCfg = pveStage.boss.leviathan;
+      bossUnit.x = startX;
+      bossUnit.y = lCfg.patrolY;
+      bossUnit.attackCooldown = 999;
+      const spine: Array<{ x: number; y: number; angle: number }> = [];
+      for (let i = 0; i < 16; i++) {
+        spine.push({
+          x: startX - i * 18,
+          y: lCfg.patrolY - Math.sin(i * 0.35) * 14,
+          angle: 0,
+        });
+      }
+      initialState.pveState.leviathan = {
+        phase: 'patrolling',
+        phaseElapsed: 0,
+        phaseDuration: 999,
+        headX: startX,
+        headY: lCfg.patrolY,
+        headAngle: 0,
+        patrolPhase: 0,
+        diveCooldown: lCfg.diveCooldownSec * 0.65,
+        geyserCooldown: lCfg.geyserIntervalSec * 0.45,
+        breathCooldown: 1.4,
+        surgeLaneX: ARENA_WIDTH * 0.5,
+        surgeWidth: lCfg.diveLaneWidth,
+        surgeProgress: 0,
+        surgeDamageApplied: false,
+        spine,
+        shieldActive: false,
+        enraged: false,
+      };
     } else {
       bossUnit.bossSlamCooldown = pveStage.boss.baseSlamIntervalSec * 0.65;
       if (pveStage.boss.rangedAttackKind === 'boss_ballista') {

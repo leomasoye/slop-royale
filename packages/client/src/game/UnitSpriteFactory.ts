@@ -850,7 +850,12 @@ export class UnitSpriteFactory {
     dt = 0.016,
     isFrozen = false
   ): void {
-    if (unit.defId === 'shailud' || unit.defId === 'shailud_segment') {
+    if (
+      unit.defId === 'shailud' ||
+      unit.defId === 'shailud_segment' ||
+      unit.defId === 'kraken' ||
+      unit.defId === 'leviathan'
+    ) {
       handle.container.visible = false;
       return;
     }

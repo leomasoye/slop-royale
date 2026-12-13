@@ -24,6 +24,8 @@ import {
   type GameState,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
+import { KrakenRenderer } from './KrakenRenderer';
+import { LeviathanRenderer } from './LeviathanRenderer';
 import { SandwormRenderer } from './SandwormRenderer';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
 import { VfxLayer } from './VfxLayer';
@@ -197,6 +199,8 @@ export class ArenaRenderer {
   private timeStopOverlay = new PIXI.Graphics();
   private skyFlashOverlay = new PIXI.Graphics();
   private sandwormRenderer = new SandwormRenderer();
+  private krakenRenderer = new KrakenRenderer();
+  private leviathanRenderer = new LeviathanRenderer();
   private vfxLayer = new VfxLayer();
   private frozenEnvTime = 0;
   private visualTime = 0;
@@ -533,6 +537,7 @@ export class ArenaRenderer {
 
     // 4. Overlay zone de déploiement (masqué par défaut) & traînées de sable du ver
     this.world.addChild(this.sandwormRenderer.trailsContainer);
+    this.world.addChild(this.krakenRenderer.trailsContainer);
     this.deployOverlay.visible = false;
     this.drawDeployOverlay();
     this.world.addChild(this.deployOverlay);
@@ -550,6 +555,8 @@ export class ArenaRenderer {
     // 6. Marques au sol, Hazards, Zones d'effet, Aperçu tactique, Ondes, Déploiements, Afterimages, Fantômes de mort, Unités + Donjons Royaux, Barres de vie des tours, Ambiance, VFX et Fantôme
     this.world.addChild(this.vfxLayer.decalsContainer);
     this.world.addChild(this.sandwormRenderer.subsurfaceContainer);
+    this.world.addChild(this.krakenRenderer.subsurfaceContainer);
+    this.world.addChild(this.leviathanRenderer.subsurfaceContainer);
     this.world.addChild(this.hazardsLayer);
     this.world.addChild(this.portalsLayer);
     this.world.addChild(this.zonesLayer);
@@ -561,6 +568,8 @@ export class ArenaRenderer {
     this.unitsLayer.sortableChildren = true;
     this.world.addChild(this.unitsLayer);
     this.world.addChild(this.sandwormRenderer.bodyContainer);
+    this.world.addChild(this.krakenRenderer.bodyContainer);
+    this.world.addChild(this.leviathanRenderer.bodyContainer);
     this.world.addChild(this.towerHudLayer);
     if (!arena.noTowers) {
       this.towerVisuals[1] = this.createTowerVisual(1);
@@ -1254,6 +1263,8 @@ export class ArenaRenderer {
     this.skyFlashOverlay.clear();
     this.skyFlashOverlay.visible = false;
     this.sandwormRenderer.reset();
+    this.krakenRenderer.reset();
+    this.leviathanRenderer.reset();
     this.vfxLayer.reset();
     for (const handle of this.unitHandles.values()) {
       this.unitsLayer.removeChild(handle.container);
@@ -1653,6 +1664,8 @@ export class ArenaRenderer {
 
     // Hazards environnementaux (télégraphes & zones actives)
     this.sandwormRenderer.sync(state, visualDt, envTime);
+    this.krakenRenderer.sync(state, visualDt, envTime);
+    this.leviathanRenderer.sync(state, visualDt, envTime);
     this.renderHazards(state.hazards, envTime);
     this.renderPortals(state.portals, envTime);
 
@@ -2240,6 +2253,10 @@ export class ArenaRenderer {
         sandstorm: { main: 0xd97706, accent: 0xfde68a },
         cannon_barrage: { main: 0xef4444, accent: 0xf59e0b },
         tidal_wave: { main: 0x0284c7, accent: 0x67e8f9 },
+        whirlpool: { main: 0x0e7490, accent: 0x22d3ee },
+        abyss_geyser: { main: 0x0284c7, accent: 0xe0f2fe },
+        ink_cloud: { main: 0x1e1b4b, accent: 0xc084fc },
+        tentacle_whip: { main: 0x9f1239, accent: 0xfb7185 },
       } as const;
       const palette = colorMap[h.kind];
 
@@ -2350,6 +2367,32 @@ export class ArenaRenderer {
                 .circle(fx, fy, h.kind === 'sandstorm' ? 3.0 : 2.5)
                 .fill({ color: speckColor, alpha: 0.85 * fade });
             }
+          } else if (h.kind === 'whirlpool') {
+            for (let ring = 0; ring < 3; ring++) {
+              const r = h.radius * (0.35 + ring * 0.28);
+              this.hazardsLayer
+                .circle(h.x, h.y, r)
+                .stroke({ color: 0x67e8f9, width: 2.0, alpha: 0.65 * fade });
+            }
+            for (let k = 0; k < 8; k++) {
+              const a = -envTime * 4.5 + (Math.PI * 2 * k) / 8;
+              const d = h.radius * (0.25 + ((k * 0.23 + envTime * 0.4) % 0.65));
+              this.hazardsLayer
+                .circle(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, 3.2)
+                .fill({ color: 0xe0f2fe, alpha: 0.88 * fade });
+            }
+          } else if (h.kind === 'ink_cloud') {
+            this.hazardsLayer
+              .circle(h.x, h.y, h.radius * 0.72)
+              .fill({ color: 0x090d16, alpha: 0.52 * fade });
+            for (let k = 0; k < 6; k++) {
+              const a = envTime * 1.4 + (Math.PI * 2 * k) / 6;
+              const d = h.radius * (0.35 + (k % 2) * 0.28);
+              this.hazardsLayer
+                .circle(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, 5.5)
+                .fill({ color: 0x7e22ce, alpha: 0.65 * fade })
+                .stroke({ color: INK, width: 1.5, alpha: 0.7 * fade });
+            }
           }
         } else {
           const left = h.x - h.width * 0.5;
@@ -2412,6 +2455,8 @@ export class ArenaRenderer {
       this.ghostVisual = null;
     }
     this.sandwormRenderer.destroy();
+    this.krakenRenderer.destroy();
+    this.leviathanRenderer.destroy();
     this.vfxLayer.reset();
     if (this.app) {
       this.app.destroy(true, { children: true });
