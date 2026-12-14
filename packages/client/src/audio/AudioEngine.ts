@@ -1092,7 +1092,7 @@ class SlopAudioEngine {
         gain: 0.11,
         pan,
       });
-    } else if (style === 'dwarf_bolt' || style === 'abyss_ray_bolt') {
+    } else if (style === 'dwarf_bolt' || style === 'abyss_ray_bolt' || style === 'sand_quill') {
       this.playNoiseBurst({
         noise: 'white',
         filterType: 'bandpass',
@@ -2322,15 +2322,17 @@ class SlopAudioEngine {
         });
         break;
       }
-      case 'sandstorm': {
+      case 'sandstorm':
+      case 'sand_tornado':
+      case 'sand_gust': {
         this.playNoiseBurst({
           noise: 'pink',
           filterType: 'bandpass',
-          freqStart: jitter(900, 0.1),
-          freqEnd: 460,
-          q: 1.2,
-          duration: 0.3,
-          gain: 0.07,
+          freqStart: jitter(kind === 'sand_tornado' ? 760 : 900, 0.1),
+          freqEnd: kind === 'sand_gust' ? 540 : 420,
+          q: kind === 'sand_tornado' ? 1.8 : 1.2,
+          duration: 0.34,
+          gain: 0.08,
           pan,
         });
         break;
@@ -2539,18 +2541,20 @@ class SlopAudioEngine {
         this.vibrate(16);
         break;
       }
-      case 'sandstorm': {
+      case 'sandstorm':
+      case 'sand_tornado':
+      case 'sand_gust': {
         this.playNoiseBurst({
           noise: 'pink',
           filterType: 'bandpass',
-          freqStart: jitter(1250, 0.08),
-          freqEnd: 420,
-          q: 1.1,
-          duration: 0.34,
-          gain: 0.11,
+          freqStart: jitter(kind === 'sand_gust' ? 1450 : 1250, 0.08),
+          freqEnd: 380,
+          q: kind === 'sand_tornado' ? 1.5 : 1.1,
+          duration: 0.38,
+          gain: kind === 'sandstorm' ? 0.11 : 0.135,
           pan,
         });
-        this.vibrate(10);
+        this.vibrate(kind === 'sandstorm' ? 10 : 15);
         break;
       }
       case 'cannon_barrage': {

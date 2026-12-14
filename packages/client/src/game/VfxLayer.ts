@@ -1479,6 +1479,18 @@ export class VfxLayer {
         this.addDirectionalKick(0, 1, 6.0);
         this.triggerZoomPunch(0.02);
         this.triggerHitstop(0.03);
+      } else if (kind === 'sand_tornado') {
+        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xf59e0b, 0.44);
+        this.spawnShockwave(ev.x, ev.y, r * 0.72, 0xfef08a, 0.32);
+        this.spawnShapedParticles(ev.x, ev.y, 16, 'stone_chunk', 0xd97706, 0xfde68a, [70, 180], 5.4, 0.42);
+        this.spawnShapedParticles(ev.x, ev.y, 8, 'slash_shard', 0xfef08a, 0xf59e0b, [65, 165], 4.8, 0.35);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+        this.triggerZoomPunch(0.012);
+      } else if (kind === 'sand_gust') {
+        this.spawnShockwave(ev.x, ev.y, r * 0.85, 0xf59e0b, 0.46);
+        this.spawnShapedParticles(ev.x, ev.y, 16, 'slash_shard', 0xfde68a, 0xd97706, [85, 210], 5.4, 0.42);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5.0);
+        this.addDirectionalKick(0, 1, 5.2);
       }
       return;
     }
@@ -2067,6 +2079,26 @@ export class VfxLayer {
           .stroke({ color: INK, width: 1.8 })
           .circle(proj.x, proj.y, 2.5)
           .fill({ color: 0xe0f2fe });
+      } else if (proj.style === 'sand_quill') {
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xf59e0b, width: 4.5, alpha: 0.55 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 8,
+            proj.y + dy * 8,
+            proj.x - dx * 7 + nx * 4,
+            proj.y - dy * 7 + ny * 4,
+            proj.x - dx * 4,
+            proj.y - dy * 4,
+            proj.x - dx * 7 - nx * 4,
+            proj.y - dy * 7 - ny * 4,
+          ])
+          .fill({ color: 0xfef08a })
+          .stroke({ color: INK, width: 1.8 });
       } else if (proj.style === 'antonn_spear') {
         const nx = -dy;
         const ny = dx;

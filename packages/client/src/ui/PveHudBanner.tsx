@@ -7,12 +7,16 @@ interface PveHudBannerProps {
 export function PveHudBanner({ pveState }: PveHudBannerProps) {
   const stageDef = getPveStageDef(pveState.stageId);
   if (pveState.kind === 'base_assault') {
+    const hasGuardRelics = (pveState.guardRelicsTotal ?? 0) > 0;
+    const guardRemaining = pveState.guardRelicsRemaining ?? 0;
+    const isShielded = hasGuardRelics && guardRemaining > 0;
     const pct = Math.max(
       0,
       Math.min(100, (pveState.bossHp / Math.max(1, pveState.bossMaxHp)) * 100)
     );
-    const barColor =
-      pct <= 30
+    const barColor = isShielded
+      ? 'from-[#B45309] via-[#FACC15] to-[#FEF08A]'
+      : pct <= 30
         ? 'from-[#991B1B] via-[#EF4444] to-[#FCA5A5]'
         : pct <= 65
           ? 'from-[#B45309] via-[#F59E0B] to-[#FDE047]'
@@ -21,18 +25,28 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
     return (
       <>
         <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
-          <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#38BDF8]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
+          <div
+            className={`royal-wood-panel rounded-xl px-3 py-1.5 border ${
+              hasGuardRelics ? 'border-[#F59E0B]/85' : 'border-[#38BDF8]/80'
+            } shadow-[0_4px_16px_rgba(0,0,0,0.55)]`}
+          >
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs">🏰</span>
+                <span className="text-xs">{hasGuardRelics ? '🏛️' : '🏰'}</span>
                 <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
                   {pveState.bossName ?? 'Bastion Nain'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="px-1.5 py-0.5 rounded bg-[#0C2438] border border-[#38BDF8]/70 font-royal font-black text-[9px] uppercase text-[#BAE6FD]">
-                  Siège
-                </span>
+                {isShielded ? (
+                  <span className="px-1.5 py-0.5 rounded bg-[#451A03] border border-[#FACC15]/85 font-royal font-black text-[9px] uppercase text-[#FEF08A] animate-pulse">
+                    🛡 Sceau · {guardRemaining}/{pveState.guardRelicsTotal} Obélisques
+                  </span>
+                ) : (
+                  <span className="px-1.5 py-0.5 rounded bg-[#0C2438] border border-[#38BDF8]/70 font-royal font-black text-[9px] uppercase text-[#BAE6FD]">
+                    {hasGuardRelics ? '⚔ Sceau Brisé · Siège' : 'Siège'}
+                  </span>
+                )}
                 <span className="font-royal font-black text-[11px] text-[#F0E6D2] tabular-nums">
                   {Math.ceil(pveState.bossHp).toLocaleString('fr-FR')} /{' '}
                   {pveState.bossMaxHp.toLocaleString('fr-FR')}

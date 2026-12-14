@@ -29,7 +29,9 @@ export type ArenaHazardKind =
   | 'whirlpool'
   | 'abyss_geyser'
   | 'ink_cloud'
-  | 'tentacle_whip';
+  | 'tentacle_whip'
+  | 'sand_tornado'
+  | 'sand_gust';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 
@@ -68,6 +70,7 @@ export interface ArenaHazardRule {
   affectsTeam?: 0 | 1 | 'all';
   knockbackY?: number;
   pullSpeed?: number;
+  moveSpeed?: number;
 }
 
 export interface ArenaHazardState {
@@ -85,6 +88,8 @@ export interface ArenaHazardState {
   duration: number;
   tickTimer: number;
   impactApplied: boolean;
+  vx?: number;
+  vy?: number;
 }
 
 export interface ArenaPortalRule {

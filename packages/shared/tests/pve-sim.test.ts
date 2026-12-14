@@ -37,8 +37,8 @@ describe('Solo PvE bot simulator & evaluator', () => {
     }
   });
 
-  it('computes static pressure metrics for all 26 stages and evaluates a stage with Lv50/archetypes', () => {
-    expect(PVE_STAGES).toHaveLength(26);
+  it('computes static pressure metrics for all 30 stages and evaluates a stage with Lv50/archetypes', () => {
+    expect(PVE_STAGES).toHaveLength(30);
     for (const stage of PVE_STAGES) {
       const metrics = computeStageStaticMetrics(stage.id);
       expect(metrics.totalEnemyHp).toBeGreaterThan(0);

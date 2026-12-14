@@ -11,6 +11,7 @@ import { getPveStageDef } from '../pve/stages.js';
 import {
   applySlow,
   ensureUnitStats,
+  isBaseAssaultTowerShielded,
   isStaticUnit,
   isUnitFadingOut,
   isUnitStealthed,
@@ -71,6 +72,7 @@ export function resolveTargetById(
       : null;
   }
   if (targetId === 'tower_1') {
+    if (isBaseAssaultTowerShielded(state)) return null;
     const t = state.towers[1];
     return t.hp > 0
       ? { id: 'tower_1', x: t.x, y: t.y, radius: t.radius, isTower: true }
@@ -104,6 +106,28 @@ export function acquireUnitTarget(
   };
 
   if (def.targeting.targets === 'buildings') {
+    if (unit.team === 0 && isBaseAssaultTowerShielded(state)) {
+      let bestRelic: UnitState | null = null;
+      let bestRelicDist = Number.POSITIVE_INFINITY;
+      for (const u of state.units) {
+        if (u.team !== 1 || !u.isBoss || u.hp <= 0 || isUnitSubmerged(u)) continue;
+        const d = Math.hypot(u.x - unit.x, u.y - unit.y);
+        if (d < bestRelicDist) {
+          bestRelicDist = d;
+          bestRelic = u;
+        }
+      }
+      if (bestRelic) {
+        const relicDef = getCharacterDef(bestRelic.defId);
+        return {
+          id: bestRelic.id,
+          x: bestRelic.x,
+          y: bestRelic.y,
+          radius: relicDef.stats.hitRadius,
+          isTower: false,
+        };
+      }
+    }
     if (state.pveState && state.pveState.kind !== 'base_assault' && unit.team === 0) {
       let bestBoss: UnitState | null = null;
       let bestBossDist = Number.POSITIVE_INFINITY;
@@ -161,7 +185,30 @@ export function acquireUnitTarget(
         };
       }
     }
-    return enemyTowerTarget;
+    if (unit.team === 0 && isBaseAssaultTowerShielded(state)) {
+    let bestRelic: UnitState | null = null;
+    let bestRelicDist = Number.POSITIVE_INFINITY;
+    for (const u of state.units) {
+      if (u.team !== 1 || !u.isBoss || u.hp <= 0 || isUnitSubmerged(u)) continue;
+      const d = Math.hypot(u.x - unit.x, u.y - unit.y);
+      if (d < bestRelicDist) {
+        bestRelicDist = d;
+        bestRelic = u;
+      }
+    }
+    if (bestRelic) {
+      const relicDef = getCharacterDef(bestRelic.defId);
+      return {
+        id: bestRelic.id,
+        x: bestRelic.x,
+        y: bestRelic.y,
+        radius: relicDef.stats.hitRadius,
+        isTower: false,
+      };
+    }
+  }
+
+  return enemyTowerTarget;
   }
 
   if (unit.tauntTimer > 0 && unit.tauntTargetId) {
@@ -303,6 +350,29 @@ export function acquireUnitTarget(
     }
   }
 
+  if (unit.team === 0 && isBaseAssaultTowerShielded(state)) {
+    let bestRelic: UnitState | null = null;
+    let bestRelicDist = Number.POSITIVE_INFINITY;
+    for (const u of state.units) {
+      if (u.team !== 1 || !u.isBoss || u.hp <= 0 || isUnitSubmerged(u)) continue;
+      const d = Math.hypot(u.x - unit.x, u.y - unit.y);
+      if (d < bestRelicDist) {
+        bestRelicDist = d;
+        bestRelic = u;
+      }
+    }
+    if (bestRelic) {
+      const relicDef = getCharacterDef(bestRelic.defId);
+      return {
+        id: bestRelic.id,
+        x: bestRelic.x,
+        y: bestRelic.y,
+        radius: relicDef.stats.hitRadius,
+        isTower: false,
+      };
+    }
+  }
+
   return enemyTowerTarget;
 }
 
@@ -431,7 +501,8 @@ export function findSecondaryTargetsInRange(
   if (picked.length < maxExtra) {
     const enemyTower = state.towers[enemyTeam];
     const towerId = `tower_${enemyTeam}`;
-    if (primaryTargetId !== towerId && enemyTower.hp > 0) {
+    const towerShielded = enemyTeam === 1 && isBaseAssaultTowerShielded(state);
+    if (primaryTargetId !== towerId && enemyTower.hp > 0 && !towerShielded) {
       const towerCenterDist = Math.hypot(enemyTower.x - unit.x, enemyTower.y - unit.y);
       const towerEffectiveDist = Math.max(
         0,
@@ -489,6 +560,18 @@ export function dealDamageToTower(
   options?: DamageOptions
 ): void {
   if (tower.hp <= 0) return;
+  if (tower.team === 1 && isBaseAssaultTowerShielded(state)) {
+    pushFx(state, {
+      type: 'hit',
+      x: impactX,
+      y: impactY,
+      team: attackerTeam,
+      sourceDefId,
+      value: 0,
+      shielded: true,
+    });
+    return;
+  }
   const finalDamage = Math.max(1, Math.round(rawDamage));
   const prevHp = tower.hp;
   tower.hp = Math.max(0, prevHp - finalDamage);
@@ -1732,7 +1815,9 @@ export function stepUnitInRangeAttack(
                                         ? 'kraken_ink_bolt'
                                         : baseProjId === 'leviathan_plasma'
                                           ? 'leviathan_plasma'
-                                          : 'tagi_orb';
+                                          : baseProjId === 'sand_quill'
+                                            ? 'sand_quill'
+                                            : 'tagi_orb';
           const speed =
             baseProjId === 'saasha_arrow'
               ? 430
@@ -1744,7 +1829,7 @@ export function stepUnitInRangeAttack(
                     ? 385
                     : baseProjId === 'goblin_spear' || baseProjId === 'jelly_zap'
                       ? 370
-                      : baseProjId === 'lantoin_bolt'
+                      : baseProjId === 'lantoin_bolt' || baseProjId === 'sand_quill'
                         ? 360
                         : baseProjId === 'elza_frost' ||
                             baseProjId === 'drogon_fireball' ||

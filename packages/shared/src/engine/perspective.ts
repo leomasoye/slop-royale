@@ -198,6 +198,7 @@ export function toDisplayState(
     hazards: canonical.hazards.map((h) => ({
       ...h,
       y: ARENA_HEIGHT - h.y,
+      ...(h.vy !== undefined ? { vy: -h.vy } : {}),
     })),
     portals: canonical.portals.map((p) => ({
       ...p,

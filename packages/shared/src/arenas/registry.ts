@@ -382,7 +382,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       bankColor: 0x78562b,
       bankTopColor: 0xd4a359,
       towerBlueUrl: '/assets/arena/tower-blue.png',
-      towerRedUrl: '/assets/arena/tower-red.png',
+      towerRedUrl: '/assets/arena/tower-great-pyramid.png',
       borderOuter: 0x26180a,
       borderInner: 0xf59e0b,
       ambientColors: [0xfde68a, 0xf59e0b, 0xd97706],

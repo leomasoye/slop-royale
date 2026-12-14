@@ -19,9 +19,9 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 6 chapters (including branching World 3A & 3B and upcoming Worlds 4 & 5) and 26 stages unlocked cleanly', () => {
+  it('defines 6 chapters (including branching World 3A & 3B and upcoming Worlds 4 & 5) and 30 stages unlocked cleanly', () => {
     expect(PVE_CHAPTERS).toHaveLength(6);
-    expect(PVE_STAGES).toHaveLength(26);
+    expect(PVE_STAGES).toHaveLength(30);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     const world3a = PVE_STAGES.filter((s) => s.chapterId === 'desert_ruins');
@@ -36,12 +36,30 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(world2[4]?.kind).toBe('base_assault');
     expect(world2[5]?.kind).toBe('wave_defense');
     expect(world2[6]?.kind).toBe('boss_raid');
-    expect(world3a).toHaveLength(4);
-    expect(world3a.map((s) => s.order)).toEqual([1, 2, 3, 4]);
+    expect(world3a).toHaveLength(8);
+    expect(world3a.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(world3a[0]?.kind).toBe('survival');
     expect(world3a[1]?.kind).toBe('double_relic');
     expect(world3a[2]?.kind).toBe('wave_defense');
     expect(world3a[3]?.kind).toBe('boss_raid');
+    expect(world3a[4]?.kind).toBe('wave_defense');
+    expect(world3a[5]?.kind).toBe('survival');
+    expect(world3a[6]?.kind).toBe('base_assault');
+    expect(world3a[7]?.kind).toBe('base_assault');
+
+    for (let i = 1; i < world3a.length; i++) {
+      const prev = world3a[i - 1]!;
+      const cur = world3a[i]!;
+      expect(cur.firstClearRewards.royalGold).toBeGreaterThan(
+        prev.firstClearRewards.royalGold
+      );
+      expect(cur.firstClearRewards.transcendentCrystals).toBeGreaterThan(
+        prev.firstClearRewards.transcendentCrystals
+      );
+      expect(cur.repeatRewards.royalGold).toBeGreaterThan(
+        prev.repeatRewards.royalGold
+      );
+    }
     expect(world3b).toHaveLength(10);
     expect(world3b.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(world3b[0]?.kind).toBe('wave_defense');
@@ -137,12 +155,19 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(PVE_STAGES.filter((s) => s.chapterId === 'toxic_jungle')).toHaveLength(0);
     expect(PVE_STAGES.filter((s) => s.chapterId === 'snowy_peaks')).toHaveLength(0);
 
-    // Worlds 4 & 5 are initially locked; clearing desert_ruins_4 (unfinished 3A) does not unlock World 4 yet
+    // Worlds 4 & 5 are initially locked; clearing desert_ruins_4 does not complete World 3A or unlock World 4
     expect(isPveChapterUnlocked('toxic_jungle', cleared)).toBe(false);
     expect(isPveChapterUnlocked('snowy_peaks', cleared)).toBe(false);
     cleared.add('desert_ruins_4');
     expect(isPveChapterCompleted('desert_ruins', cleared)).toBe(false);
     expect(isPveChapterUnlocked('toxic_jungle', cleared)).toBe(false);
+
+    // Completing World 3A (desert_ruins_8) or World 3B (abyss_archipelago_10) unlocks World 4
+    const cleared3a = new Set(cleared);
+    cleared3a.add('desert_ruins_8');
+    expect(isPveChapterCompleted('desert_ruins', cleared3a)).toBe(true);
+    expect(isPveChapterUnlocked('toxic_jungle', cleared3a)).toBe(true);
+    expect(isPveChapterUnlocked('snowy_peaks', cleared3a)).toBe(false);
 
     // Completing World 3B (abyss_archipelago_10) unlocks World 4, while World 5 remains locked
     cleared.add('abyss_archipelago_10');
@@ -1319,6 +1344,106 @@ describe('PvE campaign, wave defense & boss raid', () => {
 
     // Defeat Leviathan -> victory
     leviathan.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+  });
+
+  it('runs World 3A Desert Ruins level 5 (Embuscade des Vipères) with fast vipers, flying vultures, and moving sand_tornado', () => {
+    const viperDef = getCharacterDef('dune_viper');
+    const vultureDef = getCharacterDef('sand_vulture');
+    expect(viperDef.stats.moveSpeed).toBeGreaterThanOrEqual(90);
+    expect(viperDef.behaviors?.poisonOnHit).toBeDefined();
+    expect(vultureDef.targeting.layer).toBe('air');
+    expect(vultureDef.behaviors?.projectileId).toBe('sand_quill');
+
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'desert_ruins_5',
+      arenaSeed: 12345,
+    });
+    expect(state.arenaId).toBe('desert_ruins');
+    expect(state.pveState?.kind).toBe('wave_defense');
+
+    // Advance until sand_tornado spawns and becomes active + moves
+    let tornadoStartPos: { x: number; y: number } | null = null;
+    let tornadoMoved = false;
+    for (let i = 0; i < 240; i++) {
+      stepSimulation(state, 0.05);
+      const t = state.hazards.find((h) => h.kind === 'sand_tornado' && h.phase === 'active');
+      if (t) {
+        if (!tornadoStartPos) {
+          tornadoStartPos = { x: t.x, y: t.y };
+        } else if (Math.hypot(t.x - tornadoStartPos.x, t.y - tornadoStartPos.y) > 2) {
+          tornadoMoved = true;
+          break;
+        }
+      }
+    }
+    expect(tornadoStartPos).not.toBeNull();
+    expect(tornadoMoved).toBe(true);
+  });
+
+  it('runs World 3A Desert Ruins level 6 (La Tempête Hurlante) with sand_gust band knockback and survival victory', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'desert_ruins_6',
+      arenaSeed: 54321,
+    });
+    expect(state.pveState?.kind).toBe('survival');
+    expect(state.timeRemaining).toBe(120);
+
+    let sawGust = false;
+    for (let i = 0; i < 320; i++) {
+      stepSimulation(state, 0.05);
+      if (state.hazards.some((h) => h.kind === 'sand_gust')) {
+        sawGust = true;
+        break;
+      }
+    }
+    expect(sawGust).toBe(true);
+
+    state.timeRemaining = 0.02;
+    stepSimulation(state, 0.05);
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+  });
+
+  it('runs World 3A Desert Ruins level 8 (Siège de la Grande Pyramide) with 2 guard obelisks shielding tower[1] until both fall', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'desert_ruins_8',
+      arenaSeed: 7777,
+    });
+    expect(state.pveState?.kind).toBe('base_assault');
+    expect(state.pveState?.guardRelicsTotal).toBe(2);
+    expect(state.pveState?.guardRelicsRemaining).toBe(2);
+    expect(state.pveState?.guardShieldBroken).toBe(false);
+
+    const obelisks = state.units.filter((u) => u.team === 1 && u.defId === 'desert_obelisk');
+    expect(obelisks).toHaveLength(2);
+
+    // While obelisks live, tower[1] is shielded: player units target obelisk instead of tower[1], and tower[1] takes 0 damage
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'tagi', 270, 520)).toBe(true);
+    const towerHpBefore = state.towers[1].hp;
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.05);
+    }
+    expect(state.towers[1].hp).toBe(towerHpBefore);
+
+    // Destroy 1st obelisk -> still 1 left, shield holds
+    obelisks[0]!.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.guardRelicsRemaining).toBe(1);
+    expect(state.pveState?.guardShieldBroken).toBe(false);
+
+    // Destroy 2nd obelisk -> shield breaks, burst spawns queued
+    obelisks[1]!.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.guardRelicsRemaining).toBe(0);
+    expect(state.pveState?.guardShieldBroken).toBe(true);
+    expect(state.pveState?.waveBannerTitle).toContain('SCEAU BRISÉ');
+
+    // Now tower[1] can be destroyed -> victory
+    state.towers[1].hp = 0;
     stepSimulation(state, 0.05);
     expect(state.status).toBe('finished');
     expect(state.winner).toBe(0);

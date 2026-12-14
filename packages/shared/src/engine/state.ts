@@ -141,6 +141,13 @@ export function isUnitFadingOut(unit: UnitState): boolean {
   );
 }
 
+export function isBaseAssaultTowerShielded(state: GameState): boolean {
+  return (
+    state.pveState?.kind === 'base_assault' &&
+    (state.pveState.guardRelicsRemaining ?? 0) > 0
+  );
+}
+
 export function isTowerPoisoned(tower: TowerState): boolean {
   return tower.poisonTimer > 0;
 }
@@ -566,6 +573,18 @@ export function createInitialGameState(
     initialState.pveState.bossHp = obLeft.hp + obRight.hp;
     initialState.pveState.bossMaxHp = obLeft.maxHp + obRight.maxHp;
     initialState.pveState.bossPhase = 1;
+  } else if (
+    pveStage?.kind === 'base_assault' &&
+    pveStage.baseAssault?.guardRelics &&
+    initialState.pveState
+  ) {
+    const gr = pveStage.baseAssault.guardRelics;
+    const mult = gr.relicStatMultiplier ?? 1;
+    spawnPveUnit(initialState, gr.relicDefId, gr.leftX, gr.y, mult, true);
+    spawnPveUnit(initialState, gr.relicDefId, gr.rightX, gr.y, mult, true);
+    initialState.pveState.guardRelicsRemaining = 2;
+    initialState.pveState.guardRelicsTotal = 2;
+    initialState.pveState.guardShieldBroken = false;
   }
 
   return initialState;

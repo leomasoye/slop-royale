@@ -165,6 +165,14 @@ function spawnHazardForRule(state: GameState, rule: ArenaHazardRule): ArenaHazar
     }
   }
 
+  let vx: number | undefined;
+  let vy: number | undefined;
+  if (rule.moveSpeed && rule.moveSpeed > 0) {
+    const angle = nextHazardRandom(state) * Math.PI * 2;
+    vx = Math.cos(angle) * rule.moveSpeed;
+    vy = Math.sin(angle) * rule.moveSpeed;
+  }
+
   return {
     id,
     ruleId: rule.id,
@@ -180,6 +188,7 @@ function spawnHazardForRule(state: GameState, rule: ArenaHazardRule): ArenaHazar
     duration: rule.telegraphDuration,
     tickTimer: 0,
     impactApplied: false,
+    ...(vx !== undefined ? { vx, vy } : {}),
   };
 }
 
@@ -438,6 +447,29 @@ export function stepHazards(state: GameState, dt: number): void {
     }
 
     if (hazard.phase === 'active') {
+      if (hazard.vx || hazard.vy) {
+        hazard.x += (hazard.vx ?? 0) * dt;
+        hazard.y += (hazard.vy ?? 0) * dt;
+        const minBx = 70;
+        const maxBx = ARENA_WIDTH - 70;
+        const minBy = 185;
+        const maxBy = ARENA_HEIGHT - 185;
+        if (hazard.x < minBx) {
+          hazard.x = minBx;
+          if (hazard.vx !== undefined) hazard.vx = Math.abs(hazard.vx);
+        } else if (hazard.x > maxBx) {
+          hazard.x = maxBx;
+          if (hazard.vx !== undefined) hazard.vx = -Math.abs(hazard.vx);
+        }
+        if (hazard.y < minBy) {
+          hazard.y = minBy;
+          if (hazard.vy !== undefined) hazard.vy = Math.abs(hazard.vy);
+        } else if (hazard.y > maxBy) {
+          hazard.y = maxBy;
+          if (hazard.vy !== undefined) hazard.vy = -Math.abs(hazard.vy);
+        }
+      }
+
       if (rule.slowFactor && rule.slowFactor < 1) {
         for (const u of state.units) {
           if (!isUnitAffectedByHazard(hazard, rule, u)) continue;

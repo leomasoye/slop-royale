@@ -195,6 +195,24 @@ describe('perspective utilities', () => {
         tickTimer: 0.1,
         slowFactor: 0.5,
       });
+      state.hazards.push({
+        id: 'haz_1',
+        ruleId: 'desert_tornado_5',
+        kind: 'sand_tornado',
+        shape: 'circle',
+        phase: 'active',
+        x: 270,
+        y: 350,
+        radius: 68,
+        width: 0,
+        height: 0,
+        remaining: 3,
+        duration: 5.5,
+        tickTimer: 0.2,
+        impactApplied: true,
+        vx: 25,
+        vy: -40,
+      });
       state.fxEvents.push({
         id: 1,
         type: 'hit',
@@ -248,6 +266,8 @@ describe('perspective utilities', () => {
       expect(display.zones[0]!.y).toBe(ARENA_HEIGHT - 300);
       expect(display.fxEvents[0]!.team).toBe(0);
       expect(display.fxEvents[0]!.y).toBe(ARENA_HEIGHT - 250);
+      expect(display.hazards[0]!.y).toBe(ARENA_HEIGHT - 350);
+      expect(display.hazards[0]!.vy).toBe(40);
       expect(display.fxEvents[1]!.fromX).toBe(132);
       expect(display.fxEvents[1]!.fromY).toBe(ARENA_HEIGHT - 170);
       expect(display.fxEvents[1]!.y).toBe(ARENA_HEIGHT - 250);

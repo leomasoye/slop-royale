@@ -162,6 +162,19 @@ export function computeStageStaticMetrics(stageId: string): PveStageStaticMetric
     totalDpsPool += ba.baseDamage / Math.max(0.15, ba.baseAttackInterval);
     totalEnemyCount += 1;
 
+    if (ba.guardRelics) {
+      const gMult = ba.guardRelics.relicStatMultiplier ?? 1;
+      totalEnemyHp += effectiveUnitHp(ba.guardRelics.relicDefId, gMult) * 2;
+      totalDpsPool += effectiveUnitDps(ba.guardRelics.relicDefId, gMult) * 2;
+      totalEnemyCount += 2;
+      for (const s of ba.guardRelics.shieldBrokenBurstSpawns ?? []) {
+        const mult = s.statMultiplier ?? 1;
+        totalEnemyHp += effectiveUnitHp(s.defId, mult) * s.count;
+        totalDpsPool += effectiveUnitDps(s.defId, mult) * s.count;
+        totalEnemyCount += s.count;
+      }
+    }
+
     const cycleLen = Math.max(1, ba.garrisonCycle.length);
     const estCycles = Math.floor(
       Math.max(0, stage.timeLimitSec - ba.initialSpawnDelaySec) / Math.max(1, ba.spawnIntervalSec)

@@ -49,6 +49,11 @@ function easeInCubic(t: number): number {
   return x * x * x;
 }
 
+function easeInQuad(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x;
+}
+
 export class SandwormRenderer {
   readonly trailsContainer = new PIXI.Container();
   readonly subsurfaceContainer = new PIXI.Container();
@@ -148,16 +153,16 @@ export class SandwormRenderer {
     const tex = PIXI.Assets.get<PIXI.Texture>(SHAILUD_SPRITE_URL);
     if (!tex || tex.width <= 0) return false;
 
-    const targetHeight = 186;
+    const targetHeight = 212;
     this.headBaseScale = targetHeight / Math.max(1, tex.height);
 
     const sp = new PIXI.Sprite(tex);
-    sp.anchor.set(0.5, 0.92);
+    sp.anchor.set(0.5, 0.96);
     sp.scale.set(this.headBaseScale);
     this.headSprite = sp;
 
     const flash = new PIXI.Sprite(tex);
-    flash.anchor.set(0.5, 0.92);
+    flash.anchor.set(0.5, 0.96);
     flash.scale.set(this.headBaseScale);
     flash.blendMode = 'add';
     flash.alpha = 0.78;
@@ -433,22 +438,24 @@ export class SandwormRenderer {
           .fill({ color: k % 2 === 0 ? 0xe9c27b : 0xa66e30, alpha: 0.82 })
           .stroke({ color: INK, width: 1.3, alpha: 0.65 });
       }
-    } else if (sw.phase === 'erupting' || sw.phase === 'submerging') {
+    } else if (sw.phase === 'erupting' || sw.phase === 'vulnerable' || sw.phase === 'submerging') {
       this.burstDustTimer -= dt;
       if (this.burstDustTimer <= 0) {
-        this.burstDustTimer = 0.055;
-        for (let k = 0; k < 2; k++) {
+        const isVulnerable = sw.phase === 'vulnerable';
+        this.burstDustTimer = isVulnerable ? 0.14 : 0.055;
+        const puffCount = isVulnerable ? 1 : 2;
+        for (let k = 0; k < puffCount; k++) {
           const ang = Math.random() * Math.PI * 2;
-          const dist = 36 + Math.random() * 34;
+          const dist = isVulnerable ? 38 + Math.random() * 24 : 36 + Math.random() * 34;
           this.pushDustPuff(
             sw.strikeX + Math.cos(ang) * dist,
             sw.strikeY + 8 + Math.sin(ang) * dist * 0.55,
-            Math.cos(ang) * 38,
-            -22 - Math.random() * 20,
-            14,
-            32 + Math.random() * 14,
-            0.6 + Math.random() * 0.25,
-            0.7
+            Math.cos(ang) * (isVulnerable ? 18 : 38),
+            isVulnerable ? -8 - Math.random() * 10 : -22 - Math.random() * 20,
+            isVulnerable ? 10 : 14,
+            isVulnerable ? 22 + Math.random() * 8 : 32 + Math.random() * 14,
+            isVulnerable ? 0.45 + Math.random() * 0.2 : 0.6 + Math.random() * 0.25,
+            isVulnerable ? 0.42 : 0.7
           );
         }
       }
@@ -631,21 +638,32 @@ export class SandwormRenderer {
     let emergeScale = 1;
     let biteSnap = 0;
     if (sw.phase === 'erupting') {
-      emergeScale = Math.min(1, t * 1.45);
-      biteSnap = Math.sin(t * Math.PI);
+      emergeScale = Math.min(1, t / 0.35);
+      biteSnap = Math.sin(Math.min(1, t / 0.5) * Math.PI);
+    } else if (sw.phase === 'vulnerable') {
+      emergeScale = lerp(1.0, 0.45, t);
     } else if (sw.phase === 'submerging') {
-      emergeScale = Math.max(0.05, 1 - t);
+      emergeScale = Math.max(0.05, lerp(0.45, 0.05, easeInQuad(t)));
     }
 
     const cx = sw.strikeX;
     const cy = sw.strikeY;
     const isFlashing = hitFlash > 0;
-    const shudderX = isFlashing ? Math.sin(envTime * 90) * 4 : 0;
+    const rumbleX =
+      sw.phase === 'vulnerable' || sw.phase === 'submerging'
+        ? Math.sin(envTime * 48) * 1.4
+        : 0;
+    const shudderX = (isFlashing ? Math.sin(envTime * 90) * 4 : 0) + rumbleX;
     const swayX =
-      sw.phase === 'vulnerable' ? Math.sin(envTime * (sw.enraged ? 6.5 : 4.2)) * 7 : 0;
+      sw.phase === 'vulnerable' ? Math.sin(envTime * (sw.enraged ? 6.5 : 4.2)) * 3.5 : 0;
 
     // Back half of blown-out sand crater base (~84px radius)
-    const craterR = 84 * Math.min(1, emergeScale * 1.15);
+    const craterR =
+      sw.phase === 'erupting'
+        ? 84 * Math.min(1, t * 2.5)
+        : sw.phase === 'submerging'
+          ? lerp(84, 34, easeInQuad(t))
+          : 84;
     this.bodyGfx
       .ellipse(cx, cy + 12, craterR, craterR * 0.56)
       .fill({ color: 0x3b210d, alpha: 0.88 })
@@ -653,26 +671,34 @@ export class SandwormRenderer {
 
     // If painted sprite is loaded, render the masked emerging Shailud sprite!
     if (this.ensureHeadSprites() && this.headSprite && this.headFlashSprite) {
-      let spriteY = cy + 16;
+      let spriteY = cy + 24;
       let sx = this.headBaseScale;
       let sy = this.headBaseScale;
       let rot = 0;
 
       if (sw.phase === 'erupting') {
-        const rise = easeOutBack(Math.min(1, t * 1.12));
-        spriteY = lerp(cy + 175, cy + 16, rise);
-        const snap = Math.exp(-Math.pow((t - 0.35) / 0.16, 2));
-        sx *= 1 + snap * 0.16;
-        sy *= 1 - snap * 0.12;
+        const riseT = Math.min(1, t / 0.35);
+        const rise = easeOutBack(riseT);
+        const baseRiseY = lerp(cy + 210, cy + 8, rise);
+        // Gentle start of descent from t=0.5..1.0 for a seamless handoff into vulnerable
+        spriteY = t > 0.5 ? lerp(cy + 8, cy + 24, (t - 0.5) / 0.5) : baseRiseY;
+
+        // Dynamic launch stretch on burst + snappy bite clamp squash around t=0.35
+        const launchStretch = Math.max(0, 1 - t / 0.25) * 0.18;
+        const snap = Math.exp(-Math.pow((t - 0.35) / 0.12, 2));
+        sx *= 1 - launchStretch * 0.5 + snap * 0.16;
+        sy *= 1 + launchStretch - snap * 0.12;
       } else if (sw.phase === 'vulnerable') {
+        // Progressively sink back down into the sand over the vulnerable window
+        spriteY = lerp(cy + 24, cy + 132, t);
         const breath = Math.sin(envTime * (sw.enraged ? 7.2 : 4.5));
-        sy *= 1 + breath * 0.045;
-        sx *= 1 - breath * 0.025;
-        rot = Math.sin(envTime * (sw.enraged ? 5.0 : 3.1)) * 0.055;
+        sy *= 1 + breath * 0.035;
+        sx *= 1 - breath * 0.02;
+        rot = Math.sin(envTime * (sw.enraged ? 5.0 : 3.1)) * 0.025;
       } else if (sw.phase === 'submerging') {
-        const sink = easeInCubic(t);
-        spriteY = lerp(cy + 16, cy + 190, sink);
-        sx *= 1 - sink * 0.14;
+        const sink = easeInQuad(t);
+        spriteY = lerp(cy + 132, cy + 220, sink);
+        sx *= 1 - sink * 0.12;
       }
 
       // Aura / targetable glow ring around crater
@@ -690,7 +716,7 @@ export class SandwormRenderer {
       // Clip rectangle above crater lip (y <= cy + 16)
       this.headMask.clear();
       this.headMask
-        .rect(cx - 170, cy - 260, 340, 276)
+        .rect(cx - 170, cy - 290, 340, 306)
         .fill({ color: 0xffffff });
 
       this.headClipContainer.visible = true;

@@ -78,6 +78,35 @@ export function stepBaseAssaultDirector(state: GameState, dt: number): void {
   const baseTower = state.towers[1];
   const baseHpRatio = baseTower.hp / Math.max(1, baseTower.maxHp);
 
+  if (baseAssault.guardRelics) {
+    const aliveRelics = state.units.filter((u) => u.team === 1 && u.isBoss && u.hp > 0);
+    pve.guardRelicsRemaining = aliveRelics.length;
+    if (!pve.guardShieldBroken && aliveRelics.length === 0) {
+      pve.guardShieldBroken = true;
+      pve.waveBannerTitle = baseAssault.guardRelics.shieldBrokenBannerTitle;
+      pve.waveBannerTimer = 3.0;
+      pushFx(state, {
+        type: 'boss_roar',
+        x: baseTower.x,
+        y: baseTower.y,
+        team: 1,
+        radius: 155,
+        color: '#facc15',
+      });
+      for (const s of baseAssault.guardRelics.shieldBrokenBurstSpawns ?? []) {
+        pve.activeSpawnGroups.push({
+          defId: s.defId,
+          lane: s.lane,
+          remaining: s.count,
+          intervalSec: Math.max(0.25, s.intervalSec),
+          timer: 0,
+          statMultiplier: s.statMultiplier ?? 1,
+          laneToggle: 0,
+        });
+      }
+    }
+  }
+
   for (let i = 0; i < baseAssault.defenseWaves.length && i < 2; i++) {
     const dw = baseAssault.defenseWaves[i]!;
     if (!pve.bossPhaseTriggered[i] && baseHpRatio <= dw.hpThresholdRatio) {

@@ -138,47 +138,18 @@ export class LeviathanRenderer {
       }
     }
 
-    // 2. Articulated serpentine spine behind head (back-to-front)
+    // 2. Sculpted sea-dragon serpentine body behind head
     const isSubmerged = lv.phase === 'diving_telegraph' || lv.phase === 'surging';
     const bodyAlpha = isSubmerged ? 0.35 : 0.96;
-    for (let i = lv.spine.length - 1; i >= 1; i--) {
-      const pt = lv.spine[i]!;
-      const t = 1 - i / Math.max(1, lv.spine.length - 1);
-      const segR = 11 + t * 24;
-
-      // Shadow
-      this.spineGfx
-        .ellipse(pt.x + 3, pt.y + 8, segR * 1.02, segR * 0.72)
-        .fill({ color: 0x041521, alpha: 0.35 * bodyAlpha });
-
-      // Armored scale segment
-      this.spineGfx
-        .circle(pt.x, pt.y, segR)
-        .fill({ color: scaleBodyColor, alpha: bodyAlpha })
-        .stroke({ color: INK, width: 3.2, alpha: bodyAlpha });
-
-      // Golden dorsal fin crest
-      if (i % 2 === 1) {
-        this.spineGfx
-          .poly([
-            pt.x,
-            pt.y - segR * 0.95,
-            pt.x - segR * 0.35,
-            pt.y - segR * 0.2,
-            pt.x + segR * 0.35,
-            pt.y - segR * 0.2,
-          ])
-          .fill({ color: crestColor, alpha: bodyAlpha })
-          .stroke({ color: INK, width: 1.8, alpha: bodyAlpha });
-      }
-
-      // Bioluminescent rune dot
-      if (i % 3 === 0) {
-        this.spineGfx
-          .circle(pt.x, pt.y + 2, Math.max(3, segR * 0.24))
-          .fill({ color: runeColor, alpha: 0.9 * bodyAlpha });
-      }
-    }
+    this.drawSerpentineBody(
+      lv.spine,
+      envTime,
+      isEnraged,
+      bodyAlpha,
+      scaleBodyColor,
+      crestColor,
+      runeColor
+    );
 
     // 3. Scale Shield barrier in Phase 2 / 3
     if (lv.shieldActive && !isSubmerged) {
@@ -205,6 +176,286 @@ export class LeviathanRenderer {
         this.headFlashSprite.scale.copyFrom(this.headSprite.scale);
         this.headFlashSprite.visible = boss.hitFlash > 0;
       }
+    }
+  }
+
+  private drawSerpentineBody(
+    spine: ReadonlyArray<{ x: number; y: number; angle: number }>,
+    envTime: number,
+    isEnraged: boolean,
+    bodyAlpha: number,
+    scaleBodyColor: number,
+    crestColor: number,
+    runeColor: number
+  ): void {
+    const n = spine.length;
+    if (n < 2) return;
+
+    interface SpineFrame {
+      cx: number;
+      cy: number;
+      tx: number;
+      ty: number;
+      nx: number;
+      ny: number;
+      hw: number;
+      lx: number;
+      ly: number;
+      rx: number;
+      ry: number;
+    }
+
+    const frames: SpineFrame[] = [];
+    for (let i = 0; i < n; i++) {
+      const pt = spine[i]!;
+      const prev = spine[Math.max(0, i - 1)]!;
+      const next = spine[Math.min(n - 1, i + 1)]!;
+      // Tangent points forward toward the head (index 0)
+      let tx = prev.x - next.x;
+      let ty = prev.y - next.y;
+      const tLen = Math.hypot(tx, ty);
+      if (tLen > 0.001) {
+        tx /= tLen;
+        ty /= tLen;
+      } else {
+        tx = Math.cos(pt.angle);
+        ty = Math.sin(pt.angle);
+      }
+      const nx = -ty;
+      const ny = tx;
+
+      const t = i / (n - 1);
+      const sway =
+        i === 0
+          ? 0
+          : Math.sin(envTime * (isEnraged ? 6.2 : 4.2) - i * 0.65) * (2.5 + t * 5.5);
+      const cx = pt.x + nx * sway;
+      const cy = pt.y + ny * sway;
+
+      const baseHw = 30 * (1 - 0.85 * Math.pow(t, 1.15)) + Math.sin(t * Math.PI) * 5;
+      const hw = i === 0 ? baseHw * 0.92 : baseHw;
+
+      frames.push({
+        cx,
+        cy,
+        tx,
+        ty,
+        nx,
+        ny,
+        hw,
+        lx: cx + nx * hw,
+        ly: cy + ny * hw,
+        rx: cx - nx * hw,
+        ry: cy - ny * hw,
+      });
+    }
+
+    // 1. Foaming water wake along the flanks
+    for (let i = 1; i < n - 1; i += 2) {
+      const f = frames[i]!;
+      const wakeSpread = f.hw + 8 + Math.sin(envTime * 5 + i) * 3;
+      this.spineGfx
+        .moveTo(f.cx + f.nx * (f.hw + 2), f.cy + f.ny * (f.hw + 2))
+        .lineTo(
+          f.cx + f.nx * wakeSpread - f.tx * 14,
+          f.cy + f.ny * wakeSpread - f.ty * 14
+        )
+        .moveTo(f.cx - f.nx * (f.hw + 2), f.cy - f.ny * (f.hw + 2))
+        .lineTo(
+          f.cx - f.nx * wakeSpread - f.tx * 14,
+          f.cy - f.ny * wakeSpread - f.ty * 14
+        )
+        .stroke({ color: 0xe0f2fe, width: 2.5, alpha: 0.24 * bodyAlpha, cap: 'round' });
+    }
+
+    // 2. Unified underwater drop shadow
+    const shadowPts: number[] = [];
+    for (let i = 0; i < n; i++) {
+      shadowPts.push(frames[i]!.lx + 4, frames[i]!.ly + 10);
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      shadowPts.push(frames[i]!.rx + 4, frames[i]!.ry + 10);
+    }
+    this.spineGfx.poly(shadowPts).fill({ color: 0x041521, alpha: 0.36 * bodyAlpha });
+
+    // 3. Swept pectoral sea-dragon fins near the neck
+    const finA = frames[Math.min(1, n - 1)]!;
+    const finB = frames[Math.min(4, n - 1)]!;
+    const finMid = frames[Math.min(2, n - 1)]!;
+    const finColor = isEnraged ? 0x312e81 : 0x0c4a6e;
+    for (const side of [1, -1] as const) {
+      const baseAx = finA.cx + finA.nx * finA.hw * 0.85 * side;
+      const baseAy = finA.cy + finA.ny * finA.hw * 0.85 * side;
+      const baseBx = finB.cx + finB.nx * finB.hw * 0.85 * side;
+      const baseBy = finB.cy + finB.ny * finB.hw * 0.85 * side;
+      const tipX =
+        finMid.cx + finMid.nx * (finMid.hw + 34) * side - finMid.tx * 24;
+      const tipY =
+        finMid.cy + finMid.ny * (finMid.hw + 34) * side - finMid.ty * 24;
+      const midNotchX =
+        finB.cx + finB.nx * (finB.hw + 14) * side - finB.tx * 12;
+      const midNotchY =
+        finB.cy + finB.ny * (finB.hw + 14) * side - finB.ty * 12;
+
+      this.spineGfx
+        .poly([baseAx, baseAy, tipX, tipY, midNotchX, midNotchY, baseBx, baseBy])
+        .fill({ color: finColor, alpha: bodyAlpha })
+        .stroke({ color: INK, width: 2.8, alpha: bodyAlpha });
+
+      // Forged-gold leading fin spine & bioluminescent ray
+      this.spineGfx
+        .moveTo(baseAx, baseAy)
+        .lineTo(tipX, tipY)
+        .stroke({ color: crestColor, width: 3.2, alpha: bodyAlpha, cap: 'round' })
+        .moveTo(
+          (baseAx + baseBx) * 0.5,
+          (baseAy + baseBy) * 0.5
+        )
+        .lineTo(
+          (tipX + midNotchX) * 0.5,
+          (tipY + midNotchY) * 0.5
+        )
+        .stroke({ color: runeColor, width: 2.0, alpha: 0.85 * bodyAlpha, cap: 'round' });
+    }
+
+    // 4. Forked caudal tail fin at the end of the spine
+    const tail = frames[n - 1]!;
+    const tailTipL = {
+      x: tail.cx - tail.tx * 38 + tail.nx * 25,
+      y: tail.cy - tail.ty * 38 + tail.ny * 25,
+    };
+    const tailTipR = {
+      x: tail.cx - tail.tx * 38 - tail.nx * 25,
+      y: tail.cy - tail.ty * 38 - tail.ny * 25,
+    };
+    const tailNotch = {
+      x: tail.cx - tail.tx * 15,
+      y: tail.cy - tail.ty * 15,
+    };
+    this.spineGfx
+      .poly([
+        tail.lx,
+        tail.ly,
+        tailTipL.x,
+        tailTipL.y,
+        tailNotch.x,
+        tailNotch.y,
+        tailTipR.x,
+        tailTipR.y,
+        tail.rx,
+        tail.ry,
+      ])
+      .fill({ color: finColor, alpha: bodyAlpha })
+      .stroke({ color: INK, width: 2.8, alpha: bodyAlpha });
+
+    this.spineGfx
+      .moveTo(tail.cx, tail.cy)
+      .lineTo(tailTipL.x, tailTipL.y)
+      .moveTo(tail.cx, tail.cy)
+      .lineTo(tailTipR.x, tailTipR.y)
+      .stroke({ color: crestColor, width: 2.4, alpha: bodyAlpha, cap: 'round' });
+
+    // 5. Unified sculpted serpentine body polygon
+    const bodyPts: number[] = [];
+    for (let i = 0; i < n; i++) {
+      bodyPts.push(frames[i]!.lx, frames[i]!.ly);
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      bodyPts.push(frames[i]!.rx, frames[i]!.ry);
+    }
+    this.spineGfx
+      .poly(bodyPts)
+      .fill({ color: scaleBodyColor, alpha: bodyAlpha })
+      .stroke({ color: INK, width: 3.4, alpha: bodyAlpha });
+
+    // 6. Cel-shaded 3D volume bands (shadow flank + sunlit upper-left highlight)
+    const shadowBandColor = isEnraged ? 0x0f0d2e : 0x082f49;
+    const highlightBandColor = isEnraged ? 0x4338ca : 0x2576b0;
+
+    const ventralPts: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const f = frames[i]!;
+      ventralPts.push(f.cx - f.nx * f.hw * 0.12, f.cy - f.ny * f.hw * 0.12);
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const f = frames[i]!;
+      ventralPts.push(f.cx - f.nx * f.hw * 0.88, f.cy - f.ny * f.hw * 0.88);
+    }
+    this.spineGfx.poly(ventralPts).fill({ color: shadowBandColor, alpha: 0.72 * bodyAlpha });
+
+    const dorsalPts: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const f = frames[i]!;
+      dorsalPts.push(f.cx + f.nx * f.hw * 0.82, f.cy + f.ny * f.hw * 0.82);
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const f = frames[i]!;
+      dorsalPts.push(f.cx + f.nx * f.hw * 0.14, f.cy + f.ny * f.hw * 0.14);
+    }
+    this.spineGfx.poly(dorsalPts).fill({ color: highlightBandColor, alpha: 0.65 * bodyAlpha });
+
+    // 7. Armored chevron scale seams, golden harness ribs & runic glyphs
+    for (let i = 1; i < n - 1; i++) {
+      const f = frames[i]!;
+      const slx = f.cx + f.nx * f.hw * 0.84;
+      const sly = f.cy + f.ny * f.hw * 0.84;
+      const srx = f.cx - f.nx * f.hw * 0.84;
+      const sry = f.cy - f.ny * f.hw * 0.84;
+      const tipX = f.cx + f.tx * Math.min(10, f.hw * 0.42);
+      const tipY = f.cy + f.ty * Math.min(10, f.hw * 0.42);
+
+      if (i % 3 === 1) {
+        // Forged-gold armor rib band matching Leviathan's collar
+        this.spineGfx
+          .moveTo(slx, sly)
+          .lineTo(tipX, tipY)
+          .lineTo(srx, sry)
+          .stroke({ color: INK, width: 4.4, alpha: 0.85 * bodyAlpha, cap: 'round' })
+          .moveTo(slx, sly)
+          .lineTo(tipX, tipY)
+          .lineTo(srx, sry)
+          .stroke({ color: crestColor, width: 2.2, alpha: 0.92 * bodyAlpha, cap: 'round' });
+
+        // Bioluminescent runic diamond
+        const rSize = Math.max(3, f.hw * 0.24);
+        this.spineGfx
+          .poly([
+            f.cx + f.tx * rSize,
+            f.cy + f.ty * rSize,
+            f.cx + f.nx * rSize * 0.72,
+            f.cy + f.ny * rSize * 0.72,
+            f.cx - f.tx * rSize,
+            f.cy - f.ty * rSize,
+            f.cx - f.nx * rSize * 0.72,
+            f.cy - f.ny * rSize * 0.72,
+          ])
+          .fill({ color: runeColor, alpha: 0.92 * bodyAlpha })
+          .stroke({ color: INK, width: 1.4, alpha: 0.85 * bodyAlpha });
+      } else {
+        this.spineGfx
+          .moveTo(slx, sly)
+          .lineTo(tipX, tipY)
+          .lineTo(srx, sry)
+          .stroke({ color: INK, width: 1.9, alpha: 0.58 * bodyAlpha, cap: 'round' });
+      }
+    }
+
+    // 8. Continuous scalloped golden dorsal fin ridge along the spine
+    if (n >= 4) {
+      const ridgePts: number[] = [];
+      for (let i = 1; i <= n - 2; i++) {
+        const f = frames[i]!;
+        const peakLift = (i % 2 === 1 ? 10 : 5) + f.hw * 0.22;
+        ridgePts.push(f.cx, f.cy - peakLift);
+      }
+      for (let i = n - 2; i >= 1; i--) {
+        const f = frames[i]!;
+        ridgePts.push(f.cx, f.cy - 2);
+      }
+      this.spineGfx
+        .poly(ridgePts)
+        .fill({ color: crestColor, alpha: 0.9 * bodyAlpha })
+        .stroke({ color: INK, width: 1.8, alpha: 0.85 * bodyAlpha });
     }
   }
 }

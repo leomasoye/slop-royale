@@ -741,6 +741,98 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
     },
   },
 
+  dune_viper: {
+    id: 'dune_viper',
+    name: 'Vipère des Dunes',
+    roleTag: 'Serpent · Ultra-Rapide',
+    starterCard: false,
+    unlockArenaId: 'desert_ruins',
+    cost: 3,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 480,
+      damage: 90,
+      attackInterval: 0.62,
+      attackWindup: 0.16,
+      range: 22,
+      moveSpeed: 96,
+      hitRadius: 11,
+      aggroRadius: 185,
+    },
+    targeting: {
+      layer: 'ground',
+      targets: 'ground',
+    },
+    behaviors: {
+      poisonOnHit: { dps: 30, duration: 2.5 },
+    },
+    visuals: {
+      spriteFrontUrl: '/assets/units/unit-dune_viper-front.png',
+      scale: 0.92,
+      placeholder: {
+        color: '#eab308',
+        accent: '#713f12',
+        badge: 'VD',
+        shape: 'diamond',
+      },
+    },
+    feedback: {
+      weight: 'light',
+      impactSound: 'feral_claw',
+      particleMotif: 'venom_drop',
+      accentColor: 0x84cc16,
+      secondaryColor: 0xfacc15,
+      groundDecal: 'none',
+    },
+  },
+
+  sand_vulture: {
+    id: 'sand_vulture',
+    name: 'Vautour des Sables',
+    roleTag: 'Aérien · Harcèlement',
+    starterCard: false,
+    unlockArenaId: 'desert_ruins',
+    cost: 4,
+    kind: 'troop',
+    count: 1,
+    stats: {
+      hp: 740,
+      damage: 102,
+      attackInterval: 1.25,
+      attackWindup: 0.28,
+      range: 125,
+      moveSpeed: 64,
+      hitRadius: 14,
+      aggroRadius: 200,
+    },
+    targeting: {
+      layer: 'air',
+      targets: 'all',
+    },
+    behaviors: {
+      projectileId: 'sand_quill',
+    },
+    visuals: {
+      spriteFrontUrl: '/assets/units/unit-sand_vulture-front.png',
+      scale: 1.08,
+      placeholder: {
+        color: '#d97706',
+        accent: '#451a03',
+        badge: 'VS',
+        shape: 'diamond',
+      },
+    },
+    feedback: {
+      weight: 'medium',
+      impactSound: 'arrow_twang',
+      particleMotif: 'slash_shard',
+      accentColor: 0xd97706,
+      secondaryColor: 0xfef08a,
+      groundDecal: 'none',
+    },
+  },
+
   skeleton_corsair: {
     id: 'skeleton_corsair',
     name: 'Corsaire Squelette',

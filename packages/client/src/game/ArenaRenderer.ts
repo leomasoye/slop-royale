@@ -1666,7 +1666,7 @@ export class ArenaRenderer {
     this.sandwormRenderer.sync(state, visualDt, envTime);
     this.krakenRenderer.sync(state, visualDt, envTime);
     this.leviathanRenderer.sync(state, visualDt, envTime);
-    this.renderHazards(state.hazards, envTime);
+    this.renderHazards(state.hazards, envTime, state);
     this.renderPortals(state.portals, envTime);
 
     // Zones actives (Vortex de Lantoin)
@@ -2236,9 +2236,67 @@ export class ArenaRenderer {
     }
   }
 
-  private renderHazards(hazards: readonly ArenaHazardState[], envTime: number): void {
+  private renderHazards(
+    hazards: readonly ArenaHazardState[],
+    envTime: number,
+    state: GameState
+  ): void {
     this.hazardsLayer.clear();
     const activeTelegraphs = new Set<string>();
+
+    // Ambiance visuelle de tempête de sable dynamique dans le désert
+    if (
+      this.arenaDef.id === 'desert_ruins' &&
+      hazards.some(
+        (h) =>
+          h.phase === 'active' &&
+          (h.kind === 'sandstorm' || h.kind === 'sand_tornado' || h.kind === 'sand_gust')
+      )
+    ) {
+      const hazePulse = 0.06 + 0.03 * Math.sin(envTime * 2.4);
+      this.hazardsLayer
+        .rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT)
+        .fill({ color: 0xd97706, alpha: hazePulse });
+
+      for (let i = 0; i < 14; i++) {
+        const speed = 260 + (i % 4) * 55;
+        const sx = ((envTime * speed + i * 117) % (ARENA_WIDTH + 160)) - 80;
+        const sy = ((envTime * 72 + i * 67) % ARENA_HEIGHT);
+        const len = 42 + (i % 3) * 22;
+        this.hazardsLayer
+          .moveTo(sx, sy)
+          .lineTo(sx + len, sy + len * 0.24)
+          .stroke({ color: 0xfde68a, width: 2.0, alpha: 0.24 });
+      }
+    }
+
+    // Sceau Solaire de la Grande Pyramide relié aux Obélisques gardiens
+    if (
+      state.pveState?.kind === 'base_assault' &&
+      (state.pveState.guardRelicsRemaining ?? 0) > 0 &&
+      state.towers[1].hp > 0
+    ) {
+      const pyr = state.towers[1];
+      const pulse = 0.72 + 0.28 * Math.sin(envTime * 4.5);
+      const shieldR = pyr.radius + 18;
+      this.hazardsLayer
+        .circle(pyr.x, pyr.y, shieldR)
+        .fill({ color: 0xfacc15, alpha: 0.11 * pulse })
+        .stroke({ color: INK, width: 4.5, alpha: 0.7 })
+        .circle(pyr.x, pyr.y, shieldR)
+        .stroke({ color: 0xfef08a, width: 2.5, alpha: 0.9 * pulse });
+
+      for (const u of state.units) {
+        if (u.team !== 1 || !u.isBoss || u.hp <= 0) continue;
+        this.hazardsLayer
+          .moveTo(u.x, u.y - 24)
+          .lineTo(pyr.x, pyr.y)
+          .stroke({ color: 0xf59e0b, width: 6, alpha: 0.35 * pulse })
+          .moveTo(u.x, u.y - 24)
+          .lineTo(pyr.x, pyr.y)
+          .stroke({ color: 0xfef08a, width: 2.4, alpha: 0.85 * pulse });
+      }
+    }
 
     for (const h of hazards) {
       const total = Math.max(0.1, h.duration);
@@ -2257,6 +2315,8 @@ export class ArenaRenderer {
         abyss_geyser: { main: 0x0284c7, accent: 0xe0f2fe },
         ink_cloud: { main: 0x1e1b4b, accent: 0xc084fc },
         tentacle_whip: { main: 0x9f1239, accent: 0xfb7185 },
+        sand_tornado: { main: 0xd97706, accent: 0xfef08a },
+        sand_gust: { main: 0xb45309, accent: 0xfde68a },
       } as const;
       const palette = colorMap[h.kind];
 
@@ -2343,6 +2403,17 @@ export class ArenaRenderer {
           this.hazardsLayer
             .roundRect(left + 4, h.y - fillH * 0.5, h.width - 8, fillH, 6)
             .fill({ color: palette.accent, alpha: 0.18 });
+
+          if (h.kind === 'sand_gust') {
+            for (let row = -1; row <= 1; row++) {
+              const cy = h.y + row * (h.height * 0.28);
+              this.hazardsLayer
+                .moveTo(h.x - 28, cy - 8)
+                .lineTo(h.x, cy + 8)
+                .lineTo(h.x + 28, cy - 8)
+                .stroke({ color: 0xfef08a, width: 3, alpha: 0.72 * pulse });
+            }
+          }
         }
       } else if (h.phase === 'active') {
         const lifeNorm = Math.max(0, Math.min(1, h.remaining / total));
@@ -2356,7 +2427,32 @@ export class ArenaRenderer {
             .circle(h.x, h.y, h.radius)
             .stroke({ color: palette.accent, width: 2.2, alpha: 0.88 * fade });
 
-          if (h.kind === 'frost_storm' || h.kind === 'sandstorm') {
+          if (h.kind === 'sand_tornado') {
+            // Entonnoir cel-shadé rotatif à plusieurs anneaux superposés
+            for (let ring = 0; ring < 5; ring++) {
+              const t = ring / 4;
+              const rx = h.radius * (0.28 + t * 0.62);
+              const ry = rx * 0.48;
+              const ox = Math.sin(envTime * 7.5 + ring * 1.4) * (4 + t * 8);
+              const oy = -ring * 14;
+              this.hazardsLayer
+                .ellipse(h.x + ox, h.y + oy, rx, ry)
+                .fill({ color: ring % 2 === 0 ? 0xd97706 : 0xf59e0b, alpha: 0.36 * fade })
+                .stroke({ color: INK, width: 2.2, alpha: 0.75 * fade })
+                .ellipse(h.x + ox, h.y + oy, rx * 0.86, ry * 0.86)
+                .stroke({ color: 0xfef08a, width: 1.6, alpha: 0.85 * fade });
+            }
+            for (let k = 0; k < 10; k++) {
+              const a = envTime * 6.2 + (Math.PI * 2 * k) / 10;
+              const dist = h.radius * (0.35 + (k % 3) * 0.24);
+              const fx = h.x + Math.cos(a) * dist;
+              const fy = h.y + Math.sin(a) * dist * 0.62 - (k % 4) * 10;
+              this.hazardsLayer
+                .circle(fx, fy, 3.4)
+                .fill({ color: 0xfef08a, alpha: 0.9 * fade })
+                .stroke({ color: INK, width: 1.2, alpha: 0.7 * fade });
+            }
+          } else if (h.kind === 'frost_storm' || h.kind === 'sandstorm') {
             const speckColor = h.kind === 'sandstorm' ? 0xfef08a : 0xffffff;
             for (let k = 0; k < 10; k++) {
               const a = envTime * (h.kind === 'sandstorm' ? 3.8 : 2.8) + (Math.PI * 2 * k) / 10;
@@ -2411,6 +2507,16 @@ export class ArenaRenderer {
               .circle(bx, by, 5.5)
               .fill({ color: palette.accent, alpha: 0.75 * fade })
               .stroke({ color: INK, width: 1.5, alpha: 0.6 * fade });
+          }
+          if (h.kind === 'sand_gust') {
+            for (let s = 0; s < 8; s++) {
+              const sy = top + 14 + ((s * 24 + envTime * 190) % Math.max(30, h.height - 28));
+              const sx = left + 24 + ((s * 61) % Math.max(40, h.width - 110));
+              this.hazardsLayer
+                .moveTo(sx, sy)
+                .lineTo(sx + 58, sy + 18)
+                .stroke({ color: 0xfef08a, width: 2.8, alpha: 0.85 * fade });
+            }
           }
         }
       }

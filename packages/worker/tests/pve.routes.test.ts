@@ -73,7 +73,7 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     expect(stagesRes?.status).toBe(200);
     const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
     expect(stagesBody.chapters).toHaveLength(6);
-    expect(stagesBody.stages).toHaveLength(26);
+    expect(stagesBody.stages).toHaveLength(30);
     expect(stagesBody.chapters.find((c) => c.id === 'toxic_jungle')).toMatchObject({
       unlocked: false,
       completed: false,

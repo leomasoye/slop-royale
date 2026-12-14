@@ -243,6 +243,16 @@ export interface PveBaseAssaultDefenseWave {
   spawns: readonly PveWaveSpawn[];
 }
 
+export interface PveBaseAssaultGuardRelics {
+  relicDefId: string;
+  relicStatMultiplier?: number;
+  leftX: number;
+  rightX: number;
+  y: number;
+  shieldBrokenBannerTitle: string;
+  shieldBrokenBurstSpawns?: readonly PveWaveSpawn[];
+}
+
 export interface PveBaseAssaultDef {
   baseName: string;
   baseMaxHp: number;
@@ -253,6 +263,7 @@ export interface PveBaseAssaultDef {
   spawnIntervalSec: number;
   garrisonCycle: readonly { spawns: readonly PveWaveSpawn[] }[];
   defenseWaves: readonly PveBaseAssaultDefenseWave[];
+  guardRelics?: PveBaseAssaultGuardRelics;
 }
 
 export interface PveSurvivalPhase {
@@ -374,6 +385,9 @@ export interface PveState {
   sandworm?: SandwormBossState | null;
   kraken?: KrakenBossState | null;
   leviathan?: LeviathanBossState | null;
+  guardRelicsRemaining?: number;
+  guardRelicsTotal?: number;
+  guardShieldBroken?: boolean;
 }
 
 export interface PveStageProgress {

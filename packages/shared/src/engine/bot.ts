@@ -1344,7 +1344,10 @@ function tryGodOffensivePushPhase(
   const pushCard = pool[0]!;
 
   let lane: 'left' | 'right' = bot.preferredLane;
-  if (state.pveState?.kind === 'double_relic') {
+  if (
+    state.pveState?.kind === 'double_relic' ||
+    (state.pveState?.kind === 'base_assault' && (state.pveState.guardRelicsRemaining ?? 0) > 0)
+  ) {
     const relics = state.units
       .filter((u) => u.team === 0 && u.isBoss && u.hp > 0)
       .sort((a, b) => a.hp - b.hp);
@@ -1442,7 +1445,10 @@ function tryOffensivePushPhase(
   // Choix intelligent de voie : renforce les alliés en marche ou évite les gros packs ennemis
   let lane: 'left' | 'right' = bot.preferredLane;
   const advancingAllies = state.units.filter((u) => u.team === 1 && u.hp > 0 && u.y > 160);
-  if (state.pveState?.kind === 'double_relic') {
+  if (
+    state.pveState?.kind === 'double_relic' ||
+    (state.pveState?.kind === 'base_assault' && (state.pveState.guardRelicsRemaining ?? 0) > 0)
+  ) {
     const relics = state.units
       .filter((u) => u.team === 0 && u.isBoss && u.hp > 0)
       .sort((a, b) => a.hp - b.hp);
@@ -2074,7 +2080,11 @@ export function stepTrainingBotForTeam(
 
   const pveAware = options?.pveAware ?? true;
   const mirrored = toDisplayState(state, 1);
-  if (state.pveState?.kind === 'boss_raid' || state.pveState?.kind === 'double_relic') {
+  if (
+    state.pveState?.kind === 'boss_raid' ||
+    state.pveState?.kind === 'double_relic' ||
+    (state.pveState?.kind === 'base_assault' && (state.pveState.guardRelicsRemaining ?? 0) > 0)
+  ) {
     const relics = mirrored.units.filter((u) => u.isBoss && u.team === 0 && u.hp > 0);
     relics.sort((a, b) => b.y - a.y);
     const boss = relics[0];
