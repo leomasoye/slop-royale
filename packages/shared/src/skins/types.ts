@@ -30,6 +30,10 @@ export interface SkinDef {
   spriteAsset: string;
   spriteFrontUrl: string;
   spriteBackUrl: string;
+  spriteFrontWalkUrl?: string;
+  spriteFrontAttackUrl?: string;
+  spriteBackWalkUrl?: string;
+  spriteBackAttackUrl?: string;
   acquisition: SkinAcquisition;
   price?: SkinPrice;
   questId?: string;

@@ -184,6 +184,10 @@ export interface CharacterVisuals {
   spriteUrl?: string;
   spriteFrontUrl?: string;
   spriteBackUrl?: string;
+  spriteFrontWalkUrl?: string;
+  spriteFrontAttackUrl?: string;
+  spriteBackWalkUrl?: string;
+  spriteBackAttackUrl?: string;
   spritesheet?: string;
   scale: number;
   animations?: {

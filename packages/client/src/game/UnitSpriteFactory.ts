@@ -27,12 +27,24 @@ export interface UnitVisualHandle {
   flashSprite: PIXI.Sprite | null;
   frontTex: PIXI.Texture | null;
   backTex: PIXI.Texture | null;
+  frontWalkTex: PIXI.Texture | null;
+  frontAttackTex: PIXI.Texture | null;
+  backWalkTex: PIXI.Texture | null;
+  backAttackTex: PIXI.Texture | null;
   frontScale: number;
   backScale: number;
+  frontWalkScale: number;
+  frontAttackScale: number;
+  backWalkScale: number;
+  backAttackScale: number;
   skinId?: string;
   textureKey: string;
   desiredFrontUrl: string | null;
   desiredBackUrl: string | null;
+  desiredFrontWalkUrl: string | null;
+  desiredFrontAttackUrl: string | null;
+  desiredBackWalkUrl: string | null;
+  desiredBackAttackUrl: string | null;
   skinApplied: boolean;
   targetVisualSize: number;
   fallbackFlash: PIXI.Graphics | null;
@@ -43,6 +55,9 @@ export interface UnitVisualHandle {
   trailRatio: number;
   wasWindingUp: boolean;
   attackPulse: number;
+  attackHoldTimer: number;
+  attackHoldDuration: number;
+  walkPhase: number;
   afterimageCooldown: number;
   stepDustCooldown: number;
   prevShieldHp: number;
@@ -678,49 +693,71 @@ export class UnitSpriteFactory {
     const resolvedUrls = resolveUnitSpriteUrls(def.id, unit.skinId);
     const desiredFrontUrl = resolvedUrls.frontUrl ?? defaultFrontPath ?? null;
     const desiredBackUrl = resolvedUrls.backUrl ?? defaultBackPath ?? desiredFrontUrl;
+    const desiredFrontWalkUrl =
+      resolvedUrls.frontWalkUrl ?? (!unit.skinId ? def.visuals.spriteFrontWalkUrl ?? null : null);
+    const desiredFrontAttackUrl =
+      resolvedUrls.frontAttackUrl ?? (!unit.skinId ? def.visuals.spriteFrontAttackUrl ?? null : null);
+    const desiredBackWalkUrl =
+      resolvedUrls.backWalkUrl ?? (!unit.skinId ? def.visuals.spriteBackWalkUrl ?? null : null);
+    const desiredBackAttackUrl =
+      resolvedUrls.backAttackUrl ?? (!unit.skinId ? def.visuals.spriteBackAttackUrl ?? null : null);
     const textureKey = `${def.id}:${unit.skinId ?? 'default'}`;
 
-    const desiredFrontTex = desiredFrontUrl
-      ? PIXI.Assets.get<PIXI.Texture>(desiredFrontUrl) ?? null
-      : null;
-    const desiredBackTex = desiredBackUrl
-      ? PIXI.Assets.get<PIXI.Texture>(desiredBackUrl) ?? desiredFrontTex
-      : desiredFrontTex;
+    const getTex = (url: string | null): PIXI.Texture | null => {
+      if (!url) return null;
+      const t = PIXI.Assets.get<PIXI.Texture>(url) ?? null;
+      return t && t.width > 0 ? t : null;
+    };
+
+    const desiredFrontTex = getTex(desiredFrontUrl);
+    const desiredBackTex = getTex(desiredBackUrl) ?? desiredFrontTex;
+    const desiredFrontWalkTex = getTex(desiredFrontWalkUrl);
+    const desiredFrontAttackTex = getTex(desiredFrontAttackUrl);
+    const desiredBackWalkTex = getTex(desiredBackWalkUrl);
+    const desiredBackAttackTex = getTex(desiredBackAttackUrl);
 
     const skinApplied = Boolean(
-      desiredFrontTex && desiredFrontTex.width > 0 && (!desiredBackUrl || (desiredBackTex && desiredBackTex.width > 0))
+      desiredFrontTex &&
+        (!desiredBackUrl || desiredBackTex) &&
+        (!desiredFrontWalkUrl || desiredFrontWalkTex) &&
+        (!desiredFrontAttackUrl || desiredFrontAttackTex) &&
+        (!desiredBackWalkUrl || desiredBackWalkTex) &&
+        (!desiredBackAttackUrl || desiredBackAttackTex)
     );
 
-    const fallbackFrontTex = defaultFrontPath
-      ? PIXI.Assets.get<PIXI.Texture>(defaultFrontPath) ?? null
-      : null;
-    const fallbackBackTex = defaultBackPath
-      ? PIXI.Assets.get<PIXI.Texture>(defaultBackPath) ?? fallbackFrontTex
-      : fallbackFrontTex;
+    const fallbackFrontTex = getTex(defaultFrontPath ?? null);
+    const fallbackBackTex = getTex(defaultBackPath ?? null) ?? fallbackFrontTex;
 
-    const frontTex =
-      desiredFrontTex && desiredFrontTex.width > 0 ? desiredFrontTex : fallbackFrontTex;
+    const frontTex = desiredFrontTex ?? fallbackFrontTex;
     const backTex =
-      desiredBackTex && desiredBackTex.width > 0
-        ? desiredBackTex
-        : frontTex && frontTex !== fallbackFrontTex
-          ? frontTex
-          : fallbackBackTex;
+      desiredBackTex ??
+      (frontTex && frontTex !== fallbackFrontTex ? frontTex : fallbackBackTex);
+    const frontWalkTex = desiredFrontWalkTex;
+    const frontAttackTex = desiredFrontAttackTex;
+    const backWalkTex = desiredBackWalkTex;
+    const backAttackTex = desiredBackAttackTex;
 
     let mainSprite: PIXI.Sprite | null = null;
     let flashSprite: PIXI.Sprite | null = null;
     let fallbackFlash: PIXI.Graphics | null = null;
     let frontScale = 1;
     let backScale = 1;
+    let frontWalkScale = 1;
+    let frontAttackScale = 1;
+    let backWalkScale = 1;
+    let backAttackScale = 1;
 
     const targetVisualSize = radius * 3.15;
+    const scaleForTex = (tex: PIXI.Texture | null, fallback: number): number =>
+      tex && tex.width > 0 ? targetVisualSize / Math.max(tex.width, tex.height) : fallback;
 
     if (frontTex && frontTex.width > 0) {
-      frontScale = targetVisualSize / Math.max(frontTex.width, frontTex.height);
-      backScale =
-        backTex && backTex.width > 0
-          ? targetVisualSize / Math.max(backTex.width, backTex.height)
-          : frontScale;
+      frontScale = scaleForTex(frontTex, 1);
+      backScale = scaleForTex(backTex, frontScale);
+      frontWalkScale = scaleForTex(frontWalkTex, frontScale);
+      frontAttackScale = scaleForTex(frontAttackTex, frontScale);
+      backWalkScale = scaleForTex(backWalkTex, backScale);
+      backAttackScale = scaleForTex(backAttackTex, backScale);
 
       const initialTex = unit.facingUp && backTex ? backTex : frontTex;
       const initialScale = unit.facingUp && backTex ? backScale : frontScale;
@@ -797,12 +834,24 @@ export class UnitSpriteFactory {
       flashSprite,
       frontTex,
       backTex,
+      frontWalkTex,
+      frontAttackTex,
+      backWalkTex,
+      backAttackTex,
       frontScale,
       backScale,
+      frontWalkScale,
+      frontAttackScale,
+      backWalkScale,
+      backAttackScale,
       skinId: unit.skinId,
       textureKey,
       desiredFrontUrl,
       desiredBackUrl,
+      desiredFrontWalkUrl,
+      desiredFrontAttackUrl,
+      desiredBackWalkUrl,
+      desiredBackAttackUrl,
       skinApplied,
       targetVisualSize,
       fallbackFlash,
@@ -813,6 +862,9 @@ export class UnitSpriteFactory {
       trailRatio: 1,
       wasWindingUp: false,
       attackPulse: 0,
+      attackHoldTimer: 0,
+      attackHoldDuration: 0.22,
+      walkPhase: ((Math.abs(unit.x) * 0.013 + Math.abs(unit.y) * 0.007) % 1 + 1) % 1,
       afterimageCooldown: 0,
       stepDustCooldown: 0,
       prevShieldHp: unit.shieldHp,
@@ -826,20 +878,41 @@ export class UnitSpriteFactory {
 
   refreshUnitTexturesIfReady(handle: UnitVisualHandle): void {
     if (handle.skinApplied || !handle.mainSprite || !handle.desiredFrontUrl) return;
-    const nextFront = PIXI.Assets.get<PIXI.Texture>(handle.desiredFrontUrl);
-    if (!nextFront || nextFront.width <= 0) return;
-    const nextBack = handle.desiredBackUrl
-      ? PIXI.Assets.get<PIXI.Texture>(handle.desiredBackUrl)
-      : nextFront;
-    if (handle.desiredBackUrl && (!nextBack || nextBack.width <= 0)) return;
+    const getTex = (url: string | null): PIXI.Texture | null => {
+      if (!url) return null;
+      const t = PIXI.Assets.get<PIXI.Texture>(url);
+      return t && t.width > 0 ? t : null;
+    };
+
+    const nextFront = getTex(handle.desiredFrontUrl);
+    if (!nextFront) return;
+    const nextBack = handle.desiredBackUrl ? getTex(handle.desiredBackUrl) : nextFront;
+    if (handle.desiredBackUrl && !nextBack) return;
+
+    const nextFrontWalk = getTex(handle.desiredFrontWalkUrl);
+    if (handle.desiredFrontWalkUrl && !nextFrontWalk) return;
+    const nextFrontAttack = getTex(handle.desiredFrontAttackUrl);
+    if (handle.desiredFrontAttackUrl && !nextFrontAttack) return;
+    const nextBackWalk = getTex(handle.desiredBackWalkUrl);
+    if (handle.desiredBackWalkUrl && !nextBackWalk) return;
+    const nextBackAttack = getTex(handle.desiredBackAttackUrl);
+    if (handle.desiredBackAttackUrl && !nextBackAttack) return;
+
+    const scaleForTex = (tex: PIXI.Texture | null, fallback: number): number =>
+      tex && tex.width > 0 ? handle.targetVisualSize / Math.max(tex.width, tex.height) : fallback;
 
     handle.frontTex = nextFront;
     handle.backTex = nextBack ?? nextFront;
-    handle.frontScale = handle.targetVisualSize / Math.max(nextFront.width, nextFront.height);
-    handle.backScale =
-      handle.backTex && handle.backTex.width > 0
-        ? handle.targetVisualSize / Math.max(handle.backTex.width, handle.backTex.height)
-        : handle.frontScale;
+    handle.frontWalkTex = nextFrontWalk;
+    handle.frontAttackTex = nextFrontAttack;
+    handle.backWalkTex = nextBackWalk;
+    handle.backAttackTex = nextBackAttack;
+    handle.frontScale = scaleForTex(nextFront, 1);
+    handle.backScale = scaleForTex(handle.backTex, handle.frontScale);
+    handle.frontWalkScale = scaleForTex(nextFrontWalk, handle.frontScale);
+    handle.frontAttackScale = scaleForTex(nextFrontAttack, handle.frontScale);
+    handle.backWalkScale = scaleForTex(nextBackWalk, handle.backScale);
+    handle.backAttackScale = scaleForTex(nextBackAttack, handle.backScale);
     handle.skinApplied = true;
   }
 
@@ -894,32 +967,85 @@ export class UnitSpriteFactory {
       : 2;
     const flipX = isStatic ? 1 : unit.facingLeft ? -1 : 1;
 
-    // Détection exacte du déclenchement d'attaque (fin du windup)
+    // Détection exacte du déclenchement d'attaque (fin du windup) + cycle de marche
     if (!isFrozen) {
       handle.afterimageCooldown = Math.max(0, handle.afterimageCooldown - dt);
       handle.stepDustCooldown = Math.max(0, handle.stepDustCooldown - dt);
       if (handle.wasWindingUp && !unit.isWindingUp && unit.attackCooldown > 0.04) {
         handle.attackPulse = 1;
+        const holdDur = Math.min(0.28, Math.max(0.15, unit.attackCooldown * 0.62));
+        handle.attackHoldDuration = holdDur;
+        handle.attackHoldTimer = holdDur;
+      } else if (unit.isWindingUp) {
+        handle.attackHoldTimer = 0;
+      } else if (handle.attackHoldTimer > 0) {
+        handle.attackHoldTimer = Math.max(0, handle.attackHoldTimer - dt);
       }
       handle.wasWindingUp = unit.isWindingUp;
       if (handle.attackPulse > 0) {
         handle.attackPulse = Math.max(0, handle.attackPulse - dt * 4.2);
       }
+
+      if (unit.animState === 'walk' && !isStatic) {
+        const dispSpeed =
+          dt > 0.001 ? Math.hypot(unit.x - handle.lastX, unit.y - handle.lastY) / dt : 0;
+        const velSpeed = Math.hypot(unit.vx, unit.vy);
+        const effSpeed =
+          dispSpeed > 1 ? dispSpeed : velSpeed > 1 ? velSpeed : handle.def.stats.moveSpeed;
+        const speedRatio = Math.max(
+          0.45,
+          Math.min(2.2, effSpeed / Math.max(1, handle.def.stats.moveSpeed))
+        );
+        handle.walkPhase = (handle.walkPhase + dt * 2.35 * speedRatio) % 1;
+      } else {
+        handle.walkPhase = 0.75;
+      }
     }
 
-    // Sélection dynamique Face (!facingUp) vs Dos (facingUp)
-    if (handle.mainSprite && handle.frontTex) {
-      const useBack = unit.facingUp && handle.backTex !== null;
-      const targetTex = useBack ? handle.backTex! : handle.frontTex;
-      const texScale = useBack ? handle.backScale : handle.frontScale;
+    // Sélection dynamique Face (!facingUp) vs Dos (facingUp) et Pose (Idle / Walk / Attack)
+    const useBack = unit.facingUp && handle.backTex !== null;
+    const idleTex = useBack ? handle.backTex : handle.frontTex;
+    const idleScale = useBack ? handle.backScale : handle.frontScale;
+    const walkTex = useBack ? handle.backWalkTex : handle.frontWalkTex;
+    const walkScale = useBack ? handle.backWalkScale : handle.frontWalkScale;
+    const attackTex = useBack ? handle.backAttackTex : handle.frontAttackTex;
+    const attackScale = useBack ? handle.backAttackScale : handle.frontAttackScale;
 
-      if (handle.mainSprite.texture !== targetTex) {
-        handle.mainSprite.texture = targetTex;
-        handle.mainSprite.scale.set(texScale);
-      }
-      if (handle.flashSprite && handle.flashSprite.texture !== targetTex) {
-        handle.flashSprite.texture = targetTex;
-        handle.flashSprite.scale.set(texScale);
+    const showingAttackFrame =
+      Boolean(attackTex) &&
+      !unit.isWindingUp &&
+      handle.attackHoldTimer > 0 &&
+      (unit.animState !== 'walk' ||
+        handle.attackHoldTimer > handle.attackHoldDuration * 0.38);
+    const showingWalkFrame =
+      !showingAttackFrame &&
+      Boolean(walkTex) &&
+      unit.animState === 'walk' &&
+      !isStatic &&
+      handle.walkPhase < 0.52;
+    const hasDirectionalFrames = Boolean(walkTex || attackTex);
+
+    if (handle.mainSprite && handle.frontTex) {
+      if (!isFrozen && idleTex) {
+        const targetTex = showingAttackFrame
+          ? attackTex!
+          : showingWalkFrame
+            ? walkTex!
+            : idleTex;
+        const texScale = showingAttackFrame
+          ? attackScale
+          : showingWalkFrame
+            ? walkScale
+            : idleScale;
+
+        if (handle.mainSprite.texture !== targetTex) {
+          handle.mainSprite.texture = targetTex;
+          handle.mainSprite.scale.set(texScale);
+        }
+        if (handle.flashSprite && handle.flashSprite.texture !== targetTex) {
+          handle.flashSprite.texture = targetTex;
+          handle.flashSprite.scale.set(texScale);
+        }
       }
       handle.mainSprite.tint = isFrozen
         ? 0x94a3b8
@@ -964,13 +1090,41 @@ export class UnitSpriteFactory {
 
     if (isFrozen) {
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
+    } else if (showingAttackFrame) {
+      const slashT = Math.max(
+        0,
+        Math.min(1, 1 - handle.attackHoldTimer / Math.max(0.01, handle.attackHoldDuration))
+      );
+      const snap =
+        slashT < 0.28
+          ? Math.sin((slashT / 0.28) * (Math.PI * 0.5))
+          : Math.cos(((slashT - 0.28) / 0.72) * (Math.PI * 0.5));
+      offsetX = cosA * 6.5 * snap;
+      offsetY = baseY + dropOffsetY + sinA * 4.5 * snap;
+      rot = cosA * 0.065 * snap;
+      scaleX *= 1 + 0.055 * snap;
+      scaleY *= 1 - 0.03 * snap;
+      handle.weaponPivot.position.set(
+        cosA * 9 * snap,
+        -handle.def.stats.hitRadius * 0.45 + sinA * 9 * snap
+      );
     } else if (unit.animState === 'walk' && !isStatic) {
-      const stride = Math.sin(elapsed * 10 + unit.x * 0.05);
-      const hop = Math.abs(stride) * (isFlying ? 1.6 : 4.2);
-      offsetY = baseY - hop;
-      rot = stride * (isFlying ? 0.045 : 0.08);
-      scaleX *= 1 + Math.abs(stride) * 0.045;
-      scaleY *= 1 - Math.abs(stride) * 0.045;
+      if (hasDirectionalFrames) {
+        const sway = Math.sin(handle.walkPhase * Math.PI * 2);
+        const lift =
+          handle.walkPhase < 0.5 ? Math.sin((handle.walkPhase / 0.5) * Math.PI) * 2.2 : 0;
+        offsetY = baseY + dropOffsetY - lift;
+        rot = sway * 0.032;
+        scaleX *= 1 + Math.abs(sway) * 0.02;
+        scaleY *= 1 - Math.abs(sway) * 0.02;
+      } else {
+        const stride = Math.sin(elapsed * 10 + unit.x * 0.05);
+        const hop = Math.abs(stride) * (isFlying ? 1.6 : 4.2);
+        offsetY = baseY - hop;
+        rot = stride * (isFlying ? 0.045 : 0.08);
+        scaleX *= 1 + Math.abs(stride) * 0.045;
+        scaleY *= 1 - Math.abs(stride) * 0.045;
+      }
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
 
       // Télégraphe de bond prêt sur Yso (accroupissement & anneau ambré)
@@ -1050,7 +1204,13 @@ export class UnitSpriteFactory {
           }
         }
 
-        if (handle.def.id === 'aleix' || handle.def.id === 'al') {
+        if (attackTex) {
+          offsetX = -cosA * 4 * windupRatio;
+          offsetY = baseY + dropOffsetY - sinA * 2 * windupRatio;
+          rot = -cosA * 0.11 * windupRatio;
+          scaleX *= 1 + 0.04 * windupRatio;
+          scaleY *= 1 - 0.06 * windupRatio;
+        } else if (handle.def.id === 'aleix' || handle.def.id === 'al') {
           offsetY = baseY - windupRatio * (handle.def.id === 'al' ? 8 : 10);
           rot = -cosA * 0.16 * windupRatio;
           scaleX *= 1 + windupRatio * 0.08;
@@ -1098,7 +1258,13 @@ export class UnitSpriteFactory {
           handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
         } else {
         const snap = Math.sin(pulse * Math.PI);
-        if (handle.def.id === 'aleix' || handle.def.id === 'al') {
+        if (attackTex) {
+          offsetX = -cosA * 4 * windupRatio;
+          offsetY = baseY + dropOffsetY - sinA * 2 * windupRatio;
+          rot = -cosA * 0.11 * windupRatio;
+          scaleX *= 1 + 0.04 * windupRatio;
+          scaleY *= 1 - 0.06 * windupRatio;
+        } else if (handle.def.id === 'aleix' || handle.def.id === 'al') {
           // Écrasement lourd au sol / coup de poing blindé
           offsetX = cosA * (handle.def.id === 'al' ? 9 : 7) * snap;
           offsetY = baseY + 4 * snap;
@@ -1141,9 +1307,19 @@ export class UnitSpriteFactory {
         );
         }
       } else {
+        if (!isStatic && hasDirectionalFrames) {
+          const breath = Math.sin(elapsed * 3.2 + unit.x * 0.03);
+          scaleX *= 1 - breath * 0.008;
+          scaleY *= 1 + breath * 0.014;
+        }
         handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
       }
     } else {
+      if (!isStatic && hasDirectionalFrames) {
+        const breath = Math.sin(elapsed * 3.2 + unit.x * 0.03);
+        scaleX *= 1 - breath * 0.008;
+        scaleY *= 1 + breath * 0.014;
+      }
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
     }
 

@@ -148,27 +148,46 @@ export function resolveCardPortraitArt(
   return charDef?.visuals.cardArt;
 }
 
+export interface ResolvedUnitSpriteUrls {
+  frontUrl?: string;
+  backUrl?: string;
+  frontWalkUrl?: string;
+  frontAttackUrl?: string;
+  backWalkUrl?: string;
+  backAttackUrl?: string;
+}
+
 export function resolveUnitSpriteUrls(
   characterId: string,
   skinId?: string | null
-): { frontUrl?: string; backUrl?: string } {
+): ResolvedUnitSpriteUrls {
   const charDef = CHARACTER_REGISTRY[characterId];
   if (skinId) {
     const skin = getSkinDef(skinId);
     if (skin && skin.characterId === characterId) {
-      return {
+      const result: ResolvedUnitSpriteUrls = {
         frontUrl: skin.spriteFrontUrl,
         backUrl: skin.spriteBackUrl,
       };
+      if (skin.spriteFrontWalkUrl) result.frontWalkUrl = skin.spriteFrontWalkUrl;
+      if (skin.spriteFrontAttackUrl) result.frontAttackUrl = skin.spriteFrontAttackUrl;
+      if (skin.spriteBackWalkUrl) result.backWalkUrl = skin.spriteBackWalkUrl;
+      if (skin.spriteBackAttackUrl) result.backAttackUrl = skin.spriteBackAttackUrl;
+      return result;
     }
   }
   if (!charDef) {
     return {};
   }
-  return {
+  const result: ResolvedUnitSpriteUrls = {
     frontUrl: charDef.visuals.spriteFrontUrl ?? charDef.visuals.spriteUrl,
     backUrl: charDef.visuals.spriteBackUrl,
   };
+  if (charDef.visuals.spriteFrontWalkUrl) result.frontWalkUrl = charDef.visuals.spriteFrontWalkUrl;
+  if (charDef.visuals.spriteFrontAttackUrl) result.frontAttackUrl = charDef.visuals.spriteFrontAttackUrl;
+  if (charDef.visuals.spriteBackWalkUrl) result.backWalkUrl = charDef.visuals.spriteBackWalkUrl;
+  if (charDef.visuals.spriteBackAttackUrl) result.backAttackUrl = charDef.visuals.spriteBackAttackUrl;
+  return result;
 }
 
 export function sanitizeEquippedSkins(

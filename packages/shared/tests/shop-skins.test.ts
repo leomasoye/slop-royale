@@ -129,6 +129,14 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
       frontUrl: '/assets/units/unit-viktor-unhooded-front.png',
       backUrl: '/assets/units/unit-viktor-unhooded-back.png',
     });
+    expect(resolveUnitSpriteUrls('leoy')).toEqual({
+      frontUrl: '/assets/units/unit-leoy-front.png?v=2',
+      backUrl: '/assets/units/unit-leoy-back.png?v=2',
+      frontWalkUrl: '/assets/units/unit-leoy-front-walk.png?v=2',
+      frontAttackUrl: '/assets/units/unit-leoy-front-attack.png?v=2',
+      backWalkUrl: '/assets/units/unit-leoy-back-walk.png?v=2',
+      backAttackUrl: '/assets/units/unit-leoy-back-attack.png?v=2',
+    });
   });
 
   it('propagates skinId to spawned units, preserves it through sanitizeStateForViewer and vertical mirror', () => {

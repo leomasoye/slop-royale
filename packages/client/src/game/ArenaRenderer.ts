@@ -264,9 +264,15 @@ export class ArenaRenderer {
         ? [...getAllCharacters(), ...getPveEnemyDefs()]
         : getAllCharacters();
     const unitUrls = unitDefs.flatMap((c) =>
-      [c.visuals.spriteUrl, c.visuals.spriteFrontUrl, c.visuals.spriteBackUrl].filter(
-        (u): u is string => Boolean(u)
-      )
+      [
+        c.visuals.spriteUrl,
+        c.visuals.spriteFrontUrl,
+        c.visuals.spriteBackUrl,
+        c.visuals.spriteFrontWalkUrl,
+        c.visuals.spriteFrontAttackUrl,
+        c.visuals.spriteBackWalkUrl,
+        c.visuals.spriteBackAttackUrl,
+      ].filter((u): u is string => Boolean(u))
     );
 
     const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls]));
@@ -1037,30 +1043,32 @@ export class ArenaRenderer {
 
   private ensureSkinTexturesForState(state: GameState): void {
     const urlsToLoad: string[] = [];
+    const queueUrl = (url?: string) => {
+      if (url && !this.loadedSkinUrls.has(url)) {
+        this.loadedSkinUrls.add(url);
+        urlsToLoad.push(url);
+      }
+    };
     for (const player of state.players) {
       for (const [cardId, skinId] of Object.entries(player.equippedSkins ?? {})) {
         const urls = resolveUnitSpriteUrls(cardId, skinId);
-        if (urls.frontUrl && !this.loadedSkinUrls.has(urls.frontUrl)) {
-          this.loadedSkinUrls.add(urls.frontUrl);
-          urlsToLoad.push(urls.frontUrl);
-        }
-        if (urls.backUrl && !this.loadedSkinUrls.has(urls.backUrl)) {
-          this.loadedSkinUrls.add(urls.backUrl);
-          urlsToLoad.push(urls.backUrl);
-        }
+        queueUrl(urls.frontUrl);
+        queueUrl(urls.backUrl);
+        queueUrl(urls.frontWalkUrl);
+        queueUrl(urls.frontAttackUrl);
+        queueUrl(urls.backWalkUrl);
+        queueUrl(urls.backAttackUrl);
       }
     }
     for (const unit of state.units) {
       if (!unit.skinId) continue;
       const urls = resolveUnitSpriteUrls(unit.defId, unit.skinId);
-      if (urls.frontUrl && !this.loadedSkinUrls.has(urls.frontUrl)) {
-        this.loadedSkinUrls.add(urls.frontUrl);
-        urlsToLoad.push(urls.frontUrl);
-      }
-      if (urls.backUrl && !this.loadedSkinUrls.has(urls.backUrl)) {
-        this.loadedSkinUrls.add(urls.backUrl);
-        urlsToLoad.push(urls.backUrl);
-      }
+      queueUrl(urls.frontUrl);
+      queueUrl(urls.backUrl);
+      queueUrl(urls.frontWalkUrl);
+      queueUrl(urls.frontAttackUrl);
+      queueUrl(urls.backWalkUrl);
+      queueUrl(urls.backAttackUrl);
     }
 
     for (const url of urlsToLoad) {
