@@ -353,6 +353,120 @@ export function stepDoubleRelicDirector(state: GameState, dt: number): void {
   pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
 }
 
+export function stepPlantHuntDirector(state: GameState, dt: number): void {
+  const pve = state.pveState;
+  if (!pve || pve.kind !== 'plant_hunt') return;
+
+  if (pve.waveBannerTimer > 0) {
+    pve.waveBannerTimer = Math.max(0, pve.waveBannerTimer - dt);
+    if (pve.waveBannerTimer === 0) {
+      pve.waveBannerTitle = null;
+    }
+  }
+
+  const stage = getPveStageDef(pve.stageId);
+  const cfg = stage?.plantHunt;
+  if (!cfg) return;
+
+  const alivePlants = state.units.filter((u) => u.team === 1 && u.isBoss && u.hp > 0);
+  const spawnedSoFar = pve.plantsSpawned ?? 0;
+  pve.plantsAlive = alivePlants.length;
+  pve.plantsDestroyed = Math.max(0, spawnedSoFar - alivePlants.length);
+  pve.bossHp = alivePlants.reduce((sum, u) => sum + u.hp, 0);
+  pve.bossUnitId = alivePlants[0]?.id ?? null;
+
+  // Éclosion progressive des plantes carnivores
+  if (spawnedSoFar < cfg.plants.length) {
+    let nextCd = pve.nextPlantCountdown ?? cfg.plantSpawnIntervalSec;
+    if (alivePlants.length === 0) {
+      nextCd = Math.min(nextCd, cfg.earlySpawnDelaySec ?? 2.2);
+    }
+    nextCd = Math.max(0, nextCd - dt);
+
+    if (nextCd <= 0) {
+      const idx = spawnedSoFar;
+      const spot = cfg.plants[idx]!;
+      const mult = cfg.plantStatMultiplier ?? 1;
+      const plant = spawnPveUnit(state, cfg.plantDefId, spot.x, spot.y, mult, true);
+      pve.plantsSpawned = idx + 1;
+      pve.plantsAlive = alivePlants.length + 1;
+      pve.bossUnitId = pve.bossUnitId ?? plant.id;
+      pve.bossHp += plant.hp;
+      pve.waveBannerTitle = `🌱 PLANTE CARNIVORE ! (${idx + 1}/${cfg.plants.length})`;
+      pve.waveBannerTimer = 2.6;
+      pve.nextPlantCountdown =
+        idx + 1 < cfg.plants.length ? cfg.plantSpawnIntervalSec : 0;
+
+      pushFx(state, {
+        type: 'boss_roar',
+        x: spot.x,
+        y: spot.y,
+        team: 1,
+        radius: 120,
+        color: '#a3e635',
+      });
+
+      const escortLane = spot.x < 240 ? 'left' : spot.x > 300 ? 'right' : 'center';
+      for (const s of spot.escortSpawns ?? []) {
+        pve.activeSpawnGroups.push({
+          defId: s.defId,
+          lane: s.lane ?? escortLane,
+          remaining: s.count,
+          intervalSec: Math.max(0.25, s.intervalSec),
+          timer: 0,
+          statMultiplier: s.statMultiplier ?? 1,
+          laneToggle: 0,
+        });
+      }
+    } else {
+      pve.nextPlantCountdown = nextCd;
+    }
+  } else {
+    pve.nextPlantCountdown = 0;
+  }
+
+  // Hordes continues tant que toutes les plantes n'ont pas été détruites
+  if ((pve.plantsDestroyed ?? 0) < cfg.plants.length && cfg.hordeCycle.length > 0) {
+    pve.nextWaveCountdown = Math.max(0, pve.nextWaveCountdown - dt);
+    if (pve.nextWaveCountdown <= 0) {
+      const cycleEntry =
+        cfg.hordeCycle[pve.nextWaveIndex % cfg.hordeCycle.length]!;
+      pve.nextWaveIndex += 1;
+      pve.currentWave = pve.nextWaveIndex;
+      pve.nextWaveCountdown = cfg.hordeIntervalSec;
+      for (const s of cycleEntry.spawns) {
+        pve.activeSpawnGroups.push({
+          defId: s.defId,
+          lane: s.lane,
+          remaining: s.count,
+          intervalSec: Math.max(0.25, s.intervalSec),
+          timer: 0,
+          statMultiplier: s.statMultiplier ?? 1,
+          laneToggle: 0,
+        });
+      }
+    }
+  }
+
+  const stillActive = [];
+  for (const group of pve.activeSpawnGroups) {
+    group.timer -= dt;
+    while (group.remaining > 0 && group.timer <= 0) {
+      const x = resolveLaneX(state, group.lane, group.laneToggle);
+      const y = 92 + nextHazardRandom(state) * 32;
+      spawnPveUnit(state, group.defId, x, y, group.statMultiplier, false);
+      group.remaining -= 1;
+      group.laneToggle += 1;
+      group.timer += group.intervalSec;
+    }
+    if (group.remaining > 0) {
+      stillActive.push(group);
+    }
+  }
+  pve.activeSpawnGroups = stillActive;
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
 export function stepWaveDirector(state: GameState, dt: number): void {
   const pve = state.pveState;
   if (!pve) return;
@@ -366,6 +480,10 @@ export function stepWaveDirector(state: GameState, dt: number): void {
   }
   if (pve.kind === 'double_relic') {
     stepDoubleRelicDirector(state, dt);
+    return;
+  }
+  if (pve.kind === 'plant_hunt') {
+    stepPlantHuntDirector(state, dt);
     return;
   }
   if (pve.kind !== 'wave_defense') return;

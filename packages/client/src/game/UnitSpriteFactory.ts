@@ -1443,7 +1443,23 @@ export class UnitSpriteFactory {
     }
 
     if (unit.isBoss) {
-      if (unit.defId === 'dwarf_king') {
+      if (unit.defId === 'carnivorous_plant') {
+        const pulse = 0.72 + 0.28 * Math.sin(elapsed * 6.5);
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .ellipse(0, 6, r * 1.55, r * 0.78)
+          .stroke({
+            color: 0xa3e635,
+            width: 3.4,
+            alpha: 0.85 * pulse,
+          })
+          .ellipse(0, 6, r * 1.32, r * 0.65)
+          .stroke({
+            color: 0xf43f5e,
+            width: 2.2,
+            alpha: 0.75 * pulse,
+          });
+      } else if (unit.defId === 'dwarf_king') {
         const enraged = (unit.bossPhase ?? 1) >= 2;
         const pulse = 0.72 + 0.28 * Math.sin(elapsed * (enraged ? 9.5 : 5.2));
         handle.ultOverlay.visible = true;

@@ -10,9 +10,10 @@ export type ArenaId =
   | 'shailud_dunes'
   | 'abyss_archipelago'
   | 'kraken_maelstrom'
-  | 'leviathan_trench';
+  | 'leviathan_trench'
+  | 'toxic_jungle';
 
-export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'none';
+export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'acid' | 'none';
 
 export type BankStyle = 'stone' | 'wood' | 'obsidian' | 'ice' | 'arcane';
 
@@ -31,7 +32,8 @@ export type ArenaHazardKind =
   | 'ink_cloud'
   | 'tentacle_whip'
   | 'sand_tornado'
-  | 'sand_gust';
+  | 'sand_gust'
+  | 'toxic_spore_cloud';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 

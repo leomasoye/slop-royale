@@ -258,7 +258,9 @@ export function createInitialGameState(
     : arenaMode === 'training'
       ? { ...createTower(0, 1, 0), range: 0 }
       : pveStage
-        ? pveStage.kind === 'base_assault' || pveStage.kind === 'double_relic'
+        ? pveStage.kind === 'base_assault' ||
+          pveStage.kind === 'double_relic' ||
+          pveStage.kind === 'plant_hunt'
           ? createTower(
               0,
               options?.towerMaxHp?.[0] ?? getTowerMaxHpForPlayerLevel(playerLevel0),
@@ -320,7 +322,9 @@ export function createInitialGameState(
               ? 0
               : pveStage.kind === 'double_relic'
                 ? 2
-                : 1,
+                : pveStage.kind === 'plant_hunt'
+                  ? (pveStage.plantHunt?.initialPlantsCount ?? 1)
+                  : 1,
         waveBannerTitle:
           pveStage.kind === 'boss_raid'
             ? (pveStage.boss?.name ?? pveStage.title)
@@ -328,7 +332,9 @@ export function createInitialGameState(
               ? (pveStage.baseAssault?.baseName ?? pveStage.title)
               : pveStage.kind === 'double_relic'
                 ? (pveStage.doubleRelic?.relicName ?? pveStage.title)
-                : pveStage.title,
+                : pveStage.kind === 'plant_hunt'
+                  ? (pveStage.plantHunt?.plantName ?? pveStage.title)
+                  : pveStage.title,
         waveBannerTimer: 2.6,
         bossUnitId: null,
         bossName:
@@ -336,7 +342,9 @@ export function createInitialGameState(
             ? (pveStage.baseAssault?.baseName ?? null)
             : pveStage.kind === 'double_relic'
               ? (pveStage.doubleRelic?.relicName ?? null)
-              : (pveStage.boss?.name ?? null),
+              : pveStage.kind === 'plant_hunt'
+                ? (pveStage.plantHunt?.plantName ?? null)
+                : (pveStage.boss?.name ?? null),
         bossHp:
           pveStage.kind === 'base_assault' && pveStage.baseAssault
             ? pveStage.baseAssault.baseMaxHp
@@ -361,12 +369,23 @@ export function createInitialGameState(
               ? (pveStage.baseAssault?.initialSpawnDelaySec ?? 4)
               : pveStage.kind === 'double_relic'
                 ? (pveStage.doubleRelic?.initialSpawnDelaySec ?? 3.5)
-                : pveStage.kind === 'survival'
-                  ? 2.0
-                  : 0,
+                : pveStage.kind === 'plant_hunt'
+                  ? (pveStage.plantHunt?.initialHordeDelaySec ?? 3.5)
+                  : pveStage.kind === 'survival'
+                    ? 2.0
+                    : 0,
         waveClearPauseTimer: 0,
         activeSpawnGroups: [],
         bossPhaseTriggered: [false, false],
+        ...(pveStage.kind === 'plant_hunt' && pveStage.plantHunt
+          ? {
+              plantsTotal: pveStage.plantHunt.plants.length,
+              plantsSpawned: 0,
+              plantsDestroyed: 0,
+              plantsAlive: 0,
+              nextPlantCountdown: pveStage.plantHunt.plantSpawnIntervalSec,
+            }
+          : {}),
         ...(pveStage.kind === 'boss_raid' && pveStage.boss?.hpDropSpawn
           ? {
               bossNextDropHpRatio:
@@ -395,7 +414,8 @@ export function createInitialGameState(
       ? pveStage.kind === 'boss_raid' ||
         pveStage.kind === 'base_assault' ||
         pveStage.kind === 'survival' ||
-        pveStage.kind === 'double_relic'
+        pveStage.kind === 'double_relic' ||
+        pveStage.kind === 'plant_hunt'
         ? pveStage.timeLimitSec
         : 0
       : MATCH_DURATION_SEC,
@@ -573,6 +593,32 @@ export function createInitialGameState(
     initialState.pveState.bossHp = obLeft.hp + obRight.hp;
     initialState.pveState.bossMaxHp = obLeft.maxHp + obRight.maxHp;
     initialState.pveState.bossPhase = 1;
+  } else if (
+    pveStage?.kind === 'plant_hunt' &&
+    pveStage.plantHunt &&
+    initialState.pveState
+  ) {
+    const ph = pveStage.plantHunt;
+    const mult = ph.plantStatMultiplier ?? 1;
+    const initCount = Math.min(ph.initialPlantsCount, ph.plants.length);
+    const spawnedPlants: UnitState[] = [];
+    for (let i = 0; i < initCount; i++) {
+      const spot = ph.plants[i]!;
+      spawnedPlants.push(
+        spawnPveUnit(initialState, ph.plantDefId, spot.x, spot.y, mult, true)
+      );
+    }
+    initialState.pveState.plantsTotal = ph.plants.length;
+    initialState.pveState.plantsSpawned = initCount;
+    initialState.pveState.plantsDestroyed = 0;
+    initialState.pveState.plantsAlive = spawnedPlants.length;
+    initialState.pveState.nextPlantCountdown =
+      initCount < ph.plants.length ? ph.plantSpawnIntervalSec : 0;
+    initialState.pveState.bossUnitId = spawnedPlants[0]?.id ?? null;
+    initialState.pveState.bossHp = spawnedPlants.reduce((s, u) => s + u.hp, 0);
+    const plantDef = getCharacterDef(ph.plantDefId);
+    initialState.pveState.bossMaxHp =
+      Math.max(1, Math.round(plantDef.stats.hp * mult)) * ph.plants.length;
   } else if (
     pveStage?.kind === 'base_assault' &&
     pveStage.baseAssault?.guardRelics &&

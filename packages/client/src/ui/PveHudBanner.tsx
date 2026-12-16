@@ -224,6 +224,70 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
     );
   }
 
+  if (pveState.kind === 'plant_hunt') {
+    const total = Math.max(1, pveState.plantsTotal ?? 5);
+    const destroyed = Math.min(total, pveState.plantsDestroyed ?? 0);
+    const alive = pveState.plantsAlive ?? 0;
+    const spawned = pveState.plantsSpawned ?? 0;
+    const nextCd = pveState.nextPlantCountdown ?? 0;
+    const pct = Math.max(0, Math.min(100, (destroyed / total) * 100));
+
+    return (
+      <>
+        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+          <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#A3E635]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs">🌿</span>
+                <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
+                  {pveState.bossName ?? 'Plantes Carnivores'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-[#14532D] border border-[#A3E635]/75 font-royal font-black text-[9px] uppercase text-[#ECFCCB]">
+                  {alive} active{alive > 1 ? 's' : ''}
+                </span>
+                {spawned < total && nextCd > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#091428] border border-[#C084FC]/70 font-royal font-black text-[9px] text-[#E9D5FF] tabular-nums">
+                    Éclosion : {Math.ceil(nextCd)}s
+                  </span>
+                )}
+                <span className="font-royal font-black text-[11px] text-[#D9F99D] tabular-nums">
+                  {destroyed} / {total}
+                </span>
+              </div>
+            </div>
+
+            <div className="relative h-3 rounded-full bg-[#060D1A] border border-[#785A28] overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#4D7C0F] via-[#A3E635] to-[#BEF264] transition-all duration-150"
+                style={{ width: `${pct}%` }}
+              />
+              {Array.from({ length: Math.max(0, total - 1) }).map((_, idx) => (
+                <div
+                  key={idx}
+                  aria-hidden="true"
+                  className="absolute top-0 bottom-0 w-0.5 bg-[#060D1A]/90"
+                  style={{ left: `${Math.round(((idx + 1) / total) * 100)}%` }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {pveState.waveBannerTimer > 0 && pveState.waveBannerTitle && (
+          <div className="pointer-events-none fixed inset-x-0 top-28 z-20 flex justify-center px-4">
+            <div className="royal-wood-panel rounded-xl px-4 py-1.5 border border-[#A3E635]/85 shadow-[0_0_20px_rgba(163,230,53,0.45)] animate-pulse">
+              <span className="font-royal font-black text-xs uppercase tracking-widest text-[#ECFCCB]">
+                {pveState.waveBannerTitle}
+              </span>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (pveState.kind === 'survival') {
     return (
       <>

@@ -26,6 +26,7 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { KrakenRenderer } from './KrakenRenderer';
 import { LeviathanRenderer } from './LeviathanRenderer';
+import { SandTornadoRenderer } from './SandTornadoRenderer';
 import { SandwormRenderer } from './SandwormRenderer';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
 import { VfxLayer } from './VfxLayer';
@@ -199,6 +200,7 @@ export class ArenaRenderer {
   private timeStopOverlay = new PIXI.Graphics();
   private skyFlashOverlay = new PIXI.Graphics();
   private sandwormRenderer = new SandwormRenderer();
+  private sandTornadoRenderer = new SandTornadoRenderer();
   private krakenRenderer = new KrakenRenderer();
   private leviathanRenderer = new LeviathanRenderer();
   private vfxLayer = new VfxLayer();
@@ -541,8 +543,9 @@ export class ArenaRenderer {
       }
     }
 
-    // 4. Overlay zone de déploiement (masqué par défaut) & traînées de sable du ver
+    // 4. Overlay zone de déploiement (masqué par défaut) & traînées de sable du ver / tornades
     this.world.addChild(this.sandwormRenderer.trailsContainer);
+    this.world.addChild(this.sandTornadoRenderer.trailsContainer);
     this.world.addChild(this.krakenRenderer.trailsContainer);
     this.deployOverlay.visible = false;
     this.drawDeployOverlay();
@@ -574,6 +577,7 @@ export class ArenaRenderer {
     this.unitsLayer.sortableChildren = true;
     this.world.addChild(this.unitsLayer);
     this.world.addChild(this.sandwormRenderer.bodyContainer);
+    this.world.addChild(this.sandTornadoRenderer.bodyContainer);
     this.world.addChild(this.krakenRenderer.bodyContainer);
     this.world.addChild(this.leviathanRenderer.bodyContainer);
     this.world.addChild(this.towerHudLayer);
@@ -636,7 +640,7 @@ export class ArenaRenderer {
 
   private drawStoneBridge(
     bridge: { x: number; width: number; yMin: number; yMax: number },
-    riverKind: 'water' | 'lava' | 'ice' | 'void' | 'none'
+    riverKind: 'water' | 'lava' | 'ice' | 'void' | 'acid' | 'none'
   ): PIXI.Graphics {
     const g = new PIXI.Graphics();
     const x0 = bridge.x - bridge.width / 2;
@@ -1271,6 +1275,7 @@ export class ArenaRenderer {
     this.skyFlashOverlay.clear();
     this.skyFlashOverlay.visible = false;
     this.sandwormRenderer.reset();
+    this.sandTornadoRenderer.reset();
     this.krakenRenderer.reset();
     this.leviathanRenderer.reset();
     this.vfxLayer.reset();
@@ -1380,6 +1385,19 @@ export class ArenaRenderer {
     this.riverFoam.clear();
     if (!hasRiver) {
       // Caverne ouverte sans rivière
+    } else if (riverKind === 'acid') {
+      const offset = (envTime * 11) % 84;
+      for (let x = -84 + offset; x < ARENA_WIDTH + 84; x += 84) {
+        const bubbleR = 3.2 + Math.sin(envTime * 4.2 + x * 0.12) * 1.5;
+        this.riverFoam
+          .roundRect(x, riverYMin + 14, 24, 4, 2)
+          .fill({ color: 0xd9f99d, alpha: 0.48 })
+          .circle(x + 42, riverYMin + 34, bubbleR)
+          .fill({ color: 0xa3e635, alpha: 0.82 })
+          .stroke({ color: INK, width: 1.3, alpha: 0.65 })
+          .circle(x + 62, riverYMin + 22, 2.2)
+          .fill({ color: 0xc084fc, alpha: 0.65 });
+      }
     } else if (riverKind === 'lava') {
       const offset = (envTime * 11) % 88;
       for (let x = -88 + offset; x < ARENA_WIDTH + 88; x += 88) {
@@ -1672,6 +1690,7 @@ export class ArenaRenderer {
 
     // Hazards environnementaux (télégraphes & zones actives)
     this.sandwormRenderer.sync(state, visualDt, envTime);
+    this.sandTornadoRenderer.sync(state, visualDt, envTime);
     this.krakenRenderer.sync(state, visualDt, envTime);
     this.leviathanRenderer.sync(state, visualDt, envTime);
     this.renderHazards(state.hazards, envTime, state);
@@ -2325,6 +2344,7 @@ export class ArenaRenderer {
         tentacle_whip: { main: 0x9f1239, accent: 0xfb7185 },
         sand_tornado: { main: 0xd97706, accent: 0xfef08a },
         sand_gust: { main: 0xb45309, accent: 0xfde68a },
+        toxic_spore_cloud: { main: 0x65a30d, accent: 0xc084fc },
       } as const;
       const palette = colorMap[h.kind];
 
@@ -2333,6 +2353,9 @@ export class ArenaRenderer {
         if (!this.seenTelegraphHazardIds.has(h.id)) {
           this.seenTelegraphHazardIds.add(h.id);
           audioEngine.playHazardTelegraph(h.x, h.kind);
+        }
+        if (h.kind === 'sand_tornado') {
+          continue;
         }
 
         const pulse = 0.72 + 0.28 * Math.sin(envTime * 12);
@@ -2424,6 +2447,9 @@ export class ArenaRenderer {
           }
         }
       } else if (h.phase === 'active') {
+        if (h.kind === 'sand_tornado') {
+          continue;
+        }
         const lifeNorm = Math.max(0, Math.min(1, h.remaining / total));
         const fade = lifeNorm < 0.25 ? lifeNorm / 0.25 : 1;
 
@@ -2435,32 +2461,7 @@ export class ArenaRenderer {
             .circle(h.x, h.y, h.radius)
             .stroke({ color: palette.accent, width: 2.2, alpha: 0.88 * fade });
 
-          if (h.kind === 'sand_tornado') {
-            // Entonnoir cel-shadé rotatif à plusieurs anneaux superposés
-            for (let ring = 0; ring < 5; ring++) {
-              const t = ring / 4;
-              const rx = h.radius * (0.28 + t * 0.62);
-              const ry = rx * 0.48;
-              const ox = Math.sin(envTime * 7.5 + ring * 1.4) * (4 + t * 8);
-              const oy = -ring * 14;
-              this.hazardsLayer
-                .ellipse(h.x + ox, h.y + oy, rx, ry)
-                .fill({ color: ring % 2 === 0 ? 0xd97706 : 0xf59e0b, alpha: 0.36 * fade })
-                .stroke({ color: INK, width: 2.2, alpha: 0.75 * fade })
-                .ellipse(h.x + ox, h.y + oy, rx * 0.86, ry * 0.86)
-                .stroke({ color: 0xfef08a, width: 1.6, alpha: 0.85 * fade });
-            }
-            for (let k = 0; k < 10; k++) {
-              const a = envTime * 6.2 + (Math.PI * 2 * k) / 10;
-              const dist = h.radius * (0.35 + (k % 3) * 0.24);
-              const fx = h.x + Math.cos(a) * dist;
-              const fy = h.y + Math.sin(a) * dist * 0.62 - (k % 4) * 10;
-              this.hazardsLayer
-                .circle(fx, fy, 3.4)
-                .fill({ color: 0xfef08a, alpha: 0.9 * fade })
-                .stroke({ color: INK, width: 1.2, alpha: 0.7 * fade });
-            }
-          } else if (h.kind === 'frost_storm' || h.kind === 'sandstorm') {
+          if (h.kind === 'frost_storm' || h.kind === 'sandstorm') {
             const speckColor = h.kind === 'sandstorm' ? 0xfef08a : 0xffffff;
             for (let k = 0; k < 10; k++) {
               const a = envTime * (h.kind === 'sandstorm' ? 3.8 : 2.8) + (Math.PI * 2 * k) / 10;
@@ -2496,6 +2497,20 @@ export class ArenaRenderer {
                 .circle(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, 5.5)
                 .fill({ color: 0x7e22ce, alpha: 0.65 * fade })
                 .stroke({ color: INK, width: 1.5, alpha: 0.7 * fade });
+            }
+          } else if (h.kind === 'toxic_spore_cloud') {
+            this.hazardsLayer
+              .circle(h.x, h.y, h.radius * 0.78)
+              .fill({ color: 0x365314, alpha: 0.34 * fade });
+            for (let k = 0; k < 7; k++) {
+              const a = envTime * 1.6 + (Math.PI * 2 * k) / 7;
+              const d = h.radius * (0.28 + (k % 3) * 0.22);
+              const sx = h.x + Math.cos(a) * d;
+              const sy = h.y + Math.sin(a) * d * 0.82;
+              this.hazardsLayer
+                .circle(sx, sy, 5.2 + (k % 2) * 1.8)
+                .fill({ color: k % 2 === 0 ? 0xa3e635 : 0xc084fc, alpha: 0.72 * fade })
+                .stroke({ color: INK, width: 1.4, alpha: 0.7 * fade });
             }
           }
         } else {
@@ -2569,6 +2584,7 @@ export class ArenaRenderer {
       this.ghostVisual = null;
     }
     this.sandwormRenderer.destroy();
+    this.sandTornadoRenderer.destroy();
     this.krakenRenderer.destroy();
     this.leviathanRenderer.destroy();
     this.vfxLayer.reset();

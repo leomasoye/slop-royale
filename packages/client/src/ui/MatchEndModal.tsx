@@ -205,16 +205,20 @@ export function MatchEndModal({
           ? `Le ${pveState.bossName ?? 'Bastion Nain'} s’effondre sous votre assaut !`
           : pveState?.kind === 'double_relic'
             ? `Les ${pveState.bossName ?? 'Obélisques Maudits'} ont été pulvérisés !`
-            : pveState?.kind === 'survival'
-              ? 'Vous avez survécu jusqu’à la fin de la tempête !'
-              : 'Toutes les vagues ennemies ont été repoussées !'
+            : pveState?.kind === 'plant_hunt'
+              ? 'Toutes les plantes carnivores ont été éradiquées !'
+              : pveState?.kind === 'survival'
+                ? 'Vous avez survécu jusqu’à la fin de la tempête !'
+                : 'Toutes les vagues ennemies ont été repoussées !'
         : myHp <= 0
           ? 'Ton donjon est tombé face à l’assaut ennemi !'
           : pveState?.kind === 'base_assault'
             ? `Temps écoulé avant la chute du ${pveState.bossName ?? 'Bastion Nain'} !`
             : pveState?.kind === 'double_relic'
               ? `Temps écoulé avant la destruction des ${pveState.bossName ?? 'Obélisques'} !`
-              : 'Temps écoulé avant la défaite du Grand Boss !'
+              : pveState?.kind === 'plant_hunt'
+                ? 'Temps écoulé avant l’éradication de toutes les plantes carnivores !'
+                : 'Temps écoulé avant la défaite du Grand Boss !'
       : isVictory
         ? endedByTimeout
           ? 'Temps écoulé — ton donjon conserve plus de PV.'

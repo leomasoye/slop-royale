@@ -112,7 +112,7 @@ export function simulatePveMatch(
     ? 1
     : Math.max(0, state.towers[0].hp / Math.max(1, state.towers[0].maxHp));
   const bossHpRatio =
-    stage.kind === 'boss_raid' || stage.kind === 'double_relic'
+    stage.kind === 'boss_raid' || stage.kind === 'double_relic' || stage.kind === 'plant_hunt'
       ? Math.max(
           0,
           (state.pveState?.bossHp ?? 0) /

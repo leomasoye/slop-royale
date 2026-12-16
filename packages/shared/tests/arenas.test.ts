@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 12 arenas (including 7 PvE arenas) and filters versus arenas properly', () => {
+  it('exposes the 13 arenas (including 8 PvE arenas) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -39,6 +39,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'abyss_archipelago',
       'kraken_maelstrom',
       'leviathan_trench',
+      'toxic_jungle',
     ]);
 
     const versus = getSelectableVersusArenas();
@@ -50,6 +51,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(versus.map((a) => a.id)).not.toContain('abyss_archipelago');
     expect(versus.map((a) => a.id)).not.toContain('kraken_maelstrom');
     expect(versus.map((a) => a.id)).not.toContain('leviathan_trench');
+    expect(versus.map((a) => a.id)).not.toContain('toxic_jungle');
     expect(versus).toHaveLength(4);
     expect(resolveVersusArenaId('training_camp')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('goblin_glade')).toBe('royal_courtyard');
@@ -59,13 +61,18 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(resolveVersusArenaId('abyss_archipelago')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('kraken_maelstrom')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('leviathan_trench')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('toxic_jungle')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
     expect(getArenaBridges('training_camp')).toHaveLength(1);
     expect(getArenaBridges('desert_ruins')).toHaveLength(1);
     expect(getArenaBridges('abyss_archipelago')).toHaveLength(2);
+    expect(getArenaBridges('toxic_jungle')).toHaveLength(2);
     expect(getArenaBridges('crystal_cavern')).toHaveLength(0);
     expect(ARENA_REGISTRY.volcano_caldera.bridges).toHaveLength(1);
+    const jungle = getArenaDef('toxic_jungle');
+    expect(jungle.riverKind).toBe('acid');
+    expect(jungle.bridges.every((b) => b.width >= 66)).toBe(true);
   });
 
   it('routes ground units across 1, 2, and 3 bridges including colossus units on narrow bridges', () => {
@@ -260,6 +267,27 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(display.hazards).toHaveLength(1);
     expect(display.hazards[0]!.x).toBe(200);
     expect(display.hazards[0]!.y).toBe(ARENA_HEIGHT - 260);
+  });
+
+  it('spawns deterministic toxic_spore_cloud hazards in toxic_jungle_1 and mirrors them vertically', () => {
+    const a = createInitialGameState(undefined, {
+      pveStageId: 'toxic_jungle_1',
+      arenaSeed: 987123,
+    });
+    const b = createInitialGameState(undefined, {
+      pveStageId: 'toxic_jungle_1',
+      arenaSeed: 987123,
+    });
+    // initialDelay = 10s
+    stepMany(a, 210, 0.05);
+    stepMany(b, 210, 0.05);
+    const sporeA = a.hazards.find((h) => h.kind === 'toxic_spore_cloud');
+    const sporeB = b.hazards.find((h) => h.kind === 'toxic_spore_cloud');
+    expect(sporeA).toBeDefined();
+    expect(sporeA).toEqual(sporeB);
+    const mirrored = toDisplayState(a, 1);
+    const mirroredSpore = mirrored.hazards.find((h) => h.id === sporeA!.id);
+    expect(mirroredSpore?.y).toBe(ARENA_HEIGHT - sporeA!.y);
   });
 
   it('runs bot cleanly across all 5 arenas and avoids deploying inside hazards', () => {

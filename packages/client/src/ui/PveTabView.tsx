@@ -353,6 +353,7 @@ export function PveTabView({
               const isAssault = stage.kind === 'base_assault';
               const isSurvival = stage.kind === 'survival';
               const isDoubleRelic = stage.kind === 'double_relic';
+              const isPlantHunt = stage.kind === 'plant_hunt';
               const locked = !stage.unlocked;
 
               return (
@@ -399,11 +400,13 @@ export function PveTabView({
                             ? '👑'
                             : isDoubleRelic
                               ? '🏛️'
-                              : isAssault
-                                ? '⚔️'
-                                : isSurvival
-                                  ? '⏳'
-                                  : stage.order}
+                              : isPlantHunt
+                                ? '🌿'
+                                : isAssault
+                                  ? '⚔️'
+                                  : isSurvival
+                                    ? '⏳'
+                                    : stage.order}
                       </div>
 
                       <div className="min-w-0">
@@ -431,6 +434,11 @@ export function PveTabView({
                               Survie · {formatStageDuration(stage.timeLimitSec)}
                             </span>
                           )}
+                          {isPlantHunt && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#14532D]/90 border border-[#A3E635]/75 font-royal font-black text-[8.5px] uppercase text-[#ECFCCB] shrink-0">
+                              Éradication · {formatStageDuration(stage.timeLimitSec)}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 mt-0.5 text-[10.5px] text-[#A09B8C]">
                           <span>
@@ -444,8 +452,10 @@ export function PveTabView({
                                     : 'Raid Boss multi-phases'
                               : isDoubleRelic
                                 ? `Double Relique (${formatStageDuration(stage.timeLimitSec)})`
-                                : isAssault
-                                  ? `Attaque · Détruire la base (${formatStageDuration(stage.timeLimitSec)})`
+                                : isPlantHunt
+                                  ? `Plantes Carnivores · ${stage.plantHunt?.plants.length ?? 0} à détruire`
+                                  : isAssault
+                                    ? `Attaque · Détruire la base (${formatStageDuration(stage.timeLimitSec)})`
                                   : isSurvival
                                     ? `Survie · Tenir ${formatStageDuration(stage.timeLimitSec)}`
                                     : `Défense · ${stage.waves?.length ?? 0} vagues`}
@@ -489,7 +499,7 @@ export function PveTabView({
             <div className="royal-stone-bar rounded-xl px-3 py-2 border border-[#38BDF8]/35 flex items-center justify-between gap-2 text-[11px] text-[#BAE6FD]">
               <span className="font-semibold">{activeChapter.upcomingSummary}</span>
               <span className="px-1.5 py-0.5 rounded bg-[#091428] border border-[#785A28]/70 font-royal font-bold text-[9px] uppercase text-[#C8AA6E] shrink-0">
-                7 Niveaux
+                {activeChapter.plannedStageCount ?? chapterStages.length} Niveaux
               </span>
             </div>
           )}
@@ -679,8 +689,10 @@ export function PveTabView({
                           ? selectedStage.doubleRelic?.relicDefId === 'abyss_lighthouse'
                             ? 'Briser les Phares'
                             : 'Briser les Obélisques'
-                          : selectedStage.kind === 'base_assault'
-                            ? 'Lancer le Siège'
+                          : selectedStage.kind === 'plant_hunt'
+                            ? 'Éradiquer les Plantes'
+                            : selectedStage.kind === 'base_assault'
+                              ? 'Lancer le Siège'
                             : selectedStage.kind === 'survival'
                               ? 'Survivre à la Tempête'
                               : 'Défendre le Donjon'}

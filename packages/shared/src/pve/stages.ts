@@ -68,12 +68,15 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     worldLabel: 'Monde 4',
     title: 'Chapitre IV — Jungle Toxique',
     subtitle:
-      'Bravez la canopée empoisonnée, les marais acides et les prédateurs venimeux de la jungle',
+      'Bravez la canopée empoisonnée, les insectes géants, les nuages de spores et éradiquez les plantes carnivores',
+    arenaId: 'toxic_jungle',
     accentHex: '#A3E635',
     unlockRequiresAnyChapterIds: ['desert_ruins', 'abyss_archipelago'],
     unlockHint:
       'Terminez le Monde 3A (Désert des Ruines · Niveau 8) ou le Monde 3B (Archipel des Abysses · Niveau 10) pour débloquer la Jungle Toxique.',
-    comingSoon: true,
+    plannedStageCount: 8,
+    upcomingSummary:
+      'La suite de la Jungle Toxique (niveaux 5 à 8 & Boss) arrive prochainement !',
   },
   {
     id: 'snowy_peaks',
@@ -2740,6 +2743,396 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     repeatRewards: {
       royalGold: 320,
       xp: 185,
+    },
+  },
+  {
+    id: 'toxic_jungle_1',
+    chapterId: 'toxic_jungle',
+    order: 1,
+    title: '1. Essaim de la Canopée',
+    description:
+      'Les insectes géants et cobras cracheurs surgissent de la canopée. Défendez votre Donjon contre 4 vagues tout en évitant les nuages de spores toxiques.',
+    kind: 'wave_defense',
+    arenaId: 'toxic_jungle',
+    timeLimitSec: 0,
+    recommendedLevel: 22,
+    enemyPreviewIds: ['acid_mantis', 'venom_hornet', 'jungle_cobra'],
+    hazards: [
+      {
+        id: 'jungle_spore_1',
+        kind: 'toxic_spore_cloud',
+        shape: 'circle',
+        initialDelay: 10,
+        interval: 17,
+        telegraphDuration: 1.7,
+        activeDuration: 4.0,
+        radius: 64,
+        impactDamage: 18,
+        dps: 10,
+        tickInterval: 0.5,
+        slowFactor: 0.72,
+        slowDuration: 0.6,
+        targetLayer: 'all',
+        affectsTeam: 0,
+      },
+    ],
+    waves: [
+      {
+        title: 'Vague 1 · Éclaireurs de la Canopée',
+        delaySec: 3,
+        spawns: [
+          { defId: 'acid_mantis', lane: 'left', count: 2, intervalSec: 1.2, statMultiplier: 0.7 },
+          { defId: 'venom_hornet', lane: 'right', count: 2, intervalSec: 1.0, statMultiplier: 0.7 },
+        ],
+      },
+      {
+        title: 'Vague 2 · Venin & Crocs',
+        delaySec: 23,
+        spawns: [
+          { defId: 'jungle_cobra', lane: 'left', count: 1, intervalSec: 1.3, statMultiplier: 0.74 },
+          { defId: 'acid_mantis', lane: 'right', count: 2, intervalSec: 1.1, statMultiplier: 0.74 },
+          { defId: 'venom_hornet', lane: 'both', count: 2, intervalSec: 0.9, statMultiplier: 0.74 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Nuée Acide',
+        delaySec: 46,
+        spawns: [
+          { defId: 'acid_mantis', lane: 'both', count: 2, intervalSec: 1.1, statMultiplier: 0.77 },
+          { defId: 'jungle_cobra', lane: 'both', count: 1, intervalSec: 1.4, statMultiplier: 0.77 },
+          { defId: 'venom_hornet', lane: 'both', count: 3, intervalSec: 0.85, statMultiplier: 0.77 },
+        ],
+      },
+      {
+        title: 'Vague 4 · Marée Venimeuse',
+        delaySec: 70,
+        spawns: [
+          { defId: 'acid_mantis', lane: 'both', count: 3, intervalSec: 1.05, statMultiplier: 0.8 },
+          { defId: 'jungle_cobra', lane: 'both', count: 2, intervalSec: 1.3, statMultiplier: 0.8 },
+          { defId: 'venom_hornet', lane: 'both', count: 3, intervalSec: 0.8, statMultiplier: 0.8 },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 1650,
+      transcendentCrystals: 56,
+      xp: 820,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 210,
+      xp: 115,
+    },
+  },
+  {
+    id: 'toxic_jungle_2',
+    chapterId: 'toxic_jungle',
+    order: 2,
+    title: '2. Éclosion Carnivore',
+    description:
+      'Éradication (3 min 05) : détruisez les 5 Plantes Carnivores Géantes qui éclosent progressivement sur le terrain tout en défendant votre Donjon contre les hordes d’insectes et de cobras !',
+    kind: 'plant_hunt',
+    arenaId: 'toxic_jungle',
+    timeLimitSec: 185,
+    recommendedLevel: 23,
+    enemyPreviewIds: ['carnivorous_plant', 'acid_mantis', 'venom_hornet', 'jungle_cobra'],
+    hazards: [
+      {
+        id: 'jungle_spore_2',
+        kind: 'toxic_spore_cloud',
+        shape: 'circle',
+        initialDelay: 11,
+        interval: 17,
+        telegraphDuration: 1.7,
+        activeDuration: 4.0,
+        radius: 64,
+        impactDamage: 18,
+        dps: 10,
+        tickInterval: 0.5,
+        slowFactor: 0.72,
+        slowDuration: 0.6,
+        targetLayer: 'all',
+        affectsTeam: 0,
+      },
+    ],
+    plantHunt: {
+      plantName: 'Plantes Carnivores',
+      plantDefId: 'carnivorous_plant',
+      plantStatMultiplier: 0.88,
+      initialPlantsCount: 1,
+      plantSpawnIntervalSec: 16.5,
+      earlySpawnDelaySec: 2.2,
+      plants: [
+        { x: 270, y: 170 },
+        {
+          x: 132,
+          y: 235,
+          escortSpawns: [
+            { defId: 'venom_hornet', lane: 'left', count: 1, intervalSec: 0.8, statMultiplier: 0.8 },
+          ],
+        },
+        {
+          x: 408,
+          y: 235,
+          escortSpawns: [
+            { defId: 'acid_mantis', lane: 'right', count: 1, intervalSec: 0.8, statMultiplier: 0.8 },
+          ],
+        },
+        {
+          x: 165,
+          y: 300,
+          escortSpawns: [
+            { defId: 'jungle_cobra', lane: 'left', count: 1, intervalSec: 0.8, statMultiplier: 0.82 },
+          ],
+        },
+        {
+          x: 375,
+          y: 300,
+          escortSpawns: [
+            { defId: 'acid_mantis', lane: 'right', count: 1, intervalSec: 0.8, statMultiplier: 0.82 },
+            { defId: 'venom_hornet', lane: 'right', count: 1, intervalSec: 0.7, statMultiplier: 0.82 },
+          ],
+        },
+      ],
+      initialHordeDelaySec: 4.0,
+      hordeIntervalSec: 13.8,
+      hordeCycle: [
+        {
+          spawns: [
+            { defId: 'acid_mantis', lane: 'left', count: 1, intervalSec: 1.0, statMultiplier: 0.78 },
+            { defId: 'venom_hornet', lane: 'right', count: 2, intervalSec: 0.9, statMultiplier: 0.78 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'jungle_cobra', lane: 'center', count: 1, intervalSec: 1.2, statMultiplier: 0.8 },
+            { defId: 'venom_hornet', lane: 'left', count: 2, intervalSec: 0.85, statMultiplier: 0.8 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'acid_mantis', lane: 'both', count: 2, intervalSec: 1.1, statMultiplier: 0.82 },
+            { defId: 'jungle_cobra', lane: 'right', count: 1, intervalSec: 1.1, statMultiplier: 0.82 },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 1950,
+      transcendentCrystals: 66,
+      xp: 960,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 240,
+      xp: 132,
+    },
+  },
+  {
+    id: 'toxic_jungle_3',
+    chapterId: 'toxic_jungle',
+    order: 3,
+    title: '3. Marais des Pustules & Spores',
+    description:
+      'Les Scarabées Pustuleux explosent à leur mort tandis que les Crapauds Mycelium soignent la horde. Repoussez 5 vagues au cœur du marais toxique.',
+    kind: 'wave_defense',
+    arenaId: 'toxic_jungle',
+    timeLimitSec: 0,
+    recommendedLevel: 24,
+    enemyPreviewIds: ['plague_beetle', 'spore_toad', 'acid_mantis', 'venom_hornet', 'jungle_cobra'],
+    hazards: [
+      {
+        id: 'jungle_spore_3',
+        kind: 'toxic_spore_cloud',
+        shape: 'circle',
+        initialDelay: 9,
+        interval: 15.5,
+        telegraphDuration: 1.7,
+        activeDuration: 4.2,
+        radius: 66,
+        impactDamage: 22,
+        dps: 12,
+        tickInterval: 0.5,
+        slowFactor: 0.7,
+        slowDuration: 0.6,
+        targetLayer: 'all',
+        affectsTeam: 0,
+      },
+    ],
+    waves: [
+      {
+        title: 'Vague 1 · Scarabées & Frelons',
+        delaySec: 3,
+        spawns: [
+          { defId: 'plague_beetle', lane: 'left', count: 1, intervalSec: 1.5, statMultiplier: 0.76 },
+          { defId: 'venom_hornet', lane: 'both', count: 2, intervalSec: 0.9, statMultiplier: 0.76 },
+        ],
+      },
+      {
+        title: 'Vague 2 · Chaman du Marais',
+        delaySec: 24,
+        spawns: [
+          { defId: 'plague_beetle', lane: 'right', count: 1, intervalSec: 1.4, statMultiplier: 0.8 },
+          { defId: 'spore_toad', lane: 'right', count: 1, intervalSec: 1.2, statMultiplier: 0.8 },
+          { defId: 'acid_mantis', lane: 'left', count: 2, intervalSec: 1.1, statMultiplier: 0.8 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Double Détonation',
+        delaySec: 47,
+        spawns: [
+          { defId: 'plague_beetle', lane: 'both', count: 2, intervalSec: 1.9, statMultiplier: 0.83 },
+          { defId: 'jungle_cobra', lane: 'both', count: 2, intervalSec: 1.3, statMultiplier: 0.83 },
+          { defId: 'spore_toad', lane: 'left', count: 1, intervalSec: 1.2, statMultiplier: 0.83 },
+        ],
+      },
+      {
+        title: 'Vague 4 · Symbiose Toxique',
+        delaySec: 72,
+        spawns: [
+          { defId: 'plague_beetle', lane: 'both', count: 2, intervalSec: 1.8, statMultiplier: 0.86 },
+          { defId: 'spore_toad', lane: 'both', count: 1, intervalSec: 1.8, statMultiplier: 0.86 },
+          { defId: 'acid_mantis', lane: 'both', count: 2, intervalSec: 1.0, statMultiplier: 0.86 },
+          { defId: 'venom_hornet', lane: 'both', count: 3, intervalSec: 0.85, statMultiplier: 0.86 },
+        ],
+      },
+      {
+        title: 'Vague 5 · Marée du Mycelium',
+        delaySec: 98,
+        spawns: [
+          { defId: 'plague_beetle', lane: 'both', count: 2, intervalSec: 1.6, statMultiplier: 0.9 },
+          { defId: 'spore_toad', lane: 'both', count: 2, intervalSec: 1.7, statMultiplier: 0.9 },
+          { defId: 'jungle_cobra', lane: 'both', count: 2, intervalSec: 1.2, statMultiplier: 0.9 },
+          { defId: 'acid_mantis', lane: 'both', count: 2, intervalSec: 0.95, statMultiplier: 0.9 },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 2250,
+      transcendentCrystals: 76,
+      xp: 1100,
+      chestTier: 'obsidian',
+    },
+    repeatRewards: {
+      royalGold: 270,
+      xp: 150,
+    },
+  },
+  {
+    id: 'toxic_jungle_4',
+    chapterId: 'toxic_jungle',
+    order: 4,
+    title: '4. Jardin Dévoreur',
+    description:
+      'Éradication (3 min 20) : abattez les 6 Plantes Carnivores Géantes qui écloront deux par deux puis en vagues successives tandis que scarabées explosifs, crapauds soigneurs et mantes assiègent votre Donjon !',
+    kind: 'plant_hunt',
+    arenaId: 'toxic_jungle',
+    timeLimitSec: 200,
+    recommendedLevel: 25,
+    enemyPreviewIds: [
+      'carnivorous_plant',
+      'plague_beetle',
+      'spore_toad',
+      'acid_mantis',
+      'venom_hornet',
+      'jungle_cobra',
+    ],
+    hazards: [
+      {
+        id: 'jungle_spore_4',
+        kind: 'toxic_spore_cloud',
+        shape: 'circle',
+        initialDelay: 9,
+        interval: 15.5,
+        intervalMin: 11.5,
+        rampDuration: 150,
+        telegraphDuration: 1.7,
+        activeDuration: 4.2,
+        radius: 66,
+        impactDamage: 24,
+        dps: 14,
+        tickInterval: 0.5,
+        slowFactor: 0.7,
+        slowDuration: 0.6,
+        targetLayer: 'all',
+        affectsTeam: 0,
+      },
+    ],
+    plantHunt: {
+      plantName: 'Plantes Carnivores',
+      plantDefId: 'carnivorous_plant',
+      plantStatMultiplier: 0.84,
+      initialPlantsCount: 2,
+      plantSpawnIntervalSec: 17.0,
+      earlySpawnDelaySec: 2.2,
+      plants: [
+        { x: 140, y: 175 },
+        { x: 400, y: 175 },
+        {
+          x: 270,
+          y: 235,
+          escortSpawns: [
+            { defId: 'spore_toad', lane: 'center', count: 1, intervalSec: 0.9, statMultiplier: 0.78 },
+            { defId: 'venom_hornet', lane: 'both', count: 2, intervalSec: 0.8, statMultiplier: 0.78 },
+          ],
+        },
+        {
+          x: 118,
+          y: 295,
+          escortSpawns: [
+            { defId: 'plague_beetle', lane: 'left', count: 1, intervalSec: 1.0, statMultiplier: 0.8 },
+          ],
+        },
+        {
+          x: 422,
+          y: 295,
+          escortSpawns: [
+            { defId: 'acid_mantis', lane: 'right', count: 1, intervalSec: 0.9, statMultiplier: 0.8 },
+          ],
+        },
+        {
+          x: 270,
+          y: 160,
+          escortSpawns: [
+            { defId: 'plague_beetle', lane: 'center', count: 1, intervalSec: 1.0, statMultiplier: 0.82 },
+            { defId: 'jungle_cobra', lane: 'both', count: 1, intervalSec: 0.9, statMultiplier: 0.82 },
+          ],
+        },
+      ],
+      initialHordeDelaySec: 4.0,
+      hordeIntervalSec: 14.5,
+      hordeCycle: [
+        {
+          spawns: [
+            { defId: 'acid_mantis', lane: 'both', count: 2, intervalSec: 1.0, statMultiplier: 0.78 },
+            { defId: 'venom_hornet', lane: 'left', count: 2, intervalSec: 0.85, statMultiplier: 0.78 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'plague_beetle', lane: 'left', count: 1, intervalSec: 1.2, statMultiplier: 0.8 },
+            { defId: 'spore_toad', lane: 'left', count: 1, intervalSec: 1.2, statMultiplier: 0.8 },
+            { defId: 'jungle_cobra', lane: 'right', count: 1, intervalSec: 1.1, statMultiplier: 0.8 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'plague_beetle', lane: 'right', count: 1, intervalSec: 1.2, statMultiplier: 0.82 },
+            { defId: 'acid_mantis', lane: 'left', count: 1, intervalSec: 0.95, statMultiplier: 0.82 },
+            { defId: 'venom_hornet', lane: 'both', count: 2, intervalSec: 0.8, statMultiplier: 0.82 },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 2600,
+      transcendentCrystals: 88,
+      xp: 1280,
+      chestTier: 'obsidian',
+    },
+    repeatRewards: {
+      royalGold: 305,
+      xp: 170,
     },
   },
 ] as const;

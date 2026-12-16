@@ -19,13 +19,14 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 6 chapters (including branching World 3A & 3B and upcoming Worlds 4 & 5) and 30 stages unlocked cleanly', () => {
+  it('defines 6 chapters (including branching World 3A & 3B, first 4 stages of World 4, and upcoming World 5) and 34 stages unlocked cleanly', () => {
     expect(PVE_CHAPTERS).toHaveLength(6);
-    expect(PVE_STAGES).toHaveLength(30);
+    expect(PVE_STAGES).toHaveLength(34);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     const world3a = PVE_STAGES.filter((s) => s.chapterId === 'desert_ruins');
     const world3b = PVE_STAGES.filter((s) => s.chapterId === 'abyss_archipelago');
+    const world4Stages = PVE_STAGES.filter((s) => s.chapterId === 'toxic_jungle');
     expect(world1).toHaveLength(5);
     expect(world1.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
     expect(world1[4]?.kind).toBe('boss_raid');
@@ -143,16 +144,33 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(isPveStageUnlocked('abyss_archipelago_1', cleared)).toBe(true);
     expect(isPveStageUnlocked('abyss_archipelago_2', cleared)).toBe(false);
 
-    // Upcoming Worlds 4 & 5 metadata (no stages yet)
+    // World 4 has its first 4 playable stages and World 5 remains upcoming
     const world4 = getPveChapterDef('toxic_jungle');
     const world5 = getPveChapterDef('snowy_peaks');
     expect(world4?.worldLabel).toBe('Monde 4');
     expect(world4?.title).toContain('Jungle Toxique');
-    expect(world4?.comingSoon).toBe(true);
+    expect(world4?.comingSoon).toBeUndefined();
+    expect(world4?.finalStageId).toBeUndefined();
+    expect(world4Stages).toHaveLength(4);
+    expect(world4Stages.map((s) => s.order)).toEqual([1, 2, 3, 4]);
+    expect(world4Stages[1]?.kind).toBe('plant_hunt');
+    expect(world4Stages[3]?.kind).toBe('plant_hunt');
+    for (let i = 1; i < world4Stages.length; i++) {
+      const prev = world4Stages[i - 1]!;
+      const cur = world4Stages[i]!;
+      expect(cur.firstClearRewards.royalGold).toBeGreaterThan(
+        prev.firstClearRewards.royalGold
+      );
+      expect(cur.firstClearRewards.transcendentCrystals).toBeGreaterThan(
+        prev.firstClearRewards.transcendentCrystals
+      );
+      expect(cur.repeatRewards.royalGold).toBeGreaterThan(
+        prev.repeatRewards.royalGold
+      );
+    }
     expect(world5?.worldLabel).toBe('Monde 5');
     expect(world5?.title).toContain('Sommets Enneigés');
     expect(world5?.comingSoon).toBe(true);
-    expect(PVE_STAGES.filter((s) => s.chapterId === 'toxic_jungle')).toHaveLength(0);
     expect(PVE_STAGES.filter((s) => s.chapterId === 'snowy_peaks')).toHaveLength(0);
 
     // Worlds 4 & 5 are initially locked; clearing desert_ruins_4 does not complete World 3A or unlock World 4
@@ -1411,6 +1429,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     const state = createInitialGameState(undefined, {
       pveStageId: 'desert_ruins_8',
       arenaSeed: 7777,
+      shuffle: false,
     });
     expect(state.pveState?.kind).toBe('base_assault');
     expect(state.pveState?.guardRelicsTotal).toBe(2);
@@ -1447,5 +1466,79 @@ describe('PvE campaign, wave defense & boss raid', () => {
     stepSimulation(state, 0.05);
     expect(state.status).toBe('finished');
     expect(state.winner).toBe(0);
+  });
+
+  it('runs World 4 plant_hunt (toxic_jungle_2) with progressive carnivorous plant spawns, early spawn acceleration, hordes, and win/loss conditions', () => {
+    const state = createInitialGameState([['tagi', 'aleix', 'drogon', 'leoy'], []], {
+      pveStageId: 'toxic_jungle_2',
+      shuffle: false,
+      arenaSeed: 2026,
+    });
+    expect(state.arenaId).toBe('toxic_jungle');
+    expect(state.pveState?.kind).toBe('plant_hunt');
+    expect(state.pveState?.plantsTotal).toBe(5);
+    expect(state.pveState?.plantsSpawned).toBe(1);
+    expect(state.pveState?.plantsAlive).toBe(1);
+    expect(state.pveState?.plantsDestroyed).toBe(0);
+
+    const firstPlant = state.units.find((u) => u.defId === 'carnivorous_plant' && u.isBoss);
+    expect(firstPlant).toBeDefined();
+
+    // Allied troops target active carnivorous plant
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'tagi', 270, 500)).toBe(true);
+    for (let i = 0; i < 20; i++) stepSimulation(state, 0.05);
+    const tagi = state.units.find((u) => u.defId === 'tagi');
+    expect(tagi?.targetId).toBe(firstPlant!.id);
+
+    // Advance 4.5s -> hordes should begin spawning
+    for (let i = 0; i < 90; i++) stepSimulation(state, 0.05);
+    expect(state.units.some((u) => u.team === 1 && !u.isBoss)).toBe(true);
+
+    // Kill active plant early -> nextPlantCountdown accelerates to <= 2.2s and spawns plant 2
+    firstPlant!.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.plantsDestroyed).toBe(1);
+    expect(state.pveState?.plantsAlive).toBe(0);
+    expect(state.pveState?.nextPlantCountdown).toBeLessThanOrEqual(2.2);
+
+    for (let i = 0; i < 50; i++) stepSimulation(state, 0.05);
+    expect(state.pveState?.plantsSpawned).toBe(2);
+    expect(state.pveState?.plantsAlive).toBe(1);
+
+    // Destroy remaining plants as they spawn -> victory triggers once 5/5 are destroyed
+    for (let step = 0; step < 500; step++) {
+      for (const u of state.units) {
+        if (u.team === 1 && u.isBoss) u.hp = 0;
+      }
+      stepSimulation(state, 0.05);
+      if (state.status === 'finished') break;
+    }
+    expect(state.status).toBe('finished');
+    expect(state.winner).toBe(0);
+    expect(state.pveState?.plantsDestroyed).toBe(5);
+
+    // Timeout loss check
+    const timeoutState = createInitialGameState(undefined, { pveStageId: 'toxic_jungle_2' });
+    timeoutState.timeRemaining = 0.02;
+    stepSimulation(timeoutState, 0.05);
+    expect(timeoutState.status).toBe('finished');
+    expect(timeoutState.winner).toBe(1);
+  });
+
+  it('supports toxic jungle enemy mechanics (plague_beetle death explosion, spore_toad heal, venom_hornet air, acid_mantis pounce, jungle_cobra multi-target)', () => {
+    const beetle = getCharacterDef('plague_beetle');
+    expect(beetle.behaviors?.explodeOnDeath?.radius).toBe(72);
+    const toad = getCharacterDef('spore_toad');
+    expect(toad.behaviors?.canAttackEnemies).toBe(false);
+    expect(toad.behaviors?.healAmount).toBeGreaterThan(0);
+    const hornet = getCharacterDef('venom_hornet');
+    expect(hornet.targeting.layer).toBe('air');
+    expect(hornet.behaviors?.poisonOnHit).toBeDefined();
+    const mantis = getCharacterDef('acid_mantis');
+    expect(mantis.behaviors?.pounce).toBeDefined();
+    const cobra = getCharacterDef('jungle_cobra');
+    expect(cobra.behaviors?.multiTargetCount).toBe(2);
+    expect(cobra.behaviors?.slowEffect).toBeDefined();
   });
 });

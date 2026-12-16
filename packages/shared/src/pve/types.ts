@@ -6,7 +6,8 @@ export type PveStageKind =
   | 'boss_raid'
   | 'base_assault'
   | 'survival'
-  | 'double_relic';
+  | 'double_relic'
+  | 'plant_hunt';
 export type PveLane = 'left' | 'right' | 'center' | 'both';
 
 export interface PveWaveSpawn {
@@ -292,6 +293,25 @@ export interface PveDoubleRelicDef {
   enragedBurstSpawns: readonly PveWaveSpawn[];
 }
 
+export interface PvePlantSpawnSpot {
+  x: number;
+  y: number;
+  escortSpawns?: readonly PveWaveSpawn[];
+}
+
+export interface PvePlantHuntDef {
+  plantName: string;
+  plantDefId: string;
+  plantStatMultiplier?: number;
+  initialPlantsCount: number;
+  plantSpawnIntervalSec: number;
+  earlySpawnDelaySec?: number;
+  plants: readonly PvePlantSpawnSpot[];
+  initialHordeDelaySec: number;
+  hordeIntervalSec: number;
+  hordeCycle: readonly { spawns: readonly PveWaveSpawn[] }[];
+}
+
 export interface PveRewardBundle {
   royalGold: number;
   transcendentCrystals: number;
@@ -344,6 +364,7 @@ export interface PveStageDef {
   baseAssault?: PveBaseAssaultDef;
   survival?: PveSurvivalDef;
   doubleRelic?: PveDoubleRelicDef;
+  plantHunt?: PvePlantHuntDef;
   hazards?: readonly ArenaHazardRule[];
   firstClearRewards: PveRewardBundle;
   repeatRewards: PveRepeatRewardBundle;
@@ -388,6 +409,11 @@ export interface PveState {
   guardRelicsRemaining?: number;
   guardRelicsTotal?: number;
   guardShieldBroken?: boolean;
+  plantsTotal?: number;
+  plantsSpawned?: number;
+  plantsDestroyed?: number;
+  plantsAlive?: number;
+  nextPlantCountdown?: number;
 }
 
 export interface PveStageProgress {

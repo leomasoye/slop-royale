@@ -1127,14 +1127,25 @@ class SlopAudioEngine {
         gain: 0.09,
         pan,
       });
-    } else if (style === 'desert_curse') {
+    } else if (style === 'desert_curse' || style === 'acid_spit') {
       this.playNoiseBurst({
         noise: 'pink',
         filterType: 'bandpass',
-        freqStart: jitter(900, 0.08),
-        freqEnd: 420,
+        freqStart: jitter(style === 'acid_spit' ? 1150 : 900, 0.08),
+        freqEnd: style === 'acid_spit' ? 480 : 420,
         q: 2.0,
-        duration: 0.12,
+        duration: 0.11,
+        gain: 0.075,
+        pan,
+      });
+    } else if (style === 'venom_stinger') {
+      this.playNoiseBurst({
+        noise: 'white',
+        filterType: 'bandpass',
+        freqStart: jitter(2500, 0.08),
+        freqEnd: 1150,
+        q: 2.6,
+        duration: 0.06,
         gain: 0.07,
         pan,
       });
@@ -2385,11 +2396,12 @@ class SlopAudioEngine {
         });
         break;
       }
-      case 'ink_cloud': {
+      case 'ink_cloud':
+      case 'toxic_spore_cloud': {
         this.playNoiseBurst({
           noise: 'brown',
           filterType: 'lowpass',
-          freqStart: 480,
+          freqStart: kind === 'toxic_spore_cloud' ? 680 : 480,
           freqEnd: 180,
           duration: 0.28,
           gain: 0.08,
@@ -2632,17 +2644,18 @@ class SlopAudioEngine {
         this.vibrate(18);
         break;
       }
-      case 'ink_cloud': {
+      case 'ink_cloud':
+      case 'toxic_spore_cloud': {
         this.playNoiseBurst({
           noise: 'brown',
           filterType: 'lowpass',
-          freqStart: 720,
+          freqStart: kind === 'toxic_spore_cloud' ? 920 : 720,
           freqEnd: 140,
           duration: 0.34,
           gain: 0.14,
           pan,
         });
-        this.vibrate(10);
+        this.vibrate(kind === 'toxic_spore_cloud' ? 12 : 10);
         break;
       }
       case 'tentacle_whip': {

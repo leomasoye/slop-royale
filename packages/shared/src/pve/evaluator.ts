@@ -246,6 +246,40 @@ export function computeStageStaticMetrics(stageId: string): PveStageStaticMetric
 
     spanSec = Math.max(1, stage.timeLimitSec);
     requiredDps = Math.round(relicHp / spanSec);
+  } else if (stage.kind === 'plant_hunt' && stage.plantHunt) {
+    const ph = stage.plantHunt;
+    const mult = ph.plantStatMultiplier ?? 1;
+    const plantHp = effectiveUnitHp(ph.plantDefId, mult) * ph.plants.length;
+    totalEnemyHp += plantHp;
+    totalDpsPool += effectiveUnitDps(ph.plantDefId, mult) * ph.plants.length;
+    totalEnemyCount += ph.plants.length;
+
+    for (const spot of ph.plants) {
+      for (const s of spot.escortSpawns ?? []) {
+        const sMult = s.statMultiplier ?? 1;
+        totalEnemyHp += effectiveUnitHp(s.defId, sMult) * s.count;
+        totalDpsPool += effectiveUnitDps(s.defId, sMult) * s.count;
+        totalEnemyCount += s.count;
+      }
+    }
+
+    const cycleLen = Math.max(1, ph.hordeCycle.length);
+    const estCycles = Math.floor(
+      Math.max(0, stage.timeLimitSec - ph.initialHordeDelaySec) /
+        Math.max(1, ph.hordeIntervalSec)
+    );
+    for (let i = 0; i < estCycles; i++) {
+      const entry = ph.hordeCycle[i % cycleLen]!;
+      for (const s of entry.spawns) {
+        const sMult = s.statMultiplier ?? 1;
+        totalEnemyHp += effectiveUnitHp(s.defId, sMult) * s.count;
+        totalDpsPool += effectiveUnitDps(s.defId, sMult) * s.count;
+        totalEnemyCount += s.count;
+      }
+    }
+
+    spanSec = Math.max(1, stage.timeLimitSec);
+    requiredDps = Math.round(plantHp / spanSec);
   }
 
   return {
@@ -308,7 +342,7 @@ function summarizeDominantFailure(
     ((isTimeoutDominant ? timeouts.length : towerBreaks.length) / losses.length) * 100
   );
 
-  if (kind === 'boss_raid' || kind === 'double_relic') {
+  if (kind === 'boss_raid' || kind === 'double_relic' || kind === 'plant_hunt') {
     const avgBossLeft = Math.round(
       (losses.reduce((s, l) => s + (l.bossHpRatio ?? 0), 0) / losses.length) * 100
     );
@@ -316,7 +350,12 @@ function summarizeDominantFailure(
       Math.round(
         (losses.reduce((s, l) => s + (l.bossPhaseReached ?? 1), 0) / losses.length) * 10
       ) / 10;
-    const label = kind === 'double_relic' ? 'Reliques' : 'Boss';
+    const label =
+      kind === 'double_relic'
+        ? 'Reliques'
+        : kind === 'plant_hunt'
+          ? 'Plantes'
+          : 'Boss';
     return isTimeoutDominant
       ? `Timeout (${pct}%, ${label} ~${avgBossLeft}% PV)`
       : `Tour détruite (${pct}%, P${avgPhase})`;
@@ -449,7 +488,11 @@ export function evaluatePveStage(
   let victoryMarginPct = 0;
   let victoryMarginLabel = '-';
   if (expWins.length > 0) {
-    if (stage.kind === 'wave_defense' || stage.kind === 'survival') {
+    if (
+      stage.kind === 'wave_defense' ||
+      stage.kind === 'survival' ||
+      stage.kind === 'plant_hunt'
+    ) {
       victoryMarginPct = round1(
         (expWins.reduce((s, r) => s + r.towerHpRatio, 0) / expWins.length) * 100
       );

@@ -282,7 +282,11 @@ export function acquireUnitTarget(
 
   if (state.pveState && state.pveState.kind !== 'base_assault') {
     if (unit.team === 0) {
-      if (state.pveState.kind === 'boss_raid') {
+      if (
+        state.pveState.kind === 'boss_raid' ||
+        state.pveState.kind === 'double_relic' ||
+        state.pveState.kind === 'plant_hunt'
+      ) {
         let bestBoss: UnitState | null = null;
         let bestBossDist = Number.POSITIVE_INFINITY;
         for (const u of state.units) {
@@ -1817,13 +1821,17 @@ export function stepUnitInRangeAttack(
                                           ? 'leviathan_plasma'
                                           : baseProjId === 'sand_quill'
                                             ? 'sand_quill'
-                                            : 'tagi_orb';
+                                            : baseProjId === 'venom_stinger'
+                                              ? 'venom_stinger'
+                                              : baseProjId === 'acid_spit'
+                                                ? 'acid_spit'
+                                                : 'tagi_orb';
           const speed =
             baseProjId === 'saasha_arrow'
               ? 430
               : baseProjId === 'dwarf_bolt'
                 ? 400
-                : baseProjId === 'antonn_spear'
+                : baseProjId === 'antonn_spear' || baseProjId === 'venom_stinger'
                   ? 390
                   : baseProjId === 'harpoon_bolt'
                     ? 385
@@ -1837,7 +1845,9 @@ export function stepUnitInRangeAttack(
                           ? 340
                           : baseProjId === 'abyss_ray_bolt'
                             ? 330
-                            : baseProjId === 'siren_song' || baseProjId === 'kraken_ink_bolt'
+                            : baseProjId === 'siren_song' ||
+                                baseProjId === 'kraken_ink_bolt' ||
+                                baseProjId === 'acid_spit'
                               ? 320
                               : baseProjId === 'desert_curse'
                                 ? 300

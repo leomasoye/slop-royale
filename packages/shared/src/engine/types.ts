@@ -142,7 +142,9 @@ export interface ProjectileState {
     | 'harpoon_bolt'
     | 'kraken_ink_bolt'
     | 'leviathan_plasma'
-    | 'sand_quill';
+    | 'sand_quill'
+    | 'venom_stinger'
+    | 'acid_spit';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;

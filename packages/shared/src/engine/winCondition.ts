@@ -25,6 +25,18 @@ export function stepClockAndCash(state: GameState, dt: number): void {
             ? 2
             : 1;
       state.isDoubleCash = state.cashMultiplier >= 2;
+    } else if (state.pveState.kind === 'plant_hunt') {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      const allSpawned =
+        (state.pveState.plantsTotal ?? 0) > 0 &&
+        (state.pveState.plantsSpawned ?? 0) >= (state.pveState.plantsTotal ?? 0);
+      state.cashMultiplier =
+        state.timeRemaining <= 25
+          ? 3
+          : state.timeRemaining <= 60 || allSpawned
+            ? 2
+            : 1;
+      state.isDoubleCash = state.cashMultiplier >= 2;
     } else if (state.pveState.kind === 'survival') {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       state.cashMultiplier = state.timeRemaining <= 30 ? 2 : 1;
@@ -106,6 +118,21 @@ export function evaluateWinConditions(
       if (!isTimeStopped && state.timeRemaining <= 0) {
         state.status = 'finished';
         state.winner = 0;
+      }
+      return;
+    }
+
+    if (state.pveState.kind === 'plant_hunt') {
+      const total = state.pveState.plantsTotal ?? 0;
+      const destroyed = state.pveState.plantsDestroyed ?? 0;
+      if (total > 0 && destroyed >= total) {
+        state.status = 'finished';
+        state.winner = 0;
+        return;
+      }
+      if (!isTimeStopped && state.timeRemaining <= 0) {
+        state.status = 'finished';
+        state.winner = 1;
       }
       return;
     }

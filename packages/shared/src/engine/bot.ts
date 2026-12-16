@@ -1346,6 +1346,7 @@ function tryGodOffensivePushPhase(
   let lane: 'left' | 'right' = bot.preferredLane;
   if (
     state.pveState?.kind === 'double_relic' ||
+    state.pveState?.kind === 'plant_hunt' ||
     (state.pveState?.kind === 'base_assault' && (state.pveState.guardRelicsRemaining ?? 0) > 0)
   ) {
     const relics = state.units
@@ -1447,6 +1448,7 @@ function tryOffensivePushPhase(
   const advancingAllies = state.units.filter((u) => u.team === 1 && u.hp > 0 && u.y > 160);
   if (
     state.pveState?.kind === 'double_relic' ||
+    state.pveState?.kind === 'plant_hunt' ||
     (state.pveState?.kind === 'base_assault' && (state.pveState.guardRelicsRemaining ?? 0) > 0)
   ) {
     const relics = state.units
@@ -2083,6 +2085,7 @@ export function stepTrainingBotForTeam(
   if (
     state.pveState?.kind === 'boss_raid' ||
     state.pveState?.kind === 'double_relic' ||
+    state.pveState?.kind === 'plant_hunt' ||
     (state.pveState?.kind === 'base_assault' && (state.pveState.guardRelicsRemaining ?? 0) > 0)
   ) {
     const relics = mirrored.units.filter((u) => u.isBoss && u.team === 0 && u.hp > 0);

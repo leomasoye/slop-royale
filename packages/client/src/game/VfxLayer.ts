@@ -1480,10 +1480,25 @@ export class VfxLayer {
         this.triggerZoomPunch(0.02);
         this.triggerHitstop(0.03);
       } else if (kind === 'sand_tornado') {
-        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xf59e0b, 0.44);
-        this.spawnShockwave(ev.x, ev.y, r * 0.72, 0xfef08a, 0.32);
-        this.spawnShapedParticles(ev.x, ev.y, 16, 'stone_chunk', 0xd97706, 0xfde68a, [70, 180], 5.4, 0.42);
-        this.spawnShapedParticles(ev.x, ev.y, 8, 'slash_shard', 0xfef08a, 0xf59e0b, [65, 165], 4.8, 0.35);
+        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xe9c27b, 0.44);
+        this.spawnShockwave(ev.x, ev.y, r * 0.72, 0xf6dfa8, 0.32);
+        this.spawnShapedParticles(ev.x, ev.y, 16, 'stone_chunk', 0xd69f52, 0xf6dfa8, [70, 180], 5.4, 0.42);
+        this.spawnShapedParticles(ev.x, ev.y, 8, 'slash_shard', 0xf6dfa8, 0xa66e30, [65, 165], 4.8, 0.35);
+        for (let i = 0; i < 5; i++) {
+          const a = (Math.PI * 2 * i) / 5 + Math.random() * 0.5;
+          this.spawnSmoke(
+            ev.x + Math.cos(a) * 16,
+            ev.y + Math.sin(a) * 10,
+            12 + Math.random() * 5,
+            i % 2 === 0 ? 0xe9c27b : 0xd69f52,
+            Math.cos(a) * 42,
+            Math.sin(a) * 24 - 16,
+            0.65,
+            1.65,
+            0.55,
+            0.48
+          );
+        }
         this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
         this.triggerZoomPunch(0.012);
       } else if (kind === 'sand_gust') {
@@ -1491,6 +1506,12 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 16, 'slash_shard', 0xfde68a, 0xd97706, [85, 210], 5.4, 0.42);
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.0);
         this.addDirectionalKick(0, 1, 5.2);
+      } else if (kind === 'toxic_spore_cloud') {
+        this.spawnShockwave(ev.x, ev.y, r, 0xa3e635, 0.44);
+        this.spawnShockwave(ev.x, ev.y, r * 0.65, 0xc084fc, 0.32);
+        this.spawnShapedParticles(ev.x, ev.y, 14, 'venom_drop', 0xa3e635, 0xc084fc, [55, 145], 5.2, 0.42);
+        this.spawnDecal(ev.x, ev.y, 'venom', Math.min(62, r * 0.7), ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.2);
       }
       return;
     }
@@ -1534,6 +1555,19 @@ export class VfxLayer {
         this.triggerZoomPunch(0.018);
         this.triggerHitstop(0.03);
         audioEngine.playImpact(ev.x, 'flame_burst', { heavy: true });
+        return;
+      }
+      if (ev.sourceDefId === 'plague_beetle') {
+        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xa3e635, 0.42);
+        this.spawnShockwave(ev.x, ev.y, r * 0.78, 0x4ade80, 0.32);
+        this.spawnShapedParticles(ev.x, ev.y, 16, 'venom_drop', 0xa3e635, 0x4ade80, [75, 190], 6.0, 0.4);
+        this.spawnShapedParticles(ev.x, ev.y, 6, 'stone_chunk', 0x365314, 0xa3e635, [55, 145], 4.8, 0.34);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.min(62, r * 0.85), 0xa3e635);
+        this.spawnDecal(ev.x, ev.y + 4, 'venom', Math.min(54, r * 0.74), ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 6.8);
+        this.triggerZoomPunch(0.016);
+        this.triggerHitstop(0.025);
+        audioEngine.playImpact(ev.x, 'heavy_crush', { heavy: true });
         return;
       }
       this.spawnShockwave(ev.x, ev.y, r, 0xf97316, 0.38);
@@ -2275,6 +2309,27 @@ export class VfxLayer {
           .fill({ color: 0x22d3ee })
           .stroke({ color: INK, width: 2 });
         this.projectilesGfx.circle(proj.x, proj.y, 4.5).fill({ color: 0xfef9c3 });
+      } else if (proj.style === 'venom_stinger') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x + dx * 6, proj.y + dy * 6)
+          .stroke({ color: INK, width: 4.5 })
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x + dx * 6, proj.y + dy * 6)
+          .stroke({ color: 0xa3e635, width: 2.4 });
+        this.projectilesGfx
+          .circle(proj.x + dx * 6, proj.y + dy * 6, 3.2)
+          .fill({ color: 0xc084fc });
+      } else if (proj.style === 'acid_spit') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 18, proj.y - dy * 18)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x4ade80, width: 7, alpha: 0.6 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 7.5)
+          .fill({ color: 0xa3e635 })
+          .stroke({ color: INK, width: 2 });
+        this.projectilesGfx.circle(proj.x - 1.5, proj.y - 1.5, 2.8).fill({ color: 0xecfccb });
       } else {
         this.projectilesGfx
           .moveTo(proj.x - dx * 15, proj.y - dy * 15)
