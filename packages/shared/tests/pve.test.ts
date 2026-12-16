@@ -557,7 +557,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(state.pveState?.bossTotalPhases).toBe(2);
     const boss = state.units.find((u) => u.isBoss)!;
     expect(boss.defId).toBe('dwarf_king');
-    expect(boss.maxHp).toBe(10752);
+    expect(boss.maxHp).toBe(9984);
 
     // Deploy a frontline tank (Aleix) and a backline ranged unit (Tagi)
     state.players[0].cash = 10;
@@ -608,7 +608,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
     });
     expect(state.pveState?.kind).toBe('base_assault');
     expect(state.pveState?.bossName).toBe('Citadelle des Golems');
-    expect(state.towers[1].hp).toBe(7400);
+    expect(state.towers[1].hp).toBe(6700);
     expect(state.timeRemaining).toBe(150);
 
     // Advance 4.5s -> initial golem mite garrison spawns
@@ -723,7 +723,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
 
     const boss = state.units.find((u) => u.isBoss)!;
     expect(boss.defId).toBe('rockaror');
-    expect(boss.maxHp).toBe(23940);
+    expect(boss.maxHp).toBe(23310);
     expect(state.pveState?.bossNextDropHpRatio).toBe(0.9);
 
     // Deploy Drogon (air) and Aleix (ground)
@@ -806,22 +806,22 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(dropState.pveState?.bossPhase).toBe(1);
     expect(dropState.pveState?.bossNextDropHpRatio).toBe(0.3);
 
-    // Drop to 30% -> Phase 2 triggers + 30% drop spawns 2 mites, next threshold becomes 25% (5% step)
+    // Drop to 30% -> Phase 2 triggers + 30% drop spawns 1 mite, next threshold becomes 25% (5% step)
     dropBoss.hp = Math.floor(dropBoss.maxHp * 0.3);
     stepSimulation(dropState, 0.05);
     expect(dropState.pveState?.bossPhase).toBe(2);
     expect(dropState.pveState?.waveBannerTitle).toContain('PHASE 2');
     expect(
       dropState.units.filter((u) => u.defId === 'crystal_golem_mite')
-    ).toHaveLength(14);
+    ).toHaveLength(13);
     expect(dropState.pveState?.bossNextDropHpRatio).toBe(0.25);
 
-    // Drop to 25% -> spawns 2 more mites, next threshold becomes 20%
+    // Drop to 25% -> spawns 1 more mite, next threshold becomes 20%
     dropBoss.hp = Math.floor(dropBoss.maxHp * 0.25);
     stepSimulation(dropState, 0.05);
     expect(
       dropState.units.filter((u) => u.defId === 'crystal_golem_mite')
-    ).toHaveLength(16);
+    ).toHaveLength(14);
     expect(dropState.pveState?.bossNextDropHpRatio).toBe(0.2);
 
     // Defeat Rockaror -> victory

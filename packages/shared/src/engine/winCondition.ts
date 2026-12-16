@@ -18,10 +18,11 @@ export function stepClockAndCash(state: GameState, dt: number): void {
       state.pveState.kind === 'double_relic'
     ) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      const limit = Math.max(1, state.pveState.timeLimitSec);
       state.cashMultiplier =
-        state.timeRemaining <= 20
+        state.timeRemaining <= limit * 0.15
           ? 3
-          : state.timeRemaining <= 45
+          : state.timeRemaining <= limit * 0.35
             ? 2
             : 1;
       state.isDoubleCash = state.cashMultiplier >= 2;
