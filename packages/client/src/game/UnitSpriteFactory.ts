@@ -1574,7 +1574,18 @@ export class UnitSpriteFactory {
       }
     }
 
-    if (unit.defId === 'viktor' && unit.ultTimer > 0) {
+    if (unit.defId === 'oscureov_clone') {
+      handle.container.alpha = 0.68;
+      if (handle.mainSprite) {
+        handle.mainSprite.tint = 0xc084fc;
+      }
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, 4, r * 1.05, r * 0.5)
+        .stroke({ color: 0xa855f7, width: 1.8, alpha: 0.65 });
+    }
+
+    if ((unit.defId === 'viktor' && unit.ultTimer > 0) || (unit.stealthTimer ?? 0) > 0) {
       const stealthed = isUnitStealthed(unit);
       if (stealthed) {
         if (unit.team === 1) {
@@ -1586,7 +1597,7 @@ export class UnitSpriteFactory {
             .ellipse(0, 4, r * 1.15, r * 0.58)
             .stroke({ color: 0xc084fc, width: 2, alpha: 0.85 });
         }
-      } else {
+      } else if (unit.defId === 'viktor' && unit.ultTimer > 0) {
         handle.ultOverlay.visible = true;
         handle.ultOverlay
           .circle(0, -r * 0.85, r * 1.15)

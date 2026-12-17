@@ -213,7 +213,9 @@ export function toDisplayState(
     ...(canonical.pveState &&
     (canonical.pveState.sandworm ||
       canonical.pveState.kraken ||
-      canonical.pveState.leviathan)
+      canonical.pveState.leviathan ||
+      canonical.pveState.arebola ||
+      canonical.pveState.oscureov)
       ? {
           pveState: {
             ...canonical.pveState,
@@ -264,6 +266,27 @@ export function toDisplayState(
                       y: ARENA_HEIGHT - pt.y,
                       angle: -pt.angle,
                     })),
+                  },
+                }
+              : {}),
+            ...(canonical.pveState.arebola
+              ? {
+                  arebola: {
+                    ...canonical.pveState.arebola,
+                    pods: canonical.pveState.arebola.pods.map((p) => ({
+                      ...p,
+                      y: ARENA_HEIGHT - p.y,
+                    })),
+                  },
+                }
+              : {}),
+            ...(canonical.pveState.oscureov
+              ? {
+                  oscureov: {
+                    ...canonical.pveState.oscureov,
+                    ambushY: ARENA_HEIGHT - canonical.pveState.oscureov.ambushY,
+                    dashTargetY: ARENA_HEIGHT - canonical.pveState.oscureov.dashTargetY,
+                    dashOriginY: ARENA_HEIGHT - canonical.pveState.oscureov.dashOriginY,
                   },
                 }
               : {}),

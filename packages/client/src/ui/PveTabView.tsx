@@ -355,11 +355,31 @@ export function PveTabView({
               const isDoubleRelic = stage.kind === 'double_relic';
               const isPlantHunt = stage.kind === 'plant_hunt';
               const locked = !stage.unlocked;
+              const isToxicPart1Start = stage.chapterId === 'toxic_jungle' && stage.order === 1;
+              const isToxicPart2Start = stage.chapterId === 'toxic_jungle' && stage.order === 6;
 
               return (
-                <button
-                  key={stage.id}
-                  type="button"
+                <div key={stage.id} className="space-y-2">
+                  {isToxicPart1Start && (
+                    <div className="flex items-center gap-2 px-1 pt-0.5">
+                      <span className="h-px flex-1 bg-[#A3E635]/35" />
+                      <span className="font-royal font-black text-[10px] uppercase tracking-widest text-[#A3E635]">
+                        Partie I · Jungle Toxique (Niv. 1–5)
+                      </span>
+                      <span className="h-px flex-1 bg-[#A3E635]/35" />
+                    </div>
+                  )}
+                  {isToxicPart2Start && (
+                    <div className="flex items-center gap-2 px-1 pt-2">
+                      <span className="h-px flex-1 bg-[#A855F7]/45" />
+                      <span className="font-royal font-black text-[10px] uppercase tracking-widest text-[#C084FC]">
+                        Partie II · Forêt Sombre Obscure (Niv. 6–8)
+                      </span>
+                      <span className="h-px flex-1 bg-[#A855F7]/45" />
+                    </div>
+                  )}
+                  <button
+                    type="button"
                   style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 38}ms` }}
                   onClick={() => {
                     audioEngine.playUiClick();
@@ -449,7 +469,11 @@ export function PveTabView({
                                   ? `Grand Boss · Krakosp (${formatStageDuration(stage.timeLimitSec)})`
                                   : stage.boss?.bossBehavior === 'leviathan'
                                     ? `Boss Final · Leviratr (${formatStageDuration(stage.timeLimitSec)})`
-                                    : 'Raid Boss multi-phases'
+                                    : stage.boss?.bossBehavior === 'arebola'
+                                      ? `Grand Boss · Arebola (${formatStageDuration(stage.timeLimitSec)})`
+                                      : stage.boss?.bossBehavior === 'oscureov'
+                                        ? `Boss Final · Oscureov (${formatStageDuration(stage.timeLimitSec)})`
+                                        : 'Raid Boss multi-phases'
                               : isDoubleRelic
                                 ? `Double Relique (${formatStageDuration(stage.timeLimitSec)})`
                                 : isPlantHunt
@@ -491,6 +515,7 @@ export function PveTabView({
                     </div>
                   </div>
                 </button>
+                </div>
               );
             })}
           </div>

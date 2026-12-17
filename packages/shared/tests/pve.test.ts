@@ -12,16 +12,18 @@ import {
   isPveStageUnlocked,
   isStaticUnit,
   isUnitFadingOut,
+  isUnitStealthed,
   playCard,
   sanitizeStateForViewer,
+  spawnPveUnit,
   stepSimulation,
   toDisplayState,
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 6 chapters (including branching World 3A & 3B, first 4 stages of World 4, and upcoming World 5) and 34 stages unlocked cleanly', () => {
+  it('defines 6 chapters (including branching World 3A & 3B, complete 8 stages of World 4, and upcoming World 5) and 38 stages unlocked cleanly', () => {
     expect(PVE_CHAPTERS).toHaveLength(6);
-    expect(PVE_STAGES).toHaveLength(34);
+    expect(PVE_STAGES).toHaveLength(38);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     const world3a = PVE_STAGES.filter((s) => s.chapterId === 'desert_ruins');
@@ -150,11 +152,14 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(world4?.worldLabel).toBe('Monde 4');
     expect(world4?.title).toContain('Jungle Toxique');
     expect(world4?.comingSoon).toBeUndefined();
-    expect(world4?.finalStageId).toBeUndefined();
-    expect(world4Stages).toHaveLength(4);
-    expect(world4Stages.map((s) => s.order)).toEqual([1, 2, 3, 4]);
+    expect(world4?.finalStageId).toBe('toxic_jungle_8');
+    expect(world4Stages).toHaveLength(8);
+    expect(world4Stages.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(world4Stages[1]?.kind).toBe('plant_hunt');
     expect(world4Stages[3]?.kind).toBe('plant_hunt');
+    expect(world4Stages[4]?.kind).toBe('boss_raid');
+    expect(world4Stages[6]?.kind).toBe('double_relic');
+    expect(world4Stages[7]?.kind).toBe('boss_raid');
     for (let i = 1; i < world4Stages.length; i++) {
       const prev = world4Stages[i - 1]!;
       const cur = world4Stages[i]!;
@@ -1540,5 +1545,106 @@ describe('PvE campaign, wave defense & boss raid', () => {
     const cobra = getCharacterDef('jungle_cobra');
     expect(cobra.behaviors?.multiTargetCount).toBe(2);
     expect(cobra.behaviors?.slowEffect).toBeDefined();
+  });
+
+  it('completes World 4 (toxic_jungle) with 8 stages including Arebola (5), Dark Forest (6-7), and Oscureov (8)', () => {
+    const stages = PVE_STAGES.filter((s) => s.chapterId === 'toxic_jungle');
+    expect(stages.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(stages[7]?.firstClearRewards.chestTier).toBe('legendary');
+
+    const cleared7 = new Set([
+      'goblin_glade_5',
+      'crystal_cavern_7',
+      'desert_ruins_8',
+      'toxic_jungle_1',
+      'toxic_jungle_2',
+      'toxic_jungle_3',
+      'toxic_jungle_4',
+      'toxic_jungle_5',
+      'toxic_jungle_6',
+      'toxic_jungle_7',
+    ]);
+    expect(isPveStageUnlocked('toxic_jungle_8', cleared7)).toBe(true);
+    expect(isPveChapterCompleted('toxic_jungle', cleared7)).toBe(false);
+
+    const cleared8 = new Set([...cleared7, 'toxic_jungle_8']);
+    expect(isPveChapterCompleted('toxic_jungle', cleared8)).toBe(true);
+  });
+
+  it('heals Arebola via active toxic sap pods and stops healing when pods are destroyed', () => {
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'toxic_jungle_5',
+      arenaSeed: 12345,
+      shuffle: false,
+    });
+    const boss = state.units.find((u) => u.isBoss && u.defId === 'arebola')!;
+    expect(boss).toBeDefined();
+    expect(state.pveState?.arebola).toBeDefined();
+
+    // Advance until first pod spawns
+    for (let i = 0; i < 80; i++) {
+      stepSimulation(state, 0.05);
+      if ((state.pveState?.arebola?.pods.length ?? 0) > 0) break;
+    }
+    expect(state.pveState?.arebola?.pods.length).toBeGreaterThanOrEqual(1);
+    expect(state.pveState?.arebola?.sapHealingActive).toBe(true);
+
+    // Damage boss and verify pod heals it
+    boss.hp = Math.floor(boss.maxHp * 0.8);
+    const hpBefore = boss.hp;
+    for (let i = 0; i < 20; i++) stepSimulation(state, 0.05);
+    expect(boss.hp).toBeGreaterThan(hpBefore);
+
+    // Destroy pods -> sapHealingActive becomes false
+    for (const podRef of state.pveState!.arebola!.pods) {
+      const podUnit = state.units.find((u) => u.id === podRef.unitId);
+      if (podUnit) podUnit.hp = 0;
+    }
+    stepSimulation(state, 0.05);
+    expect(state.pveState?.arebola?.pods).toHaveLength(0);
+    expect(state.pveState?.arebola?.sapHealingActive).toBe(false);
+  });
+
+  it('supports Dark Forest stealth (shadow_stalker), lifesteal (vampire_bat), and Oscureov stealth/darkness veil', () => {
+    const stalker = spawnPveUnit(
+      createInitialGameState(undefined, { pveStageId: 'toxic_jungle_6' }),
+      'shadow_stalker',
+      270,
+      200
+    );
+    expect(isUnitStealthed(stalker)).toBe(true);
+
+    const bat = getCharacterDef('vampire_bat');
+    expect(bat.behaviors?.lifestealRatio).toBeGreaterThan(0);
+
+    const oscState = createInitialGameState(undefined, {
+      pveStageId: 'toxic_jungle_8',
+      arenaSeed: 98765,
+      shuffle: false,
+    });
+    const boss = oscState.units.find((u) => u.isBoss && u.defId === 'oscureov')!;
+    expect(boss).toBeDefined();
+    expect(oscState.pveState?.oscureov).toBeDefined();
+
+    // Trigger Phase 2 -> darkness veil activates and stays bounded <= 0.6
+    boss.hp = Math.floor(boss.maxHp * 0.6);
+    stepSimulation(oscState, 0.05);
+    expect(oscState.pveState?.bossPhase).toBe(2);
+    for (let i = 0; i < 15; i++) stepSimulation(oscState, 0.05);
+    expect(oscState.pveState!.oscureov!.darknessAlpha).toBeGreaterThan(0);
+    expect(oscState.pveState!.oscureov!.darknessAlpha).toBeLessThanOrEqual(0.6);
+
+    // Advance until Oscureov enters stealthed phase and verify sanitizeStateForViewer hides it
+    let sawStealth = false;
+    for (let i = 0; i < 250; i++) {
+      stepSimulation(oscState, 0.05);
+      if (isUnitStealthed(boss)) {
+        sawStealth = true;
+        const sanitized = sanitizeStateForViewer(oscState, 0);
+        expect(sanitized.units.some((u) => u.id === boss.id)).toBe(false);
+        break;
+      }
+    }
+    expect(sawStealth).toBe(true);
   });
 });

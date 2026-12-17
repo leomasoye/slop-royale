@@ -651,7 +651,7 @@ export async function previewPlayerChest(
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
   const ownedSkinSet =
-    chestRow.tier === 'crystal'
+    chestRow.tier === 'crystal' || chestRow.tier === 'legendary'
       ? new Set(await loadPlayerOwnedSkinIds(db, userId))
       : new Set<string>();
   const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet);
@@ -742,7 +742,7 @@ export async function openPlayerChest(
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
   const ownedSkinSet =
-    chestRow.tier === 'crystal'
+    chestRow.tier === 'crystal' || chestRow.tier === 'legendary'
       ? new Set(await loadPlayerOwnedSkinIds(db, userId))
       : new Set<string>();
   const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet);
@@ -816,9 +816,14 @@ export async function openPlayerChest(
             db
               .prepare(
                 `INSERT OR IGNORE INTO player_skins (user_id, skin_id, source, acquired_at)
-                 VALUES (?, ?, 'chest_crystal', ?)`
+                 VALUES (?, ?, ?, ?)`
               )
-              .bind(userId, skinReward.skinId, nowMs),
+              .bind(
+                userId,
+                skinReward.skinId,
+                chestRow.tier === 'legendary' ? 'chest_legendary' : 'chest_crystal',
+                nowMs
+              ),
           ]
         : []),
     ]);

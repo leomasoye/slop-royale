@@ -18,6 +18,7 @@ import {
   getPlayerMatchProgression,
   grantChest,
   openPlayerChest,
+  previewPlayerChest,
   upgradePlayerCard,
 } from '../src/progression/service.js';
 import { resetHttpRateLimitsForTests } from '../src/security.js';
@@ -317,6 +318,38 @@ describe('progression & chest routes', () => {
     expect(openObsidian.ok).toBe(true);
     if (openObsidian.ok) {
       expect(openObsidian.value.reward.transcendentCrystals).toBeGreaterThanOrEqual(10);
+    }
+
+    // Legendary chest grant, preview & idempotent open (grants skin + high crystals/gold)
+    const legGrant = await grantChest(
+      db as unknown as D1Database,
+      userId,
+      'legendary',
+      'pve_clear',
+      `test:legendary:${userId}`
+    );
+    expect(legGrant.granted).toBe(true);
+    expect(legGrant.chest?.tier).toBe('legendary');
+
+    const legPreview = await previewPlayerChest(
+      db as unknown as D1Database,
+      userId,
+      legGrant.chest!.id
+    );
+    expect(legPreview.ok).toBe(true);
+
+    const legOpen = await openPlayerChest(
+      db as unknown as D1Database,
+      userId,
+      legGrant.chest!.id
+    );
+    expect(legOpen.ok).toBe(true);
+    if (legOpen.ok && legPreview.ok) {
+      expect(legOpen.value.reward.tier).toBe('legendary');
+      expect(legOpen.value.reward.royalGold).toBe(legPreview.value.reward.royalGold);
+      expect(legOpen.value.reward.transcendentCrystals).toBeGreaterThanOrEqual(28);
+      expect(legOpen.value.reward.cards).toHaveLength(5);
+      expect(legOpen.value.reward.skin).not.toBeNull();
     }
   });
 

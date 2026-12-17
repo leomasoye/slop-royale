@@ -112,6 +112,13 @@ const CHEST_PALETTES: Record<
     trim: '#E0F2FE',
     lock: '#C084FC',
   },
+  legendary: {
+    bodyTop: '#7E22CE',
+    bodyBot: '#2E1065',
+    lidTop: '#FACC15',
+    trim: '#FEF08A',
+    lock: '#22D3EE',
+  },
 };
 
 export function ChestIcon({ tier, opened = false, className = 'w-10 h-10' }: ChestIconProps) {

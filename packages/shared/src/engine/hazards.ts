@@ -288,11 +288,83 @@ export function stepHazards(state: GameState, dt: number): void {
       hazard.kind === 'tentacle_whip' ||
       hazard.kind === 'whirlpool' ||
       hazard.kind === 'abyss_geyser' ||
-      hazard.kind === 'tidal_wave'
+      hazard.kind === 'tidal_wave' ||
+      hazard.kind === 'root_eruption' ||
+      hazard.kind === 'eclipse_mist' ||
+      hazard.kind === 'shadow_rift' ||
+      hazard.kind === 'toxic_spore_cloud'
     )) {
       const dmgMatch = /_d(\d+)$/.exec(hazard.ruleId);
       const val = dmgMatch ? Number(dmgMatch[1]) : 140;
-      if (hazard.kind === 'ink_cloud') {
+      if (hazard.kind === 'toxic_spore_cloud') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'toxic_spore_cloud',
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 4.0,
+          radius: hazard.radius,
+          impactDamage: 18,
+          dps: val,
+          tickInterval: 0.5,
+          slowFactor: 0.72,
+          slowDuration: 0.6,
+          targetLayer: 'all',
+        };
+      } else if (hazard.kind === 'root_eruption') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'root_eruption',
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 0.45,
+          radius: hazard.radius,
+          impactDamage: val,
+          dps: 0,
+          tickInterval: 0.5,
+          slowFactor: 0.45,
+          slowDuration: 2.0,
+          targetLayer: 'ground',
+        };
+      } else if (hazard.kind === 'eclipse_mist') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'eclipse_mist',
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 4.5,
+          radius: hazard.radius,
+          impactDamage: 16,
+          dps: val,
+          tickInterval: 0.5,
+          slowFactor: 0.72,
+          slowDuration: 0.6,
+          targetLayer: 'all',
+        };
+      } else if (hazard.kind === 'shadow_rift') {
+        rule = {
+          id: hazard.ruleId,
+          kind: 'shadow_rift',
+          shape: 'circle',
+          initialDelay: 0,
+          interval: 99,
+          telegraphDuration: hazard.duration,
+          activeDuration: 0.4,
+          radius: hazard.radius,
+          impactDamage: val,
+          dps: 0,
+          tickInterval: 0.5,
+          slowFactor: 0.65,
+          slowDuration: 0.8,
+          targetLayer: 'all',
+        };
+      } else if (hazard.kind === 'ink_cloud') {
         rule = {
           id: hazard.ruleId,
           kind: 'ink_cloud',

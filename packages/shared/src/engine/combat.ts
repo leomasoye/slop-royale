@@ -1825,7 +1825,13 @@ export function stepUnitInRangeAttack(
                                               ? 'venom_stinger'
                                               : baseProjId === 'acid_spit'
                                                 ? 'acid_spit'
-                                                : 'tagi_orb';
+                                                : baseProjId === 'thorn_volley'
+                                                  ? 'thorn_volley'
+                                                  : baseProjId === 'dusk_orb'
+                                                    ? 'dusk_orb'
+                                                    : baseProjId === 'eclipse_bolt'
+                                                      ? 'eclipse_bolt'
+                                                      : 'tagi_orb';
           const speed =
             baseProjId === 'saasha_arrow'
               ? 430
@@ -1841,16 +1847,18 @@ export function stepUnitInRangeAttack(
                         ? 360
                         : baseProjId === 'elza_frost' ||
                             baseProjId === 'drogon_fireball' ||
-                            baseProjId === 'leviathan_plasma'
+                            baseProjId === 'leviathan_plasma' ||
+                            baseProjId === 'eclipse_bolt'
                           ? 340
                           : baseProjId === 'abyss_ray_bolt'
                             ? 330
                             : baseProjId === 'siren_song' ||
                                 baseProjId === 'kraken_ink_bolt' ||
-                                baseProjId === 'acid_spit'
+                                baseProjId === 'acid_spit' ||
+                                baseProjId === 'thorn_volley'
                               ? 320
-                              : baseProjId === 'desert_curse'
-                                ? 300
+                              : baseProjId === 'desert_curse' || baseProjId === 'dusk_orb'
+                                ? 295
                                 : baseProjId === 'pirate_cannonball'
                                   ? 270
                                   : 310;
@@ -1948,6 +1956,15 @@ export function stepUnitInRangeAttack(
         }
       } else {
         let finalDamage = effDamage;
+        if (unit.stealthAmbushReady || (unit.stealthTimer ?? 0) > 0) {
+          unit.stealthTimer = 0;
+          if (unit.stealthAmbushReady) {
+            unit.stealthAmbushReady = false;
+            finalDamage = Math.round(
+              finalDamage * (def.behaviors?.stealthAmbushMultiplier ?? 1)
+            );
+          }
+        }
         const ramp = def.behaviors?.rampDamage;
         if (ramp) {
           if (unit.rampTargetId === target.id) {
@@ -1957,7 +1974,7 @@ export function stepUnitInRangeAttack(
             unit.rampStacks = 0;
           }
           finalDamage = Math.round(
-            effDamage * (1 + unit.rampStacks * ramp.bonusPerStack)
+            finalDamage * (1 + unit.rampStacks * ramp.bonusPerStack)
           );
           if (ramp.alternating) {
             unit.axeHand = unit.axeHand === 0 ? 1 : 0;
@@ -1983,6 +2000,21 @@ export function stepUnitInRangeAttack(
           unit.defId,
           { isProjectile: false, fromUltimate: leoyUlt }
         );
+        if (def.behaviors?.lifestealRatio && def.behaviors.lifestealRatio > 0 && unit.hp > 0) {
+          const prevHp = unit.hp;
+          const healGain = Math.max(1, Math.round(finalDamage * def.behaviors.lifestealRatio));
+          unit.hp = Math.min(unit.maxHp, unit.hp + healGain);
+          const actualHeal = unit.hp - prevHp;
+          if (actualHeal >= 15) {
+            pushFx(state, {
+              type: 'heal',
+              x: unit.x,
+              y: unit.y,
+              team: unit.team,
+              value: actualHeal,
+            });
+          }
+        }
         if (def.behaviors?.poisonOnHit && !target.isTower) {
           const hitUnit = state.units.find((u) => u.id === target.id && u.hp > 0);
           if (hitUnit) {

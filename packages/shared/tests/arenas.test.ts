@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 13 arenas (including 8 PvE arenas) and filters versus arenas properly', () => {
+  it('exposes the 16 arenas (including 11 PvE arenas) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -40,6 +40,9 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'kraken_maelstrom',
       'leviathan_trench',
       'toxic_jungle',
+      'arebola_grove',
+      'dark_forest',
+      'oscureov_abyss',
     ]);
 
     const versus = getSelectableVersusArenas();
@@ -469,5 +472,36 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     const aleix = state.units.find((u) => u.defId === 'aleix');
     expect(aleix).toBeDefined();
     expect(aleix!.y).toBeLessThan(200);
+  });
+
+  it('registers World 4 Part II arenas (arebola_grove, dark_forest, oscureov_abyss) with valid bridges and deterministic hazards', () => {
+    const arebola = getArenaDef('arebola_grove');
+    expect(arebola.riverKind).toBe('none');
+    expect(arebola.bridges).toHaveLength(0);
+
+    const darkForest = getArenaDef('dark_forest');
+    expect(darkForest.riverKind).toBe('void');
+    expect(darkForest.bridges).toHaveLength(2);
+    for (const b of darkForest.bridges) {
+      expect(b.width).toBeGreaterThanOrEqual(66);
+    }
+
+    const oscureov = getArenaDef('oscureov_abyss');
+    expect(oscureov.riverKind).toBe('none');
+    expect(oscureov.bridges).toHaveLength(0);
+
+    // Deterministic bot simulation on dark_forest (toxic_jungle_6)
+    const state = createInitialGameState(undefined, {
+      pveStageId: 'toxic_jungle_6',
+      arenaSeed: 424242,
+      shuffle: false,
+    });
+    const bot = createBotState();
+    for (let i = 0; i < 420; i++) {
+      stepTrainingBot(state, bot, 0.05, 'hard', { pveAware: true });
+      stepSimulation(state, 0.05);
+      if (state.status === 'finished') break;
+    }
+    expect(state.tick).toBeGreaterThan(100);
   });
 });

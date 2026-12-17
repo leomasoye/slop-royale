@@ -207,6 +207,98 @@ export interface LeviathanBossState {
   enraged: boolean;
 }
 
+export interface ArebolaBossConfig {
+  podIntervalSec: number;
+  enragedPodIntervalSec: number;
+  maxPodsP1: number;
+  maxPodsP2: number;
+  maxPodsP3: number;
+  podStatMult: number;
+  podHealPerSec: number;
+  podExplodeOnDeathP3Damage: number;
+  rootIntervalSec: number;
+  enragedRootIntervalSec: number;
+  rootDamage: number;
+  rootRadius: number;
+  rootCountP1: number;
+  rootCountP2: number;
+  rootCountP3: number;
+  sporeIntervalSec: number;
+  thornIntervalSec: number;
+  thornDamage: number;
+}
+
+export interface ArebolaPodRef {
+  unitId: string;
+  x: number;
+  y: number;
+}
+
+export interface ArebolaBossState {
+  pods: ArebolaPodRef[];
+  podCooldown: number;
+  rootCooldown: number;
+  sporeCooldown: number;
+  thornCooldown: number;
+  enraged: boolean;
+  sapHealingActive: boolean;
+}
+
+export type OscureovPhase =
+  | 'stalking'
+  | 'vanishing'
+  | 'stealthed'
+  | 'ambush_telegraph'
+  | 'dashing'
+  | 'recovering';
+
+export interface OscureovBossConfig {
+  stealthCooldownSec: number;
+  enragedStealthCooldownSec: number;
+  stealthDurationSec: number;
+  enragedStealthDurationSec: number;
+  ambushTelegraphSec: number;
+  ambushDamage: number;
+  ambushRadius: number;
+  ambushKnockback: number;
+  cloneCountP2: number;
+  cloneCountP3: number;
+  cloneStatMult: number;
+  riftIntervalSec: number;
+  enragedRiftIntervalSec: number;
+  riftDamage: number;
+  riftRadius: number;
+  dashCooldownSec: number;
+  dashDamage: number;
+  dashRecoverySec: number;
+  darknessDurationSec: number;
+  darknessCooldownSec: number;
+  darknessMaxAlpha: number;
+}
+
+export interface OscureovBossState {
+  phase: OscureovPhase;
+  phaseElapsed: number;
+  phaseDuration: number;
+  stealthCooldown: number;
+  riftCooldown: number;
+  dashCooldown: number;
+  ambushX: number;
+  ambushY: number;
+  ambushRadius: number;
+  dashTargetX: number;
+  dashTargetY: number;
+  dashOriginX: number;
+  dashOriginY: number;
+  darknessTimer: number;
+  darknessDuration: number;
+  darknessAlpha: number;
+  darknessCooldown: number;
+  enraged: boolean;
+  cloneIds: string[];
+  trailTimer: number;
+}
+
 export interface PveBossDef {
   defId: string;
   name: string;
@@ -214,10 +306,12 @@ export interface PveBossDef {
   baseSlamIntervalSec: number;
   baseSlamDamage: number;
   phases: readonly PveBossPhaseTrigger[];
-  bossBehavior?: 'standard' | 'sandworm' | 'kraken' | 'leviathan';
+  bossBehavior?: 'standard' | 'sandworm' | 'kraken' | 'leviathan' | 'arebola' | 'oscureov';
   sandworm?: SandwormBossConfig;
   kraken?: KrakenBossConfig;
   leviathan?: LeviathanBossConfig;
+  arebola?: ArebolaBossConfig;
+  oscureov?: OscureovBossConfig;
   rangedAttackKind?: 'boss_spike' | 'boss_ballista' | 'none';
   slamHazardKind?: 'boss_slam' | 'rock_rain';
   baseSlamCount?: number;
@@ -406,6 +500,8 @@ export interface PveState {
   sandworm?: SandwormBossState | null;
   kraken?: KrakenBossState | null;
   leviathan?: LeviathanBossState | null;
+  arebola?: ArebolaBossState | null;
+  oscureov?: OscureovBossState | null;
   guardRelicsRemaining?: number;
   guardRelicsTotal?: number;
   guardShieldBroken?: boolean;

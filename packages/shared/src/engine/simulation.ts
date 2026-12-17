@@ -127,6 +127,21 @@ export function stepSimulation(state: GameState, dt: number): void {
       continue;
     }
 
+    if (
+      unit.defId === 'oscureov' &&
+      state.pveState?.oscureov &&
+      state.pveState.oscureov.phase !== 'stalking'
+    ) {
+      unit.vx = 0;
+      unit.vy = 0;
+      unit.isWindingUp = false;
+      unit.windupTimer = 0;
+      if (!isUnitFrozenByTimeStop(state, unit)) {
+        stepUnitPoison(state, unit, clampedDt);
+      }
+      continue;
+    }
+
     if (isWaveDefense && unit.team === 0 && unit.fadeOutDuration === undefined && unit.y < bridgeExitY) {
       unit.fadeOutDuration = 0.85;
       unit.fadeOutTimer = 0.85;
@@ -172,6 +187,9 @@ export function stepSimulation(state: GameState, dt: number): void {
     }
     unit.undyingTimer = Math.max(0, unit.undyingTimer - clampedDt);
     unit.ultRevealTimer = Math.max(0, unit.ultRevealTimer - clampedDt);
+    if (!unit.isBoss && unit.stealthTimer && unit.stealthTimer > 0) {
+      unit.stealthTimer = Math.max(0, unit.stealthTimer - clampedDt);
+    }
     unit.tauntTimer = Math.max(0, unit.tauntTimer - clampedDt);
     if (unit.tauntTimer <= 0) {
       unit.tauntTargetId = null;

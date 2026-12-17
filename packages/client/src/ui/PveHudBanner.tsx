@@ -90,12 +90,18 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
     const sw = pveState.sandworm;
     const kr = pveState.kraken;
     const lv = pveState.leviathan;
+    const ar = pveState.arebola;
+    const os = pveState.oscureov;
     const totalPhases = pveState.bossTotalPhases ?? 3;
     const isFinalPhase = sw
       ? sw.enraged
       : lv
         ? lv.enraged
-        : pveState.bossPhase >= totalPhases;
+        : ar
+          ? ar.enraged
+          : os
+            ? os.enraged
+            : pveState.bossPhase >= totalPhases;
     const pct = Math.max(
       0,
       Math.min(100, (pveState.bossHp / Math.max(1, pveState.bossMaxHp)) * 100)
@@ -132,7 +138,21 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
             : lv.shieldActive
               ? { label: `🛡 Bouclier · Phase ${pveState.bossPhase}/${totalPhases}`, cls: 'bg-[#0C4A6E] border-[#FACC15] text-[#FEF9C3]' }
               : null
-          : null;
+          : ar
+            ? ar.pods.length > 0
+              ? { label: `🌿 Soin · ${ar.pods.length} Bulbe${ar.pods.length > 1 ? 's' : ''}`, cls: 'bg-[#14532D] border-[#A3E635] text-[#ECFCCB] animate-pulse' }
+              : { label: `⚔ Tronc Exposé · Ph.${pveState.bossPhase}`, cls: isFinalPhase ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6]' : 'bg-[#365314] border-[#A3E635] text-[#ECFCCB]' }
+            : os
+              ? os.phase === 'ambush_telegraph'
+                ? { label: '⚠ Embuscade !', cls: 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse' }
+                : os.phase === 'stealthed' || os.phase === 'vanishing'
+                  ? { label: '👁 Voile d’Ombre !', cls: 'bg-[#3B0764] border-[#C084FC] text-[#F3E8FF] animate-pulse' }
+                  : os.phase === 'dashing'
+                    ? { label: '⚡ Ruée d’Ombre !', cls: 'bg-[#701A75] border-[#F43F5E] text-[#FFE4E6]' }
+                    : os.phase === 'recovering'
+                      ? { label: '⚔ Vulnérable !', cls: 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]' }
+                      : null
+              : null;
 
     const bossIcon = isRelic
       ? stageDef?.doubleRelic?.relicDefId === 'abyss_lighthouse'
@@ -144,7 +164,11 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
           ? '🐙'
           : lv
             ? '🐉'
-            : '👑';
+            : ar
+              ? '🌳'
+              : os
+                ? '😈'
+                : '👑';
 
     return (
       <>

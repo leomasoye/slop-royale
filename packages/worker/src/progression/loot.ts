@@ -95,6 +95,18 @@ const CHEST_LOOT_CONFIG: Record<ChestTier, ChestTierConfig> = {
     copiesMin: 20,
     copiesMax: 28,
   },
+  legendary: {
+    goldMin: 1100,
+    goldMax: 1600,
+    crystalChance: 1.0,
+    crystalsMin: 28,
+    crystalsMax: 45,
+    xp: 250,
+    slotsMin: 5,
+    slotsMax: 5,
+    copiesMin: 60,
+    copiesMax: 80,
+  },
 };
 
 export function cryptoRng(): number {
@@ -220,11 +232,16 @@ export function rollChestRewards(
   }));
 
   const skinId =
-    tier === 'crystal' ? (pickCrystalChestSkin(ownedSkinIds, rng)?.id ?? null) : null;
+    tier === 'crystal' || tier === 'legendary'
+      ? (pickCrystalChestSkin(ownedSkinIds, rng)?.id ?? null)
+      : null;
+
+  const duplicateSkinCompensation =
+    tier === 'legendary' && skinId !== null && ownedSkinIds.has(skinId) ? 25 : 0;
 
   return {
     royalGold,
-    transcendentCrystals,
+    transcendentCrystals: transcendentCrystals + duplicateSkinCompensation,
     xp,
     cards,
     skinId,

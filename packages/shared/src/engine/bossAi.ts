@@ -1079,6 +1079,482 @@ function stepLeviathanBossAi(
   pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
 }
 
+function stepArebolaBossAi(
+  state: GameState,
+  dt: number,
+  boss: UnitState,
+  bossDef: PveBossDef
+): void {
+  const pve = state.pveState;
+  const ar = pve?.arebola;
+  const cfg = bossDef.arebola;
+  if (!pve || !ar || !cfg) return;
+
+  const hpRatio = boss.hp / Math.max(1, boss.maxHp);
+  for (let idx = 0; idx < bossDef.phases.length && idx < 2; idx++) {
+    const pt = bossDef.phases[idx]!;
+    if (!pve.bossPhaseTriggered[idx] && hpRatio <= pt.hpThresholdRatio) {
+      pve.bossPhaseTriggered[idx] = true;
+      pve.bossPhase = pt.phase;
+      boss.bossPhase = pt.phase;
+      pve.waveBannerTitle = pt.bannerTitle;
+      pve.waveBannerTimer = 2.8;
+      if (pt.phase >= 3) {
+        ar.enraged = true;
+      }
+      pushFx(state, {
+        type: 'boss_roar',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: 155,
+        color: pt.phase >= 3 ? '#e879f9' : '#84cc16',
+      });
+      for (const s of pt.spawns) {
+        const count = s.count;
+        for (let i = 0; i < count; i++) {
+          const sx = Math.max(60, Math.min(ARENA_WIDTH - 60, (s.lane === 'left' ? 120 : s.lane === 'right' ? 420 : i % 2 === 0 ? 120 : 420) + (nextHazardRandom(state) - 0.5) * 40));
+          const sy = 150 + nextHazardRandom(state) * 45;
+          spawnPveUnit(state, s.defId, sx, sy, s.statMultiplier ?? 1, false);
+        }
+      }
+    }
+  }
+
+  // Synchroniser les bulbes vivants et détecter les bulbes détruits en P3
+  const nextPods = [];
+  for (const podRef of ar.pods) {
+    const podUnit = state.units.find((u) => u.id === podRef.unitId && u.hp > 0);
+    if (podUnit) {
+      nextPods.push(podRef);
+    } else if (ar.enraged && cfg.podExplodeOnDeathP3Damage > 0) {
+      pushFx(state, {
+        type: 'splash',
+        x: podRef.x,
+        y: podRef.y,
+        team: 1,
+        sourceDefId: 'arebola_pod',
+        radius: 75,
+        color: '#a3e635',
+      });
+      for (const u of state.units) {
+        if (u.team !== 0 || u.hp <= 0 || isUnitFadingOut(u)) continue;
+        if (Math.hypot(u.x - podRef.x, u.y - podRef.y) <= 75) {
+          dealDamageToUnit(state, 1, u, cfg.podExplodeOnDeathP3Damage, 'arebola_pod');
+        }
+      }
+    }
+  }
+  ar.pods = nextPods;
+  ar.sapHealingActive = ar.pods.length > 0;
+
+  // Soin d'Arebola via la sève de ses bulbes
+  if (ar.pods.length > 0 && boss.hp > 0 && boss.hp < boss.maxHp) {
+    const healGain = cfg.podHealPerSec * ar.pods.length * dt;
+    boss.hp = Math.min(boss.maxHp, boss.hp + healGain);
+    pve.bossHp = boss.hp;
+  }
+
+  // Faire pousser de nouveaux bulbes
+  const maxPods = pve.bossPhase >= 3 ? cfg.maxPodsP3 : pve.bossPhase === 2 ? cfg.maxPodsP2 : cfg.maxPodsP1;
+  ar.podCooldown -= dt;
+  if (ar.podCooldown <= 0) {
+    ar.podCooldown = ar.enraged ? cfg.enragedPodIntervalSec : cfg.podIntervalSec;
+    if (ar.pods.length < maxPods) {
+      const side = ar.pods.length % 2 === 0 ? -1 : 1;
+      const px = clampVal(
+        boss.x + side * (110 + nextHazardRandom(state) * 75),
+        74,
+        ARENA_WIDTH - 74
+      );
+      const py = clampVal(205 + nextHazardRandom(state) * 95, 165, 340);
+      const pod = spawnPveUnit(state, 'arebola_pod', px, py, cfg.podStatMult, false);
+      ar.pods.push({ unitId: pod.id, x: px, y: py });
+      ar.sapHealingActive = true;
+    }
+  }
+
+  // Éruption de racines ciblées (root_eruption)
+  ar.rootCooldown -= dt;
+  if (ar.rootCooldown <= 0) {
+    ar.rootCooldown = ar.enraged ? cfg.enragedRootIntervalSec : cfg.rootIntervalSec;
+    const rootCount =
+      pve.bossPhase >= 3 ? cfg.rootCountP3 : pve.bossPhase === 2 ? cfg.rootCountP2 : cfg.rootCountP1;
+    const liveAllies = state.units.filter((u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u));
+    for (let r = 0; r < rootCount; r++) {
+      let rx = Math.round(90 + nextHazardRandom(state) * (ARENA_WIDTH - 180));
+      let ry = Math.round(240 + nextHazardRandom(state) * 320);
+      if (liveAllies.length > 0) {
+        const picked =
+          liveAllies[Math.floor(nextHazardRandom(state) * liveAllies.length) % liveAllies.length]!;
+        rx = clampVal(picked.x + (nextHazardRandom(state) - 0.5) * 48, 66, ARENA_WIDTH - 66);
+        ry = clampVal(picked.y + (nextHazardRandom(state) - 0.5) * 42, 135, 675);
+      }
+      state.hazards.push({
+        id: `haz_${state.nextEntityId++}`,
+        ruleId: `root_eruption_d${cfg.rootDamage}`,
+        kind: 'root_eruption',
+        shape: 'circle',
+        phase: 'telegraph',
+        x: rx,
+        y: ry,
+        radius: cfg.rootRadius,
+        width: cfg.rootRadius * 2,
+        height: cfg.rootRadius * 2,
+        remaining: 1.65,
+        duration: 1.65,
+        tickTimer: 0,
+        impactApplied: false,
+      });
+    }
+  }
+
+  // Nuage de spores en P2/P3
+  if (pve.bossPhase >= 2) {
+    ar.sporeCooldown -= dt;
+    if (ar.sporeCooldown <= 0) {
+      ar.sporeCooldown = cfg.sporeIntervalSec;
+      const sx = Math.round(95 + nextHazardRandom(state) * (ARENA_WIDTH - 190));
+      const sy = Math.round(250 + nextHazardRandom(state) * 290);
+      state.hazards.push({
+        id: `haz_${state.nextEntityId++}`,
+        ruleId: 'toxic_spore_cloud_d14',
+        kind: 'toxic_spore_cloud',
+        shape: 'circle',
+        phase: 'telegraph',
+        x: sx,
+        y: sy,
+        radius: 66,
+        width: 132,
+        height: 132,
+        remaining: 1.7,
+        duration: 1.7,
+        tickTimer: 0,
+        impactApplied: false,
+      });
+    }
+  }
+
+  // Salves d'épines à distance (thorn_volley)
+  ar.thornCooldown -= dt;
+  if (ar.thornCooldown <= 0) {
+    ar.thornCooldown = ar.enraged ? cfg.thornIntervalSec * 0.78 : cfg.thornIntervalSec;
+    const allies = state.units
+      .filter((u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u))
+      .sort((a, b) => Math.hypot(a.x - boss.x, a.y - boss.y) - Math.hypot(b.x - boss.x, b.y - boss.y));
+    const shots = pve.bossPhase >= 2 ? 2 : 1;
+    for (let i = 0; i < shots && i < allies.length; i++) {
+      const target = allies[i]!;
+      state.projectiles.push({
+        id: `p_${state.nextEntityId++}`,
+        team: 1,
+        sourceKind: 'unit',
+        sourceDefId: 'arebola',
+        style: 'thorn_volley',
+        x: boss.x,
+        y: boss.y + 18,
+        targetX: target.x,
+        targetY: target.y,
+        targetId: target.id,
+        speed: 310,
+        damage: cfg.thornDamage,
+        splashRadius: 24,
+        targetFilter: 'all',
+        poisonDps: 28,
+        poisonDuration: 2.5,
+      });
+    }
+  }
+
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
+function stepOscureovBossAi(
+  state: GameState,
+  dt: number,
+  boss: UnitState,
+  bossDef: PveBossDef
+): void {
+  const pve = state.pveState;
+  const os = pve?.oscureov;
+  const cfg = bossDef.oscureov;
+  if (!pve || !os || !cfg) return;
+
+  const hpRatio = boss.hp / Math.max(1, boss.maxHp);
+
+  // Transitions de phase
+  for (let idx = 0; idx < bossDef.phases.length && idx < 2; idx++) {
+    const pt = bossDef.phases[idx]!;
+    if (!pve.bossPhaseTriggered[idx] && hpRatio <= pt.hpThresholdRatio) {
+      pve.bossPhaseTriggered[idx] = true;
+      pve.bossPhase = pt.phase;
+      boss.bossPhase = pt.phase;
+      pve.waveBannerTitle = pt.bannerTitle;
+      pve.waveBannerTimer = 2.8;
+      if (pt.phase >= 3) {
+        os.enraged = true;
+      }
+      // Déclencher un Voile d'Ombre dramatique à chaque transition de phase
+      os.darknessTimer = cfg.darknessDurationSec;
+      os.darknessDuration = cfg.darknessDurationSec;
+      os.darknessCooldown = cfg.darknessCooldownSec;
+
+      pushFx(state, {
+        type: 'boss_roar',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: 165,
+        color: pt.phase >= 3 ? '#e11d48' : '#a855f7',
+      });
+      for (const s of pt.spawns) {
+        for (let i = 0; i < s.count; i++) {
+          const sx = clampVal(
+            (i % 2 === 0 ? 115 : 425) + (nextHazardRandom(state) - 0.5) * 45,
+            56,
+            ARENA_WIDTH - 56
+          );
+          const sy = 130 + nextHazardRandom(state) * 55;
+          spawnPveUnit(state, s.defId, sx, sy, s.statMultiplier ?? 1, false);
+        }
+      }
+    }
+  }
+
+  // Mise à jour du Voile d'Ombre sur la carte (alpha lissé et plafonné)
+  os.darknessCooldown = Math.max(0, os.darknessCooldown - dt);
+  if (os.darknessTimer > 0) {
+    os.darknessTimer = Math.max(0, os.darknessTimer - dt);
+    const elapsedDark = os.darknessDuration - os.darknessTimer;
+    const fadeIn = Math.min(1, elapsedDark / 0.6);
+    const fadeOut = Math.min(1, os.darknessTimer / 0.9);
+    os.darknessAlpha = Math.round(cfg.darknessMaxAlpha * Math.min(fadeIn, fadeOut) * 1000) / 1000;
+  } else {
+    os.darknessAlpha = 0;
+  }
+
+  // Nettoyer les clones morts
+  os.cloneIds = os.cloneIds.filter((cid) =>
+    state.units.some((u) => u.id === cid && u.hp > 0)
+  );
+
+  // Fissures d'Ombre périodiques (P2/P3)
+  if (pve.bossPhase >= 2) {
+    os.riftCooldown -= dt;
+    if (os.riftCooldown <= 0) {
+      os.riftCooldown = os.enraged ? cfg.enragedRiftIntervalSec : cfg.riftIntervalSec;
+      const allies = state.units.filter((u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u));
+      const riftCount = os.enraged ? 2 : 1;
+      for (let r = 0; r < riftCount; r++) {
+        let rx = Math.round(90 + nextHazardRandom(state) * (ARENA_WIDTH - 180));
+        let ry = Math.round(240 + nextHazardRandom(state) * 340);
+        if (allies.length > 0) {
+          const picked =
+            allies[Math.floor(nextHazardRandom(state) * allies.length) % allies.length]!;
+          rx = clampVal(picked.x + (nextHazardRandom(state) - 0.5) * 44, 62, ARENA_WIDTH - 62);
+          ry = clampVal(picked.y + (nextHazardRandom(state) - 0.5) * 44, 130, 680);
+        }
+        state.hazards.push({
+          id: `haz_${state.nextEntityId++}`,
+          ruleId: `shadow_rift_d${cfg.riftDamage}`,
+          kind: 'shadow_rift',
+          shape: 'circle',
+          phase: 'telegraph',
+          x: rx,
+          y: ry,
+          radius: cfg.riftRadius,
+          width: cfg.riftRadius * 2,
+          height: cfg.riftRadius * 2,
+          remaining: 1.35,
+          duration: 1.35,
+          tickTimer: 0,
+          impactApplied: false,
+        });
+      }
+    }
+  }
+
+  os.phaseElapsed += dt;
+  const liveAllies = state.units.filter((u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u));
+
+  if (os.phase === 'stalking') {
+    boss.stealthTimer = 0;
+    os.stealthCooldown -= dt;
+    if (os.enraged) {
+      os.dashCooldown -= dt;
+    }
+
+    if (os.enraged && os.dashCooldown <= 0 && liveAllies.length > 0) {
+      const target =
+        liveAllies[Math.floor(nextHazardRandom(state) * liveAllies.length) % liveAllies.length]!;
+      os.phase = 'dashing';
+      os.phaseElapsed = 0;
+      os.phaseDuration = 0.45;
+      os.dashOriginX = boss.x;
+      os.dashOriginY = boss.y;
+      os.dashTargetX = clampVal(target.x, 56, ARENA_WIDTH - 56);
+      os.dashTargetY = clampVal(target.y, 120, 690);
+      os.dashCooldown = cfg.dashCooldownSec;
+      pushFx(state, {
+        type: 'pauwl_dash',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        color: '#c084fc',
+      });
+    } else if (os.stealthCooldown <= 0) {
+      os.phase = 'vanishing';
+      os.phaseElapsed = 0;
+      os.phaseDuration = 0.35;
+      os.stealthCooldown = os.enraged ? cfg.enragedStealthCooldownSec : cfg.stealthCooldownSec;
+      if (os.darknessCooldown <= 0 && pve.bossPhase >= 2) {
+        os.darknessTimer = cfg.darknessDurationSec;
+        os.darknessDuration = cfg.darknessDurationSec;
+        os.darknessCooldown = cfg.darknessCooldownSec;
+      }
+      pushFx(state, {
+        type: 'deploy',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: 56,
+        color: '#a855f7',
+      });
+    }
+  } else if (os.phase === 'vanishing') {
+    boss.stealthTimer = 0.2;
+    if (os.phaseElapsed >= os.phaseDuration) {
+      os.phase = 'stealthed';
+      os.phaseElapsed = 0;
+      os.phaseDuration = os.enraged ? cfg.enragedStealthDurationSec : cfg.stealthDurationSec;
+      os.trailTimer = 0.45;
+      boss.stealthTimer = os.phaseDuration + cfg.ambushTelegraphSec;
+      boss.targetId = null;
+
+      // Choisir une cible prioritaire (tireur / soigneur en retrait ou allié proche)
+      let targetX = state.towers[0].x + (nextHazardRandom(state) < 0.5 ? -55 : 55);
+      let targetY = 560;
+      if (liveAllies.length > 0) {
+        const rangedOrBack = liveAllies.filter((u) => getCharacterDef(u.defId).stats.range >= 100);
+        const pool = rangedOrBack.length > 0 ? rangedOrBack : liveAllies;
+        const picked = pool[Math.floor(nextHazardRandom(state) * pool.length) % pool.length]!;
+        targetX = clampVal(picked.x, 60, ARENA_WIDTH - 60);
+        targetY = clampVal(picked.y - 18, 130, 680);
+      }
+      os.ambushX = targetX;
+      os.ambushY = targetY;
+    }
+  } else if (os.phase === 'stealthed') {
+    const remainingStealth = Math.max(0.05, os.phaseDuration - os.phaseElapsed);
+    boss.stealthTimer = remainingStealth + cfg.ambushTelegraphSec;
+
+    // Se déplacer rapidement vers le point d'embuscade pendant l'invisibilité
+    const dx = os.ambushX - boss.x;
+    const dy = os.ambushY - boss.y;
+    const dist = Math.hypot(dx, dy);
+    const speed = (os.enraged ? 185 : 155) * dt;
+    if (dist > 2) {
+      const step = Math.min(dist, speed);
+      boss.x = clampVal(boss.x + (dx / dist) * step, 52, ARENA_WIDTH - 52);
+      boss.y = clampVal(boss.y + (dy / dist) * step, 110, 690);
+      boss.facingLeft = dx < 0;
+    }
+
+    os.trailTimer -= dt;
+    if (os.trailTimer <= 0) {
+      os.trailTimer = 0.55;
+      pushFx(state, {
+        type: 'splash',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: 26,
+        color: '#6b21a8',
+      });
+    }
+
+    if (os.phaseElapsed >= os.phaseDuration) {
+      os.ambushX = boss.x;
+      os.ambushY = boss.y;
+      os.phase = 'ambush_telegraph';
+      os.phaseElapsed = 0;
+      os.phaseDuration = cfg.ambushTelegraphSec;
+    }
+  } else if (os.phase === 'ambush_telegraph') {
+    boss.stealthTimer = Math.max(0.05, os.phaseDuration - os.phaseElapsed);
+    if (os.phaseElapsed >= os.phaseDuration) {
+      boss.stealthTimer = 0;
+      // Frappe Fantôme à la sortie de l'ombre
+      pushFx(state, {
+        type: 'ground_slam',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: cfg.ambushRadius,
+        color: '#e11d48',
+      });
+      for (const u of liveAllies) {
+        const d = Math.hypot(u.x - boss.x, u.y - boss.y);
+        if (d <= cfg.ambushRadius) {
+          dealDamageToUnit(state, 1, u, cfg.ambushDamage, 'oscureov');
+          if (u.hp > 0 && cfg.ambushKnockback > 0) {
+            const ang = Math.atan2(u.y - boss.y, u.x - boss.x);
+            u.knockbackTimer = 0.22;
+            u.knockbackVx = Math.cos(ang) * cfg.ambushKnockback;
+            u.knockbackVy = Math.sin(ang) * cfg.ambushKnockback;
+          }
+        }
+      }
+      // Invoquer des Mirages d'Ombre en P2/P3 (plafonné à 2 clones vivants)
+      const desiredClones =
+        pve.bossPhase >= 3 ? cfg.cloneCountP3 : pve.bossPhase === 2 ? cfg.cloneCountP2 : 0;
+      for (let c = 0; c < desiredClones && os.cloneIds.length < 2; c++) {
+        const side = c % 2 === 0 ? -42 : 42;
+        const cx = clampVal(boss.x + side, 56, ARENA_WIDTH - 56);
+        const cy = clampVal(boss.y + 16, 120, 680);
+        const clone = spawnPveUnit(state, 'oscureov_clone', cx, cy, cfg.cloneStatMult, false);
+        os.cloneIds.push(clone.id);
+      }
+
+      os.phase = 'stalking';
+      os.phaseElapsed = 0;
+      os.phaseDuration = 999;
+    }
+  } else if (os.phase === 'dashing') {
+    boss.stealthTimer = 0;
+    const t = Math.min(1, os.phaseElapsed / Math.max(0.1, os.phaseDuration));
+    boss.x = os.dashOriginX + (os.dashTargetX - os.dashOriginX) * t;
+    boss.y = os.dashOriginY + (os.dashTargetY - os.dashOriginY) * t;
+    if (os.phaseElapsed >= os.phaseDuration) {
+      pushFx(state, {
+        type: 'ground_slam',
+        x: boss.x,
+        y: boss.y,
+        team: 1,
+        radius: 72,
+        color: '#c084fc',
+      });
+      for (const u of liveAllies) {
+        if (Math.hypot(u.x - boss.x, u.y - boss.y) <= 72) {
+          dealDamageToUnit(state, 1, u, cfg.dashDamage, 'oscureov');
+        }
+      }
+      os.phase = 'recovering';
+      os.phaseElapsed = 0;
+      os.phaseDuration = cfg.dashRecoverySec;
+    }
+  } else if (os.phase === 'recovering') {
+    boss.stealthTimer = 0;
+    if (os.phaseElapsed >= os.phaseDuration) {
+      os.phase = 'stalking';
+      os.phaseElapsed = 0;
+      os.phaseDuration = 999;
+    }
+  }
+
+  pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+}
+
 export function stepBossAi(state: GameState, dt: number): void {
   const pve = state.pveState;
   if (!pve || pve.kind !== 'boss_raid') return;
@@ -1117,6 +1593,14 @@ export function stepBossAi(state: GameState, dt: number): void {
   }
   if (bossDef.bossBehavior === 'leviathan' && pve.leviathan) {
     stepLeviathanBossAi(state, dt, boss, bossDef);
+    return;
+  }
+  if (bossDef.bossBehavior === 'arebola' && pve.arebola) {
+    stepArebolaBossAi(state, dt, boss, bossDef);
+    return;
+  }
+  if (bossDef.bossBehavior === 'oscureov' && pve.oscureov) {
+    stepOscureovBossAi(state, dt, boss, bossDef);
     return;
   }
 

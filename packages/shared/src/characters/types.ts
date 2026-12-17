@@ -170,6 +170,9 @@ export interface CharacterBehaviors {
     towerDamage?: number;
     radius: number;
   };
+  lifestealRatio?: number;
+  initialStealthSec?: number;
+  stealthAmbushMultiplier?: number;
 }
 
 export interface CharacterPlaceholderVisual {

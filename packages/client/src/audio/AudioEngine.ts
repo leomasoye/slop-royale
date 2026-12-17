@@ -1127,12 +1127,27 @@ class SlopAudioEngine {
         gain: 0.09,
         pan,
       });
-    } else if (style === 'desert_curse' || style === 'acid_spit') {
+    } else if (
+      style === 'desert_curse' ||
+      style === 'acid_spit' ||
+      style === 'thorn_volley' ||
+      style === 'dusk_orb' ||
+      style === 'eclipse_bolt'
+    ) {
       this.playNoiseBurst({
         noise: 'pink',
         filterType: 'bandpass',
-        freqStart: jitter(style === 'acid_spit' ? 1150 : 900, 0.08),
-        freqEnd: style === 'acid_spit' ? 480 : 420,
+        freqStart: jitter(
+          style === 'acid_spit'
+            ? 1150
+            : style === 'thorn_volley'
+              ? 1350
+              : style === 'eclipse_bolt'
+                ? 760
+                : 900,
+          0.08
+        ),
+        freqEnd: style === 'eclipse_bolt' ? 320 : 480,
         q: 2.0,
         duration: 0.11,
         gain: 0.075,
@@ -1982,45 +1997,48 @@ class SlopAudioEngine {
 
   playChestOpen(tier: ChestTier): void {
     if (!this.canPlay('chest_open', 220)) return;
-    this.vibrate(24);
-    const isElite = tier === 'gold' || tier === 'obsidian' || tier === 'crystal';
+    const isLegendary = tier === 'legendary';
+    this.vibrate(isLegendary ? [22, 30, 38] : 24);
+    const isElite = tier === 'gold' || tier === 'obsidian' || tier === 'crystal' || isLegendary;
 
     // Loquet qui saute + craquement de couvercle
     this.playNoiseBurst({
       busKind: 'hero',
       noise: 'white',
       filterType: 'bandpass',
-      freqStart: jitter(1450, 0.06),
+      freqStart: jitter(isLegendary ? 1720 : 1450, 0.06),
       freqEnd: 480,
       q: 2.2,
-      duration: 0.14,
-      gain: 0.15,
+      duration: isLegendary ? 0.18 : 0.14,
+      gain: isLegendary ? 0.18 : 0.15,
     });
     this.playThump({
       busKind: 'hero',
-      freqStart: isElite ? 160 : 190,
-      freqEnd: 52,
-      duration: 0.24,
-      gain: isElite ? 0.22 : 0.16,
+      freqStart: isLegendary ? 140 : isElite ? 160 : 190,
+      freqEnd: isLegendary ? 42 : 52,
+      duration: isLegendary ? 0.32 : 0.24,
+      gain: isLegendary ? 0.26 : isElite ? 0.22 : 0.16,
     });
 
     // Accord d'ouverture selon le palier
     const baseFreq =
-      tier === 'crystal'
-        ? 587
-        : tier === 'obsidian'
-          ? 392
-          : tier === 'gold'
-            ? 440
-            : tier === 'silver'
-              ? 494
-              : 349;
+      isLegendary
+        ? 523
+        : tier === 'crystal'
+          ? 587
+          : tier === 'obsidian'
+            ? 392
+            : tier === 'gold'
+              ? 440
+              : tier === 'silver'
+                ? 494
+                : 349;
     this.playMetallicPartials({
       busKind: 'hero',
       fundamental: jitter(baseFreq, 0.03),
-      ratios: isElite ? [1, 1.25, 1.5, 2.0] : [1, 1.5, 2.0],
-      duration: isElite ? 0.55 : 0.36,
-      gain: isElite ? 0.11 : 0.08,
+      ratios: isLegendary ? [1, 1.25, 1.5, 2.0, 2.5] : isElite ? [1, 1.25, 1.5, 2.0] : [1, 1.5, 2.0],
+      duration: isLegendary ? 0.78 : isElite ? 0.55 : 0.36,
+      gain: isLegendary ? 0.13 : isElite ? 0.11 : 0.08,
       delay: 0.06,
     });
   }
@@ -2397,14 +2415,26 @@ class SlopAudioEngine {
         break;
       }
       case 'ink_cloud':
-      case 'toxic_spore_cloud': {
+      case 'toxic_spore_cloud':
+      case 'eclipse_mist': {
         this.playNoiseBurst({
           noise: 'brown',
           filterType: 'lowpass',
-          freqStart: kind === 'toxic_spore_cloud' ? 680 : 480,
+          freqStart: kind === 'toxic_spore_cloud' ? 680 : kind === 'eclipse_mist' ? 540 : 480,
           freqEnd: 180,
           duration: 0.28,
           gain: 0.08,
+          pan,
+        });
+        break;
+      }
+      case 'root_eruption':
+      case 'shadow_rift': {
+        this.playThump({
+          freqStart: jitter(kind === 'shadow_rift' ? 140 : 110, 0.06),
+          freqEnd: 46,
+          duration: 0.22,
+          gain: 0.11,
           pan,
         });
         break;
@@ -2645,17 +2675,40 @@ class SlopAudioEngine {
         break;
       }
       case 'ink_cloud':
-      case 'toxic_spore_cloud': {
+      case 'toxic_spore_cloud':
+      case 'eclipse_mist': {
         this.playNoiseBurst({
           noise: 'brown',
           filterType: 'lowpass',
-          freqStart: kind === 'toxic_spore_cloud' ? 920 : 720,
+          freqStart: kind === 'toxic_spore_cloud' ? 920 : kind === 'eclipse_mist' ? 780 : 720,
           freqEnd: 140,
           duration: 0.34,
           gain: 0.14,
           pan,
         });
         this.vibrate(kind === 'toxic_spore_cloud' ? 12 : 10);
+        break;
+      }
+      case 'root_eruption':
+      case 'shadow_rift': {
+        this.playThump({
+          freqStart: jitter(kind === 'shadow_rift' ? 150 : 120, 0.06),
+          freqEnd: 38,
+          duration: 0.28,
+          gain: 0.2,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: kind === 'shadow_rift' ? 1900 : 1250,
+          freqEnd: 420,
+          q: 1.5,
+          duration: 0.18,
+          gain: 0.12,
+          pan,
+        });
+        this.vibrate(16);
         break;
       }
       case 'tentacle_whip': {

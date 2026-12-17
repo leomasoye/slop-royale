@@ -97,12 +97,16 @@ export function isStaticUnit(defOrId: string | CharacterDef): boolean {
 }
 
 export function isUnitStealthed(unit: UnitState): boolean {
-  return (
+  const viktorStealth =
     unit.defId === 'viktor' &&
     unit.ultTimer > 0 &&
     !unit.isWindingUp &&
-    unit.ultRevealTimer <= 0
-  );
+    unit.ultRevealTimer <= 0;
+  const genericStealth =
+    (unit.stealthTimer ?? 0) > 0 &&
+    (!unit.isWindingUp || Boolean(unit.isBoss)) &&
+    unit.ultRevealTimer <= 0;
+  return viktorStealth || genericStealth;
 }
 
 export function isUnitShielded(unit: UnitState): boolean {
@@ -573,6 +577,45 @@ export function createInitialGameState(
         shieldActive: false,
         enraged: false,
       };
+    } else if (pveStage.boss.bossBehavior === 'arebola' && pveStage.boss.arebola) {
+      const aCfg = pveStage.boss.arebola;
+      bossUnit.x = startX;
+      bossUnit.y = 168;
+      initialState.pveState.arebola = {
+        pods: [],
+        podCooldown: 3.2,
+        rootCooldown: aCfg.rootIntervalSec * 0.55,
+        sporeCooldown: aCfg.sporeIntervalSec * 0.7,
+        thornCooldown: aCfg.thornIntervalSec * 0.5,
+        enraged: false,
+        sapHealingActive: false,
+      };
+    } else if (pveStage.boss.bossBehavior === 'oscureov' && pveStage.boss.oscureov) {
+      const oCfg = pveStage.boss.oscureov;
+      bossUnit.x = startX;
+      bossUnit.y = 200;
+      initialState.pveState.oscureov = {
+        phase: 'stalking',
+        phaseElapsed: 0,
+        phaseDuration: 999,
+        stealthCooldown: oCfg.stealthCooldownSec * 0.6,
+        riftCooldown: oCfg.riftIntervalSec * 0.65,
+        dashCooldown: oCfg.dashCooldownSec,
+        ambushX: startX,
+        ambushY: 360,
+        ambushRadius: oCfg.ambushRadius,
+        dashTargetX: startX,
+        dashTargetY: 360,
+        dashOriginX: startX,
+        dashOriginY: 200,
+        darknessTimer: 0,
+        darknessDuration: oCfg.darknessDurationSec,
+        darknessAlpha: 0,
+        darknessCooldown: oCfg.darknessCooldownSec * 0.5,
+        enraged: false,
+        cloneIds: [],
+        trailTimer: 0,
+      };
     } else {
       bossUnit.bossSlamCooldown = pveStage.boss.baseSlamIntervalSec * 0.65;
       if (pveStage.boss.rangedAttackKind === 'boss_ballista') {
@@ -713,6 +756,8 @@ export function spawnPveUnit(
     bossPhase: isBoss ? 1 : undefined,
     pveStatMult: mult,
     bossSlamCooldown: isBoss ? 6 : undefined,
+    stealthTimer: def.behaviors?.initialStealthSec ?? 0,
+    stealthAmbushReady: Boolean(def.behaviors?.initialStealthSec),
   };
   state.units.push(unit);
   pushFx(state, {

@@ -175,7 +175,11 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
       aria-label={CHEST_TIER_LABELS[reward.tier]}
     >
       <div
-        className="w-full max-w-sm max-h-[90dvh] overflow-y-auto royal-wood-panel rounded-2xl p-4 space-y-4 hex-modal-in relative"
+        className={`w-full max-w-sm max-h-[90dvh] overflow-y-auto royal-wood-panel rounded-2xl p-4 space-y-4 hex-modal-in relative ${
+          reward.tier === 'legendary'
+            ? 'border-[#FACC15] shadow-[0_0_32px_rgba(250,204,21,0.38)]'
+            : ''
+        }`}
         onClick={(e) => {
           e.stopPropagation();
           handleAdvance();
@@ -185,7 +189,11 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#0AC8B9]">
             {formatChestSourceLabel(reward.source)}
           </div>
-          <h2 className="font-royal font-black text-lg uppercase tracking-wider text-[#FAF0D7]">
+          <h2
+            className={`font-royal font-black text-lg uppercase tracking-wider ${
+              reward.tier === 'legendary' ? 'text-[#FACC15]' : 'text-[#FAF0D7]'
+            }`}
+          >
             {CHEST_TIER_LABELS[reward.tier]}
           </h2>
         </div>

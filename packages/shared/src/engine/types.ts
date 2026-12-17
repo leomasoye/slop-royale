@@ -109,6 +109,8 @@ export interface UnitState {
   fadeOutDuration?: number;
   passiveRegenDelayTimer?: number;
   passiveRegenTickTimer?: number;
+  stealthTimer?: number;
+  stealthAmbushReady?: boolean;
 }
 
 export interface ProjectileState {
@@ -144,7 +146,10 @@ export interface ProjectileState {
     | 'leviathan_plasma'
     | 'sand_quill'
     | 'venom_stinger'
-    | 'acid_spit';
+    | 'acid_spit'
+    | 'thorn_volley'
+    | 'dusk_orb'
+    | 'eclipse_bolt';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;

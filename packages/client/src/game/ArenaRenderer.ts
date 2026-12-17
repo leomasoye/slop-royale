@@ -24,8 +24,10 @@ import {
   type GameState,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
+import { ArebolaRenderer } from './ArebolaRenderer';
 import { KrakenRenderer } from './KrakenRenderer';
 import { LeviathanRenderer } from './LeviathanRenderer';
+import { OscureovRenderer } from './OscureovRenderer';
 import { SandTornadoRenderer } from './SandTornadoRenderer';
 import { SandwormRenderer } from './SandwormRenderer';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
@@ -203,6 +205,8 @@ export class ArenaRenderer {
   private sandTornadoRenderer = new SandTornadoRenderer();
   private krakenRenderer = new KrakenRenderer();
   private leviathanRenderer = new LeviathanRenderer();
+  private arebolaRenderer = new ArebolaRenderer();
+  private oscureovRenderer = new OscureovRenderer();
   private vfxLayer = new VfxLayer();
   private frozenEnvTime = 0;
   private visualTime = 0;
@@ -566,6 +570,8 @@ export class ArenaRenderer {
     this.world.addChild(this.sandwormRenderer.subsurfaceContainer);
     this.world.addChild(this.krakenRenderer.subsurfaceContainer);
     this.world.addChild(this.leviathanRenderer.subsurfaceContainer);
+    this.world.addChild(this.arebolaRenderer.trailsContainer);
+    this.world.addChild(this.oscureovRenderer.trailsContainer);
     this.world.addChild(this.hazardsLayer);
     this.world.addChild(this.portalsLayer);
     this.world.addChild(this.zonesLayer);
@@ -580,6 +586,7 @@ export class ArenaRenderer {
     this.world.addChild(this.sandTornadoRenderer.bodyContainer);
     this.world.addChild(this.krakenRenderer.bodyContainer);
     this.world.addChild(this.leviathanRenderer.bodyContainer);
+    this.world.addChild(this.arebolaRenderer.overlayContainer);
     this.world.addChild(this.towerHudLayer);
     if (!arena.noTowers) {
       this.towerVisuals[1] = this.createTowerVisual(1);
@@ -597,6 +604,8 @@ export class ArenaRenderer {
     this.skyFlashOverlay.visible = false;
     this.world.addChild(this.skyFlashOverlay);
     this.world.addChild(this.vfxLayer.container);
+    this.world.addChild(this.oscureovRenderer.darknessContainer);
+    this.world.addChild(this.oscureovRenderer.aboveDarknessContainer);
 
     this.ghostContainer.addChild(this.ghostRangeRing, this.ghostRing);
     this.ghostContainer.visible = false;
@@ -1278,6 +1287,8 @@ export class ArenaRenderer {
     this.sandTornadoRenderer.reset();
     this.krakenRenderer.reset();
     this.leviathanRenderer.reset();
+    this.arebolaRenderer.reset();
+    this.oscureovRenderer.reset();
     this.vfxLayer.reset();
     for (const handle of this.unitHandles.values()) {
       this.unitsLayer.removeChild(handle.container);
@@ -1693,6 +1704,8 @@ export class ArenaRenderer {
     this.sandTornadoRenderer.sync(state, visualDt, envTime);
     this.krakenRenderer.sync(state, visualDt, envTime);
     this.leviathanRenderer.sync(state, visualDt, envTime);
+    this.arebolaRenderer.sync(state, envTime);
+    this.oscureovRenderer.sync(state, envTime);
     this.renderHazards(state.hazards, envTime, state);
     this.renderPortals(state.portals, envTime);
 
@@ -2345,6 +2358,9 @@ export class ArenaRenderer {
         sand_tornado: { main: 0xd97706, accent: 0xfef08a },
         sand_gust: { main: 0xb45309, accent: 0xfde68a },
         toxic_spore_cloud: { main: 0x65a30d, accent: 0xc084fc },
+        root_eruption: { main: 0x4d7c0f, accent: 0xa3e635 },
+        eclipse_mist: { main: 0x3b0764, accent: 0xa855f7 },
+        shadow_rift: { main: 0x581c87, accent: 0xf43f5e },
       } as const;
       const palette = colorMap[h.kind];
 
@@ -2512,6 +2528,37 @@ export class ArenaRenderer {
                 .fill({ color: k % 2 === 0 ? 0xa3e635 : 0xc084fc, alpha: 0.72 * fade })
                 .stroke({ color: INK, width: 1.4, alpha: 0.7 * fade });
             }
+          } else if (h.kind === 'eclipse_mist') {
+            this.hazardsLayer
+              .circle(h.x, h.y, h.radius * 0.8)
+              .fill({ color: 0x1e1b4b, alpha: 0.44 * fade });
+            for (let k = 0; k < 7; k++) {
+              const a = -envTime * 1.9 + (Math.PI * 2 * k) / 7;
+              const d = h.radius * (0.28 + (k % 3) * 0.22);
+              this.hazardsLayer
+                .circle(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d * 0.82, 5.4)
+                .fill({ color: k % 2 === 0 ? 0xa855f7 : 0x6366f1, alpha: 0.7 * fade })
+                .stroke({ color: INK, width: 1.3, alpha: 0.7 * fade });
+            }
+          } else if (h.kind === 'root_eruption') {
+            for (let k = 0; k < 6; k++) {
+              const a = (Math.PI * 2 * k) / 6 + 0.3;
+              this.hazardsLayer
+                .moveTo(h.x, h.y)
+                .lineTo(h.x + Math.cos(a) * h.radius * 0.85, h.y + Math.sin(a) * h.radius * 0.72)
+                .stroke({ color: 0xa3e635, width: 4 * fade, alpha: 0.9 * fade, cap: 'round' });
+            }
+          } else if (h.kind === 'shadow_rift') {
+            this.hazardsLayer
+              .circle(h.x, h.y, h.radius * 0.65)
+              .fill({ color: 0x090414, alpha: 0.7 * fade });
+            for (let k = 0; k < 4; k++) {
+              const a = (Math.PI * k) / 4 + 0.2;
+              this.hazardsLayer
+                .moveTo(h.x - Math.cos(a) * h.radius * 0.85, h.y - Math.sin(a) * h.radius * 0.85)
+                .lineTo(h.x + Math.cos(a) * h.radius * 0.85, h.y + Math.sin(a) * h.radius * 0.85)
+                .stroke({ color: 0xf43f5e, width: 3.2 * fade, alpha: 0.92 * fade });
+            }
           }
         } else {
           const left = h.x - h.width * 0.5;
@@ -2587,6 +2634,8 @@ export class ArenaRenderer {
     this.sandTornadoRenderer.destroy();
     this.krakenRenderer.destroy();
     this.leviathanRenderer.destroy();
+    this.arebolaRenderer.destroy();
+    this.oscureovRenderer.destroy();
     this.vfxLayer.reset();
     if (this.app) {
       this.app.destroy(true, { children: true });

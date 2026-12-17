@@ -11,7 +11,10 @@ export type ArenaId =
   | 'abyss_archipelago'
   | 'kraken_maelstrom'
   | 'leviathan_trench'
-  | 'toxic_jungle';
+  | 'toxic_jungle'
+  | 'arebola_grove'
+  | 'dark_forest'
+  | 'oscureov_abyss';
 
 export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'acid' | 'none';
 
@@ -33,7 +36,10 @@ export type ArenaHazardKind =
   | 'tentacle_whip'
   | 'sand_tornado'
   | 'sand_gust'
-  | 'toxic_spore_cloud';
+  | 'toxic_spore_cloud'
+  | 'root_eruption'
+  | 'eclipse_mist'
+  | 'shadow_rift';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 

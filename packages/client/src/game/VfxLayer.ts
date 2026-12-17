@@ -1512,6 +1512,22 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 14, 'venom_drop', 0xa3e635, 0xc084fc, [55, 145], 5.2, 0.42);
         this.spawnDecal(ev.x, ev.y, 'venom', Math.min(62, r * 0.7), ev.team);
         this.shakeIntensity = Math.max(this.shakeIntensity, 3.2);
+      } else if (kind === 'root_eruption') {
+        this.spawnShockwave(ev.x, ev.y, r, 0x84cc16, 0.42);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'stone_chunk', 0x65a30d, 0xa3e635, [65, 165], 5.4, 0.4);
+        this.spawnDecal(ev.x, ev.y, 'crater', Math.min(58, r * 0.65), ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
+      } else if (kind === 'eclipse_mist') {
+        this.spawnShockwave(ev.x, ev.y, r, 0xa855f7, 0.44);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'shadow_wisp', 0xa855f7, 0x6366f1, [50, 140], 5.0, 0.44);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.0);
+      } else if (kind === 'shadow_rift') {
+        this.spawnShockwave(ev.x, ev.y, r, 0xf43f5e, 0.42);
+        this.spawnShockwave(ev.x, ev.y, r * 0.6, 0xc084fc, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y, 14, 'slash_shard', 0xf43f5e, 0xc084fc, [80, 190], 5.5, 0.38);
+        this.spawnDecal(ev.x, ev.y, 'claw', Math.min(56, r * 0.65), ev.team);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5.2);
+        this.triggerZoomPunch(0.014);
       }
       return;
     }
@@ -2320,16 +2336,30 @@ export class VfxLayer {
         this.projectilesGfx
           .circle(proj.x + dx * 6, proj.y + dy * 6, 3.2)
           .fill({ color: 0xc084fc });
-      } else if (proj.style === 'acid_spit') {
+      } else if (proj.style === 'acid_spit' || proj.style === 'thorn_volley') {
+        const isThorn = proj.style === 'thorn_volley';
         this.projectilesGfx
           .moveTo(proj.x - dx * 18, proj.y - dy * 18)
           .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x4ade80, width: 7, alpha: 0.6 });
+          .stroke({ color: isThorn ? 0x84cc16 : 0x4ade80, width: isThorn ? 5 : 7, alpha: 0.65 });
         this.projectilesGfx
-          .circle(proj.x, proj.y, 7.5)
-          .fill({ color: 0xa3e635 })
+          .circle(proj.x, proj.y, isThorn ? 6.5 : 7.5)
+          .fill({ color: isThorn ? 0xd9f99d : 0xa3e635 })
           .stroke({ color: INK, width: 2 });
         this.projectilesGfx.circle(proj.x - 1.5, proj.y - 1.5, 2.8).fill({ color: 0xecfccb });
+      } else if (proj.style === 'dusk_orb' || proj.style === 'eclipse_bolt') {
+        const isBolt = proj.style === 'eclipse_bolt';
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: isBolt ? 0xf43f5e : 0x818cf8, width: isBolt ? 7 : 6, alpha: 0.6 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, isBolt ? 8.5 : 7)
+          .fill({ color: isBolt ? 0xc084fc : 0xa855f7 })
+          .stroke({ color: INK, width: 2 });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 3.2)
+          .fill({ color: isBolt ? 0xfda4af : 0xe0e7ff });
       } else {
         this.projectilesGfx
           .moveTo(proj.x - dx * 15, proj.y - dy * 15)

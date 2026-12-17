@@ -1,6 +1,6 @@
 import type { PlayerProfile } from '../profile.js';
 
-export type ChestTier = 'wooden' | 'silver' | 'gold' | 'obsidian' | 'crystal';
+export type ChestTier = 'wooden' | 'silver' | 'gold' | 'obsidian' | 'crystal' | 'legendary';
 
 export interface PlayerCardState {
   cardId: string;
