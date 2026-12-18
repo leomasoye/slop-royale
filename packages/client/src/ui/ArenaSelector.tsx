@@ -24,11 +24,11 @@ export function ArenaSelector({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#C8AA6E]">
-          Arène de Combat
+        <span className="font-royal font-black text-[10.5px] uppercase tracking-wider text-[#f7d18a]">
+          Arène
         </span>
         {readOnly && (
-          <span className="text-[10px] font-semibold text-[#A09B8C]">
+          <span className="text-[10px] font-semibold text-[#b8c6d0]">
             Choisie par l&apos;hôte
           </span>
         )}
@@ -52,11 +52,11 @@ export function ArenaSelector({
               }}
               title={arena.description}
               className={[
-                'text-left rounded-xl border transition relative overflow-hidden',
+                'text-left rounded-lg border transition relative overflow-hidden',
                 compact ? 'p-2' : 'p-2.5',
                 isSelected
-                  ? 'bg-[#0E1E38] border-[#C8AA6E] shadow-[0_0_12px_rgba(200,170,110,0.28)]'
-                  : 'royal-stone-bar border-[#785A28]/55 opacity-85 hover:opacity-100',
+                  ? 'border-[#f7d18a] bg-[#152d44] shadow-[inset_0_1px_0_rgba(255,240,186,0.22),0_0_12px_rgba(247,209,138,0.2)]'
+                  : 'border-[#61543f] bg-[#091522]/90 hover:border-[#a88652]',
                 isInteractive ? 'cursor-pointer' : 'cursor-default',
                 disabled && !isSelected ? 'opacity-50' : '',
               ].join(' ')}
@@ -66,26 +66,17 @@ export function ArenaSelector({
                   className={[
                     'font-royal font-black uppercase truncate',
                     compact ? 'text-[10px]' : 'text-[11px]',
-                    isSelected ? 'text-[#FAF0D7]' : 'text-[#E2D9C5]',
+                    isSelected ? 'text-[#fff5dd]' : 'text-[#b8c6d0]',
                   ].join(' ')}
                 >
                   {arena.name}
                 </span>
-                <span
-                  className="w-2 h-2 rounded-full shrink-0 border border-[#091428]"
-                  style={{
-                    backgroundColor: arena.visualTheme.accentHex,
-                    boxShadow: isSelected ? `0 0 8px ${arena.visualTheme.accentHex}` : undefined,
-                  }}
-                />
               </div>
 
-              <div className="mt-1 flex items-center justify-between gap-1 text-[9.5px] font-semibold">
-                <span className="text-[#A09B8C]">{bridgeLabel}</span>
-                <span
-                  className="px-1.5 py-0.5 rounded bg-[#060D1A]/85 border border-[#785A28]/50 truncate"
-                  style={{ color: arena.visualTheme.accentHex }}
-                >
+              <div className="mt-0.5 flex items-center gap-1 text-[10px] font-medium truncate">
+                <span className="text-[#b8c6d0]">{bridgeLabel}</span>
+                <span className="text-[#61543f]">·</span>
+                <span className="truncate" style={{ color: arena.visualTheme.accentHex }}>
                   {arena.visualTheme.badgeLabel}
                 </span>
               </div>

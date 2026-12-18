@@ -15,23 +15,25 @@ import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
 import { LeagueBadge } from './LeagueBadge';
-import { QuestsBannerWidget } from './QuestsBannerWidget';
+import { MenuIcon } from './MobileMenuPrimitives';
 
 interface ProfileTabViewProps {
   activeDeckSlot: number;
   onOpenAuthModal: (mode: AccountModalMode) => void;
   onOpenQuests: () => void;
+  onOpenRanked?: () => void;
+  embedded?: boolean;
 }
 
 export function ProfileTabView({
-  activeDeckSlot,
   onOpenAuthModal,
   onOpenQuests,
+  onOpenRanked,
+  embedded = false,
 }: ProfileTabViewProps) {
   const {
     status,
     profile,
-    syncStatus,
     retryBootstrap,
     logout,
     startGuestSession,
@@ -75,32 +77,29 @@ export function ProfileTabView({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
-            Profil Royal
+      {!embedded && (
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-royal font-black text-xl tracking-wider text-[#fff5dd] uppercase">
+            Profil
           </h2>
-          <p className="text-xs text-[#A09B8C]">
-            Identité de commandant &amp; sauvegarde cloud
-          </p>
+          <AudioToggleButton />
         </div>
-        <AudioToggleButton />
-      </div>
+      )}
 
       {status === 'offline' && !profile && (
-        <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
+        <div className="mobile-bevel-panel p-4 space-y-3">
           <div className="royal-crimson-banner rounded-xl p-3 space-y-1">
             <div className="font-royal font-black text-xs uppercase text-[#FFE4E6]">
-              Serveur de profils indisponible
+              Serveur indisponible
             </div>
             <p className="text-xs text-[#FECDD3]/90 leading-relaxed">
-              Tes 3 decks locaux restent actifs pour les duels contre l&apos;IA et le Camp d&apos;Entraînement.
+              Tes 3 decks locaux restent actifs pour les duels hors ligne.
             </p>
           </div>
           <button
             type="button"
             onClick={() => void retryBootstrap()}
-            className="w-full py-2.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
+            className="mobile-crown-btn w-full py-2.5 px-4 font-royal font-black text-xs uppercase cursor-pointer"
           >
             Réessayer la connexion
           </button>
@@ -108,13 +107,13 @@ export function ProfileTabView({
       )}
 
       {status === 'signed_out' && !profile && (
-        <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
-          <div className="royal-parchment rounded-xl p-3 space-y-1.5">
-            <div className="font-royal font-black text-xs uppercase text-[#C8AA6E]">
+        <div className="mobile-bevel-panel p-4 space-y-3">
+          <div className="rounded-lg border border-[#61543f] bg-[#091522] p-3 space-y-1">
+            <div className="font-royal font-black text-xs uppercase text-[#f7d18a]">
               Session déconnectée
             </div>
-            <p className="text-xs text-[#A09B8C] leading-relaxed">
-              Connecte-toi à ton compte existant ou crée un nouveau profil invité instantané.
+            <p className="text-xs text-[#b8c6d0] leading-relaxed">
+              Connecte-toi ou crée un profil invité instantané.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -124,7 +123,7 @@ export function ProfileTabView({
                 audioEngine.playUiClick();
                 onOpenAuthModal('login');
               }}
-              className="py-2.5 px-3 rounded-xl royal-blue-btn font-royal font-black text-xs uppercase cursor-pointer"
+              className="mobile-bevel-panel py-2.5 px-3 font-royal font-black text-xs uppercase text-[#abe0f7] cursor-pointer"
             >
               Connexion
             </button>
@@ -132,7 +131,7 @@ export function ProfileTabView({
               type="button"
               disabled={busy}
               onClick={() => void handleGuestStart()}
-              className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60"
+              className="mobile-crown-btn py-2.5 px-3 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60"
             >
               Mode Invité
             </button>
@@ -142,37 +141,31 @@ export function ProfileTabView({
 
       {profile && (
         <>
-          <div className="royal-wood-panel rounded-2xl p-4 space-y-3">
+          <div className="mobile-bevel-panel p-3.5 space-y-3">
             <div className="flex items-center gap-3">
-              <div className="relative w-16 h-16 rounded-xl royal-card-frame overflow-hidden shrink-0 border-[#C8AA6E]">
+              <div className="relative size-14 rounded-t-[26%] rounded-b-lg overflow-hidden shrink-0 border border-[#a88652] bg-[#091522]">
                 <CardPortrait
                   cardArt={avatarVisual.cardArt}
                   alt={profile.displayName}
                   badge={avatarVisual.badge}
-                  sizes="64px"
+                  sizes="60px"
                   fallbackClassName="text-sm"
                 />
               </div>
 
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-royal font-black text-base text-[#FAF0D7] truncate">
-                    {profile.displayName}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-black text-[10px] text-[#C8AA6E]">
-                    Niv. {profile.level}
-                  </span>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <span className="block font-royal font-black text-base text-[#fff5dd] truncate">
+                  {profile.displayName}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                  <span className="text-[#f7d18a]">Niv. {profile.level}</span>
+                  <span aria-hidden="true" className="text-[#61543f]">·</span>
                   <LeagueBadge leagueId={getLeagueForTrophies(profile.trophies).id} size="xs" />
+                  <span aria-hidden="true" className="text-[#61543f]">·</span>
                   {profile.isGuest ? (
-                    <span className="px-2 py-0.5 rounded-full bg-[#1C1408] border border-[#FACC15]/55 font-royal font-bold text-[10px] uppercase text-[#FEF08A]">
-                      Invité
-                    </span>
+                    <span className="text-[#FEF08A]">Invité</span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-[#0A323C] border border-[#0AC8B9]/65 font-royal font-bold text-[10px] text-[#CDFAFA]">
-                      @{profile.username}
-                    </span>
+                    <span className="text-[#76e8c6]">@{profile.username}</span>
                   )}
                 </div>
               </div>
@@ -183,21 +176,19 @@ export function ProfileTabView({
                   audioEngine.playUiClick();
                   onOpenAuthModal('edit');
                 }}
-                className="px-2.5 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#F0E6D2] shrink-0 cursor-pointer"
+                className="mobile-bevel-panel px-2.5 py-1.5 font-royal font-bold text-[10.5px] uppercase text-[#f7d18a] shrink-0 cursor-pointer"
               >
                 Éditer
               </button>
             </div>
 
             {profile.isGuest && (
-              <div className="royal-parchment rounded-xl p-3 space-y-2 border-[#FACC15]/45">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-royal font-black text-[11px] uppercase text-[#FEF08A]">
-                    Compte Invité non sécurisé
-                  </span>
-                </div>
-                <p className="text-xs text-[#A09B8C] leading-snug">
-                  Lie ton profil à un identifiant pour ne jamais perdre tes decks si tu changes d&apos;appareil ou effaces tes cookies.
+              <div className="rounded-xl border border-[#f7d18a]/45 bg-[#091522] p-3 space-y-2">
+                <span className="block font-royal font-black text-[11px] uppercase text-[#FEF08A]">
+                  Compte Invité non sécurisé
+                </span>
+                <p className="text-xs text-[#b8c6d0] leading-snug">
+                  Lie ton profil à un identifiant pour conserver ta progression sur tous tes appareils.
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -206,7 +197,7 @@ export function ProfileTabView({
                       audioEngine.playUiClick();
                       onOpenAuthModal('bind');
                     }}
-                    className="py-2 px-2.5 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
+                    className="mobile-crown-btn py-2 px-2.5 font-royal font-black text-[11px] uppercase cursor-pointer"
                   >
                     Sécuriser
                   </button>
@@ -216,7 +207,7 @@ export function ProfileTabView({
                       audioEngine.playUiClick();
                       onOpenAuthModal('login');
                     }}
-                    className="py-2 px-2.5 rounded-lg royal-blue-btn font-royal font-black text-[11px] uppercase cursor-pointer"
+                    className="mobile-bevel-panel py-2 px-2.5 font-royal font-black text-[11px] uppercase text-[#abe0f7] cursor-pointer"
                   >
                     J&apos;ai un compte
                   </button>
@@ -224,35 +215,29 @@ export function ProfileTabView({
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-2">
-              <div className="royal-parchment rounded-xl p-2 text-center">
-                <div className="font-royal font-bold text-[9px] uppercase text-[#A09B8C]">
+            <div className="grid grid-cols-3 divide-x divide-[#61543f]/50 py-1.5 border-y border-[#61543f]/40">
+              <div className="px-1 text-center">
+                <div className="font-royal font-bold text-[9.5px] uppercase text-[#b8c6d0]">
                   Trophées
                 </div>
-                <div className="font-royal font-black text-sm text-[#FAF0D7] tabular-nums">
+                <div className="font-royal font-black text-sm text-[#fff5dd] tabular-nums">
                   <AnimatedCounter value={profile.trophies} />
                 </div>
               </div>
-              <div
-                data-reward-target="gold"
-                className="royal-parchment rounded-xl p-2 text-center"
-              >
-                <div className="font-royal font-bold text-[9px] uppercase text-[#A09B8C]">
+              <div data-reward-target="gold" className="px-1 text-center">
+                <div className="font-royal font-bold text-[9.5px] uppercase text-[#b8c6d0]">
                   Or Royal
                 </div>
-                <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#FACC15] tabular-nums">
+                <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#f7d18a] tabular-nums">
                   <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
                   <AnimatedCounter value={profile.royalGold} />
                 </div>
               </div>
-              <div
-                data-reward-target="crystals"
-                className="royal-parchment rounded-xl p-2 text-center"
-              >
-                <div className="font-royal font-bold text-[9px] uppercase text-[#A09B8C]">
+              <div data-reward-target="crystals" className="px-1 text-center">
+                <div className="font-royal font-bold text-[9.5px] uppercase text-[#b8c6d0]">
                   Cristaux
                 </div>
-                <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#22D3EE] tabular-nums">
+                <div className="mt-0.5 flex items-center justify-center gap-1 font-royal font-black text-sm text-[#76e8c6] tabular-nums">
                   <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
                   <AnimatedCounter value={profile.transcendentCrystals} />
                 </div>
@@ -260,80 +245,75 @@ export function ProfileTabView({
             </div>
 
             {xpProgress && (
-              <div className="royal-parchment rounded-xl p-3 space-y-2">
+              <div className="space-y-1.5 pt-0.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-royal font-black uppercase text-[#C8AA6E]">
-                    Expérience · Niveau {profile.level}
+                  <span className="font-royal font-black uppercase text-[#f7d18a]">
+                    Niveau {profile.level}
                   </span>
-                  <span className="font-royal font-bold text-[#0AC8B9] tabular-nums">
+                  <span className="font-royal font-bold text-[#76e8c6] tabular-nums">
                     {xpProgress.isMaxLevel
-                      ? 'Niveau MAX'
+                      ? 'MAX'
                       : `${xpProgress.xpIntoLevel} / ${xpProgress.xpForNextLevel} XP`}
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#050B16] border border-[#785A28]/70 overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-[#07121e] border border-[#61543f] overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-[#0AC8B9] via-[#38BDF8] to-[#FACC15] transition-all"
+                    className="h-full bg-gradient-to-r from-[#0AC8B9] via-[#76e8c6] to-[#f7d18a] transition-all"
                     style={{ width: `${Math.round(xpProgress.progressRatio * 100)}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-[#A09B8C]">
+                <div className="flex items-center justify-between text-[11px] text-[#b8c6d0]">
                   <span>Donjon : {towerHp} PV</span>
                   <span>
-                    Collection : {ownedCount}/{totalCards} champions
+                    Champions : {ownedCount}/{totalCards}
                   </span>
                 </div>
               </div>
             )}
           </div>
 
-          <QuestsBannerWidget onOpenQuests={onOpenQuests} />
-
-          <div className="royal-wood-panel rounded-2xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-royal font-bold text-xs text-[#F0E6D2]">
-                Decks synchronisés (Actif : {activeDeckSlot + 1}/3)
-              </span>
-              <span
-                className={[
-                  'px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase',
-                  syncStatus === 'synced'
-                    ? 'text-[#0AC8B9]'
-                    : syncStatus === 'syncing'
-                      ? 'text-[#FACC15]'
-                      : 'text-[#A09B8C]',
-                ].join(' ')}
-              >
-                {syncStatus === 'synced'
-                  ? 'Cloud OK'
-                  : syncStatus === 'syncing'
-                    ? 'Synchro…'
-                    : 'Local'}
-              </span>
-            </div>
-
+          {/* Raccourcis Quêtes & Classement */}
+          <div className={onOpenRanked ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1'}>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void handleLogout()}
-              className="w-full py-2 px-3 rounded-xl royal-stone-bar font-royal font-black text-[11px] uppercase text-[#FB7185] cursor-pointer disabled:opacity-60"
+              onClick={() => {
+                audioEngine.playUiClick();
+                onOpenQuests();
+              }}
+              className="mobile-bevel-panel px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
             >
-              Déconnexion
+              <span className="flex items-center gap-2 font-royal font-black text-xs uppercase text-[#f7d18a]">
+                <MenuIcon name="scroll" size={16} />
+                <span>Quêtes</span>
+              </span>
+              <MenuIcon name="right" size={15} className="text-[#b8c6d0]" />
             </button>
+
+            {onOpenRanked && (
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  onOpenRanked();
+                }}
+                className="mobile-bevel-panel px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <span className="flex items-center gap-2 font-royal font-black text-xs uppercase text-[#abe0f7]">
+                  <MenuIcon name="trophy" size={16} />
+                  <span>Classement</span>
+                </span>
+                <MenuIcon name="right" size={15} className="text-[#b8c6d0]" />
+              </button>
+            )}
           </div>
         </>
       )}
 
-      {/* Paramètres & Retours (toujours accessible) */}
-      <div className="royal-wood-panel rounded-2xl p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-            Paramètres &amp; Retours
-          </span>
-          <span className="text-[10px] font-semibold text-[#A09B8C]">
-            Préférences locales
-          </span>
-        </div>
+      {/* Paramètres Son, Vibrations & Déconnexion */}
+      <div className="mobile-bevel-panel p-3.5 space-y-2.5">
+        <span className="block font-royal font-black text-xs uppercase tracking-wider text-[#f7d18a]">
+          Paramètres
+        </span>
 
         <div className="grid grid-cols-2 gap-2.5">
           <button
@@ -341,8 +321,10 @@ export function ProfileTabView({
             onClick={() => audioEngine.toggleMute()}
             aria-pressed={!muted}
             className={[
-              'py-2 px-3 rounded-xl font-royal font-black text-[11px] uppercase cursor-pointer flex items-center justify-between gap-2',
-              !muted ? 'royal-blue-btn' : 'royal-stone-bar text-[#A09B8C]',
+              'py-2.5 px-3 rounded-lg border font-royal font-black text-[11px] uppercase cursor-pointer flex items-center justify-between gap-2 transition',
+              !muted
+                ? 'border-[#0AC8B9] bg-[#0A323C] text-[#CDFAFA]'
+                : 'border-[#61543f] bg-[#091522] text-[#b8c6d0]',
             ].join(' ')}
           >
             <span>Son</span>
@@ -361,14 +343,27 @@ export function ProfileTabView({
             }}
             aria-pressed={hapticsEnabled}
             className={[
-              'py-2 px-3 rounded-xl font-royal font-black text-[11px] uppercase cursor-pointer flex items-center justify-between gap-2',
-              hapticsEnabled ? 'royal-blue-btn' : 'royal-stone-bar text-[#A09B8C]',
+              'py-2.5 px-3 rounded-lg border font-royal font-black text-[11px] uppercase cursor-pointer flex items-center justify-between gap-2 transition',
+              hapticsEnabled
+                ? 'border-[#0AC8B9] bg-[#0A323C] text-[#CDFAFA]'
+                : 'border-[#61543f] bg-[#091522] text-[#b8c6d0]',
             ].join(' ')}
           >
             <span>Vibrations</span>
             <span className="text-[10px]">{hapticsEnabled ? 'Actives' : 'Off'}</span>
           </button>
         </div>
+
+        {profile && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleLogout()}
+            className="w-full py-2 px-3 rounded-lg border border-[#61543f] bg-[#091522] hover:border-[#FB7185]/70 font-royal font-black text-[11px] uppercase text-[#FB7185] cursor-pointer disabled:opacity-60 transition"
+          >
+            Déconnexion
+          </button>
+        )}
       </div>
     </>
   );

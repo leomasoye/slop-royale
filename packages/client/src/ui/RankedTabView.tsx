@@ -17,6 +17,7 @@ import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { ChestIcon, TranscendentCrystalIcon } from './CurrencyIcons';
 import { LeagueBadge, LeagueCrestIcon } from './LeagueBadge';
+import { MenuIcon, SegmentedControl } from './MobileMenuPrimitives';
 
 type RankedSubTab = 'leaderboard' | 'road' | 'history';
 
@@ -24,6 +25,7 @@ interface RankedTabViewProps {
   serverStatus: 'checking' | 'online' | 'offline';
   isBusy: boolean;
   onStartRankedMatch: () => void;
+  embedded?: boolean;
 }
 
 function formatShortDate(ts: number): string {
@@ -50,6 +52,7 @@ export function RankedTabView({
   serverStatus,
   isBusy,
   onStartRankedMatch,
+  embedded = false,
 }: RankedTabViewProps) {
   const { profile } = useProfile();
   const [subTab, setSubTab] = useState<RankedSubTab>('leaderboard');
@@ -120,11 +123,13 @@ export function RankedTabView({
     <>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase truncate">
-            Arène Classée
-          </h2>
-          <p className="text-[11px] text-[#0AC8B9] font-semibold truncate">
-            {leaderboard?.season.name ?? 'Saison 1 — L’Avènement Royal'}
+          {!embedded && (
+            <h2 className="font-royal font-black text-xl tracking-wider text-[#fff5dd] uppercase truncate">
+              Classé
+            </h2>
+          )}
+          <p className="text-[11px] text-[#76e8c6] font-bold truncate">
+            {leaderboard?.season.name ?? 'Saison 1'}
           </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -135,19 +140,20 @@ export function RankedTabView({
               audioEngine.playUiClick();
               void loadData();
             }}
-            className="px-2.5 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#C8AA6E] cursor-pointer disabled:opacity-50"
+            className="mobile-bevel-panel px-2.5 py-1.5 inline-flex items-center gap-1 font-royal font-bold text-[10px] uppercase text-[#f7d18a] cursor-pointer disabled:opacity-50"
           >
-            {loading ? '…' : 'Actualiser'}
+            <MenuIcon name="refresh" size={13} />
+            <span>{loading ? '…' : 'Actualiser'}</span>
           </button>
-          <AudioToggleButton compact />
+          {!embedded && <AudioToggleButton compact />}
         </div>
       </div>
 
       {/* Carte Ligue du joueur + CTA Classé */}
-      <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
+      <div className="mobile-bevel-panel p-3.5 space-y-3">
         <div className="flex items-center gap-3">
           <div
-            className="w-14 h-14 rounded-xl border-2 flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(0,0,0,0.55)]"
+            className="size-14 rounded-xl border-2 flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(0,0,0,0.55)]"
             style={{
               backgroundColor: myLeague.bgHex,
               borderColor: myLeague.accentHex,
@@ -165,49 +171,50 @@ export function RankedTabView({
                 {myLeague.name}
               </span>
               {leaderboard?.myRank && (
-                <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-black text-[10px] text-[#FAF0D7] tabular-nums shrink-0">
+                <span className="font-royal font-black text-xs text-[#fff5dd] tabular-nums shrink-0">
                   #{leaderboard.myRank}
                 </span>
               )}
             </div>
 
-            <div className="mt-0.5 flex items-center gap-2 text-xs font-royal font-bold text-[#FAF0D7] tabular-nums">
-              <span>🏆 {myTrophies} trophées</span>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs font-royal font-bold text-[#fff5dd] tabular-nums">
+              <MenuIcon name="trophy" size={13} className="text-[#f7d18a]" />
+              <span>{myTrophies}</span>
               {profile && profile.bestTrophies > myTrophies && (
-                <span className="text-[10px] text-[#A09B8C]">
+                <span className="text-[10.5px] font-sans text-[#b8c6d0]">
                   (Record {profile.bestTrophies})
                 </span>
               )}
             </div>
 
-            <div className="mt-1 text-[10.5px] text-[#A09B8C]">
+            <div className="mt-1 text-[10.5px] text-[#b8c6d0]">
               Plafond :{' '}
-              <span className="text-[#FACC15] font-bold">
-                Cartes Niv. {myLeague.cardLevelCap}
+              <span className="text-[#f7d18a] font-bold">
+                Cartes N.{myLeague.cardLevelCap}
               </span>{' '}
-              · Donjon Niv. {myLeague.playerLevelCap}
+              · Donjon N.{myLeague.playerLevelCap}
             </div>
           </div>
         </div>
 
         {/* Barre vers la ligue suivante */}
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
+          <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#f7d18a]">
             <span>
               {nextLeague
-                ? `Prochaine : ${nextLeague.shortName} (${nextLeague.minTrophies} 🏆)`
-                : 'Ligue maximale atteinte'}
+                ? `Prochaine : ${nextLeague.shortName} (${nextLeague.minTrophies})`
+                : 'Ligue maximale'}
             </span>
-            <span className="tabular-nums text-[#0AC8B9]">
+            <span className="tabular-nums text-[#76e8c6]">
               {nextLeague ? `${Math.max(0, nextLeague.minTrophies - myTrophies)} restants` : 'MAX'}
             </span>
           </div>
-          <div className="h-2 rounded-full bg-[#050B16] border border-[#785A28]/70 overflow-hidden">
+          <div className="h-2 rounded-full bg-[#091522] border border-[#61543f] overflow-hidden">
             <div
               className="h-full transition-all duration-250"
               style={{
                 width: `${Math.round(progressRatio * 100)}%`,
-                background: `linear-gradient(90deg, ${myLeague.accentHex}, #0AC8B9)`,
+                background: `linear-gradient(90deg, ${myLeague.accentHex}, #76e8c6)`,
               }}
             />
           </div>
@@ -220,91 +227,75 @@ export function RankedTabView({
             audioEngine.playUiConfirm();
             onStartRankedMatch();
           }}
-          className="w-full py-3.5 px-4 rounded-xl royal-gold-btn font-royal font-black text-sm uppercase tracking-wider cursor-pointer"
+          className="mobile-crown-btn w-full min-h-[42px] px-4 inline-flex items-center justify-center gap-2 font-royal font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
         >
-          {serverStatus !== 'online'
-            ? 'Serveur indisponible'
-            : 'Lancer un Duel Classé'}
+          <span>
+            {serverStatus !== 'online' ? 'Serveur indisponible' : 'Jouer en classé'}
+          </span>
+          {serverStatus === 'online' && <MenuIcon name="arrow" size={16} />}
         </button>
       </div>
 
       {/* Sous-onglets */}
-      <div className="grid grid-cols-3 gap-1.5">
-        {(
-          [
-            { id: 'leaderboard', label: 'Classement' },
-            { id: 'road', label: 'Route' },
-            { id: 'history', label: 'Historique' },
-          ] as const
-        ).map((tab) => {
-          const active = subTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                audioEngine.playUiClick();
-                setSubTab(tab.id);
-              }}
-              className={[
-                'py-2 px-2 rounded-xl font-royal font-black text-[10.5px] uppercase tracking-wide cursor-pointer transition',
-                active
-                  ? 'royal-blue-btn'
-                  : 'royal-stone-bar text-[#A09B8C] hover:text-[#F0E6D2]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        label="Vues classement"
+        options={[
+          { id: 'leaderboard', label: 'Classement' },
+          { id: 'road', label: 'Route' },
+          { id: 'history', label: 'Historique' },
+        ]}
+        value={subTab}
+        onChange={setSubTab}
+        size="sm"
+      />
 
       {error && (
-        <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold text-[#FFE4E6]">
+        <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold">
           {error}
         </div>
       )}
 
       {/* Sous-onglet 1 : Classement Top 100 */}
       {subTab === 'leaderboard' && (
-        <div className="royal-wood-panel rounded-2xl p-3 space-y-2">
-          <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
-            <span>Top 100 Royal</span>
-            <span className="tabular-nums text-[#A09B8C]">
+        <div className="mobile-bevel-panel p-3 space-y-2">
+          <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#f7d18a]">
+            <span>Top 100</span>
+            <span className="tabular-nums text-[#b8c6d0]">
               {leaderboard ? `${leaderboard.totalPlayers} classés` : 'Chargement…'}
             </span>
           </div>
 
           {profile?.isGuest && (
-            <div className="rounded-xl bg-[#1C1408]/90 border border-[#FACC15]/45 px-2.5 py-1.5 text-[10.5px] text-[#FEF08A]">
-              Sécurise ton compte dans le Profil pour apparaître dans le classement officiel.
+            <div className="rounded-lg bg-[#1C1408] border border-[#FACC15]/45 px-2.5 py-1.5 text-[10.5px] text-[#FEF08A]">
+              Sécurise ton compte dans le Profil pour apparaître au classement.
             </div>
           )}
 
           {leaderboard?.myEntry &&
             leaderboard.myRank !== null &&
             leaderboard.myRank > 100 && (
-              <div className="royal-parchment rounded-xl px-2.5 py-2 border-[#0AC8B9]/70 flex items-center justify-between gap-2">
+              <div className="rounded-lg bg-[#0A2536] border border-[#0AC8B9]/60 px-2.5 py-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-royal font-black text-xs text-[#0AC8B9] tabular-nums">
+                  <span className="font-royal font-black text-xs text-[#76e8c6] tabular-nums">
                     #{leaderboard.myRank}
                   </span>
-                  <span className="font-royal font-bold text-xs text-[#FAF0D7] truncate">
+                  <span className="font-royal font-bold text-xs text-[#fff5dd] truncate">
                     {leaderboard.myEntry.displayName} (Toi)
                   </span>
                 </div>
-                <span className="font-royal font-black text-xs text-[#FACC15] tabular-nums shrink-0">
-                  🏆 {leaderboard.myEntry.trophies}
+                <span className="inline-flex items-center gap-1 font-royal font-black text-xs text-[#f7d18a] tabular-nums shrink-0">
+                  <MenuIcon name="trophy" size={12} />
+                  {leaderboard.myEntry.trophies}
                 </span>
               </div>
             )}
 
           {loading && !leaderboard ? (
-            <div className="py-6 text-center text-xs text-[#A09B8C]">
-              Chargement du classement…
+            <div className="py-6 text-center text-xs text-[#b8c6d0]">
+              Chargement…
             </div>
           ) : leaderboard && leaderboard.entries.length > 0 ? (
-            <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-0.5">
+            <div className="divide-y divide-[#61543f]/35 max-h-[340px] overflow-y-auto mobile-scroll pr-0.5">
               {leaderboard.entries.map((entry, idx) => {
                 const avatar = resolveAvatarVisual(entry.avatarId);
                 const isMe = profile?.id === entry.userId;
@@ -315,14 +306,14 @@ export function RankedTabView({
                       ? 'text-[#E2E8F0]'
                       : entry.rank === 3
                         ? 'text-[#EA8C38]'
-                        : 'text-[#A09B8C]';
+                        : 'text-[#b8c6d0]';
                 return (
                   <div
                     key={entry.userId}
-                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 30}ms` }}
                     className={[
-                      'royal-parchment rounded-xl px-2.5 py-2 flex items-center gap-2 ui-stagger-item',
-                      isMe ? 'border-[#0AC8B9]/80 bg-[#0A2536]/80' : '',
+                      'px-1.5 py-2 flex items-center gap-2 ui-stagger-item',
+                      isMe ? 'bg-[#0A2536]/65 rounded-lg' : '',
                     ].join(' ')}
                   >
                     <span
@@ -334,7 +325,7 @@ export function RankedTabView({
                       #{entry.rank}
                     </span>
 
-                    <div className="w-8 h-8 rounded-lg overflow-hidden border border-[#785A28] bg-[#060D1A] shrink-0">
+                    <div className="w-8 h-8 rounded-lg overflow-hidden border border-[#806444] bg-[#07121e] shrink-0">
                       <CardPortrait
                         cardArt={avatar.cardArt}
                         alt={entry.displayName}
@@ -346,32 +337,33 @@ export function RankedTabView({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-royal font-bold text-xs text-[#FAF0D7] truncate">
+                        <span className="font-royal font-bold text-xs text-[#fff5dd] truncate">
                           {entry.displayName}
                         </span>
                         {isMe && (
-                          <span className="text-[9px] font-royal font-black uppercase text-[#0AC8B9]">
+                          <span className="text-[9px] font-royal font-black uppercase text-[#76e8c6]">
                             (Toi)
                           </span>
                         )}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5">
                         <LeagueBadge leagueId={entry.leagueId} size="xs" />
-                        <span className="text-[10px] text-[#A09B8C]">
-                          Niv. {entry.level}
+                        <span className="text-[10px] text-[#b8c6d0]">
+                          N.{entry.level}
                         </span>
                       </div>
                     </div>
 
-                    <span className="font-royal font-black text-xs text-[#FACC15] tabular-nums shrink-0">
-                      🏆 {entry.trophies}
+                    <span className="inline-flex items-center gap-1 font-royal font-black text-xs text-[#f7d18a] tabular-nums shrink-0">
+                      <MenuIcon name="trophy" size={12} />
+                      {entry.trophies}
                     </span>
                   </div>
                 );
               })}
             </div>
           ) : (
-            <div className="py-6 text-center text-xs text-[#A09B8C]">
+            <div className="py-6 text-center text-xs text-[#b8c6d0]">
               Aucun commandant classé pour le moment.
             </div>
           )}
@@ -380,12 +372,12 @@ export function RankedTabView({
 
       {/* Sous-onglet 2 : Route des Ligues & Arènes */}
       {subTab === 'road' && (
-        <div className="royal-wood-panel rounded-2xl p-3 space-y-2">
-          <div className="text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
-            Route des Trophées, Ligues &amp; Arènes
+        <div className="mobile-bevel-panel p-3 space-y-2">
+          <div className="text-[10px] font-royal font-bold uppercase text-[#f7d18a]">
+            Route des Ligues &amp; Arènes
           </div>
 
-          <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
+          <div className="divide-y divide-[#61543f]/35 max-h-[340px] overflow-y-auto mobile-scroll pr-0.5">
             {roadMilestones.map((item, idx) => {
               const reached = myTrophies >= item.trophies;
               if (item.kind === 'league') {
@@ -394,14 +386,14 @@ export function RankedTabView({
                 return (
                   <div
                     key={`league-${l.id}-${idx}`}
-                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 30}ms` }}
                     className={[
-                      'royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 ui-stagger-item',
+                      'px-1.5 py-2.5 flex items-center gap-2.5 ui-stagger-item',
                       isCurrent
-                        ? 'border-[#0AC8B9]'
+                        ? 'bg-[#0A2536]/60 rounded-lg'
                         : reached
-                          ? 'border-[#C8AA6E]/60'
-                          : 'opacity-70',
+                          ? ''
+                          : 'opacity-60',
                     ].join(' ')}
                   >
                     <LeagueCrestIcon leagueId={l.id} size="md" />
@@ -413,12 +405,13 @@ export function RankedTabView({
                         >
                           {l.name}
                         </span>
-                        <span className="font-royal font-black text-[11px] text-[#FAF0D7] tabular-nums shrink-0">
-                          {l.minTrophies} 🏆
+                        <span className="inline-flex items-center gap-1 font-royal font-black text-[11px] text-[#fff5dd] tabular-nums shrink-0">
+                          {l.minTrophies}
+                          <MenuIcon name="trophy" size={11} className="text-[#f7d18a]" />
                         </span>
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[#A09B8C]">
-                        <span>Cartes max Niv. {l.cardLevelCap}</span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[#b8c6d0]">
+                        <span>Max N.{l.cardLevelCap}</span>
                         <span>·</span>
                         <span className="inline-flex items-center gap-1">
                           <ChestIcon tier={l.victoryChestTier} className="w-3 h-3" />
@@ -427,7 +420,7 @@ export function RankedTabView({
                         {l.promotionCrystals > 0 && (
                           <>
                             <span>·</span>
-                            <span className="inline-flex items-center gap-0.5 text-[#22D3EE] font-bold">
+                            <span className="inline-flex items-center gap-0.5 text-[#76e8c6] font-bold">
                               +{l.promotionCrystals}
                               <TranscendentCrystalIcon className="w-3 h-3" />
                             </span>
@@ -443,17 +436,17 @@ export function RankedTabView({
               return (
                 <div
                   key={`arena-${a.id}-${idx}`}
-                  style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
+                  style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 30}ms` }}
                   className={[
-                    'royal-parchment rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 ui-stagger-item',
-                    reached ? 'border-[#C8AA6E]/55' : 'opacity-65',
+                    'px-1.5 py-2 flex items-center justify-between gap-2 ui-stagger-item',
+                    reached ? '' : 'opacity-55',
                   ].join(' ')}
                 >
                   <div className="min-w-0">
-                    <div className="font-royal font-black text-[10px] uppercase text-[#0AC8B9]">
+                    <div className="font-royal font-black text-[10px] uppercase text-[#76e8c6]">
                       Arène débloquée
                     </div>
-                    <div className="font-royal font-bold text-xs text-[#FAF0D7] truncate">
+                    <div className="font-royal font-bold text-xs text-[#fff5dd] truncate">
                       {a.name}{' '}
                       <span
                         className="text-[10px] font-sans"
@@ -463,8 +456,9 @@ export function RankedTabView({
                       </span>
                     </div>
                   </div>
-                  <span className="font-royal font-black text-[11px] text-[#FACC15] tabular-nums shrink-0">
-                    {a.requiredTrophies} 🏆
+                  <span className="inline-flex items-center gap-1 font-royal font-black text-[11px] text-[#f7d18a] tabular-nums shrink-0">
+                    {a.requiredTrophies}
+                    <MenuIcon name="trophy" size={11} />
                   </span>
                 </div>
               );
@@ -475,25 +469,25 @@ export function RankedTabView({
 
       {/* Sous-onglet 3 : Historique des 20 derniers matchs */}
       {subTab === 'history' && (
-        <div className="royal-wood-panel rounded-2xl p-3 space-y-2">
-          <div className="text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
-            20 derniers duels en ligne
+        <div className="mobile-bevel-panel p-3 space-y-2">
+          <div className="text-[10px] font-royal font-bold uppercase text-[#f7d18a]">
+            20 derniers duels
           </div>
 
           {historyError && (
-            <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold text-[#FFE4E6]">
+            <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold">
               {historyError}
             </div>
           )}
 
           {!history || history.matches.length === 0 ? (
             !historyError && (
-              <div className="py-6 text-center text-xs text-[#A09B8C]">
-                Aucun match enregistré pour le moment. Lance une Partie Classée ou Rapide !
+              <div className="py-6 text-center text-xs text-[#b8c6d0]">
+                Aucun duel enregistré.
               </div>
             )
           ) : (
-            <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-0.5">
+            <div className="divide-y divide-[#61543f]/35 max-h-[340px] overflow-y-auto mobile-scroll pr-0.5">
               {history.matches.map((m, idx) => {
                 const arena = getArenaDef(m.arenaId);
                 const oppAvatar = resolveAvatarVisual(m.opponent.avatarId);
@@ -502,10 +496,10 @@ export function RankedTabView({
                 return (
                   <div
                     key={m.id}
-                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 35}ms` }}
-                    className="royal-parchment rounded-xl px-2.5 py-2 flex items-center gap-2.5 ui-stagger-item"
+                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 30}ms` }}
+                    className="px-1 py-2 flex items-center gap-2.5 ui-stagger-item"
                   >
-                    <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#785A28] bg-[#060D1A] shrink-0">
+                    <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#806444] bg-[#07121e] shrink-0">
                       <CardPortrait
                         cardArt={oppAvatar.cardArt}
                         alt={m.opponent.displayName}
@@ -516,28 +510,30 @@ export function RankedTabView({
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 text-xs">
                         <span
                           className={[
-                            'px-1.5 py-0.5 rounded font-royal font-black text-[8.5px] uppercase shrink-0',
+                            'font-royal font-black text-[10px] uppercase shrink-0',
                             isWin
-                              ? 'bg-[#0A323C] text-[#0AC8B9] border border-[#0AC8B9]/60'
+                              ? 'text-[#76e8c6]'
                               : isDraw
-                                ? 'bg-[#1E293B] text-[#CBD5E1] border border-[#64748B]/60'
-                                : 'bg-[#4C0519] text-[#FB7185] border border-[#FB7185]/60',
+                                ? 'text-[#CBD5E1]'
+                                : 'text-[#FB7185]',
                           ].join(' ')}
                         >
                           {isWin ? 'Victoire' : isDraw ? 'Égalité' : 'Défaite'}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[#050B16] border border-[#785A28]/50 font-royal font-bold text-[8.5px] uppercase text-[#C8AA6E] shrink-0">
-                          {m.mode === 'ranked' ? 'Classé' : 'Rapide'}
-                        </span>
-                        <span className="font-royal font-bold text-xs text-[#FAF0D7] truncate">
+                        <span aria-hidden="true" className="text-[#61543f]">·</span>
+                        <span className="font-royal font-bold text-xs text-[#fff5dd] truncate">
                           vs {m.opponent.displayName}
                         </span>
                       </div>
 
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#A09B8C] truncate">
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#b8c6d0] truncate">
+                        <span className="text-[#f7d18a]">
+                          {m.mode === 'ranked' ? 'Classé' : 'Rapide'}
+                        </span>
+                        <span>·</span>
                         <span>{arena.name}</span>
                         <span>·</span>
                         <span>{formatDuration(m.durationSec)}</span>
@@ -549,18 +545,16 @@ export function RankedTabView({
                     {m.mode === 'ranked' && (
                       <span
                         className={[
-                          'font-royal font-black text-xs tabular-nums shrink-0',
+                          'inline-flex items-center gap-1 font-royal font-black text-xs tabular-nums shrink-0',
                           m.trophyDelta > 0
-                            ? 'text-[#0AC8B9]'
+                            ? 'text-[#76e8c6]'
                             : m.trophyDelta < 0
                               ? 'text-[#FB7185]'
-                              : 'text-[#A09B8C]',
+                              : 'text-[#b8c6d0]',
                         ].join(' ')}
                       >
-                        {m.trophyDelta > 0
-                          ? `+${m.trophyDelta}`
-                          : m.trophyDelta}{' '}
-                        🏆
+                        {m.trophyDelta > 0 ? `+${m.trophyDelta}` : m.trophyDelta}
+                        <MenuIcon name="trophy" size={11} />
                       </span>
                     )}
                   </div>

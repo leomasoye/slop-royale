@@ -9,11 +9,12 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { buyDailyOfferApi, buySkinApi, fetchShopApi } from '../net/shopApi';
-import { AnimatedCounter } from './AnimatedCounter';
-import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
+import { MenuIcon, ScreenHeading, SegmentedControl } from './MobileMenuPrimitives';
 import { useRewardFeedback } from './RewardFeedbackProvider';
+
+type ShopSubTab = 'daily' | 'skins';
 
 const RARITY_STYLES: Record<
   SkinRarity,
@@ -26,7 +27,7 @@ const RARITY_STYLES: Record<
   },
   epic: {
     label: 'Épique',
-    badgeClass: 'bg-[#3B0764] border-[#C084FC]/75 text-[#F3E8FF]',
+    badgeClass: 'bg-[#3a2c51] border-[#C084FC]/75 text-[#abe0f7]',
     borderClass: 'border-[#C084FC]/50',
   },
   legendary: {
@@ -46,12 +47,15 @@ function formatCountdown(targetMs: number, nowMs: number): string {
   const h = Math.floor(diffSec / 3600);
   const m = Math.floor((diffSec % 3600) / 60);
   const s = diffSec % 60;
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s
+    .toString()
+    .padStart(2, '0')}`;
 }
 
 export function ShopTabView() {
   const { profile, equippedSkins, equipSkin, applyProfileSnapshot } = useProfile();
   const { triggerCelebrationBurst } = useRewardFeedback();
+  const [subTab, setSubTab] = useState<ShopSubTab>('daily');
   const [shop, setShop] = useState<ShopSnapshotResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +70,7 @@ export function ShopTabView() {
       setShop(data);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger la boutique.'
+        err instanceof Error ? err.message : 'Impossible de charger la boutique.'
       );
     } finally {
       setLoading(false);
@@ -147,9 +149,7 @@ export function ShopTabView() {
           : prev
       );
       setNotice(
-        nextSkinId
-          ? `${item.skin.name} équipé !`
-          : `Apparence classique rétablie.`
+        nextSkinId ? `${item.skin.name} équipé !` : 'Apparence classique rétablie.'
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Équipement impossible.');
@@ -163,51 +163,34 @@ export function ShopTabView() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
-            Boutique Royale
-          </h2>
-          <p className="text-xs text-[#A09B8C]">
-            Offres journalières &amp; apparences de champions
-          </p>
-        </div>
-        <AudioToggleButton />
-      </div>
+      <ScreenHeading
+        title="Boutique"
+        rightSlot={
+          shop && (
+            <span className="font-royal text-[11px] font-bold text-[#b8c6d0] tabular-nums">
+              {formatCountdown(shop.nextResetAt, nowMs)}
+            </span>
+          )
+        }
+      />
 
-      {profile && (
-        <div className="royal-wood-panel rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span
-              data-reward-target="gold"
-              className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#FACC15] tabular-nums"
-            >
-              <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-              <AnimatedCounter value={goldBalance} />
-            </span>
-            <span
-              data-reward-target="crystals"
-              className="px-2.5 py-0.5 rounded-full royal-stone-bar inline-flex items-center gap-1 font-royal font-black text-xs text-[#22D3EE] tabular-nums"
-            >
-              <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
-              <AnimatedCounter value={crystalBalance} />
-            </span>
-          </div>
-          {shop && (
-            <span className="font-royal font-bold text-[10px] uppercase text-[#C8AA6E] tabular-nums">
-              Reset {formatCountdown(shop.nextResetAt, nowMs)}
-            </span>
-          )}
-        </div>
-      )}
+      <SegmentedControl
+        label="Rayon de la boutique"
+        options={[
+          { id: 'daily', label: 'Offres du jour' },
+          { id: 'skins', label: 'Apparences' },
+        ]}
+        value={subTab}
+        onChange={setSubTab}
+      />
 
       {error && (
-        <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-bold text-[#FFE4E6] flex items-center justify-between gap-2">
+        <div className="shrink-0 royal-crimson-banner rounded-xl px-3 py-2 text-xs font-bold flex items-center justify-between gap-2">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => void loadShop()}
-            className="px-2 py-0.5 rounded royal-stone-bar font-royal text-[10px] uppercase text-[#F0E6D2] cursor-pointer shrink-0"
+            className="px-2 py-0.5 rounded bg-[#091522] border border-[#61543f] font-royal text-[10px] uppercase text-[#fff5dd] cursor-pointer shrink-0"
           >
             Réessayer
           </button>
@@ -215,38 +198,29 @@ export function ShopTabView() {
       )}
 
       {notice && (
-        <div className="rounded-xl bg-[#0A323C]/90 border border-[#0AC8B9]/75 px-3 py-2 text-xs font-bold text-[#CDFAFA]">
+        <div className="shrink-0 rounded-xl bg-[#102c30] border border-[#486e65] px-3 py-2 text-xs font-bold text-[#76e8c6]">
           {notice}
         </div>
       )}
 
-      {loading && !shop ? (
-        <div className="royal-wood-panel rounded-2xl p-5 text-center text-xs text-[#A09B8C]">
-          Ouverture de l’échoppe royale…
-        </div>
-      ) : !profile ? (
-        <div className="royal-wood-panel rounded-2xl p-4 text-center space-y-2">
-          <div className="font-royal font-bold text-xs uppercase text-[#C8AA6E]">
-            Mode Hors-Ligne
+      <div className="flex-1 min-h-0 overflow-y-auto mobile-scroll pr-0.5 space-y-3 pb-1">
+        {loading && !shop ? (
+          <div className="mobile-bevel-panel p-5 text-center text-xs text-[#b8c6d0]">
+            Ouverture de l’échoppe royale…
           </div>
-          <p className="text-xs text-[#A09B8C]">
-            Connecte-toi au serveur pour accéder aux offres du jour et débloquer de nouvelles apparences.
-          </p>
-        </div>
-      ) : shop ? (
-        <>
-          {/* Section 1 : Boutique Journalière */}
-          <section className="royal-wood-panel rounded-2xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-                Offres du Jour (Or Royal)
-              </span>
-              <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9] tabular-nums">
-                ↺ {formatCountdown(shop.nextResetAt, nowMs)}
-              </span>
+        ) : !profile ? (
+          <div className="mobile-bevel-panel p-4 text-center space-y-2">
+            <div className="font-royal font-bold text-xs uppercase text-[#f7d18a]">
+              Mode Hors-Ligne
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <p className="text-xs text-[#b8c6d0]">
+              Connecte-toi au serveur pour accéder aux offres du jour et débloquer de
+              nouvelles apparences.
+            </p>
+          </div>
+        ) : shop && subTab === 'daily' ? (
+          <section className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               {shop.dailyOffers.map((offer, idx) => {
                 const def = getCharacterDef(offer.cardId);
                 const canAfford = goldBalance >= offer.priceGold;
@@ -254,47 +228,49 @@ export function ShopTabView() {
                 const portrait = resolveCardPortraitArt(def.id, equippedSkins);
 
                 return (
-                  <div
+                  <article
                     key={offer.offerId}
-                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 8) * 40}ms` }}
+                    style={{
+                      ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
+                    }}
                     className={[
-                      'relative rounded-xl p-3 flex flex-col justify-between gap-2.5 transition ui-stagger-item',
-                      offer.purchased
-                        ? 'royal-parchment opacity-75'
-                        : 'royal-card-frame',
+                      'relative mobile-bevel-panel p-2.5 flex flex-col justify-between gap-2.5 ui-stagger-item',
+                      offer.purchased ? 'opacity-75' : '',
                     ].join(' ')}
                   >
                     {offer.discountPercent && !offer.purchased && (
-                      <span className="absolute -top-1.5 right-1.5 z-20 px-1.5 py-0.5 rounded-full bg-[#881337] border border-[#FACC15]/80 font-royal font-black text-[8.5px] uppercase text-[#FEF08A] shadow">
+                      <span className="absolute -top-1.5 right-2 z-20 px-1.5 py-0.5 rounded bg-[#881337] border border-[#f7d18a]/75 font-royal font-black text-[9px] uppercase text-[#FEF08A]">
                         -{offer.discountPercent}%
                       </span>
                     )}
 
                     <div className="flex items-center gap-2 min-w-0">
-                      <div className="relative w-11 h-11 shrink-0 rounded-md overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
+                      <div className="relative size-11 shrink-0 rounded-t-[24%] rounded-b-md overflow-hidden border border-[#a88652] bg-[#091522]">
                         <CardPortrait
                           cardArt={portrait}
                           alt={def.name}
                           badge={def.visuals.placeholder.badge}
                           sizes="52px"
                         />
-                        <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-[#091428]/90 border-t border-l border-[#C8AA6E]/70 font-royal font-black text-[8px] text-[#FAF0D7] leading-tight">
+                        <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-[#091522]/95 border-t border-l border-[#d3a459] font-royal font-black text-[8px] text-[#fff5dd] leading-tight">
                           N.{offer.currentLevel}
                         </span>
                       </div>
+
                       <div className="min-w-0 flex-1">
-                        <div className="font-royal font-black text-xs uppercase text-[#FAF0D7] truncate">
+                        <h3 className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
                           {def.name}
-                        </div>
-                        <div className="font-royal font-bold text-[10.5px] text-[#0AC8B9] tabular-nums">
-                          ×{offer.copies} copies
-                        </div>
+                        </h3>
+                        <p className="text-xs font-extrabold text-[#76e8c6] tabular-nums">
+                          +{offer.copies} copies
+                        </p>
                       </div>
                     </div>
 
                     {offer.purchased ? (
-                      <div className="w-full py-1.5 rounded-lg royal-stone-bar text-center font-royal font-black text-[10px] uppercase text-[#4ADE80]">
-                        Acheté ✓
+                      <div className="w-full py-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-[11px] uppercase text-[#76e8c6]">
+                        <MenuIcon name="check" size={14} />
+                        <span>Acheté</span>
                       </div>
                     ) : (
                       <button
@@ -302,35 +278,33 @@ export function ShopTabView() {
                         disabled={!canAfford || busyKey !== null}
                         onClick={() => void handleBuyDaily(offer.slotIndex)}
                         className={[
-                          'w-full py-1.5 px-2 rounded-lg inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                          canAfford ? 'royal-gold-btn' : 'royal-stone-bar text-[#A09B8C]',
+                          'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                          canAfford
+                            ? 'mobile-crown-btn'
+                            : 'mobile-bevel-panel text-[#b8c6d0]',
                         ].join(' ')}
                       >
                         <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
                         <span className="tabular-nums">
-                          {isBuying ? 'Achat…' : offer.priceGold}
+                          {isBuying
+                            ? 'Achat…'
+                            : new Intl.NumberFormat('fr-FR').format(offer.priceGold)}
                         </span>
                       </button>
                     )}
-                  </div>
+                  </article>
                 );
               })}
             </div>
           </section>
-
-          {/* Section 2 : Apparences (Skins) */}
-          <section className="royal-wood-panel rounded-2xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-                Apparences de Champions
-              </span>
-              <span className="text-[10.5px] font-semibold text-[#A09B8C]">
-                100 % cosmétique
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {shop.skins.map((item, idx) => {
+        ) : shop && subTab === 'skins' ? (
+          <section className="space-y-2.5">
+            {shop.skins.length === 0 ? (
+              <div className="mobile-bevel-panel p-4 text-center text-xs text-[#b8c6d0]">
+                Aucune apparence disponible pour le moment.
+              </div>
+            ) : (
+              shop.skins.map((item, idx) => {
                 const { skin, owned, equipped, canPurchase } = item;
                 const charDef = getCharacterDef(skin.characterId);
                 const rarity = RARITY_STYLES[skin.rarity];
@@ -343,17 +317,18 @@ export function ShopTabView() {
                   busyKey === `skin:${skin.id}` || busyKey === `equip:${skin.id}`;
 
                 return (
-                  <div
+                  <article
                     key={skin.id}
-                    style={{ ['--stagger-delay' as string]: `${Math.min(idx, 8) * 40}ms` }}
+                    style={{
+                      ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
+                    }}
                     className={[
-                      'royal-parchment rounded-xl p-3 space-y-2.5 border ui-stagger-item',
+                      'mobile-bevel-panel p-3 space-y-2.5 ui-stagger-item',
                       equipped ? 'border-[#0AC8B9]' : rarity.borderClass,
                     ].join(' ')}
                   >
                     <div className="flex items-start gap-2.5">
-                      {/* Portrait de carte */}
-                      <div className="relative w-16 h-16 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E]/75 bg-[#060D1A] shadow">
+                      <div className="relative size-16 shrink-0 rounded-t-[26%] rounded-b-lg overflow-hidden border border-[#a88652] bg-[#091522] shadow">
                         <CardPortrait
                           cardArt={skin.portraitAsset}
                           alt={skin.name}
@@ -362,32 +337,26 @@ export function ShopTabView() {
                         />
                       </div>
 
-                      {/* Infos du skin */}
                       <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="font-royal font-black text-xs uppercase text-[#FAF0D7] truncate">
-                            {skin.name}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded border font-royal font-bold text-[8.5px] uppercase shrink-0 ${rarity.badgeClass}`}
-                          >
-                            {rarity.label}
-                          </span>
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#f7d18a] truncate">
+                          {rarity.label} · {charDef.name}
                         </div>
-                        <p className="text-[11px] leading-snug text-[#E2D9C5]">
+                        <h3 className="font-royal text-sm sm:text-base font-black uppercase text-[#fff5dd] truncate">
+                          {skin.name}
+                        </h3>
+                        <p className="text-[11px] leading-snug text-[#b8c6d0]">
                           {skin.description}
                         </p>
                         {skin.vfx?.vfxSummary && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1E293B]/90 border border-[#E2E8F0]/60 font-royal font-bold text-[9px] uppercase text-[#F8FAFC]">
-                            ✦ {skin.vfx.vfxSummary}
-                          </span>
+                          <p className="text-[10.5px] italic text-[#76e8c6]">
+                            {skin.vfx.vfxSummary}
+                          </p>
                         )}
                       </div>
 
-                      {/* Aperçu du sprite en jeu */}
                       <div
                         title="Aperçu en combat"
-                        className="w-14 h-16 shrink-0 rounded-lg bg-[#060D1A]/90 border border-[#785A28]/60 flex flex-col items-center justify-center p-1 relative overflow-hidden"
+                        className="w-14 h-16 shrink-0 rounded-lg bg-[#07121e] border border-[#61543f] flex flex-col items-center justify-center p-1 relative overflow-hidden"
                       >
                         <div className="w-9 h-2.5 rounded-full bg-[#0AC8B9]/25 border border-[#0AC8B9]/60 absolute bottom-1.5" />
                         <img
@@ -399,61 +368,58 @@ export function ShopTabView() {
                       </div>
                     </div>
 
-                    {/* Action : Équipé / Équiper / Acheter / Quête */}
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="text-[10px] font-royal font-bold uppercase text-[#A09B8C]">
-                        Champion : <strong className="text-[#FAF0D7]">{charDef.name}</strong>
-                      </span>
-
-                      {owned ? (
-                        <button
-                          type="button"
-                          disabled={busyKey !== null}
-                          onClick={() => void handleToggleEquipSkin(item)}
-                          className={[
-                            'px-3 py-1.5 rounded-lg font-royal font-black text-[11px] uppercase cursor-pointer transition disabled:opacity-50',
-                            equipped
-                              ? 'royal-blue-btn border-[#0AC8B9]'
-                              : 'royal-gold-btn',
-                          ].join(' ')}
-                        >
-                          {isBusy
-                            ? 'Mise à jour…'
-                            : equipped
-                              ? 'Équipé ✓ (Retirer)'
-                              : 'Équiper'}
-                        </button>
-                      ) : canPurchase && skin.price ? (
-                        <button
-                          type="button"
-                          disabled={!canAfford || busyKey !== null}
-                          onClick={() => void handleBuySkin(item)}
-                          className={[
-                            'px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-royal font-black text-[11px] uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                            canAfford ? 'royal-gold-btn' : 'royal-stone-bar text-[#A09B8C]',
-                          ].join(' ')}
-                        >
-                          <span>{isBusy ? 'Achat…' : 'Acheter'}</span>
-                          {isGold ? (
-                            <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-                          ) : (
-                            <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
-                          )}
-                          <span className="tabular-nums">{priceAmount}</span>
-                        </button>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#C8AA6E]">
-                          Quête Royale
+                    {owned ? (
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleToggleEquipSkin(item)}
+                        className={[
+                          'w-full min-h-[40px] px-3 font-royal font-black text-xs uppercase cursor-pointer transition disabled:opacity-50',
+                          equipped
+                            ? 'royal-blue-btn rounded-md'
+                            : 'mobile-crown-btn',
+                        ].join(' ')}
+                      >
+                        {isBusy
+                          ? 'Mise à jour…'
+                          : equipped
+                            ? 'Équipée ✓ (Retirer)'
+                            : 'Équiper l’apparence'}
+                      </button>
+                    ) : canPurchase && skin.price ? (
+                      <button
+                        type="button"
+                        disabled={!canAfford || busyKey !== null}
+                        onClick={() => void handleBuySkin(item)}
+                        className={[
+                          'w-full min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                          canAfford
+                            ? 'mobile-crown-btn'
+                            : 'mobile-bevel-panel text-[#b8c6d0]',
+                        ].join(' ')}
+                      >
+                        <span>{isBusy ? 'Achat…' : 'Acheter ·'}</span>
+                        {isGold ? (
+                          <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span className="tabular-nums">
+                          {new Intl.NumberFormat('fr-FR').format(priceAmount)}
                         </span>
-                      )}
-                    </div>
-                  </div>
+                      </button>
+                    ) : (
+                      <div className="w-full py-2 rounded-[5px] bg-[#091522] border border-[#61543f] text-center font-royal font-bold text-[10.5px] uppercase text-[#f7d18a]">
+                        Déblocable via Quête Royale
+                      </div>
+                    )}
+                  </article>
                 );
-              })}
-            </div>
+              })
+            )}
           </section>
-        </>
-      ) : null}
+        ) : null}
+      </div>
     </>
   );
 }

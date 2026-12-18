@@ -17,7 +17,7 @@ function formatCountdownMs(ms: number): string {
   return `${h}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`;
 }
 
-export function ChestShelfWidget() {
+export function ChestShelfWidget({ embedded = false }: { embedded?: boolean } = {}) {
   const {
     status,
     profile,
@@ -48,29 +48,20 @@ export function ChestShelfWidget() {
 
   if (!profile) {
     return (
-      <div className="royal-wood-panel rounded-2xl p-3 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-            Trésor &amp; Coffres
-          </span>
-          <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
-            Ouverture instantanée
-          </span>
-        </div>
-
-        <div className="royal-parchment rounded-xl p-2.5 flex items-center justify-between gap-2.5">
+      <div className={embedded ? 'space-y-2.5' : 'mobile-bevel-panel p-3 space-y-2'}>
+        <div className="mobile-bevel-panel p-3 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <ChestIcon tier="wooden" className="w-11 h-11 shrink-0 opacity-80" />
             <div className="min-w-0">
-              <div className="font-royal font-black text-xs text-[#FAF0D7] truncate">
-                Coffre en Bois Quotidien
+              <div className="font-royal font-black text-xs text-[#fff5dd] truncate">
+                Coffre Quotidien
               </div>
-              <div className="text-[11px] text-[#A09B8C] leading-snug">
+              <div className="text-[11px] text-[#b8c6d0] leading-snug">
                 {status === 'loading'
-                  ? 'Chargement de ton trésor…'
+                  ? 'Chargement…'
                   : status === 'offline'
-                    ? 'Serveur Worker/D1 requis pour ouvrir les coffres.'
-                    : 'Active un profil invité ou connecte-toi pour ouvrir tes coffres.'}
+                    ? 'Serveur requis pour ouvrir les coffres.'
+                    : 'Active un profil pour ouvrir tes coffres.'}
               </div>
             </div>
           </div>
@@ -82,7 +73,7 @@ export function ChestShelfWidget() {
                 audioEngine.playUiClick();
                 void retryBootstrap();
               }}
-              className="px-2.5 py-1.5 rounded-lg royal-stone-bar font-royal font-black text-[10px] uppercase text-[#FAF0D7] shrink-0 cursor-pointer"
+              className="mobile-bevel-panel px-2.5 py-1.5 font-royal font-black text-[10px] uppercase text-[#fff5dd] shrink-0 cursor-pointer"
             >
               Réessayer
             </button>
@@ -95,7 +86,7 @@ export function ChestShelfWidget() {
                 audioEngine.playUiClick();
                 void startGuestSession();
               }}
-              className="px-2.5 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-[10px] uppercase shrink-0 cursor-pointer"
+              className="mobile-crown-btn px-3 py-1.5 font-royal font-black text-[10px] uppercase shrink-0 cursor-pointer"
             >
               Activer
             </button>
@@ -140,18 +131,9 @@ export function ChestShelfWidget() {
 
   return (
     <>
-      <div className="royal-wood-panel rounded-2xl p-3 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-royal font-black text-xs uppercase tracking-wider text-[#C8AA6E]">
-            Trésor &amp; Coffres
-          </span>
-          <span className="px-2 py-0.5 rounded-full royal-stone-bar font-royal font-bold text-[9.5px] uppercase text-[#0AC8B9]">
-            Ouverture instantanée
-          </span>
-        </div>
-
+      <div className={embedded ? 'space-y-3' : 'mobile-bevel-panel p-3 space-y-2.5'}>
         {/* Coffre en Bois Quotidien */}
-        <div className="royal-parchment rounded-xl p-2.5 flex items-center justify-between gap-2.5">
+        <div className="mobile-bevel-panel p-3 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <ChestIcon
               tier="wooden"
@@ -159,19 +141,19 @@ export function ChestShelfWidget() {
               className="w-11 h-11 shrink-0"
             />
             <div className="min-w-0">
-              <div className="font-royal font-black text-xs text-[#FAF0D7] truncate">
+              <div className="font-royal font-black text-xs text-[#fff5dd] truncate">
                 Coffre en Bois Quotidien
               </div>
-              <div className="text-[11px] text-[#A09B8C] truncate tabular-nums">
+              <div className="text-[11px] text-[#b8c6d0] truncate tabular-nums">
                 {claimedToday
                   ? `Prochain dans ${formatCountdownMs(remainingMs)}`
-                  : 'Gratuit · Or, cartes & chance de cristaux'}
+                  : 'Gratuit · Or, cartes & cristaux'}
               </div>
             </div>
           </div>
 
           {claimedToday ? (
-            <span className="px-2.5 py-1.5 rounded-lg royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#A09B8C] shrink-0">
+            <span className="font-royal font-bold text-[10.5px] uppercase text-[#b8c6d0] shrink-0">
               Réclamé
             </span>
           ) : (
@@ -182,32 +164,32 @@ export function ChestShelfWidget() {
                 audioEngine.playUiClick();
                 void handleClaimDaily();
               }}
-              className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase shrink-0 cursor-pointer disabled:opacity-60"
+              className="mobile-crown-btn px-3.5 py-1.5 font-royal font-black text-[11px] uppercase shrink-0 cursor-pointer disabled:opacity-60"
             >
               {busyKey === 'daily' ? '…' : 'Ouvrir'}
             </button>
           )}
         </div>
 
-        {/* Coffres en réserve (ouverture instantanée) */}
+        {/* Coffres en réserve */}
         {unopened.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#A09B8C] px-0.5">
-              Coffres en réserve ({unopened.length})
+          <div className="mobile-bevel-panel p-3 space-y-2">
+            <div className="font-royal font-bold text-[10.5px] uppercase tracking-wider text-[#f7d18a]">
+              Réserve ({unopened.length})
             </div>
-            <div className="grid grid-cols-1 gap-1.5">
+            <div className="divide-y divide-[#61543f]/40">
               {unopened.map((chest) => (
                 <div
                   key={chest.id}
-                  className="rounded-xl bg-[#0A1628]/90 border border-[#C8AA6E]/45 p-2 flex items-center justify-between gap-2"
+                  className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <ChestIcon tier={chest.tier} className="w-9 h-9 shrink-0" />
                     <div className="min-w-0">
-                      <div className="font-royal font-black text-[11px] text-[#FAF0D7] truncate">
+                      <div className="font-royal font-black text-xs text-[#fff5dd] truncate">
                         {CHEST_TIER_LABELS[chest.tier]}
                       </div>
-                      <div className="text-[10px] text-[#0AC8B9] truncate">
+                      <div className="text-[10.5px] text-[#76e8c6] truncate">
                         {formatChestSourceLabel(chest.source)}
                       </div>
                     </div>
@@ -220,7 +202,7 @@ export function ChestShelfWidget() {
                       audioEngine.playUiClick();
                       void handleOpenChest(chest.id);
                     }}
-                    className="px-3 py-1.5 rounded-lg royal-blue-btn font-royal font-black text-[10px] uppercase shrink-0 cursor-pointer"
+                    className="mobile-crown-btn px-3 py-1.5 font-royal font-black text-[10.5px] uppercase shrink-0 cursor-pointer"
                   >
                     {busyKey === chest.id ? '…' : 'Ouvrir'}
                   </button>
@@ -231,7 +213,7 @@ export function ChestShelfWidget() {
         )}
 
         {error && (
-          <div className="rounded-lg bg-[#4C0519]/90 border border-[#FB7185]/60 px-2.5 py-1.5 text-[11px] font-semibold text-[#FFE4E6] flex items-center justify-between gap-2">
+          <div className="royal-crimson-banner rounded-lg px-2.5 py-1.5 text-[11px] font-semibold flex items-center justify-between gap-2">
             <span>{error}</span>
             <button
               type="button"

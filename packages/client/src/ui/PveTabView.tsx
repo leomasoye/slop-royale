@@ -4,6 +4,7 @@ import {
   getCharacterDef,
   getSkinDef,
   isPveChapterUnlocked,
+  resolveCardPortraitArt,
   type PveChapterView,
   type PveStageView,
   type PveStagesResponse,
@@ -12,14 +13,20 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { fetchPveStagesApi } from '../net/pveApi';
-import { AudioToggleButton } from './AudioToggleButton';
 import { CardPortrait } from './CardPortrait';
 import {
   ChestIcon,
   RoyalGoldIcon,
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
+import {
+  Flourish,
+  MenuIcon,
+  RoyalSheetModal,
+  ScreenHeading,
+} from './MobileMenuPrimitives';
 import { PveUpcomingWorldPanel } from './PveUpcomingWorldPanel';
+import { WorldArt } from './WorldArt';
 
 interface PveTabViewProps {
   activeDeck: string[];
@@ -42,7 +49,69 @@ function formatStageDuration(sec: number): string {
   return `${mins}:${String(rem).padStart(2, '0')}`;
 }
 
-function StarRow({ stars, max = 3, size = 'sm' }: { stars: number; max?: number; size?: 'sm' | 'md' }) {
+function getStageKindLabel(stage: PveStageView): string {
+  if (stage.kind === 'boss_raid') {
+    switch (stage.boss?.bossBehavior) {
+      case 'sandworm':
+        return `Boss · Shailud (${formatStageDuration(stage.timeLimitSec)})`;
+      case 'kraken':
+        return `Boss · Krakosp (${formatStageDuration(stage.timeLimitSec)})`;
+      case 'leviathan':
+        return `Boss Final · Leviratr (${formatStageDuration(stage.timeLimitSec)})`;
+      case 'arebola':
+        return `Boss · Arebola (${formatStageDuration(stage.timeLimitSec)})`;
+      case 'oscureov':
+        return `Boss Final · Oscureov (${formatStageDuration(stage.timeLimitSec)})`;
+      default:
+        return 'Raid Boss';
+    }
+  }
+  if (stage.kind === 'double_relic') {
+    return `Double Relique · ${formatStageDuration(stage.timeLimitSec)}`;
+  }
+  if (stage.kind === 'plant_hunt') {
+    return `Éradication · ${stage.plantHunt?.plants.length ?? 0} plantes`;
+  }
+  if (stage.kind === 'base_assault') {
+    return `Siège · ${formatStageDuration(stage.timeLimitSec)}`;
+  }
+  if (stage.kind === 'survival') {
+    return `Survie · ${formatStageDuration(stage.timeLimitSec)}`;
+  }
+  return `Défense · ${stage.waves?.length ?? 0} vagues`;
+}
+
+function getLaunchCtaLabel(stage: PveStageView, serverOnline: boolean, isBusy: boolean): string {
+  if (!stage.unlocked) return 'Niveau verrouillé';
+  if (!serverOnline) return 'Serveur requis pour PvE';
+  if (isBusy) return 'Connexion à l’arène…';
+  switch (stage.kind) {
+    case 'boss_raid':
+      return 'Affronter le Boss';
+    case 'double_relic':
+      return stage.doubleRelic?.relicDefId === 'abyss_lighthouse'
+        ? 'Briser les Phares'
+        : 'Briser les Obélisques';
+    case 'plant_hunt':
+      return 'Éradiquer les Plantes';
+    case 'base_assault':
+      return 'Lancer le Siège';
+    case 'survival':
+      return 'Survivre à la Tempête';
+    default:
+      return 'Défendre le Donjon';
+  }
+}
+
+function StarRow({
+  stars,
+  max = 3,
+  size = 'sm',
+}: {
+  stars: number;
+  max?: number;
+  size?: 'sm' | 'md';
+}) {
   const px = size === 'md' ? 'w-4 h-4' : 'w-3.5 h-3.5';
   return (
     <div className="flex items-center gap-0.5" aria-label={`${stars} sur ${max} étoiles`}>
@@ -52,7 +121,11 @@ function StarRow({ stars, max = 3, size = 'sm' }: { stars: number; max?: number;
           <svg
             key={idx}
             viewBox="0 0 24 24"
-            className={`${px} ${filled ? 'text-[#FACC15] drop-shadow-[0_0_4px_rgba(250,204,21,0.55)]' : 'text-[#334155]'}`}
+            className={`${px} ${
+              filled
+                ? 'text-[#f7d18a] drop-shadow-[0_0_4px_rgba(247,209,138,0.5)]'
+                : 'text-[#334155]'
+            }`}
             fill="currentColor"
           >
             <path d="M12 2.5l2.9 6.02 6.64.96-4.8 4.68 1.13 6.6L12 17.65l-5.87 3.11 1.13-6.6-4.8-4.68 6.64-.96L12 2.5z" />
@@ -63,6 +136,18 @@ function StarRow({ stars, max = 3, size = 'sm' }: { stars: number; max?: number;
   );
 }
 
+function shortChapterTitle(title: string): string {
+  return title.includes('—') ? title.split('—')[1]!.trim() : title;
+}
+
+function shortWorldKey(ch: PveChapterView): string {
+  if (ch.id === 'desert_ruins') return '3A';
+  if (ch.id === 'abyss_archipelago') return '3B';
+  if (ch.id === 'toxic_jungle') return '4';
+  if (ch.id === 'snowy_peaks') return '5';
+  return String(ch.order);
+}
+
 export function PveTabView({
   activeDeck,
   serverStatus,
@@ -70,13 +155,14 @@ export function PveTabView({
   pveError,
   onStartPveStage,
 }: PveTabViewProps) {
-  const { profile } = useProfile();
+  const { profile, equippedSkins } = useProfile();
   const playerLevel = profile?.level ?? 1;
   const [data, setData] = useState<PveStagesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedChapterId, setSelectedChapterId] = useState<string>('goblin_glade');
-  const [selectedStageId, setSelectedStageId] = useState<string>('goblin_glade_1');
+  const [briefingStageId, setBriefingStageId] = useState<string | null>(null);
+  const [atlasOpen, setAtlasOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -86,14 +172,12 @@ export function PveTabView({
       .then((res) => {
         if (!active) return;
         setData(res);
-        // Sélectionner automatiquement le dernier niveau débloqué non encore complété (ou le dernier débloqué)
         const nextTarget =
           res.stages.find((s) => s.unlocked && !s.cleared) ??
           [...res.stages].reverse().find((s) => s.unlocked) ??
           res.stages[0];
         if (nextTarget) {
           setSelectedChapterId(nextTarget.chapterId);
-          setSelectedStageId(nextTarget.id);
         }
       })
       .catch((err) => {
@@ -127,51 +211,270 @@ export function PveTabView({
   const chapterStages = allStages.filter(
     (s) => s.chapterId === (activeChapter?.id ?? selectedChapterId)
   );
-  const selectedStage: PveStageView | undefined =
-    chapterStages.find((s) => s.id === selectedStageId) ?? chapterStages[0];
+  const briefingStage = briefingStageId
+    ? allStages.find((s) => s.id === briefingStageId) ?? null
+    : null;
 
   const chapterStars = chapterStages.reduce((acc, s) => acc + s.bestStars, 0);
   const chapterMaxStars = Math.max(3, chapterStages.length * 3);
-  const progressPct = Math.round(
-    (chapterStars / Math.max(1, chapterMaxStars)) * 100
-  );
   const isChapterUnlocked = activeChapter
     ? resolveChapterUnlocked(activeChapter)
     : false;
   const activeAccent = activeChapter?.accentHex ?? '#22C55E';
-  const shortChapterTitle = (title: string) =>
-    title.includes('—') ? title.split('—')[1]!.trim() : title;
 
   const handleSelectChapter = (chapterId: string) => {
     audioEngine.playUiClick();
     setSelectedChapterId(chapterId);
-    const stagesInChapter = allStages.filter((s) => s.chapterId === chapterId);
-    const nextInChapter =
-      stagesInChapter.find((s) => s.unlocked && !s.cleared) ??
-      [...stagesInChapter].reverse().find((s) => s.unlocked) ??
-      stagesInChapter[0];
-    setSelectedStageId(nextInChapter?.id ?? '');
+    setAtlasOpen(false);
   };
 
   return (
-    <div className="space-y-3">
-      {/* En-tête Campagne */}
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-royal font-black text-xl tracking-wider text-[#FAF0D7] uppercase">
-            Campagne Solo PvE
-          </h2>
-          <p className="text-xs text-[#A09B8C]">
-            {activeChapter?.subtitle ??
-              'Repoussez les tribus vertes et terrassez leur roi'}
-          </p>
+    <>
+      <ScreenHeading
+        title="Campagne"
+        rightSlot={
+          data && (
+            <span className="font-royal text-[11px] font-bold text-[#b8c6d0] tabular-nums">
+              Bonus {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap}
+            </span>
+          )
+        }
+      />
+
+      {/* Bannière illustrée du Monde Actif */}
+      <section
+        className="relative flex min-h-[136px] sm:min-h-[152px] shrink-0 flex-col justify-between overflow-hidden rounded-tl-[26px] rounded-tr-[48px] rounded-br-[28px] rounded-bl-md border bg-[#193029] px-3.5 pt-2.5 pb-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+        style={{ borderColor: `${activeAccent}aa` }}
+      >
+        <WorldArt
+          chapterId={activeChapter?.id ?? selectedChapterId}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(0deg,#09171afc,transparent_82%),linear-gradient(90deg,#0c1a1bbc,transparent)]"
+        />
+
+        <div className="relative flex items-center justify-between gap-2">
+          <span className="font-royal text-xs font-black uppercase tracking-[0.12em] text-[#f7d18a] drop-shadow-[0_1px_2px_#000]">
+            {activeChapter?.worldLabel ?? 'Monde 1'}
+            {activeChapter?.branchLabel ? ` · ${activeChapter.branchLabel}` : ''}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              audioEngine.playUiClick();
+              setAtlasOpen(true);
+            }}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#9ea57c] bg-[#132829]/95 px-2.5 font-royal text-xs font-extrabold text-[#fff1d4] hover:border-[#f7d18a] cursor-pointer"
+          >
+            <MenuIcon name="map" size={14} />
+            <span>Atlas</span>
+          </button>
         </div>
-        <AudioToggleButton />
+
+        <div className="relative mt-2">
+          <p className="font-lore text-[15px] leading-none text-[#f7e5bc] italic truncate [@media(max-height:665px)]:hidden">
+            {activeChapter?.subtitle ?? 'Repoussez les tribus vertes et terrassez leur roi'}
+          </p>
+          <div className="mt-1 flex items-end justify-between gap-2">
+            <h2 className="font-royal text-xl sm:text-[24px] leading-tight font-black text-[#fff5dd] truncate">
+              {activeChapter ? shortChapterTitle(activeChapter.title) : 'Campagne'}
+            </h2>
+            {chapterStages.length === 0 ? (
+              <span
+                className="shrink-0 font-royal text-xs font-black uppercase"
+                style={{ color: activeAccent }}
+              >
+                Bientôt
+              </span>
+            ) : (
+              <span className="shrink-0 font-royal text-xs sm:text-sm font-extrabold text-[#f7d18a] tabular-nums">
+                ★ {chapterStars}/{chapterMaxStars}
+              </span>
+            )}
+          </div>
+          {chapterStages.length > 0 && (
+            <progress
+              aria-label="Étoiles collectées"
+              className="mt-1.5 block h-1.5 w-full overflow-hidden rounded-full accent-[#d7b96e]"
+              value={chapterStars}
+              max={chapterMaxStars}
+            />
+          )}
+        </div>
+      </section>
+
+      {/* Corps défilant : étapes du voyage ou panneau Monde à venir */}
+      <div className="flex-1 min-h-0 overflow-y-auto mobile-scroll pr-1 space-y-2.5 pb-1">
+        {!loading && activeChapter && !isChapterUnlocked && (
+          <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold flex items-center gap-2">
+            <MenuIcon name="lock" size={15} />
+            <span>
+              {activeChapter.unlockHint ??
+                'Terminez les chapitres précédents pour débloquer ce monde.'}
+            </span>
+          </div>
+        )}
+
+        {loading && (
+          <div className="mobile-bevel-panel p-5 text-center text-xs text-[#b8c6d0]">
+            Chargement de la campagne PvE…
+          </div>
+        )}
+
+        {!loading && loadError && (
+          <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold">
+            {loadError}
+          </div>
+        )}
+
+        {!loading && activeChapter && chapterStages.length === 0 && (
+          <PveUpcomingWorldPanel
+            chapter={activeChapter}
+            allChapters={chapters}
+            allStages={allStages}
+            unlocked={isChapterUnlocked}
+            onSelectChapter={handleSelectChapter}
+          />
+        )}
+
+        {!loading && chapterStages.length > 0 && (
+          <section className="space-y-1.5">
+            <div className="flex items-center gap-2 px-0.5">
+              <h3 className="flex items-center gap-2 font-royal text-xs sm:text-sm font-bold text-[#f7d18a]">
+                <span>Étapes du voyage</span>
+                <Flourish className="w-16 opacity-85" />
+              </h3>
+            </div>
+
+            <ol className="relative space-y-1 pl-0.5">
+              {/* Ligne sinueuse pointillée */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 48 160"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute inset-y-2 left-0 h-[calc(100%-16px)] w-10 opacity-75"
+              >
+                <path
+                  d="M20 0q0 23 10 45t-8 38q-12 13 4 35t-6 42"
+                  fill="none"
+                  stroke="#b3a176"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeDasharray="2 5"
+                />
+              </svg>
+
+              {chapterStages.map((stage, idx) => {
+                const isBoss = stage.kind === 'boss_raid';
+                const locked = !stage.unlocked;
+                const isToxicPart1Start =
+                  stage.chapterId === 'toxic_jungle' && stage.order === 1;
+                const isToxicPart2Start =
+                  stage.chapterId === 'toxic_jungle' && stage.order === 6;
+
+                return (
+                  <li key={stage.id} className="space-y-1.5">
+                    {isToxicPart1Start && (
+                      <div className="flex items-center gap-2 px-1 pt-1">
+                        <span className="h-px flex-1 bg-[#A3E635]/35" />
+                        <span className="font-royal font-black text-[9.5px] uppercase tracking-widest text-[#A3E635]">
+                          Partie I · Jungle Toxique (Niv. 1–5)
+                        </span>
+                        <span className="h-px flex-1 bg-[#A3E635]/35" />
+                      </div>
+                    )}
+                    {isToxicPart2Start && (
+                      <div className="flex items-center gap-2 px-1 pt-2">
+                        <span className="h-px flex-1 bg-[#A855F7]/45" />
+                        <span className="font-royal font-black text-[9.5px] uppercase tracking-widest text-[#C084FC]">
+                          Partie II · Forêt Sombre Obscure (Niv. 6–8)
+                        </span>
+                        <span className="h-px flex-1 bg-[#A855F7]/45" />
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      style={{
+                        ['--stagger-delay' as string]: `${Math.min(idx, 10) * 32}ms`,
+                      }}
+                      onClick={() => {
+                        audioEngine.playUiClick();
+                        setBriefingStageId(stage.id);
+                      }}
+                      className={[
+                        'relative flex min-h-[52px] w-full min-w-0 items-center gap-2.5 rounded-full px-1.5 py-1.5 text-left transition cursor-pointer hover:bg-[#102437]/85 ui-stagger-item',
+                        locked ? 'opacity-65' : '',
+                      ].join(' ')}
+                    >
+                      <span
+                        className={[
+                          'grid size-9 shrink-0 place-items-center rounded-full border font-royal text-xs font-black shadow-[0_0_0_2px_#0a1925]',
+                          idx % 2 === 1 ? 'ml-1.5' : 'mr-1.5',
+                          locked
+                            ? 'border-[#334155] bg-[#0F172A] text-[#64748B]'
+                            : isBoss
+                              ? 'border-[#ce956a] bg-[#572e28] text-[#ffe0b4]'
+                              : stage.cleared
+                                ? 'border-[#849b72] bg-[#223a33] text-[#dcf2b4]'
+                                : 'border-[#d3a459] bg-[#17334c] text-[#fff5dd]',
+                        ].join(' ')}
+                      >
+                        {locked ? (
+                          <MenuIcon name="lock" size={14} />
+                        ) : isBoss ? (
+                          <MenuIcon name="swords" size={14} />
+                        ) : (
+                          stage.order
+                        )}
+                      </span>
+
+                      <span className="flex-1 min-w-0 border-b border-[#7d7852]/30 pb-1">
+                        <span className="block font-royal text-xs sm:text-[13px] font-extrabold text-[#fff5dd] truncate">
+                          {stage.title}
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[10.5px] text-[#b8c6d0] truncate">
+                          <span>{getStageKindLabel(stage)}</span>
+                          <span>·</span>
+                          <span
+                            className={
+                              playerLevel >= stage.recommendedLevel
+                                ? 'text-[#4ADE80] font-bold'
+                                : playerLevel >= stage.recommendedLevel - 2
+                                  ? 'text-[#FACC15] font-bold'
+                                  : 'text-[#FB7185] font-bold'
+                            }
+                          >
+                            Niv. {stage.recommendedLevel}
+                          </span>
+                        </span>
+                      </span>
+
+                      <span className="flex flex-col items-end gap-0.5 shrink-0">
+                        <StarRow stars={stage.bestStars} />
+                      </span>
+
+                      <MenuIcon name="right" size={15} className="text-[#b8c6d0]" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
       </div>
 
-      {/* Sélecteur de Monde (Grille 2x2 avec embranchement Monde 3A / 3B) */}
-      {chapters.length > 1 && (
-        <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Sélection du monde PvE">
+      {/* Modale Atlas des Mondes */}
+      <RoyalSheetModal
+        open={atlasOpen}
+        onClose={() => setAtlasOpen(false)}
+        title="Atlas des mondes"
+        kicker="Campagne PvE"
+      >
+        <div className="grid grid-cols-2 gap-2.5">
           {chapters.map((ch) => {
             const chStages = allStages.filter((s) => s.chapterId === ch.id);
             const chUnlocked = resolveChapterUnlocked(ch);
@@ -183,408 +486,117 @@ export function PveTabView({
               <button
                 key={ch.id}
                 type="button"
-                role="tab"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => handleSelectChapter(ch.id)}
-                style={
-                  isSelected
-                    ? {
-                        borderColor: ch.accentHex,
-                        boxShadow: `0 0 14px ${ch.accentHex}44`,
-                        backgroundColor: `${ch.accentHex}1A`,
-                      }
-                    : undefined
-                }
                 className={[
-                  'rounded-xl px-2.5 py-2 text-left transition-all cursor-pointer border relative overflow-hidden',
+                  'relative flex min-h-[108px] flex-col justify-end overflow-hidden rounded-tl-2xl rounded-tr-[28px] rounded-br-xl rounded-bl-md border bg-[#102437] p-2.5 text-left transition cursor-pointer',
                   isSelected
-                    ? ''
-                    : chUnlocked
-                      ? 'royal-stone-bar border-[#785A28]/70 hover:border-[#C8AA6E]'
-                      : 'bg-[#070E1C]/85 border-[#1E293B] opacity-85 hover:opacity-100',
+                    ? 'border-[#76e8c6] ring-1 ring-[#76e8c6]'
+                    : 'border-[#836a48] hover:border-[#f7d18a]',
                 ].join(' ')}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className="font-royal font-black text-[9.5px] uppercase tracking-wider"
-                    style={{ color: ch.accentHex }}
-                  >
-                    {ch.worldLabel ?? `Monde ${ch.order}`}
-                  </span>
+                <WorldArt
+                  chapterId={ch.id}
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-[linear-gradient(0deg,#081520_0%,#081520d9_48%,transparent_90%)]"
+                />
+                <span className="absolute top-2 left-2 grid size-6 place-items-center rounded-full border border-[#cba672] bg-[#091522] font-royal text-[10px] font-black text-[#f7d18a]">
+                  {shortWorldKey(ch)}
+                </span>
+                <span className="relative font-royal text-xs sm:text-[13px] leading-tight font-black text-[#fff5dd]">
+                  {shortChapterTitle(ch.title)}
+                </span>
+                <span className="relative mt-0.5 flex items-center gap-1 text-[11px] font-bold text-[#f7d18a] tabular-nums">
                   {!chUnlocked ? (
-                    <span className="text-[9.5px] font-bold text-[#94A3B8]">
-                      🔒 Verrouillé
-                    </span>
+                    <>
+                      <MenuIcon name="lock" size={12} />
+                      <span>Verrouillé</span>
+                    </>
                   ) : chStages.length === 0 ? (
-                    <span
-                      className="font-royal font-black text-[9.5px] uppercase tracking-wide"
-                      style={{ color: ch.accentHex }}
-                    >
-                      ⏳ Bientôt
-                    </span>
+                    <span>Bientôt</span>
                   ) : (
-                    <span className="font-royal font-black text-[10px] text-[#FACC15] tabular-nums">
+                    <span>
                       ★ {chStars}/{chMaxStars}
                     </span>
                   )}
-                </div>
-                <div className="font-royal font-black text-xs text-[#FAF0D7] truncate mt-0.5">
-                  {shortChapterTitle(ch.title)}
-                </div>
+                  {isSelected && (
+                    <MenuIcon name="check" size={14} className="text-[#76e8c6] ml-auto" />
+                  )}
+                </span>
               </button>
             );
           })}
         </div>
-      )}
+      </RoyalSheetModal>
 
-      {/* Bannière du Chapitre Actif */}
-      <div className="royal-wood-panel rounded-2xl p-3.5 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 opacity-20 pointer-events-none"
-          style={{
-            background: `radial-gradient(circle at 85% 20%, ${activeAccent}73, transparent 60%)`,
-          }}
-        />
-        <div className="relative flex items-center justify-between gap-2 mb-2">
-          <div>
-            <span
-              className="inline-block px-2 py-0.5 rounded font-royal font-bold text-[9.5px] uppercase tracking-wider mb-1 border"
-              style={{
-                backgroundColor: `${activeAccent}22`,
-                borderColor: `${activeAccent}99`,
-                color: '#FAF0D7',
-              }}
-            >
-              {activeChapter?.worldLabel
-                ? `${activeChapter.worldLabel}${activeChapter.branchLabel ? ` · ${activeChapter.branchLabel}` : ''} · Arène PvE`
-                : 'Chapitre · Arène PvE'}
-            </span>
-            <h3 className="font-royal font-black text-sm text-[#FAF0D7] uppercase tracking-wide">
-              {activeChapter ? shortChapterTitle(activeChapter.title) : 'Campagne'}
-            </h3>
-          </div>
-          {chapterStages.length === 0 ? (
-            <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
-              <span
-                className="font-royal font-black text-xs uppercase tracking-wide"
-                style={{ color: activeAccent }}
-              >
-                ⏳ À venir
-              </span>
-            </div>
-          ) : (
-            <div className="royal-stone-bar rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shrink-0">
-              <StarRow stars={1} max={1} size="md" />
-              <span className="font-royal font-black text-xs text-[#FACC15] tabular-nums">
-                {chapterStars} / {chapterMaxStars}
-              </span>
-            </div>
-          )}
-        </div>
+      {/* Modale Briefing de Mission */}
+      <RoyalSheetModal
+        open={Boolean(briefingStage)}
+        onClose={() => setBriefingStageId(null)}
+        title={briefingStage?.title ?? 'Mission'}
+        kicker={briefingStage ? getStageKindLabel(briefingStage) : undefined}
+      >
+        {briefingStage && (() => {
+          const rewardSkin = briefingStage.firstClearRewards.skinId
+            ? getSkinDef(briefingStage.firstClearRewards.skinId)
+            : undefined;
+          const rewardSkinMinStars =
+            briefingStage.firstClearRewards.skinMinStars ?? 1;
+          const skinUnlocked = Boolean(
+            rewardSkin &&
+              (briefingStage.bestStars >= rewardSkinMinStars ||
+                profile?.ownedSkinIds?.includes(rewardSkin.id))
+          );
+          const rarityLabel = rewardSkin
+            ? SKIN_RARITY_LABELS[rewardSkin.rarity]
+            : '';
 
-        {chapterStages.length === 0 ? (
-          <div className="h-1.5 rounded-full bg-[#060D1A] border border-[#785A28]/55 overflow-hidden">
-            <div
-              className="h-full w-full opacity-80"
-              style={{
-                background: `linear-gradient(90deg, ${activeAccent}33, ${activeAccent}, ${activeAccent}33)`,
-              }}
-            />
-          </div>
-        ) : (
-          <div className="h-2 rounded-full bg-[#060D1A] border border-[#785A28]/70 overflow-hidden">
-            <div
-              className="h-full transition-all duration-250"
-              style={{
-                width: `${progressPct}%`,
-                background: `linear-gradient(90deg, ${activeAccent}, #FACC15)`,
-              }}
-            />
-          </div>
-        )}
-
-        {data && (
-          <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#A09B8C]">
-            <span>
-              {chapterStages.length === 0
-                ? 'Niveaux en préparation · Bientôt jouable'
-                : `${chapterStages.length} niveaux · Niveaux de cartes actifs`}
-            </span>
-            <span className="tabular-nums text-[#C8AA6E] font-semibold">
-              Bonus répétition : {data.repeatRewardsRemainingToday}/
-              {data.dailyRepeatRewardCap} auj.
-            </span>
-          </div>
-        )}
-      </div>
-
-      {!loading && activeChapter && !isChapterUnlocked && (
-        <div className="royal-crimson-banner rounded-xl px-3.5 py-2.5 text-xs text-[#FFE4E6] font-semibold flex items-center gap-2">
-          <span>🔒</span>
-          <span>
-            {activeChapter.unlockHint ??
-              'Terminez les chapitres précédents pour débloquer ce monde.'}
-          </span>
-        </div>
-      )}
-
-      {loading && (
-        <div className="royal-wood-panel rounded-2xl p-5 text-center text-xs text-[#A09B8C]">
-          Chargement de la campagne PvE…
-        </div>
-      )}
-
-      {!loading && loadError && (
-        <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs text-[#FFE4E6] font-semibold">
-          {loadError}
-        </div>
-      )}
-
-      {!loading && activeChapter && chapterStages.length === 0 && (
-        <PveUpcomingWorldPanel
-          chapter={activeChapter}
-          allChapters={chapters}
-          allStages={allStages}
-          unlocked={isChapterUnlocked}
-          onSelectChapter={handleSelectChapter}
-        />
-      )}
-
-      {!loading && chapterStages.length > 0 && (
-        <>
-          {/* Parcours des niveaux du monde sélectionné */}
-          <div className="space-y-2.5 relative">
-            {chapterStages.map((stage, idx) => {
-              const isSelected = stage.id === selectedStage?.id;
-              const isBoss = stage.kind === 'boss_raid';
-              const isAssault = stage.kind === 'base_assault';
-              const isSurvival = stage.kind === 'survival';
-              const isDoubleRelic = stage.kind === 'double_relic';
-              const isPlantHunt = stage.kind === 'plant_hunt';
-              const locked = !stage.unlocked;
-              const isToxicPart1Start = stage.chapterId === 'toxic_jungle' && stage.order === 1;
-              const isToxicPart2Start = stage.chapterId === 'toxic_jungle' && stage.order === 6;
-
-              return (
-                <div key={stage.id} className="space-y-2">
-                  {isToxicPart1Start && (
-                    <div className="flex items-center gap-2 px-1 pt-0.5">
-                      <span className="h-px flex-1 bg-[#A3E635]/35" />
-                      <span className="font-royal font-black text-[10px] uppercase tracking-widest text-[#A3E635]">
-                        Partie I · Jungle Toxique (Niv. 1–5)
-                      </span>
-                      <span className="h-px flex-1 bg-[#A3E635]/35" />
-                    </div>
-                  )}
-                  {isToxicPart2Start && (
-                    <div className="flex items-center gap-2 px-1 pt-2">
-                      <span className="h-px flex-1 bg-[#A855F7]/45" />
-                      <span className="font-royal font-black text-[10px] uppercase tracking-widest text-[#C084FC]">
-                        Partie II · Forêt Sombre Obscure (Niv. 6–8)
-                      </span>
-                      <span className="h-px flex-1 bg-[#A855F7]/45" />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                  style={{ ['--stagger-delay' as string]: `${Math.min(idx, 10) * 38}ms` }}
-                  onClick={() => {
-                    audioEngine.playUiClick();
-                    setSelectedStageId(stage.id);
-                  }}
+          return (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <StarRow stars={briefingStage.bestStars} size="md" />
+                <span
                   className={[
-                    'w-full text-left rounded-2xl p-3 transition-all cursor-pointer border relative overflow-hidden royal-card-press ui-stagger-item',
-                    isSelected
-                      ? isBoss
-                        ? 'bg-[#2A0E16]/95 border-[#FB7185] shadow-[0_0_16px_rgba(244,63,94,0.28)]'
-                        : isAssault
-                          ? 'bg-[#10253B]/95 border-[#38BDF8] shadow-[0_0_16px_rgba(56,189,248,0.28)]'
-                          : 'bg-[#0C1D2E]/95 border-[#FACC15] shadow-[0_0_14px_rgba(250,204,21,0.22)]'
-                      : locked
-                        ? 'bg-[#070E1C]/80 border-[#1E293B] opacity-70'
-                        : 'royal-parchment border-[#785A28]/75 hover:border-[#C8AA6E]',
+                    'text-[11px] font-royal font-bold tabular-nums',
+                    playerLevel >= briefingStage.recommendedLevel
+                      ? 'text-[#4ADE80]'
+                      : playerLevel >= briefingStage.recommendedLevel - 2
+                        ? 'text-[#FACC15]'
+                        : 'text-[#FB7185]',
                   ].join(' ')}
                 >
-                  <div className="flex items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={[
-                          'w-9 h-9 rounded-xl flex items-center justify-center font-royal font-black text-sm shrink-0 border',
-                          locked
-                            ? 'bg-[#0F172A] border-[#334155] text-[#64748B]'
-                            : isBoss
-                              ? 'bg-[#7F1D1D] border-[#FACC15] text-[#FEF08A]'
-                              : isAssault
-                                ? 'bg-[#0C4A6E] border-[#38BDF8] text-[#E0F2FE]'
-                                : stage.cleared
-                                  ? 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]'
-                                  : 'bg-[#1E3A5F] border-[#C8AA6E] text-[#FAF0D7]',
-                        ].join(' ')}
-                      >
-                        {locked
-                          ? '🔒'
-                          : isBoss
-                            ? '👑'
-                            : isDoubleRelic
-                              ? '🏛️'
-                              : isPlantHunt
-                                ? '🌿'
-                                : isAssault
-                                  ? '⚔️'
-                                  : isSurvival
-                                    ? '⏳'
-                                    : stage.order}
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-royal font-black text-xs sm:text-[13px] text-[#FAF0D7] truncate">
-                            {stage.title}
-                          </span>
-                          {isBoss && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#7F1D1D]/90 border border-[#FB7185]/70 font-royal font-black text-[8.5px] uppercase text-[#FFE4E6] shrink-0">
-                              Boss · {formatStageDuration(stage.timeLimitSec)}
-                            </span>
-                          )}
-                          {isDoubleRelic && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#78350F]/90 border border-[#FBBF24]/70 font-royal font-black text-[8.5px] uppercase text-[#FEF3C7] shrink-0">
-                              Reliques · {formatStageDuration(stage.timeLimitSec)}
-                            </span>
-                          )}
-                          {isAssault && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#0C4A6E]/90 border border-[#38BDF8]/70 font-royal font-black text-[8.5px] uppercase text-[#E0F2FE] shrink-0">
-                              Siège · {formatStageDuration(stage.timeLimitSec)}
-                            </span>
-                          )}
-                          {isSurvival && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#78350F]/90 border border-[#F59E0B]/70 font-royal font-black text-[8.5px] uppercase text-[#FEF3C7] shrink-0">
-                              Survie · {formatStageDuration(stage.timeLimitSec)}
-                            </span>
-                          )}
-                          {isPlantHunt && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#14532D]/90 border border-[#A3E635]/75 font-royal font-black text-[8.5px] uppercase text-[#ECFCCB] shrink-0">
-                              Éradication · {formatStageDuration(stage.timeLimitSec)}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 mt-0.5 text-[10.5px] text-[#A09B8C]">
-                          <span>
-                            {isBoss
-                              ? stage.boss?.bossBehavior === 'sandworm'
-                                ? `Grand Boss · Arène libre (${formatStageDuration(stage.timeLimitSec)})`
-                                : stage.boss?.bossBehavior === 'kraken'
-                                  ? `Grand Boss · Krakosp (${formatStageDuration(stage.timeLimitSec)})`
-                                  : stage.boss?.bossBehavior === 'leviathan'
-                                    ? `Boss Final · Leviratr (${formatStageDuration(stage.timeLimitSec)})`
-                                    : stage.boss?.bossBehavior === 'arebola'
-                                      ? `Grand Boss · Arebola (${formatStageDuration(stage.timeLimitSec)})`
-                                      : stage.boss?.bossBehavior === 'oscureov'
-                                        ? `Boss Final · Oscureov (${formatStageDuration(stage.timeLimitSec)})`
-                                        : 'Raid Boss multi-phases'
-                              : isDoubleRelic
-                                ? `Double Relique (${formatStageDuration(stage.timeLimitSec)})`
-                                : isPlantHunt
-                                  ? `Plantes Carnivores · ${stage.plantHunt?.plants.length ?? 0} à détruire`
-                                  : isAssault
-                                    ? `Attaque · Détruire la base (${formatStageDuration(stage.timeLimitSec)})`
-                                  : isSurvival
-                                    ? `Survie · Tenir ${formatStageDuration(stage.timeLimitSec)}`
-                                    : `Défense · ${stage.waves?.length ?? 0} vagues`}
-                          </span>
-                          <span>•</span>
-                          <span
-                            className={`tabular-nums font-semibold ${
-                              playerLevel >= stage.recommendedLevel
-                                ? 'text-[#4ADE80]'
-                                : playerLevel >= stage.recommendedLevel - 2
-                                  ? 'text-[#FACC15]'
-                                  : 'text-[#FB7185]'
-                            }`}
-                          >
-                            Niv. joueur rec. {stage.recommendedLevel}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <StarRow stars={stage.bestStars} />
-                      {!stage.cleared && stage.unlocked && (
-                        <span className="text-[9.5px] font-bold text-[#4ADE80] uppercase tracking-wide">
-                          1re Victoire +💎
-                        </span>
-                      )}
-                      {stage.cleared && (
-                        <span className="text-[9.5px] font-semibold text-[#94A3B8] tabular-nums">
-                          Terminé ×{stage.clearCount}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {activeChapter?.upcomingSummary && (
-            <div className="royal-stone-bar rounded-xl px-3 py-2 border border-[#38BDF8]/35 flex items-center justify-between gap-2 text-[11px] text-[#BAE6FD]">
-              <span className="font-semibold">{activeChapter.upcomingSummary}</span>
-              <span className="px-1.5 py-0.5 rounded bg-[#091428] border border-[#785A28]/70 font-royal font-bold text-[9px] uppercase text-[#C8AA6E] shrink-0">
-                {activeChapter.plannedStageCount ?? chapterStages.length} Niveaux
-              </span>
-            </div>
-          )}
-
-          {/* Fiche de briefing du niveau sélectionné */}
-          {selectedStage && (
-            <div className="royal-wood-panel rounded-2xl p-3.5 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-royal font-black text-sm uppercase tracking-wider text-[#FAF0D7]">
-                      {selectedStage.title}
-                    </h4>
-                    <span
-                      className={`px-2 py-0.5 rounded-md bg-[#091428]/90 border text-[10px] font-royal font-bold tabular-nums ${
-                        playerLevel >= selectedStage.recommendedLevel
-                          ? 'border-[#4ADE80]/60 text-[#4ADE80]'
-                          : playerLevel >= selectedStage.recommendedLevel - 2
-                            ? 'border-[#FACC15]/60 text-[#FACC15]'
-                            : 'border-[#FB7185]/60 text-[#FB7185]'
-                      }`}
-                    >
-                      Niv. joueur {playerLevel} / {selectedStage.recommendedLevel} rec.
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#CBD5E1] mt-0.5 leading-relaxed">
-                    {selectedStage.description}
-                  </p>
-                </div>
+                  Niv. {playerLevel} / {briefingStage.recommendedLevel} rec.
+                </span>
               </div>
 
-              {/* Ennemis rencontrés */}
-              <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
-                <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+              <p className="text-xs text-[#b8c6d0] leading-relaxed">
+                {briefingStage.description}
+              </p>
+
+              {/* Forces ennemies */}
+              <div className="mobile-bevel-panel p-2.5 space-y-1.5">
+                <span className="font-royal text-[10px] font-bold uppercase tracking-wider text-[#f7d18a]">
                   Forces ennemies
                 </span>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {selectedStage.enemyPreviewIds.map((enemyId) => {
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {briefingStage.enemyPreviewIds.map((enemyId) => {
                     const enemy = getCharacterDef(enemyId);
                     return (
                       <div
                         key={enemyId}
-                        className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#091428]/85 border border-[#785A28]/60"
+                        className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#091522] border border-[#61543f]"
                       >
                         {enemy.visuals.spriteFrontUrl && (
                           <img
                             src={enemy.visuals.spriteFrontUrl}
                             alt={enemy.name}
-                            className="w-6 h-6 object-contain"
+                            className="w-5 h-5 object-contain"
                           />
                         )}
-                        <span className="text-[11px] font-semibold text-[#F0E6D2]">
+                        <span className="text-[11px] font-semibold text-[#fff5dd]">
                           {enemy.name}
                         </span>
                       </div>
@@ -594,133 +606,113 @@ export function PveTabView({
               </div>
 
               {/* Récompenses */}
-              {(() => {
-                const rewardSkin = selectedStage.firstClearRewards.skinId
-                  ? getSkinDef(selectedStage.firstClearRewards.skinId)
-                  : undefined;
-                const rewardSkinMinStars =
-                  selectedStage.firstClearRewards.skinMinStars ?? 1;
-                const skinUnlocked = Boolean(
-                  rewardSkin &&
-                    (selectedStage.bestStars >= rewardSkinMinStars ||
-                      profile?.ownedSkinIds?.includes(rewardSkin.id))
-                );
-                const rarityLabel = rewardSkin
-                  ? SKIN_RARITY_LABELS[rewardSkin.rarity]
-                  : '';
+              <div className="mobile-bevel-panel p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-royal text-[10px] font-bold uppercase tracking-wider text-[#f7d18a]">
+                    {briefingStage.cleared
+                      ? 'Récompense de répétition'
+                      : 'Récompense 1re Victoire'}
+                  </span>
+                  {briefingStage.cleared && (
+                    <span className="text-[10px] text-[#b8c6d0]">
+                      Terminé ×{briefingStage.clearCount}
+                    </span>
+                  )}
+                </div>
 
-                return (
-                  <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
-                        {selectedStage.cleared
-                          ? 'Récompense de répétition'
-                          : 'Récompense 1re Victoire'}
+                {!briefingStage.cleared ? (
+                  <div className="flex items-center gap-3 flex-wrap text-xs font-bold">
+                    <span className="inline-flex items-center gap-1 text-[#f7d18a] tabular-nums">
+                      <RoyalGoldIcon className="w-3.5 h-3.5" />+
+                      {briefingStage.firstClearRewards.royalGold}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[#76e8c6] tabular-nums">
+                      <TranscendentCrystalIcon className="w-3.5 h-3.5" />+
+                      {briefingStage.firstClearRewards.transcendentCrystals}
+                    </span>
+                    <span className="text-[#fff5dd] tabular-nums">
+                      +{briefingStage.firstClearRewards.xp} XP
+                    </span>
+                    {briefingStage.firstClearRewards.chestTier && (
+                      <span className="inline-flex items-center gap-1 text-[#FDE68A]">
+                        <ChestIcon
+                          tier={briefingStage.firstClearRewards.chestTier}
+                          className="w-4 h-4"
+                        />
+                        {CHEST_TIER_LABELS[briefingStage.firstClearRewards.chestTier]}
                       </span>
-                      {selectedStage.cleared && (
-                        <span className="text-[10px] text-[#94A3B8]">
-                          1re victoire déjà obtenue
-                        </span>
-                      )}
-                    </div>
-
-                    {!selectedStage.cleared ? (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
-                          <RoyalGoldIcon className="w-3.5 h-3.5" />
-                          +{selectedStage.firstClearRewards.royalGold} Or
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#0AC8B9]/60 text-xs font-bold text-[#67E8F9] tabular-nums">
-                          <TranscendentCrystalIcon className="w-3.5 h-3.5" />
-                          +{selectedStage.firstClearRewards.transcendentCrystals} Cristaux
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
-                          +{selectedStage.firstClearRewards.xp} XP
-                        </span>
-                        {selectedStage.firstClearRewards.chestTier && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#F59E0B]/60 text-xs font-bold text-[#FDE68A]">
-                            <ChestIcon
-                              tier={selectedStage.firstClearRewards.chestTier}
-                              className="w-4 h-4"
-                            />
-                            {CHEST_TIER_LABELS[selectedStage.firstClearRewards.chestTier]}
-                          </span>
-                        )}
-                        {rewardSkin && rewardSkinMinStars <= 1 && (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#0C1F38] border border-[#A855F7]/75 text-xs font-bold text-[#E9D5FF]">
-                            <img
-                              src={rewardSkin.portraitAsset}
-                              alt={rewardSkin.name}
-                              className="w-4 h-4 rounded object-cover border border-[#C8AA6E]/70"
-                            />
-                            Skin {rarityLabel} · {rewardSkin.name}
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
-                          <RoyalGoldIcon className="w-3.5 h-3.5" />
-                          +{selectedStage.repeatRewards.royalGold} Or
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
-                          +{selectedStage.repeatRewards.xp} XP
-                        </span>
-                      </div>
                     )}
-
-                    {rewardSkin && rewardSkinMinStars > 1 && (
-                      <div className="flex items-center justify-between gap-2 rounded-lg bg-[#1A1033]/85 border border-[#A855F7]/70 px-2 py-1.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <img
-                            src={rewardSkin.portraitAsset}
-                            alt={rewardSkin.name}
-                            className="w-6 h-6 rounded object-cover border border-[#C8AA6E]/80 shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <div className="font-royal font-black text-[9.5px] uppercase tracking-wider text-[#FACC15]">
-                              Défi {rewardSkinMinStars}★ · Skin {rarityLabel}
-                            </div>
-                            <div className="text-[11px] font-bold text-[#F3E8FF] truncate">
-                              {rewardSkin.name}
-                            </div>
-                          </div>
-                        </div>
-                        {skinUnlocked ? (
-                          <span className="px-1.5 py-0.5 rounded bg-[#052E16] border border-[#22C55E]/70 font-royal font-bold text-[9px] uppercase text-[#86EFAC] shrink-0">
-                            Débloqué ✓
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.5 rounded bg-[#091428] border border-[#FACC15]/50 font-royal font-bold text-[9px] uppercase text-[#FACC15] shrink-0">
-                            ★★★ Requis
-                          </span>
-                        )}
-                      </div>
+                    {rewardSkin && rewardSkinMinStars <= 1 && (
+                      <span className="inline-flex items-center gap-1.5 text-[#E9D5FF]">
+                        <img
+                          src={rewardSkin.portraitAsset}
+                          alt={rewardSkin.name}
+                          className="w-4 h-4 rounded object-cover"
+                        />
+                        {rewardSkin.name}
+                      </span>
                     )}
                   </div>
-                );
-              })()}
+                ) : (
+                  <div className="flex items-center gap-3 flex-wrap text-xs font-bold">
+                    <span className="inline-flex items-center gap-1 text-[#f7d18a] tabular-nums">
+                      <RoyalGoldIcon className="w-3.5 h-3.5" />+
+                      {briefingStage.repeatRewards.royalGold} Or
+                    </span>
+                    <span className="text-[#fff5dd] tabular-nums">
+                      +{briefingStage.repeatRewards.xp} XP
+                    </span>
+                  </div>
+                )}
+
+                {rewardSkin && rewardSkinMinStars > 1 && (
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#61543f]/50">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <img
+                        src={rewardSkin.portraitAsset}
+                        alt={rewardSkin.name}
+                        className="w-6 h-6 rounded object-cover border border-[#C8AA6E]/80 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-royal font-black text-[9.5px] uppercase text-[#FACC15]">
+                          Défi {rewardSkinMinStars}★ · Skin {rarityLabel}
+                        </div>
+                        <div className="text-[11px] font-bold text-[#F3E8FF] truncate">
+                          {rewardSkin.name}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={
+                        skinUnlocked
+                          ? 'font-royal font-bold text-[10px] uppercase text-[#86EFAC] shrink-0'
+                          : 'font-royal font-bold text-[10px] uppercase text-[#FACC15] shrink-0'
+                      }
+                    >
+                      {skinUnlocked ? 'Débloqué' : '3★ requis'}
+                    </span>
+                  </div>
+                )}
+              </div>
 
               {/* Aperçu du deck actif */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#A09B8C]">
-                  Deck actif :
-                </span>
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className="text-xs font-bold text-[#b8c6d0]">Deck actif :</span>
                 <div className="flex items-center gap-1.5">
                   {activeDeck.map((cardId) => {
                     const cardDef = getCharacterDef(cardId);
                     const cardLv =
                       profile?.cards.find((c) => c.cardId === cardId)?.level ?? 1;
                     return (
-                      <div key={cardId} className="relative w-8.5 h-8.5">
+                      <div key={cardId} className="relative size-9">
                         <CardPortrait
-                          cardArt={cardDef.visuals.cardArt}
+                          cardArt={resolveCardPortraitArt(cardDef.id, equippedSkins)}
                           alt={cardDef.name}
                           badge={cardDef.visuals.placeholder.badge}
                           sizes="36px"
-                          className="w-8.5 h-8.5 rounded-lg border border-[#C8AA6E]/70 object-cover"
+                          className="size-9 rounded-lg border border-[#a88652] object-cover"
                         />
-                        <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#091428] border border-[#C8AA6E]/80 text-[8.5px] font-royal font-black text-[#FACC15]">
+                        <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#091522] border border-[#d3a459] text-[8.5px] font-royal font-black text-[#f7d18a]">
                           {cardLv}
                         </span>
                       </div>
@@ -730,51 +722,37 @@ export function PveTabView({
               </div>
 
               {pveError && (
-                <div className="royal-crimson-banner rounded-lg px-3 py-1.5 text-xs text-[#FFE4E6] font-semibold">
+                <div className="royal-crimson-banner rounded-lg px-3 py-1.5 text-xs font-semibold">
                   {pveError}
                 </div>
               )}
 
               <button
                 type="button"
-                disabled={!selectedStage.unlocked || serverStatus !== 'online' || isBusy}
+                disabled={
+                  !briefingStage.unlocked || serverStatus !== 'online' || isBusy
+                }
                 onClick={() => {
                   audioEngine.playUiConfirm();
-                  onStartPveStage(selectedStage.id);
+                  const id = briefingStage.id;
+                  setBriefingStageId(null);
+                  onStartPveStage(id);
                 }}
                 className={[
-                  'w-full py-3 px-4 rounded-xl font-royal font-black text-sm uppercase tracking-wider',
-                  !selectedStage.unlocked || serverStatus !== 'online' || isBusy
-                    ? 'royal-stone-bar text-[#64748B] cursor-not-allowed'
-                    : selectedStage.kind === 'boss_raid'
-                      ? 'royal-god-btn cursor-pointer'
-                      : 'royal-gold-btn cursor-pointer',
+                  'w-full min-h-[44px] px-4 font-royal font-black text-sm uppercase tracking-wider',
+                  !briefingStage.unlocked || serverStatus !== 'online' || isBusy
+                    ? 'mobile-bevel-panel text-[#64748B] cursor-not-allowed'
+                    : briefingStage.kind === 'boss_raid'
+                      ? 'royal-god-btn rounded-md cursor-pointer'
+                      : 'mobile-crown-btn cursor-pointer',
                 ].join(' ')}
               >
-                {!selectedStage.unlocked
-                  ? 'Niveau Verrouillé'
-                  : serverStatus !== 'online'
-                    ? 'Serveur requis pour PvE'
-                    : isBusy
-                      ? 'Connexion à l’arène…'
-                      : selectedStage.kind === 'boss_raid'
-                        ? 'Affronter le Boss'
-                        : selectedStage.kind === 'double_relic'
-                          ? selectedStage.doubleRelic?.relicDefId === 'abyss_lighthouse'
-                            ? 'Briser les Phares'
-                            : 'Briser les Obélisques'
-                          : selectedStage.kind === 'plant_hunt'
-                            ? 'Éradiquer les Plantes'
-                            : selectedStage.kind === 'base_assault'
-                              ? 'Lancer le Siège'
-                            : selectedStage.kind === 'survival'
-                              ? 'Survivre à la Tempête'
-                              : 'Défendre le Donjon'}
+                {getLaunchCtaLabel(briefingStage, serverStatus === 'online', isBusy)}
               </button>
             </div>
-          )}
-        </>
-      )}
-    </div>
+          );
+        })()}
+      </RoyalSheetModal>
+    </>
   );
 }

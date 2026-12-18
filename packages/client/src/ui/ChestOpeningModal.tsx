@@ -168,7 +168,7 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040914]/92 backdrop-blur-sm p-4 hex-backdrop-in"
+      className="fixed inset-0 z-[65] flex items-center justify-center bg-[#040914]/92 backdrop-blur-sm p-4 hex-backdrop-in"
       onClick={handleAdvance}
       role="dialog"
       aria-modal="true"

@@ -38,7 +38,7 @@ export function InstallBanner() {
   }
 
   return (
-    <div className="royal-parchment rounded-xl p-3 flex items-center justify-between gap-3">
+    <div className="mobile-bevel-panel p-2.5 flex items-center justify-between gap-2.5 shrink-0">
       <div className="flex items-center gap-2.5 min-w-0">
         <img
           src="/assets/ui/game-icon.png"
@@ -71,7 +71,7 @@ export function InstallBanner() {
               await deferredPrompt.userChoice;
               setDeferredPrompt(null);
             }}
-            className="px-3 py-1.5 rounded-lg royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer"
+            className="mobile-crown-btn px-3 py-1.5 font-royal font-black text-xs uppercase cursor-pointer"
           >
             Installer
           </button>
