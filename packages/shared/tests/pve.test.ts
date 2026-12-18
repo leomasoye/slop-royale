@@ -1393,7 +1393,7 @@ describe('PvE campaign, wave defense & boss raid', () => {
       if (lv.phase === 'emerged') {
         sawEmerged = true;
         expect(leviathan.wormSubmerged).toBe(false);
-        expect(lv.headY).toBeCloseTo(315, -1);
+        expect(lv.headY).toBeCloseTo(335, -1);
         break;
       }
     }

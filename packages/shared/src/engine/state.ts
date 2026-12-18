@@ -553,9 +553,9 @@ export function createInitialGameState(
       const spine: Array<{ x: number; y: number; angle: number }> = [];
       for (let i = 0; i < 16; i++) {
         spine.push({
-          x: startX - i * 18,
-          y: lCfg.patrolY - Math.sin(i * 0.35) * 14,
-          angle: 0,
+          x: startX - Math.sin(i * 0.42) * 24,
+          y: lCfg.patrolY - 12 - i * 11,
+          angle: Math.PI / 2,
         });
       }
       initialState.pveState.leviathan = {
@@ -590,6 +590,8 @@ export function createInitialGameState(
         sweepTimer: 0,
         sweepDuration: 1.6,
         sweepTickTimer: 0,
+        sweepTelegraph: 0,
+        resurfaceStartY: lCfg.patrolY,
         currentDir: 0,
         currentTimer: 0,
         currentCooldown: 8.0,

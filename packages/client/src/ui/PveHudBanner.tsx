@@ -139,7 +139,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
               ? { label: '⚠ Raz-de-Marée !', cls: 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse' }
               : lv.phase === 'emerged'
                 ? { label: '⚔ ÉMERGÉ · FRAPPEZ !', cls: 'bg-[#14532D] border-[#4ADE80] text-[#DCFCE7]' }
-                : (lv.sweepTimer ?? 0) > 0
+                : (lv.sweepTimer ?? 0) > 0 || (lv.sweepTelegraph ?? 0) > 0
                   ? { label: '⚡ Souffle Abyssal !', cls: 'bg-[#0C4A6E] border-[#22D3EE] text-[#E0F2FE] animate-pulse' }
                   : lv.shieldActive && (lv.shieldChannelRemaining ?? 0) > 0
                     ? { label: `🛡 Brisez le Bouclier ! (${Math.ceil(lv.shieldChannelRemaining ?? 0)}s)`, cls: 'bg-[#0C4A6E] border-[#FACC15] text-[#FEF9C3] animate-pulse' }

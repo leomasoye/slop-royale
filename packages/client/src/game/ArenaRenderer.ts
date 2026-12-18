@@ -284,9 +284,9 @@ export class ArenaRenderer {
     const leviathanExtraUrls =
       this.arenaDef.id === 'leviathan_trench'
         ? [
-            '/assets/units/unit-leviathan-front.png?v=2',
-            '/assets/units/unit-leviathan-segment.png',
-            '/assets/units/unit-leviathan-tail.png',
+            '/assets/units/unit-leviathan-front.png?v=3',
+            '/assets/units/unit-leviathan-segment.png?v=2',
+            '/assets/units/unit-leviathan-tail.png?v=2',
           ]
         : [];
 

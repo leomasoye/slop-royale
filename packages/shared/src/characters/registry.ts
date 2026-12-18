@@ -849,7 +849,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 165,
-      damage: 19,
+      damage: 30,
       attackInterval: 0.42,
       attackWindup: 0.11,
       range: 82,

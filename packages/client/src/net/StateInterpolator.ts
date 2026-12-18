@@ -107,7 +107,12 @@ export class StateInterpolator {
 
     const prevLv = this.prevState.pveState?.leviathan;
     const currLv = this.currState.pveState?.leviathan;
-    if (pveState && prevLv && currLv && prevLv.phase === currLv.phase) {
+    if (
+      pveState &&
+      prevLv &&
+      currLv &&
+      Math.hypot(currLv.headX - prevLv.headX, currLv.headY - prevLv.headY) < 120
+    ) {
       pveState = {
         ...pveState,
         leviathan: {
@@ -116,9 +121,13 @@ export class StateInterpolator {
           headY: prevLv.headY + (currLv.headY - prevLv.headY) * alpha,
           headAngle: lerpAngle(prevLv.headAngle, currLv.headAngle, alpha),
           phaseElapsed:
-            prevLv.phaseElapsed + (currLv.phaseElapsed - prevLv.phaseElapsed) * alpha,
+            prevLv.phase === currLv.phase
+              ? prevLv.phaseElapsed + (currLv.phaseElapsed - prevLv.phaseElapsed) * alpha
+              : currLv.phaseElapsed,
           surgeProgress:
-            prevLv.surgeProgress + (currLv.surgeProgress - prevLv.surgeProgress) * alpha,
+            prevLv.phase === currLv.phase
+              ? prevLv.surgeProgress + (currLv.surgeProgress - prevLv.surgeProgress) * alpha
+              : currLv.surgeProgress,
           ...(prevLv.breathCharge !== undefined && currLv.breathCharge !== undefined
             ? {
                 breathCharge:

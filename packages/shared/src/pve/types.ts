@@ -240,6 +240,8 @@ export interface LeviathanBossState {
   currentTimer?: number;
   currentCooldown?: number;
   coralGlow?: number;
+  resurfaceStartY?: number;
+  sweepTelegraph?: number;
 }
 
 export interface ArebolaBossConfig {

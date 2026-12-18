@@ -850,6 +850,7 @@ function stepLeviathanBossAi(
       lv.shieldActive = false;
       lv.breathCharge = 0;
       lv.sweepTimer = 0;
+      lv.sweepTelegraph = 0;
       lv.tailWhipTelegraph = 0;
       const stagDur = cfg.staggerDurationSec ?? 3.5;
       lv.phase = 'staggered';
@@ -905,19 +906,32 @@ function stepLeviathanBossAi(
   lv.shieldActive = boss.shieldHp > 0;
 
   const updateSpine = () => {
+    const anchorX = lv.headX;
+    const anchorY = lv.headY - 10;
     if (lv.spine.length === 0) {
       for (let i = 0; i < 16; i++) {
-        lv.spine.push({ x: lv.headX - i * 18, y: lv.headY, angle: lv.headAngle });
+        lv.spine.push({ x: anchorX, y: anchorY - i * 15, angle: Math.PI / 2 });
       }
       return;
     }
-    lv.spine[0] = { x: lv.headX, y: lv.headY, angle: lv.headAngle };
-    const spacing = 18;
+    lv.spine[0] = { x: anchorX, y: anchorY, angle: lv.headAngle };
+    const spacing = 15;
+    const isSurfaced =
+      lv.phase === 'patrolling' ||
+      lv.phase === 'emerged' ||
+      lv.phase === 'staggered';
     for (let i = 1; i < lv.spine.length; i++) {
       const prev = lv.spine[i - 1]!;
       const cur = lv.spine[i]!;
-      const sdx = prev.x - cur.x;
-      const sdy = prev.y - cur.y;
+      let targetX = cur.x;
+      let targetY = cur.y;
+      if (isSurfaced) {
+        // Gentle northward abyssal bias keeps the serpentine body behind his neck without 180-deg folds
+        targetX = cur.x + (prev.x - cur.x) * 0.08;
+        targetY = Math.min(cur.y, prev.y - 10);
+      }
+      const sdx = prev.x - targetX;
+      const sdy = prev.y - targetY;
       const sdist = Math.hypot(sdx, sdy);
       if (sdist > 0.001) {
         const ang = Math.atan2(sdy, sdx);
@@ -940,12 +954,14 @@ function stepLeviathanBossAi(
     lv.staggerRemaining = Math.max(0, lv.phaseDuration - lv.phaseElapsed);
     lv.breathCharge = 0;
     lv.sweepTimer = 0;
+    lv.sweepTelegraph = 0;
     lv.tailWhipTelegraph = 0;
     updateSpine();
 
     if (lv.phaseElapsed >= lv.phaseDuration) {
       lv.staggerRemaining = 0;
       if (lv.headY > cfg.patrolY + 40) {
+        lv.resurfaceStartY = lv.headY;
         lv.phase = 'resurfacing';
         lv.phaseElapsed = 0;
         lv.phaseDuration = 0.75;
@@ -953,6 +969,9 @@ function stepLeviathanBossAi(
         lv.phase = 'patrolling';
         lv.phaseElapsed = 0;
         lv.phaseDuration = 999;
+        const midX = (cfg.patrolMinX + cfg.patrolMaxX) * 0.5;
+        const ampX = Math.max(1, (cfg.patrolMaxX - cfg.patrolMinX) * 0.5);
+        lv.patrolPhase = Math.asin(clampVal((lv.headX - midX) / ampX, -1, 1));
       }
     }
     pve.enemiesRemaining = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
@@ -1083,7 +1102,7 @@ function stepLeviathanBossAi(
           lv.tailWhipDuration = dur;
           lv.tailWhipTelegraph = dur;
           lv.tailWhipX = boss.x;
-          lv.tailWhipY = Math.min(460, boss.y + 38);
+          lv.tailWhipY = boss.y + 18;
           lv.tailWhipRadius = cfg.tailWhipRadius ?? 118;
           lv.tailWhipCooldown = lv.enraged ? 7.5 : (cfg.tailWhipCooldownSec ?? 9.5);
         }
@@ -1095,6 +1114,22 @@ function stepLeviathanBossAi(
 
   const stepBreathOrSweep = () => {
     if (lv.enraged && lv.phase === 'patrolling') {
+      if ((lv.sweepTelegraph ?? 0) > 0) {
+        lv.sweepTelegraph = Math.max(0, (lv.sweepTelegraph ?? 0) - dt);
+        const startA = lv.sweepStartAngle ?? Math.PI / 2 - 0.68;
+        lv.breathAimAngle = startA;
+        lv.sweepCurrentAngle = startA;
+        lv.breathCharge = clampVal(1 - lv.sweepTelegraph / 0.85, 0, 1);
+        if (lv.sweepTelegraph <= 0) {
+          const dur = cfg.sweepDurationSec ?? 1.6;
+          lv.sweepDuration = dur;
+          lv.sweepTimer = dur;
+          lv.sweepTickTimer = 0.05;
+          lv.breathCharge = 0;
+        }
+        return;
+      }
+
       if ((lv.sweepTimer ?? 0) > 0) {
         lv.sweepTimer = Math.max(0, (lv.sweepTimer ?? 0) - dt);
         const dur = Math.max(0.1, lv.sweepDuration ?? cfg.sweepDurationSec ?? 1.6);
@@ -1110,12 +1145,14 @@ function stepLeviathanBossAi(
         if (lv.sweepTickTimer <= 0) {
           lv.sweepTickTimer = 0.25;
           const beamLen = 340;
-          const bx2 = lv.headX + Math.cos(curA) * beamLen;
-          const by2 = lv.headY + Math.sin(curA) * beamLen;
+          const mouthX = lv.headX + Math.cos(curA) * 44;
+          const mouthY = lv.headY + Math.sin(curA) * 44;
+          const bx2 = mouthX + Math.cos(curA) * beamLen;
+          const by2 = mouthY + Math.sin(curA) * beamLen;
           const tickDmg = cfg.sweepDamagePerTick ?? 55;
           for (const u of liveAllies) {
             const uHitR = getCharacterDef(u.defId).stats.hitRadius;
-            if (pointToSegmentDist(u.x, u.y, lv.headX, lv.headY, bx2, by2) <= 26 + uHitR) {
+            if (pointToSegmentDist(u.x, u.y, mouthX, mouthY, bx2, by2) <= 26 + uHitR) {
               dealDamageToUnit(state, 1, u, tickDmg, boss.defId);
               if (u.hp > 0) {
                 applySlow(u, 0.82, 0.6);
@@ -1128,17 +1165,14 @@ function stepLeviathanBossAi(
 
       lv.sweepCooldown = (lv.sweepCooldown ?? 7.5) - dt;
       if (lv.sweepCooldown <= 0 && liveAllies.length > 0) {
-        const dur = cfg.sweepDurationSec ?? 1.6;
         const leftToRight = (lv.sweepStartAngle ?? 0) > Math.PI / 2;
-        lv.sweepDuration = dur;
-        lv.sweepTimer = dur;
-        lv.sweepTickTimer = 0.05;
         lv.sweepStartAngle = leftToRight ? Math.PI / 2 - 0.68 : Math.PI / 2 + 0.68;
         lv.sweepEndAngle = leftToRight ? Math.PI / 2 + 0.68 : Math.PI / 2 - 0.68;
         lv.sweepCurrentAngle = lv.sweepStartAngle;
         lv.breathAimAngle = lv.sweepStartAngle;
+        lv.sweepTelegraph = 0.85;
         lv.sweepCooldown = cfg.sweepCooldownSec ?? 11.0;
-        lv.breathCharge = 0;
+        lv.breathCharge = 0.05;
         return;
       }
     }
@@ -1154,8 +1188,9 @@ function stepLeviathanBossAi(
 
     if (inRange.length > 0) {
       const target = inRange[0]!.u;
-      const ang = Math.atan2(target.y - boss.y, target.x - boss.x);
-      lv.breathAimAngle = ang;
+      const rawAng = Math.atan2(target.y - boss.y, target.x - boss.x);
+      const aim = clampVal(rawAng, Math.PI / 2 - 0.72, Math.PI / 2 + 0.72);
+      lv.breathAimAngle = aim;
       if (lv.breathCooldown <= 0.45 && lv.breathCooldown > 0) {
         lv.breathCharge = clampVal(1 - lv.breathCooldown / 0.45, 0, 1);
       }
@@ -1164,14 +1199,16 @@ function stepLeviathanBossAi(
         lv.breathCooldown = lv.enraged
           ? cfg.enragedBreathIntervalSec
           : cfg.breathIntervalSec;
+        const mouthX = boss.x + Math.cos(aim) * 44;
+        const mouthY = boss.y + Math.sin(aim) * 44;
         state.projectiles.push({
           id: `p_${state.nextEntityId++}`,
           team: 1,
           sourceKind: 'unit',
           sourceDefId: boss.defId,
           style: 'leviathan_plasma',
-          x: boss.x + Math.cos(ang) * 34,
-          y: boss.y + Math.sin(ang) * 34,
+          x: mouthX,
+          y: mouthY,
           targetX: target.x,
           targetY: target.y,
           targetId: target.id,
@@ -1192,12 +1229,15 @@ function stepLeviathanBossAi(
 
   if (lv.phase === 'patrolling') {
     boss.wormSubmerged = false;
-    const speed = lv.enraged ? cfg.enragedPatrolSpeed : cfg.patrolSpeed;
+    const isSweeping = (lv.sweepTelegraph ?? 0) > 0 || (lv.sweepTimer ?? 0) > 0;
+    const baseSpeed = lv.enraged ? cfg.enragedPatrolSpeed : cfg.patrolSpeed;
+    const speed = isSweeping ? baseSpeed * 0.15 : baseSpeed;
     lv.patrolPhase += dt * (speed / 95);
     const midX = (cfg.patrolMinX + cfg.patrolMaxX) * 0.5;
     const ampX = (cfg.patrolMaxX - cfg.patrolMinX) * 0.5;
     const nextX = midX + Math.sin(lv.patrolPhase) * ampX;
-    const nextY = cfg.patrolY + Math.sin(lv.patrolPhase * 2) * 28;
+    const targetY = cfg.patrolY + Math.sin(lv.patrolPhase * 2) * 22;
+    const nextY = lv.headY + (targetY - lv.headY) * Math.min(1, dt * 6);
     const dx = nextX - lv.headX;
     const dy = nextY - lv.headY;
     if (Math.hypot(dx, dy) > 0.1) {
@@ -1214,7 +1254,7 @@ function stepLeviathanBossAi(
 
     // Check Dive Surge trigger
     lv.diveCooldown -= dt;
-    if (lv.diveCooldown <= 0) {
+    if (lv.diveCooldown <= 0 && !isSweeping) {
       const lanes = [115, 270, 425];
       let bestLane = lanes[1]!;
       let bestScore = -1;
@@ -1244,6 +1284,7 @@ function stepLeviathanBossAi(
       lv.surgeHitIds = [];
       lv.breathCharge = 0;
       lv.sweepTimer = 0;
+      lv.sweepTelegraph = 0;
       lv.tailWhipTelegraph = 0;
       boss.wormSubmerged = true;
       pushFx(state, {
@@ -1258,6 +1299,7 @@ function stepLeviathanBossAi(
     boss.wormSubmerged = true;
     lv.breathCharge = 0;
     lv.sweepTimer = 0;
+    lv.sweepTelegraph = 0;
     // Slide head underwater toward start of surge lane
     lv.headX += (lv.surgeLaneX - lv.headX) * Math.min(1, dt * 4.5);
     lv.headY += (120 - lv.headY) * Math.min(1, dt * 4.5);
@@ -1287,7 +1329,7 @@ function stepLeviathanBossAi(
     lv.surgeProgress = prog;
     const waveY = 120 + prog * 530;
     lv.headX = lv.surgeLaneX;
-    lv.headY = waveY;
+    lv.headY = 120 + Math.sin(prog * Math.PI * 0.5) * 215;
     lv.headAngle = Math.PI / 2;
     boss.x = lv.headX;
     boss.y = lv.headY;
@@ -1320,12 +1362,13 @@ function stepLeviathanBossAi(
 
     if (lv.phaseElapsed >= lv.phaseDuration) {
       const emergedDur = cfg.emergedDurationSec ?? 2.6;
+      const clampedX = clampVal(lv.surgeLaneX, 110, ARENA_WIDTH - 110);
       lv.phase = 'emerged';
       lv.phaseElapsed = 0;
       lv.phaseDuration = emergedDur;
       boss.wormSubmerged = false;
-      lv.headX = clampVal(lv.surgeLaneX, 110, ARENA_WIDTH - 110);
-      lv.headY = 315;
+      lv.headX = clampedX;
+      lv.headY = 335;
       lv.headAngle = Math.PI / 2;
       boss.x = lv.headX;
       boss.y = lv.headY;
@@ -1341,8 +1384,8 @@ function stepLeviathanBossAi(
   } else if (lv.phase === 'emerged') {
     boss.wormSubmerged = false;
     const baseAnchorX = clampVal(lv.surgeLaneX, 110, ARENA_WIDTH - 110);
-    lv.headX = baseAnchorX + Math.sin(lv.phaseElapsed * 2.2) * 14;
-    lv.headY = 315 + Math.cos(lv.phaseElapsed * 1.8) * 6;
+    lv.headX = baseAnchorX + Math.sin(lv.phaseElapsed * 2.2) * 10;
+    lv.headY = 335 + Math.cos(lv.phaseElapsed * 1.8) * 5;
     lv.headAngle = Math.PI / 2;
     boss.x = lv.headX;
     boss.y = lv.headY;
@@ -1351,18 +1394,17 @@ function stepLeviathanBossAi(
 
     if (lv.phaseElapsed >= lv.phaseDuration) {
       lv.breathCharge = 0;
+      lv.resurfaceStartY = lv.headY;
       lv.phase = 'resurfacing';
       lv.phaseElapsed = 0;
       lv.phaseDuration = 0.75;
     }
   } else if (lv.phase === 'resurfacing') {
     const t = Math.min(1, lv.phaseElapsed / Math.max(0.1, lv.phaseDuration));
-    const startY = Math.max(cfg.patrolY + 20, lv.headY);
+    const smoothT = t * t * (3 - 2 * t);
+    const startY = lv.resurfaceStartY ?? 335;
     lv.headX = clampVal(lv.surgeLaneX, 110, ARENA_WIDTH - 110);
-    lv.headY = 315 - t * (315 - cfg.patrolY);
-    if (startY > 330) {
-      lv.headY = startY - t * (startY - cfg.patrolY);
-    }
+    lv.headY = startY + (cfg.patrolY - startY) * smoothT;
     lv.headAngle = -Math.PI / 2;
     boss.x = lv.headX;
     boss.y = lv.headY;
@@ -1379,6 +1421,9 @@ function stepLeviathanBossAi(
       lv.diveCooldown = lv.enraged
         ? cfg.enragedDiveCooldownSec
         : cfg.diveCooldownSec;
+      const midX = (cfg.patrolMinX + cfg.patrolMaxX) * 0.5;
+      const ampX = Math.max(1, (cfg.patrolMaxX - cfg.patrolMinX) * 0.5);
+      lv.patrolPhase = Math.asin(clampVal((lv.headX - midX) / ampX, -1, 1));
       lv.headAngle = 0;
     }
   }
