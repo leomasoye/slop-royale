@@ -1296,6 +1296,33 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'leviathan_stagger') {
+      const r = ev.radius ?? 95;
+      this.spawnShockwave(ev.x, ev.y, r * 1.45, 0xfacc15, 0.5);
+      this.spawnShockwave(ev.x, ev.y, r * 1.05, 0x22d3ee, 0.42);
+      this.spawnShapedParticles(ev.x, ev.y, 18, 'spark_diamond', 0xfef08a, 0x22d3ee, [90, 235], 6.2, 0.48);
+      this.spawnShapedParticles(ev.x, ev.y, 12, 'frost_crystal', 0xe0f2fe, 0x38bdf8, [70, 185], 5.4, 0.42);
+      this.spawnComicImpactLines(ev.x, ev.y, 88, 0xfacc15);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 10.5);
+      this.triggerZoomPunch(0.028);
+      this.triggerHitstop(0.055);
+      audioEngine.playLeviathanStagger(ev.x);
+      return;
+    }
+
+    if (ev.type === 'leviathan_tail_whip') {
+      const r = ev.radius ?? 118;
+      this.spawnShockwave(ev.x, ev.y, r, 0x22d3ee, 0.36);
+      this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xfacc15, 0.28);
+      this.spawnShapedParticles(ev.x, ev.y, 14, 'slash_shard', 0x67e8f9, 0xfacc15, [85, 210], 5.6, 0.36);
+      this.spawnShapedParticles(ev.x, ev.y, 10, 'frost_crystal', 0xe0f2fe, 0x0ea5e9, [65, 165], 4.8, 0.32);
+      this.addDirectionalKick(0, 1, 6.5);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 6.5);
+      this.triggerZoomPunch(0.016);
+      audioEngine.playLeviathanTailWhip(ev.x);
+      return;
+    }
+
     if (ev.type === 'eeve_blessing') {
       const r = ev.radius ?? 44;
       this.spawnShockwave(ev.x, ev.y, r, 0x38bdf8, 0.42);
@@ -2363,15 +2390,32 @@ export class VfxLayer {
           .fill({ color: 0x1e1b4b })
           .stroke({ color: 0x22d3ee, width: 2.2 });
       } else if (proj.style === 'leviathan_plasma') {
+        const nx = -dy;
+        const ny = dx;
         this.projectilesGfx
-          .moveTo(proj.x - dx * 24, proj.y - dy * 24)
+          .moveTo(proj.x - dx * 30, proj.y - dy * 30)
           .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x0ea5e9, width: 10, alpha: 0.55 });
+          .stroke({ color: 0x0284c7, width: 14, alpha: 0.48 });
         this.projectilesGfx
-          .circle(proj.x, proj.y, 10)
-          .fill({ color: 0x22d3ee })
-          .stroke({ color: INK, width: 2 });
-        this.projectilesGfx.circle(proj.x, proj.y, 4.5).fill({ color: 0xfef9c3 });
+          .moveTo(proj.x - dx * 22, proj.y - dy * 22)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x67e8f9, width: 7, alpha: 0.85 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 12,
+            proj.y + dy * 12,
+            proj.x - dx * 3 + nx * 11,
+            proj.y - dy * 3 + ny * 11,
+            proj.x - dx * 8,
+            proj.y - dy * 8,
+            proj.x - dx * 3 - nx * 11,
+            proj.y - dy * 3 - ny * 11,
+          ])
+          .fill({ color: 0x22d3ee, alpha: 0.9 })
+          .stroke({ color: INK, width: 2.2 });
+        this.projectilesGfx
+          .circle(proj.x + dx * 2, proj.y + dy * 2, 5.2)
+          .fill({ color: 0xfef9c3 });
       } else if (proj.style === 'venom_stinger') {
         this.projectilesGfx
           .moveTo(proj.x - dx * 20, proj.y - dy * 20)

@@ -179,13 +179,24 @@ export interface LeviathanBossConfig {
   enragedBreathIntervalSec: number;
   breathDamage: number;
   breathSplashRadius: number;
+  emergedDurationSec?: number;
+  shieldChannelSec?: number;
+  staggerDurationSec?: number;
+  tailWhipCooldownSec?: number;
+  tailWhipDamage?: number;
+  tailWhipRadius?: number;
+  sweepCooldownSec?: number;
+  sweepDurationSec?: number;
+  sweepDamagePerTick?: number;
 }
 
 export type LeviathanPhase =
   | 'patrolling'
   | 'diving_telegraph'
   | 'surging'
-  | 'resurfacing';
+  | 'emerged'
+  | 'resurfacing'
+  | 'staggered';
 
 export interface LeviathanBossState {
   phase: LeviathanPhase;
@@ -205,6 +216,30 @@ export interface LeviathanBossState {
   spine: Array<{ x: number; y: number; angle: number }>;
   shieldActive: boolean;
   enraged: boolean;
+  surgeHitIds?: string[];
+  shieldChannelRemaining?: number;
+  shieldChannelDuration?: number;
+  staggerRemaining?: number;
+  staggerDuration?: number;
+  breathCharge?: number;
+  breathAimAngle?: number;
+  tailWhipCooldown?: number;
+  tailWhipTelegraph?: number;
+  tailWhipDuration?: number;
+  tailWhipX?: number;
+  tailWhipY?: number;
+  tailWhipRadius?: number;
+  sweepCooldown?: number;
+  sweepTimer?: number;
+  sweepDuration?: number;
+  sweepStartAngle?: number;
+  sweepEndAngle?: number;
+  sweepCurrentAngle?: number;
+  sweepTickTimer?: number;
+  currentDir?: -1 | 0 | 1;
+  currentTimer?: number;
+  currentCooldown?: number;
+  coralGlow?: number;
 }
 
 export interface ArebolaBossConfig {

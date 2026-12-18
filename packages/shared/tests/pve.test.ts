@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dealDamageToUnit } from '../src/engine/combat.js';
 import {
   PVE_CHAPTERS,
   PVE_STAGES,
@@ -1370,6 +1371,67 @@ describe('PvE campaign, wave defense & boss raid', () => {
     stepSimulation(state, 0.05);
     expect(state.status).toBe('finished');
     expect(state.winner).toBe(0);
+  });
+
+  it('Leviathan supports progressive surge -> emerged window, shield-break stagger (+25% dmg), tail whip, and Phase 3 sweep/current', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_10',
+      shuffle: false,
+      arenaSeed: 1234,
+    });
+    const leviathan = state.units.find((u) => u.defId === 'leviathan')!;
+    const lv = state.pveState!.leviathan!;
+    state.players[0].cash = 20;
+    expect(playCard(state, 0, 'aleix', 270, 500)).toBe(true);
+    expect(playCard(state, 0, 'leoy', 250, 480)).toBe(true);
+
+    // Trigger surge -> emerged mid-arena window
+    lv.diveCooldown = 0.05;
+    let sawEmerged = false;
+    for (let i = 0; i < 120; i++) {
+      stepSimulation(state, 0.05);
+      if (lv.phase === 'emerged') {
+        sawEmerged = true;
+        expect(leviathan.wormSubmerged).toBe(false);
+        expect(lv.headY).toBeCloseTo(315, -1);
+        break;
+      }
+    }
+    expect(sawEmerged).toBe(true);
+
+    // Trigger Phase 2 shield channel, then break shield -> Stagger (+25% damage)
+    leviathan.hp = Math.floor(leviathan.maxHp * 0.6);
+    stepSimulation(state, 0.05);
+    expect(lv.shieldChannelRemaining ?? 0).toBeGreaterThan(0);
+    expect(leviathan.shieldHp).toBeGreaterThan(0);
+
+    leviathan.shieldHp = 0;
+    stepSimulation(state, 0.05);
+    expect(lv.phase).toBe('staggered');
+    expect(lv.staggerRemaining ?? 0).toBeGreaterThan(0);
+
+    const hpBeforeStaggerHit = leviathan.hp;
+    dealDamageToUnit(state, 0, leviathan, 100, 'leoy');
+    expect(hpBeforeStaggerHit - leviathan.hp).toBe(125);
+
+    // Advance out of stagger and enter Phase 3 -> verify lateral current & sweeping beam activate
+    for (let i = 0; i < 90; i++) {
+      stepSimulation(state, 0.05);
+      if (lv.phase === 'patrolling') break;
+    }
+    leviathan.hp = Math.floor(leviathan.maxHp * 0.25);
+    lv.currentCooldown = 0.05;
+    lv.sweepCooldown = 0.05;
+    let sawCurrent = false;
+    let sawSweep = false;
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.05);
+      if ((lv.currentDir ?? 0) !== 0) sawCurrent = true;
+      if ((lv.sweepTimer ?? 0) > 0) sawSweep = true;
+      if (sawCurrent && sawSweep) break;
+    }
+    expect(sawCurrent).toBe(true);
+    expect(sawSweep).toBe(true);
   });
 
   it('runs World 3A Desert Ruins level 5 (Embuscade des Vipères) with fast vipers, flying vultures, and moving sand_tornado', () => {

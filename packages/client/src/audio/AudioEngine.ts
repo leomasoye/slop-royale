@@ -3090,6 +3090,63 @@ class SlopAudioEngine {
     });
     this.vibrate(28);
   }
+
+  playLeviathanStagger(x: number): void {
+    if (!this.canPlay('leviathan_stagger', 300)) return;
+    const pan = this.panFromArenaX(x);
+    this.duck(0.32, 0.35, 0.6);
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(1480, 0.06),
+      ratios: [1, 1.42, 1.98, 2.75],
+      duration: 0.38,
+      gain: 0.14,
+      pan,
+    });
+    this.playThump({
+      busKind: 'hero',
+      freqStart: jitter(175, 0.06),
+      freqEnd: 34,
+      duration: 0.46,
+      gain: 0.26,
+      pan,
+    });
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: 2200,
+      freqEnd: 380,
+      q: 1.5,
+      duration: 0.32,
+      gain: 0.18,
+      pan,
+    });
+    this.vibrate([24, 30, 42]);
+  }
+
+  playLeviathanTailWhip(x: number): void {
+    if (!this.canPlay('leviathan_tail_whip', 260)) return;
+    const pan = this.panFromArenaX(x);
+    this.playNoiseBurst({
+      noise: 'pink',
+      filterType: 'bandpass',
+      freqStart: jitter(1250, 0.08),
+      freqEnd: 210,
+      q: 1.3,
+      duration: 0.26,
+      gain: 0.18,
+      pan,
+    });
+    this.playThump({
+      freqStart: jitter(145, 0.07),
+      freqEnd: 42,
+      duration: 0.22,
+      gain: 0.19,
+      pan,
+    });
+    this.vibrate(20);
+  }
 }
 
 export const audioEngine = new SlopAudioEngine();

@@ -281,7 +281,16 @@ export class ArenaRenderer {
       ].filter((u): u is string => Boolean(u))
     );
 
-    const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls]));
+    const leviathanExtraUrls =
+      this.arenaDef.id === 'leviathan_trench'
+        ? [
+            '/assets/units/unit-leviathan-front.png?v=2',
+            '/assets/units/unit-leviathan-segment.png',
+            '/assets/units/unit-leviathan-tail.png',
+          ]
+        : [];
+
+    const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls, ...leviathanExtraUrls]));
     await Promise.all(
       allUrls.map(async (url) => {
         try {

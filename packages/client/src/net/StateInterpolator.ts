@@ -119,6 +119,38 @@ export class StateInterpolator {
             prevLv.phaseElapsed + (currLv.phaseElapsed - prevLv.phaseElapsed) * alpha,
           surgeProgress:
             prevLv.surgeProgress + (currLv.surgeProgress - prevLv.surgeProgress) * alpha,
+          ...(prevLv.breathCharge !== undefined && currLv.breathCharge !== undefined
+            ? {
+                breathCharge:
+                  prevLv.breathCharge + (currLv.breathCharge - prevLv.breathCharge) * alpha,
+              }
+            : {}),
+          ...(prevLv.breathAimAngle !== undefined && currLv.breathAimAngle !== undefined
+            ? {
+                breathAimAngle: lerpAngle(prevLv.breathAimAngle, currLv.breathAimAngle, alpha),
+              }
+            : {}),
+          ...(prevLv.sweepCurrentAngle !== undefined && currLv.sweepCurrentAngle !== undefined
+            ? {
+                sweepCurrentAngle: lerpAngle(
+                  prevLv.sweepCurrentAngle,
+                  currLv.sweepCurrentAngle,
+                  alpha
+                ),
+              }
+            : {}),
+          ...(prevLv.tailWhipTelegraph !== undefined && currLv.tailWhipTelegraph !== undefined
+            ? {
+                tailWhipTelegraph:
+                  prevLv.tailWhipTelegraph +
+                  (currLv.tailWhipTelegraph - prevLv.tailWhipTelegraph) * alpha,
+              }
+            : {}),
+          ...(prevLv.coralGlow !== undefined && currLv.coralGlow !== undefined
+            ? {
+                coralGlow: prevLv.coralGlow + (currLv.coralGlow - prevLv.coralGlow) * alpha,
+              }
+            : {}),
           spine: currLv.spine.map((pt, idx) => {
             const pPt = prevLv.spine[idx];
             if (!pPt) return pt;

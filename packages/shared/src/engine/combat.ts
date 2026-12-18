@@ -641,6 +641,11 @@ export function dealDamageToUnit(
     const reduction =
       getPveStageDef(state.pveState.stageId)?.boss?.kraken?.shellDamageReduction ?? 0.25;
     adjustedRawDamage = Math.max(1, Math.round(rawDamage * (1 - reduction)));
+  } else if (
+    targetUnit.defId === 'leviathan' &&
+    state.pveState?.leviathan?.phase === 'staggered'
+  ) {
+    adjustedRawDamage = Math.max(1, Math.round(rawDamage * 1.25));
   }
 
   const finalDamage = Math.max(1, Math.round(adjustedRawDamage));
@@ -704,6 +709,11 @@ export function dealDamageToUnit(
     const reduction =
       getPveStageDef(state.pveState.stageId)?.boss?.kraken?.shellDamageReduction ?? 0.25;
     adjustedRawDamage = Math.max(1, Math.round(rawDamage * (1 - reduction)));
+  } else if (
+    targetUnit.defId === 'leviathan' &&
+    state.pveState?.leviathan?.phase === 'staggered'
+  ) {
+    adjustedRawDamage = Math.max(1, Math.round(rawDamage * 1.25));
   }
 
   const finalDamage = Math.max(1, Math.round(adjustedRawDamage));

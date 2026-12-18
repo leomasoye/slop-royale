@@ -213,7 +213,9 @@ export interface FxEvent {
     | 'worm_segment_breach'
     | 'kraken_sever'
     | 'leviathan_dive'
-    | 'leviathan_surge';
+    | 'leviathan_surge'
+    | 'leviathan_stagger'
+    | 'leviathan_tail_whip';
   fromX?: number;
   fromY?: number;
   x: number;

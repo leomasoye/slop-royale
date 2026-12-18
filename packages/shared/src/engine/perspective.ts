@@ -261,6 +261,21 @@ export function toDisplayState(
                     ...canonical.pveState.leviathan,
                     headY: ARENA_HEIGHT - canonical.pveState.leviathan.headY,
                     headAngle: -canonical.pveState.leviathan.headAngle,
+                    ...(canonical.pveState.leviathan.tailWhipY !== undefined
+                      ? { tailWhipY: ARENA_HEIGHT - canonical.pveState.leviathan.tailWhipY }
+                      : {}),
+                    ...(canonical.pveState.leviathan.breathAimAngle !== undefined
+                      ? { breathAimAngle: -canonical.pveState.leviathan.breathAimAngle }
+                      : {}),
+                    ...(canonical.pveState.leviathan.sweepCurrentAngle !== undefined
+                      ? { sweepCurrentAngle: -canonical.pveState.leviathan.sweepCurrentAngle }
+                      : {}),
+                    ...(canonical.pveState.leviathan.sweepStartAngle !== undefined
+                      ? { sweepStartAngle: -canonical.pveState.leviathan.sweepStartAngle }
+                      : {}),
+                    ...(canonical.pveState.leviathan.sweepEndAngle !== undefined
+                      ? { sweepEndAngle: -canonical.pveState.leviathan.sweepEndAngle }
+                      : {}),
                     spine: canonical.pveState.leviathan.spine.map((pt) => ({
                       ...pt,
                       y: ARENA_HEIGHT - pt.y,

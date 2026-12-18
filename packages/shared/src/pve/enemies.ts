@@ -1521,7 +1521,7 @@ export const PVE_ENEMY_REGISTRY: Record<string, CharacterDef> = {
       splashRadius: 46,
     },
     visuals: {
-      spriteFrontUrl: '/assets/units/unit-leviathan-front.png',
+      spriteFrontUrl: '/assets/units/unit-leviathan-front.png?v=2',
       scale: 2.35,
       placeholder: {
         color: '#22d3ee',
