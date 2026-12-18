@@ -1120,6 +1120,11 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 14, motif, accent, secondary, [65, 165], 5.5, 0.36);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
         this.triggerZoomPunch(0.016);
+      } else if (ev.sourceDefId === 'batys') {
+        this.spawnShockwave(ev.x, ev.y, 38, 0x38bdf8, 0.32);
+        this.spawnShockwave(ev.x, ev.y, 26, 0xe2e8f0, 0.24);
+        this.spawnShapedParticles(ev.x, ev.y, 10, 'slash_shard', 0x38bdf8, 0x94a3b8, [55, 140], 4.8, 0.3);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 32) * 1.5, accent, 0.36);
         this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [55, 140], 5.0, 0.34);
@@ -1130,14 +1135,17 @@ export class VfxLayer {
     if (ev.type === 'ground_slam') {
       const slamR = ev.radius ?? 82;
       const tauntR = ev.tauntRadius ?? 195;
-      this.spawnShockwave(ev.x, ev.y, slamR, 0xf59e0b, 0.38);
-      this.spawnShockwave(ev.x, ev.y, slamR * 0.7, 0xfef08a, 0.28);
-      this.spawnShockwave(ev.x, ev.y, tauntR, 0xf97316, 0.52);
+      const mainColor = skinVfx?.accentColor ?? 0xf59e0b;
+      const innerColor = skinVfx?.secondaryColor ?? 0xfef08a;
+      const outerColor = skinVfx?.accentColor ?? 0xf97316;
+      this.spawnShockwave(ev.x, ev.y, slamR, mainColor, 0.38);
+      this.spawnShockwave(ev.x, ev.y, slamR * 0.7, innerColor, 0.28);
+      this.spawnShockwave(ev.x, ev.y, tauntR, outerColor, 0.52);
       this.spawnDebris(ev.x, ev.y, 12, ev.team, 0.85, 0.85);
-      this.spawnShapedParticles(ev.x, ev.y, 14, 'stone_chunk', 0xf59e0b, 0xfef08a, [80, 195], 6.0, 0.38);
-      this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0x94a3b8, 0xfef08a, [60, 145], 5.2, 0.32);
+      this.spawnShapedParticles(ev.x, ev.y, 14, 'stone_chunk', mainColor, innerColor, [80, 195], 6.0, 0.38);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0x94a3b8, innerColor, [60, 145], 5.2, 0.32);
       this.spawnDecal(ev.x, ev.y + 4, 'crater', 56, ev.team);
-      this.spawnComicImpactLines(ev.x, ev.y, 64, 0xf59e0b);
+      this.spawnComicImpactLines(ev.x, ev.y, 64, mainColor);
       this.shakeIntensity = Math.max(this.shakeIntensity, 9.5);
       this.addDirectionalKick(0, 1, 7.5);
       this.triggerZoomPunch(0.026);
@@ -1296,6 +1304,22 @@ export class VfxLayer {
       this.spawnComicImpactLines(ev.x, ev.y, 46, 0x38bdf8);
       this.triggerZoomPunch(0.016);
       this.triggerHitstop(0.035);
+      return;
+    }
+
+    if (ev.type === 'batys_clone') {
+      const ox = ev.fromX ?? ev.x;
+      const oy = ev.fromY ?? ev.y;
+      const r = ev.radius ?? 34;
+      this.spawnShockwave(ox, oy, r, 0x38bdf8, 0.32);
+      this.spawnShockwave(ox, oy, r * 0.68, 0xe2e8f0, 0.24);
+      this.spawnShockwave(ev.x, ev.y, r, 0x38bdf8, 0.34);
+      this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xe2e8f0, 0.24);
+      this.spawnShapedParticles(ox, oy, 8, 'shadow_wisp', 0x94a3b8, 0x38bdf8, [45, 115], 4.8, 0.32);
+      this.spawnShapedParticles(ev.x, ev.y, 10, 'slash_shard', 0x38bdf8, 0xe2e8f0, [55, 145], 5.0, 0.34);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'shadow_wisp', 0x94a3b8, 0xe2e8f0, [45, 115], 4.8, 0.32);
+      this.triggerZoomPunch(0.012);
+      this.triggerHitstop(0.025);
       return;
     }
 
@@ -1956,6 +1980,29 @@ export class VfxLayer {
           .fill({ color: 0xf59e0b })
           .stroke({ color: INK, width: 2.5 });
         this.projectilesGfx.circle(proj.x, proj.y, 9.5 * pulse).fill({ color: 0xfef9c3 });
+      } else if (proj.style === 'batys_kunai') {
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 15, proj.y - dy * 15)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x38bdf8, width: 2.2, alpha: 0.55 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 6.5,
+            proj.y + dy * 6.5,
+            proj.x - dx * 1.5 + nx * 3.2,
+            proj.y - dy * 1.5 + ny * 3.2,
+            proj.x - dx * 4.5,
+            proj.y - dy * 4.5,
+            proj.x - dx * 1.5 - nx * 3.2,
+            proj.y - dy * 1.5 - ny * 3.2,
+          ])
+          .fill({ color: 0xe2e8f0 })
+          .stroke({ color: INK, width: 1.4 });
+        this.projectilesGfx
+          .circle(proj.x - dx * 6.2, proj.y - dy * 6.2, 2.0)
+          .stroke({ color: 0x93c5fd, width: 1.4 });
       } else if (proj.style === 'saasha_arrow' || proj.style === 'saasha_poison_arrow') {
         const isPoisonArrow = proj.style === 'saasha_poison_arrow';
         const nx = -dy;

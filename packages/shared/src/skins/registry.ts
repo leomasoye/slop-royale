@@ -112,6 +112,30 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
       vfxSummary: 'Lames & Ruée bleu lumineux',
     },
   },
+  al_homeland_bastion: {
+    id: 'al_homeland_bastion',
+    characterId: 'al',
+    name: 'Al — Bastion de la Patrie',
+    shortLabel: 'Bastion',
+    description:
+      'Apparence Épique : Al revêt une armure médiévale en acier argenté et bleu royal, brandissant un rempart massif de défenseur de la patrie à la prestance héroïque. Ses frappes sismiques et sa provocation irradient un éclat bleu argenté.',
+    rarity: 'epic',
+    portraitAsset: '/assets/cards/card-al-homeland-bastion.png',
+    spriteAsset: '/assets/units/unit-al-homeland-bastion-front.png',
+    spriteFrontUrl: '/assets/units/unit-al-homeland-bastion-front.png',
+    spriteBackUrl: '/assets/units/unit-al-homeland-bastion-back.png',
+    acquisition: 'shop',
+    price: {
+      currency: 'transcendent_crystals',
+      amount: SKIN_RARITY_CRYSTAL_PRICE.epic,
+    },
+    accentColor: '#38BDF8',
+    vfx: {
+      accentColor: 0x38bdf8,
+      secondaryColor: 0xe2e8f0,
+      vfxSummary: 'Frappe Sismique & Provocation bleu argenté',
+    },
+  },
 };
 
 export function getSkinDef(skinId: string | null | undefined): SkinDef | undefined {

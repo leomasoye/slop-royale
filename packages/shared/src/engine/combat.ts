@@ -1831,10 +1831,14 @@ export function stepUnitInRangeAttack(
                                                     ? 'dusk_orb'
                                                     : baseProjId === 'eclipse_bolt'
                                                       ? 'eclipse_bolt'
-                                                      : 'tagi_orb';
+                                                      : baseProjId === 'batys_kunai'
+                                                        ? 'batys_kunai'
+                                                        : 'tagi_orb';
           const speed =
-            baseProjId === 'saasha_arrow'
-              ? 430
+            baseProjId === 'batys_kunai'
+              ? 490
+              : baseProjId === 'saasha_arrow'
+                ? 430
               : baseProjId === 'dwarf_bolt'
                 ? 400
                 : baseProjId === 'antonn_spear' || baseProjId === 'venom_stinger'

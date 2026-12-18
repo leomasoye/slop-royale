@@ -888,6 +888,11 @@ export function DeckWorkshop({
                     Régén. {inspectedScaled.passiveSelfHealPerSec}/s
                   </span>
                 )}
+                {inspectedDef.behaviors?.allyAuraAttackSpeed && (
+                  <span className="px-1.5 py-0.5 rounded border bg-[#0C4A6E]/85 border-[#38BDF8]/70 font-royal font-bold text-[9px] uppercase leading-none text-[#BAE6FD]">
+                    ×{inspectedDef.behaviors.allyAuraAttackSpeed.multiplierPerAlly} Vit. / Allié
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -982,6 +987,18 @@ export function DeckWorkshop({
               </div>
             </div>
           </div>
+
+          {inspectedDef.behaviors?.allyAuraAttackSpeed && (
+            <div className="rounded-lg bg-[#0A1628]/95 border border-[#38BDF8]/40 px-2.5 py-1.5">
+              <p className="text-[11px] leading-snug text-[#BAE6FD]">
+                <span className="font-royal font-black text-[10px] uppercase tracking-wider text-[#38BDF8] mr-1.5">
+                  Passif ·
+                </span>
+                Vitesse d&apos;attaque ×
+                {inspectedDef.behaviors.allyAuraAttackSpeed.multiplierPerAlly} par allié à portée d&apos;attaque.
+              </p>
+            </div>
+          )}
 
           {inspectedDef.ultimate && (
             <div className="rounded-lg bg-[#0A1628]/95 border border-[#0AC8B9]/45 px-2.5 py-1.5 space-y-0.5">

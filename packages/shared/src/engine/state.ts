@@ -583,10 +583,11 @@ export function createInitialGameState(
       bossUnit.y = 168;
       initialState.pveState.arebola = {
         pods: [],
-        podCooldown: 3.2,
-        rootCooldown: aCfg.rootIntervalSec * 0.55,
-        sporeCooldown: aCfg.sporeIntervalSec * 0.7,
-        thornCooldown: aCfg.thornIntervalSec * 0.5,
+        podCooldown: 1.4,
+        rootCooldown: aCfg.rootIntervalSec * 0.35,
+        sporeCooldown: aCfg.sporeIntervalSec * 0.45,
+        thornCooldown: aCfg.thornIntervalSec * 0.35,
+        escortCooldown: (aCfg.escortIntervalSec ?? 14) * 0.55,
         enraged: false,
         sapHealingActive: false,
       };

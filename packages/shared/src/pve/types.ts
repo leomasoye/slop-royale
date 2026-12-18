@@ -226,6 +226,7 @@ export interface ArebolaBossConfig {
   sporeIntervalSec: number;
   thornIntervalSec: number;
   thornDamage: number;
+  escortIntervalSec?: number;
 }
 
 export interface ArebolaPodRef {
@@ -240,6 +241,7 @@ export interface ArebolaBossState {
   rootCooldown: number;
   sporeCooldown: number;
   thornCooldown: number;
+  escortCooldown?: number;
   enraged: boolean;
   sapHealingActive: boolean;
 }

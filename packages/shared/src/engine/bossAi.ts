@@ -1209,29 +1209,53 @@ function stepArebolaBossAi(
     }
   }
 
-  // Nuage de spores en P2/P3
-  if (pve.bossPhase >= 2) {
-    ar.sporeCooldown -= dt;
-    if (ar.sporeCooldown <= 0) {
-      ar.sporeCooldown = cfg.sporeIntervalSec;
-      const sx = Math.round(95 + nextHazardRandom(state) * (ARENA_WIDTH - 190));
-      const sy = Math.round(250 + nextHazardRandom(state) * 290);
-      state.hazards.push({
-        id: `haz_${state.nextEntityId++}`,
-        ruleId: 'toxic_spore_cloud_d14',
-        kind: 'toxic_spore_cloud',
-        shape: 'circle',
-        phase: 'telegraph',
-        x: sx,
-        y: sy,
-        radius: 66,
-        width: 132,
-        height: 132,
-        remaining: 1.7,
-        duration: 1.7,
-        tickTimer: 0,
-        impactApplied: false,
-      });
+  // Nuage de spores dès la Phase 1 pour empêcher le stacking en retrait
+  ar.sporeCooldown -= dt;
+  if (ar.sporeCooldown <= 0) {
+    ar.sporeCooldown = pve.bossPhase >= 2 ? cfg.sporeIntervalSec * 0.78 : cfg.sporeIntervalSec;
+    const liveAllies = state.units.filter((u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u));
+    const backline = liveAllies.filter((u) => getCharacterDef(u.defId).stats.range >= 95);
+    const pool = backline.length > 0 ? backline : liveAllies;
+    let sx = Math.round(95 + nextHazardRandom(state) * (ARENA_WIDTH - 190));
+    let sy = Math.round(250 + nextHazardRandom(state) * 290);
+    if (pool.length > 0) {
+      const picked = pool[Math.floor(nextHazardRandom(state) * pool.length) % pool.length]!;
+      sx = clampVal(picked.x + (nextHazardRandom(state) - 0.5) * 40, 68, ARENA_WIDTH - 68);
+      sy = clampVal(picked.y + (nextHazardRandom(state) - 0.5) * 36, 150, 660);
+    }
+    state.hazards.push({
+      id: `haz_${state.nextEntityId++}`,
+      ruleId: 'toxic_spore_cloud_d18',
+      kind: 'toxic_spore_cloud',
+      shape: 'circle',
+      phase: 'telegraph',
+      x: sx,
+      y: sy,
+      radius: 68,
+      width: 136,
+      height: 136,
+      remaining: 1.65,
+      duration: 1.65,
+      tickTimer: 0,
+      impactApplied: false,
+    });
+  }
+
+  // Renforts périodiques de la jungle pour contrer l'accumulation initiale
+  const escortInterval = cfg.escortIntervalSec ?? 20;
+  ar.escortCooldown = (ar.escortCooldown ?? escortInterval) - dt;
+  if (ar.escortCooldown <= 0) {
+    ar.escortCooldown = ar.enraged ? escortInterval * 0.82 : escortInterval;
+    const aliveEnemies = state.units.filter((u) => u.team === 1 && u.hp > 0).length;
+    if (aliveEnemies < 6) {
+      const leftSide = nextHazardRandom(state) < 0.5;
+      const sx1 = leftSide ? 112 : 428;
+      if (nextHazardRandom(state) < 0.55) {
+        spawnPveUnit(state, 'acid_mantis', sx1, 165, 0.86, false);
+      } else {
+        spawnPveUnit(state, 'venom_hornet', sx1, 155, 0.86, false);
+        spawnPveUnit(state, 'venom_hornet', leftSide ? 428 : 112, 155, 0.86, false);
+      }
     }
   }
 
@@ -1242,7 +1266,7 @@ function stepArebolaBossAi(
     const allies = state.units
       .filter((u) => u.team === 0 && u.hp > 0 && !isUnitFadingOut(u))
       .sort((a, b) => Math.hypot(a.x - boss.x, a.y - boss.y) - Math.hypot(b.x - boss.x, b.y - boss.y));
-    const shots = pve.bossPhase >= 2 ? 2 : 1;
+    const shots = pve.bossPhase >= 2 ? 3 : 2;
     for (let i = 0; i < shots && i < allies.length; i++) {
       const target = allies[i]!;
       state.projectiles.push({
@@ -1256,11 +1280,11 @@ function stepArebolaBossAi(
         targetX: target.x,
         targetY: target.y,
         targetId: target.id,
-        speed: 310,
+        speed: 315,
         damage: cfg.thornDamage,
-        splashRadius: 24,
+        splashRadius: 32,
         targetFilter: 'all',
-        poisonDps: 28,
+        poisonDps: 32,
         poisonDuration: 2.5,
       });
     }

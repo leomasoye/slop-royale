@@ -1663,6 +1663,21 @@ function tryGodUltimatePhase(state: GameState): boolean {
       if (hasWorthwhileAlly && invokeBotUltimate(state, defId)) {
         return true;
       }
+    } else if (defId === 'batys') {
+      const hasNearbyEnemy = state.units.some(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 240
+      );
+      if (
+        u.hp > u.maxHp * 0.45 &&
+        ((u.nearbyAlliesCount ?? 0) >= 1 || hasNearbyEnemy || u.y >= 260) &&
+        invokeBotUltimate(state, defId)
+      ) {
+        return true;
+      }
     } else if (defId === 'elza') {
       const visibleEnemies = state.units.filter(
         (e) => e.team === 0 && e.hp > 0 && !isUnitStealthed(e)
@@ -1833,6 +1848,21 @@ function tryUltimatePhase(
           Math.hypot(a.x - u.x, a.y - u.y) <= radius
       );
       if (hasAlly && invokeBotUltimate(state, defId)) {
+        return true;
+      }
+    } else if (defId === 'batys') {
+      const hasNearbyEnemy = state.units.some(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= 260
+      );
+      if (
+        u.hp > u.maxHp * 0.35 &&
+        (hasNearbyEnemy || u.y >= 240) &&
+        invokeBotUltimate(state, defId)
+      ) {
         return true;
       }
     } else if (defId === 'elza') {

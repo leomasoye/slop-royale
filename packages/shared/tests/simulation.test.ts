@@ -8,6 +8,7 @@ import {
   canActivateUltimate,
   createInitialGameState,
   getCharacterDef,
+  getUltimateTargetUnit,
   playCard,
   stepSimulation,
 } from '../src/index.js';
@@ -541,5 +542,128 @@ describe('simulation engine', () => {
     leoy.hp = 0;
     stepMany(state, 40, 0.05); // 2.0s -> cleanup + self-heal cast
     expect(eeve.shieldHp).toBeGreaterThan(0);
+  });
+
+  it('Batys scales attack speed by 1.25x per nearby ally within attack range and ignores distant allies', () => {
+    const batysDef = getCharacterDef('batys');
+    expect(batysDef.cost).toBe(2);
+    expect(batysDef.stats.hp).toBe(165);
+    expect(batysDef.stats.range).toBe(82);
+    expect(batysDef.behaviors?.allyAuraAttackSpeed?.multiplierPerAlly).toBe(1.25);
+    expect(batysDef.ultimate?.kind).toBe('batys_clone');
+
+    // Solo Batys vs stationary enemy Aleix
+    const soloState = createInitialGameState(
+      [
+        ['batys', 'leoy', 'tagi', 'aleix'],
+        ['aleix', 'tagi', 'leoy', 'viktor'],
+      ],
+      { shuffle: false }
+    );
+    soloState.players[0].cash = 10;
+    soloState.players[1].cash = 10;
+    expect(playCard(soloState, 0, 'batys', 270, 560)).toBe(true);
+    expect(playCard(soloState, 1, 'aleix', 270, 300)).toBe(true);
+    stepMany(soloState, 20, 0.05);
+
+    const soloBatys = soloState.units.find((u) => u.team === 0 && u.defId === 'batys')!;
+    const soloTarget = soloState.units.find((u) => u.team === 1 && u.defId === 'aleix')!;
+    soloBatys.x = 270;
+    soloBatys.y = 560;
+    soloTarget.x = 270;
+    soloTarget.y = 490; // effectiveDist = 70 - 23 - 11 = 36 <= 82
+    soloTarget.attackCooldown = 99;
+    stepMany(soloState, 40, 0.05); // 2.0s
+    expect(soloBatys.nearbyAlliesCount).toBe(0);
+    const soloDamage = soloState.players[0].stats.byUnit.batys?.damageDealt ?? 0;
+
+    // Batys with 2 allies inside his attack range (82 + hitRadius) and 1 distant ally outside
+    const squadState = createInitialGameState(
+      [
+        ['batys', 'leoy', 'tagi', 'viktor'],
+        ['aleix', 'tagi', 'leoy', 'viktor'],
+      ],
+      { shuffle: false }
+    );
+    squadState.players[0].cash = 15;
+    squadState.players[1].cash = 10;
+    expect(playCard(squadState, 0, 'batys', 270, 560)).toBe(true);
+    expect(playCard(squadState, 0, 'leoy', 240, 560)).toBe(true);
+    expect(playCard(squadState, 0, 'tagi', 300, 560)).toBe(true);
+    expect(playCard(squadState, 0, 'viktor', 120, 700)).toBe(true);
+    expect(playCard(squadState, 1, 'aleix', 270, 300)).toBe(true);
+    stepMany(squadState, 20, 0.05);
+
+    const squadBatys = squadState.units.find((u) => u.team === 0 && u.defId === 'batys')!;
+    const allyLeoy = squadState.units.find((u) => u.team === 0 && u.defId === 'leoy')!;
+    const allyTagi = squadState.units.find((u) => u.team === 0 && u.defId === 'tagi')!;
+    const distantViktor = squadState.units.find((u) => u.team === 0 && u.defId === 'viktor')!;
+    const squadTarget = squadState.units.find((u) => u.team === 1 && u.defId === 'aleix')!;
+
+    squadBatys.x = 270;
+    squadBatys.y = 560;
+    allyLeoy.x = 240;
+    allyLeoy.y = 560;
+    allyLeoy.attackCooldown = 99;
+    allyTagi.x = 300;
+    allyTagi.y = 560;
+    allyTagi.attackCooldown = 99;
+    distantViktor.x = 80;
+    distantViktor.y = 700; // > 82 + 12
+    distantViktor.attackCooldown = 99;
+    squadTarget.x = 270;
+    squadTarget.y = 490;
+    squadTarget.attackCooldown = 99;
+
+    stepMany(squadState, 40, 0.05); // 2.0s
+    expect(squadBatys.nearbyAlliesCount).toBe(2);
+    const squadBatysDamage = squadState.players[0].stats.byUnit.batys?.damageDealt ?? 0;
+    expect(squadBatysDamage).toBeGreaterThan(soloDamage);
+  });
+
+  it('Batys ultimate clones the healthiest Batys identically and both clones buff each other', () => {
+    const state = createInitialGameState(
+      [
+        ['batys', 'leoy', 'tagi', 'aleix'],
+        ['aleix', 'tagi', 'leoy', 'viktor'],
+      ],
+      { shuffle: false }
+    );
+    state.players[0].cash = 10;
+    expect(playCard(state, 0, 'batys', 270, 580)).toBe(true);
+    stepMany(state, 20, 0.05);
+
+    const batys = state.units.find((u) => u.team === 0 && u.defId === 'batys')!;
+    batys.hp = 110;
+    batys.shieldHp = 40;
+    batys.maxShieldHp = 40;
+    batys.shieldTimer = 4;
+    batys.damageBuffMultiplier = 1.25;
+    batys.damageBuffTimer = 3;
+
+    state.players[0].ultimateCharges.batys = 100;
+    expect(activateUltimate(state, 0, 'batys')).toBe(true);
+
+    const clones = state.units.filter((u) => u.team === 0 && u.defId === 'batys');
+    expect(clones).toHaveLength(2);
+    const [orig, clone] = clones as [typeof batys, typeof batys];
+    expect(clone.id).not.toBe(orig.id);
+    expect(clone.hp).toBe(110);
+    expect(clone.maxHp).toBe(orig.maxHp);
+    expect(clone.level).toBe(orig.level);
+    expect(clone.shieldHp).toBe(40);
+    expect(clone.damageBuffMultiplier).toBe(1.25);
+
+    // Next simulation step: both Batys count each other as nearby allies
+    stepSimulation(state, 0.05);
+    expect(orig.nearbyAlliesCount).toBeGreaterThanOrEqual(1);
+    expect(clone.nearbyAlliesCount).toBeGreaterThanOrEqual(1);
+
+    // Multi-Batys target selection prefers the healthiest Batys
+    orig.hp = 40;
+    orig.shieldHp = 0;
+    clone.hp = 150;
+    clone.shieldHp = 0;
+    expect(getUltimateTargetUnit(state, 0, 'batys')?.id).toBe(clone.id);
   });
 });

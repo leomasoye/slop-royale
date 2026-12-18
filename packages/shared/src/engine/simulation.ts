@@ -220,6 +220,32 @@ export function stepSimulation(state: GameState, dt: number): void {
     const bossAtkSpeedMult = activeBossPhaseCfg?.attackSpeedMultiplier ?? 1;
     const buffAtkSpeedMult =
       unit.attackSpeedBuffTimer > 0 ? unit.attackSpeedBuffMultiplier : 1;
+    const auraCfg = def.behaviors?.allyAuraAttackSpeed;
+    let allyAuraAtkSpeedMult = 1;
+    if (auraCfg) {
+      const auraRadius = auraCfg.radius ?? def.stats.range;
+      let nearbyAllies = 0;
+      for (const other of state.units) {
+        if (
+          other.team !== unit.team ||
+          other.id === unit.id ||
+          other.hp <= 0 ||
+          isUnitFadingOut(other) ||
+          isUnitSubmerged(other)
+        ) {
+          continue;
+        }
+        const otherDef = getCharacterDef(other.defId);
+        const dist = Math.hypot(other.x - unit.x, other.y - unit.y);
+        if (dist <= auraRadius + otherDef.stats.hitRadius) {
+          nearbyAllies += 1;
+        }
+      }
+      unit.nearbyAlliesCount = nearbyAllies;
+      if (nearbyAllies > 0) {
+        allyAuraAtkSpeedMult = Math.pow(auraCfg.multiplierPerAlly, nearbyAllies);
+      }
+    }
     const atkSpeedMult =
       (leoyUlt
         ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
@@ -227,11 +253,11 @@ export function stepSimulation(state: GameState, dt: number): void {
           ? (def.ultimate?.attackSpeedMultiplier ?? 1.85)
           : 1) *
       bossAtkSpeedMult *
-      buffAtkSpeedMult;
+      buffAtkSpeedMult *
+      allyAuraAtkSpeedMult;
     const effAttackInterval = def.stats.attackInterval / (atkSpeedMult * slowMult);
     const effAttackWindup =
-      def.stats.attackWindup /
-      ((((leoyUlt || drogonUlt ? atkSpeedMult : bossAtkSpeedMult * buffAtkSpeedMult)) || 1) * slowMult);
+      def.stats.attackWindup / ((atkSpeedMult || 1) * slowMult);
     const effMoveSpeed =
       def.stats.moveSpeed *
       (leoyUlt ? (def.ultimate?.moveSpeedMultiplier ?? 1.75) : 1) *

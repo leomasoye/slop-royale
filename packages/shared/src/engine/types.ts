@@ -111,6 +111,7 @@ export interface UnitState {
   passiveRegenTickTimer?: number;
   stealthTimer?: number;
   stealthAmbushReady?: boolean;
+  nearbyAlliesCount?: number;
 }
 
 export interface ProjectileState {
@@ -149,7 +150,8 @@ export interface ProjectileState {
     | 'acid_spit'
     | 'thorn_volley'
     | 'dusk_orb'
-    | 'eclipse_bolt';
+    | 'eclipse_bolt'
+    | 'batys_kunai';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;
@@ -202,6 +204,7 @@ export interface FxEvent {
     | 'portal_teleport'
     | 'pauwl_dash'
     | 'eeve_blessing'
+    | 'batys_clone'
     | 'boss_roar'
     | 'wave_banner'
     | 'defensive_beam'

@@ -363,4 +363,30 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
       backUrl: '/assets/units/unit-pauwl-abyssal-pirate-back.png',
     });
   });
+
+  it('registers Al Homeland Bastion epic skin with portrait, sprites, avatar resolution and silver-blue VFX', () => {
+    const skin = SKIN_REGISTRY.al_homeland_bastion;
+    expect(skin).toBeDefined();
+    expect(skin?.characterId).toBe('al');
+    expect(skin?.rarity).toBe('epic');
+    expect(skin?.acquisition).toBe('shop');
+    expect(skin?.price?.currency).toBe('transcendent_crystals');
+    expect(skin?.price?.amount).toBe(SKIN_RARITY_CRYSTAL_PRICE.epic);
+    expect(skin?.vfx?.accentColor).toBe(0x38bdf8);
+
+    expect(getSkinsForCharacter('al').map((s) => s.id)).toContain('al_homeland_bastion');
+    expect(resolveCardPortraitArt('al', { al: 'al_homeland_bastion' })).toBe(
+      '/assets/cards/card-al-homeland-bastion.png'
+    );
+    expect(resolveUnitSpriteUrls('al', 'al_homeland_bastion')).toEqual({
+      frontUrl: '/assets/units/unit-al-homeland-bastion-front.png',
+      backUrl: '/assets/units/unit-al-homeland-bastion-back.png',
+    });
+    expect(isValidAvatarId('al_homeland_bastion')).toBe(true);
+    expect(resolveAvatarVisual('al_homeland_bastion')).toEqual({
+      cardArt: '/assets/cards/card-al-homeland-bastion.png',
+      name: 'Al — Bastion de la Patrie',
+      badge: 'AL',
+    });
+  });
 });

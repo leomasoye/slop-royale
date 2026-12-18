@@ -303,6 +303,59 @@ function buildViktorRig(
   weaponPivot.addChild(daggers);
 }
 
+function buildBatysRig(
+  body: PIXI.Container,
+  weaponPivot: PIXI.Container,
+  r: number,
+  teamColor: number
+): void {
+  const ninja = new PIXI.Graphics();
+  ninja
+    .roundRect(-r * 0.68, -r * 0.9, r * 1.36, r * 1.05, 5)
+    .fill({ color: 0x475569 })
+    .stroke({ color: INK, width: 2.2 });
+  ninja
+    .poly([-r * 0.6, -r * 0.86, r * 0.6, -r * 0.86, 0, -r * 0.25])
+    .fill({ color: teamColor });
+  ninja
+    .circle(0, -r * 1.24, r * 0.44)
+    .fill({ color: 0xf5d0b5 })
+    .stroke({ color: INK, width: 2 });
+  ninja
+    .poly([
+      -r * 0.5,
+      -r * 1.2,
+      -r * 0.44,
+      -r * 1.72,
+      0,
+      -r * 1.82,
+      r * 0.44,
+      -r * 1.72,
+      r * 0.5,
+      -r * 1.2,
+      r * 0.28,
+      -r * 1.42,
+      -r * 0.28,
+      -r * 1.42,
+    ])
+    .fill({ color: 0xc29b6e })
+    .stroke({ color: INK, width: 1.8 });
+  ninja.circle(-3, -r * 1.24, 1.8).fill({ color: 0x38bdf8 });
+  ninja.circle(3, -r * 1.24, 1.8).fill({ color: 0x38bdf8 });
+  body.addChild(ninja);
+
+  const kunai = new PIXI.Graphics();
+  kunai
+    .poly([r * 0.5, -r * 0.4, r * 1.25, -r * 0.28, r * 0.5, -r * 0.16])
+    .fill({ color: 0xe2e8f0 })
+    .stroke({ color: INK, width: 1.6 });
+  kunai
+    .poly([r * 0.5, r * 0.16, r * 1.25, r * 0.28, r * 0.5, r * 0.4])
+    .fill({ color: 0xe2e8f0 })
+    .stroke({ color: INK, width: 1.6 });
+  weaponPivot.addChild(kunai);
+}
+
 function buildDrogonRig(
   body: PIXI.Container,
   weaponPivot: PIXI.Container,
@@ -616,6 +669,8 @@ function buildProceduralRig(
     magicOrb = buildLantoinRig(body, weaponPivot, radius, teamRingColor);
   } else if (defId === 'eeve') {
     magicOrb = buildEeveRig(body, weaponPivot, radius, teamRingColor);
+  } else if (defId === 'batys') {
+    buildBatysRig(body, weaponPivot, radius, teamRingColor);
   } else {
     buildViktorRig(body, weaponPivot, radius, teamRingColor);
   }
@@ -1763,6 +1818,44 @@ export class UnitSpriteFactory {
         .stroke({ color: 0xfacc15, width: 2.4, alpha: 0.9 })
         .circle(0, centerY, pulseR * 0.76)
         .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.78 });
+    } else if (unit.defId === 'batys' && unit.ultTimer > 0) {
+      const centerY = -r * 0.82;
+      const pulseR = r * (1.35 + 0.14 * Math.sin(elapsed * 14));
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, centerY, pulseR)
+        .fill({ color: 0x38bdf8, alpha: 0.16 })
+        .stroke({ color: 0xe2e8f0, width: 2.2, alpha: 0.92 })
+        .circle(0, centerY, pulseR * 0.74)
+        .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.85 });
+    }
+
+    if (
+      unit.defId === 'batys' &&
+      (unit.nearbyAlliesCount ?? 0) > 0 &&
+      handle.container.alpha > 0
+    ) {
+      const allies = unit.nearbyAlliesCount ?? 0;
+      const pulse = 0.94 + 0.06 * Math.sin(elapsed * (6 + Math.min(8, allies * 2)));
+      const auraR = r * (1.32 + Math.min(0.28, allies * 0.05)) * pulse;
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, 4, auraR, auraR * 0.56)
+        .stroke({
+          color: 0x38bdf8,
+          width: Math.min(3.0, 1.6 + allies * 0.25),
+          alpha: Math.min(0.92, 0.52 + allies * 0.08),
+        });
+      const pipCount = Math.min(6, allies);
+      for (let i = 0; i < pipCount; i++) {
+        const a = elapsed * (2.6 + allies * 0.4) + (Math.PI * 2 * i) / pipCount;
+        const px = Math.cos(a) * auraR;
+        const py = 4 + Math.sin(a) * auraR * 0.56;
+        handle.ultOverlay
+          .poly([px, py - 3, px + 2.5, py, px, py + 3, px - 2.5, py])
+          .fill({ color: 0xe0f2fe, alpha: 0.92 })
+          .stroke({ color: 0x0284c7, width: 0.8 });
+      }
     }
 
     // Marque de provocation (ciblant AL de force)

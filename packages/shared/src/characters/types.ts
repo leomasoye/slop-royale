@@ -15,7 +15,8 @@ export type ImpactMaterial =
   | 'sanctuary_chime'
   | 'frost_crystal'
   | 'feral_claw'
-  | 'seraph_chime';
+  | 'seraph_chime'
+  | 'kunai_slice';
 
 export type UltimateAudioKind =
   | 'solar_orb'
@@ -30,7 +31,8 @@ export type UltimateAudioKind =
   | 'blizzard_storm'
   | 'feral_roar'
   | 'axe_dash'
-  | 'seraph_blessing';
+  | 'seraph_blessing'
+  | 'clone_split';
 
 export type ParticleMotif =
   | 'spark_diamond'
@@ -68,7 +70,8 @@ export type UltimateKind =
   | 'elza_blizzard'
   | 'yso_pounce_toss'
   | 'pauwl_axe_dash'
-  | 'eeve_guardian_blessing';
+  | 'eeve_guardian_blessing'
+  | 'batys_clone';
 
 export interface CharacterUltimateDef {
   kind: UltimateKind;
@@ -173,6 +176,10 @@ export interface CharacterBehaviors {
   lifestealRatio?: number;
   initialStealthSec?: number;
   stealthAmbushMultiplier?: number;
+  allyAuraAttackSpeed?: {
+    multiplierPerAlly: number;
+    radius?: number;
+  };
 }
 
 export interface CharacterPlaceholderVisual {

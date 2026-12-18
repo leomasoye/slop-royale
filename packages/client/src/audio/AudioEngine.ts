@@ -982,7 +982,25 @@ class SlopAudioEngine {
     if (!this.canPlay(`proj_${style}`, 55)) return;
     const pan = this.panFromArenaX(x);
 
-    if (style === 'saasha_arrow' || style === 'saasha_poison_arrow') {
+    if (style === 'batys_kunai') {
+      this.playNoiseBurst({
+        noise: 'white',
+        filterType: 'bandpass',
+        freqStart: jitter(2800, 0.08),
+        freqEnd: 1150,
+        q: 2.6,
+        duration: 0.055,
+        gain: 0.075,
+        pan,
+      });
+      this.playMetallicPartials({
+        fundamental: jitter(2400, 0.08),
+        ratios: [1, 1.62],
+        duration: 0.04,
+        gain: 0.032,
+        pan,
+      });
+    } else if (style === 'saasha_arrow' || style === 'saasha_poison_arrow') {
       this.playNoiseBurst({
         noise: 'white',
         filterType: 'bandpass',
@@ -1382,6 +1400,33 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'kunai_slice': {
+        this.playMetallicPartials({
+          fundamental: jitter(2600, 0.08),
+          ratios: [1, 1.58, 2.34],
+          duration: 0.045,
+          gain: 0.055 * boost,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(3000, 0.08),
+          freqEnd: 1200,
+          q: 2.4,
+          duration: 0.045,
+          gain: 0.08 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(260, 0.08),
+          freqEnd: 110,
+          duration: 0.035,
+          gain: 0.055 * boost,
+          pan,
+        });
+        break;
+      }
     }
 
     if (opts.shielded) {
@@ -1706,6 +1751,36 @@ class SlopAudioEngine {
           freqStart: 190,
           freqEnd: 72,
           duration: 0.18,
+          gain: 0.12,
+          pan,
+        });
+        break;
+      }
+      case 'clone_split': {
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: 1600,
+          freqEnd: 420,
+          q: 1.4,
+          duration: 0.22,
+          gain: 0.15,
+          pan,
+        });
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 1120,
+          ratios: [1, 1.48, 2.02],
+          duration: 0.32,
+          gain: 0.09,
+          pan,
+        });
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 210,
+          freqEnd: 78,
+          duration: 0.15,
           gain: 0.12,
           pan,
         });

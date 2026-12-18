@@ -138,6 +138,17 @@ export function getUltimateTargetUnit(
     }
     return null;
   }
+  if (def.ultimate?.kind === 'batys_clone') {
+    return [...matching].sort((a, b) => {
+      const aEhp = a.hp + a.shieldHp;
+      const bEhp = b.hp + b.shieldHp;
+      if (bEhp !== aEhp) return bEhp - aEhp;
+      const aAllies = a.nearbyAlliesCount ?? 0;
+      const bAllies = b.nearbyAlliesCount ?? 0;
+      if (bAllies !== aAllies) return bAllies - aAllies;
+      return team === 0 ? a.y - b.y : b.y - a.y;
+    })[0]!;
+  }
   return available ?? matching[0]!;
 }
 
@@ -276,6 +287,7 @@ export function activateUltimate(
       y: u.y,
       team,
       sourceDefId: 'al',
+      sourceSkinId: u.skinId,
       radius: slamRadius,
       tauntRadius,
       isUltimate: true,
@@ -484,6 +496,130 @@ export function activateUltimate(
       sourceDefId: 'eeve',
       sourceSkinId: u.skinId,
       radius: 44,
+      isUltimate: true,
+    });
+  } else if (ult.kind === 'batys_clone') {
+    const arena = getArenaDef(state.arenaId);
+    let offsetX = u.x > ARENA_WIDTH / 2 ? -22 : 22;
+    let offsetY = 0;
+
+    if (
+      arena.riverKind !== 'none' &&
+      u.y >= arena.riverYMin - 4 &&
+      u.y <= arena.riverYMax + 4 &&
+      arena.bridges.length > 0
+    ) {
+      let nearestBridge = arena.bridges[0]!;
+      let bestBridgeDist = Math.abs(u.x - nearestBridge.x);
+      for (const b of arena.bridges) {
+        const d = Math.abs(u.x - b.x);
+        if (d < bestBridgeDist) {
+          bestBridgeDist = d;
+          nearestBridge = b;
+        }
+      }
+      const minBx = nearestBridge.x - nearestBridge.width / 2 + def.stats.hitRadius;
+      const maxBx = nearestBridge.x + nearestBridge.width / 2 - def.stats.hitRadius;
+      if (u.x + offsetX < minBx || u.x + offsetX > maxBx) {
+        if (u.x - offsetX >= minBx && u.x - offsetX <= maxBx) {
+          offsetX = -offsetX;
+        } else {
+          offsetX = 0;
+          offsetY = team === 0 ? 18 : -18;
+        }
+      }
+    }
+
+    const cx = Math.max(
+      def.stats.hitRadius + 12,
+      Math.min(ARENA_WIDTH - def.stats.hitRadius - 12, u.x + offsetX)
+    );
+    const cy = Math.max(
+      def.stats.hitRadius + 12,
+      Math.min(ARENA_HEIGHT - def.stats.hitRadius - 12, u.y + offsetY)
+    );
+
+    const clone: UnitState = {
+      id: `u_${state.nextEntityId++}`,
+      defId: u.defId,
+      ...(u.skinId ? { skinId: u.skinId } : {}),
+      team: u.team,
+      level: u.level,
+      x: cx,
+      y: cy,
+      vx: 0,
+      vy: 0,
+      hp: u.hp,
+      maxHp: u.maxHp,
+      shieldHp: u.shieldHp,
+      maxShieldHp: u.maxShieldHp,
+      shieldTimer: u.shieldTimer,
+      damageBuffTimer: u.damageBuffTimer,
+      damageBuffMultiplier: u.damageBuffMultiplier,
+      attackSpeedBuffTimer: u.attackSpeedBuffTimer,
+      attackSpeedBuffMultiplier: u.attackSpeedBuffMultiplier,
+      undyingTimer: u.undyingTimer,
+      animState: 'idle',
+      facingUp: u.facingUp,
+      facingLeft: u.facingLeft,
+      targetId: u.targetId,
+      attackCooldown: 0,
+      windupTimer: 0,
+      isWindingUp: false,
+      attackAngle: u.attackAngle,
+      hitFlash: 0,
+      spawnAge: 0,
+      ultTimer: 0.65,
+      ultRevealTimer: 0,
+      ultTagiReady: false,
+      ultSaashaReady: false,
+      ultAntonnReady: false,
+      ultYsoActive: false,
+      ultTickTimer: 0,
+      poisonTimer: 0,
+      poisonDps: 0,
+      poisonTickTimer: 0,
+      poisonTeam: null,
+      tauntTargetId: null,
+      tauntTimer: 0,
+      slowTimer: 0,
+      slowFactor: 1,
+      pounceReady: true,
+      pounceTimer: 0,
+      pounceDuration: 0,
+      pounceWalkTimer: 0,
+      knockbackTimer: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      rampTargetId: null,
+      rampStacks: 0,
+      axeHand: 0,
+      dashTimer: 0,
+      dashDuration: 0,
+      dashVx: 0,
+      dashVy: 0,
+      dashDamage: 0,
+      dashWidth: 0,
+      dashHitIds: [],
+      ...(u.pveStatMult !== undefined ? { pveStatMult: u.pveStatMult } : {}),
+      ...(u.nearbyAlliesCount !== undefined
+        ? { nearbyAlliesCount: u.nearbyAlliesCount }
+        : {}),
+    };
+
+    u.ultTimer = Math.max(u.ultTimer, 0.65);
+    state.units.push(clone);
+
+    pushFx(state, {
+      type: 'batys_clone',
+      fromX: u.x,
+      fromY: u.y,
+      x: clone.x,
+      y: clone.y,
+      team,
+      sourceDefId: 'batys',
+      sourceSkinId: u.skinId,
+      radius: 34,
       isUltimate: true,
     });
   }

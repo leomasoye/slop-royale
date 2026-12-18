@@ -2168,6 +2168,24 @@ export class ArenaRenderer {
           }
         }
       }
+
+      if (pDef.behaviors?.allyAuraAttackSpeed) {
+        const auraR = pDef.behaviors.allyAuraAttackSpeed.radius ?? pDef.stats.range;
+        for (const u of state.units) {
+          if (u.team !== 0 || u.hp <= 0) continue;
+          const uDef = getCharacterDef(u.defId);
+          if (Math.hypot(u.x - px, u.y - py) <= auraR + uDef.stats.hitRadius) {
+            const ringR = (uDef.stats.hitRadius * uDef.visuals.scale + 7) * pulse;
+            this.aggroPreviewGfx
+              .ellipse(u.x, u.y + 4, ringR, ringR * 0.54)
+              .stroke({ color: 0x38bdf8, width: 2.2, alpha: 0.88 });
+            this.aggroPreviewGfx
+              .moveTo(px, py)
+              .lineTo(u.x, u.y)
+              .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.35 });
+          }
+        }
+      }
     }
 
     // VFX + hitstop + micro screen-shake + micro-zoom + flash ciel

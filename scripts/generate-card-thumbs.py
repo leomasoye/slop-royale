@@ -5,9 +5,11 @@ CARDS_DIR = Path(__file__).resolve().parent.parent / "packages" / "client" / "pu
 TARGET_SIZES = (96, 160, 240)
 BASE_CARDS = (
     "card-al.png",
+    "card-al-homeland-bastion.png",
     "card-aleix.png",
     "card-aleix-dark-arc.png",
     "card-antonn.png",
+    "card-batys.png",
     "card-drogon.png",
     "card-eeve.png",
     "card-elza.png",
