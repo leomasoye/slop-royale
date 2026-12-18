@@ -12,7 +12,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 240,
+      hp: 200,
       damage: 165,
       attackInterval: 2,
       attackWindup: 0.55,
@@ -73,10 +73,10 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 1000,
-      damage: 150,
+      hp: 1100,
+      damage: 170,
       attackInterval: 1.0,
-      attackWindup: 0.28,
+      attackWindup: 0.2,
       range: 28,
       moveSpeed: 40,
       hitRadius: 15,
@@ -91,14 +91,14 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       name: 'Vide Statique',
       shortLabel: 'Arrêt 3s',
       description:
-        'Devient surpuissant et fige le temps 3s : bronze et autres ultimes bloqués, seul Léoy agit.',
+        'Devient surpuissant et fige le temps 4s : bronze et autres ultimes bloqués, seul Léoy agit.',
       maxCharge: 100,
-      chargePerDamage: 0.042,
+      chargePerDamage: 0.050,
       chargePerKill: 9,
-      durationSec: 3,
-      timeStopSec: 3,
-      damageMultiplier: 2.15,
-      attackSpeedMultiplier: 1.85,
+      durationSec: 4,
+      timeStopSec: 4,
+      damageMultiplier: 2,
+      attackSpeedMultiplier: 1.5,
       moveSpeedMultiplier: 1.75,
     },
     visuals: {
@@ -139,8 +139,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 2150,
-      damage: 250,
-      attackInterval: 1.85,
+      damage: 400,
+      attackInterval: 2,
       attackWindup: 0.5,
       range: 34,
       moveSpeed: 30,
@@ -197,8 +197,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 620,
-      damage: 90,
-      attackInterval: 0.48,
+      damage: 80,
+      attackInterval: 0.5,
       attackWindup: 0.14,
       range: 24,
       moveSpeed: 90,
@@ -216,8 +216,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         "Devient invisible et inciblable pendant 10s lorsqu'il n'attaque pas.",
       maxCharge: 100,
-      chargePerDamage: 0.19,
-      chargePerKill: 32,
+      chargePerDamage: 0.1,
+      chargePerKill: 30,
       durationSec: 10,
     },
     visuals: {
@@ -317,7 +317,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 175,
-      damage: 62,
+      damage: 60,
       attackInterval: 0.78,
       attackWindup: 0.22,
       range: 135,
@@ -340,7 +340,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         'Empoisonne sa prochaine flèche : inflige de lourds dégâts continus à la cible pendant 7s.',
       maxCharge: 100,
-      chargePerDamage: 0.24,
+      chargePerDamage: 0.14,
       chargePerKill: 34,
       damageMultiplier: 1.4,
       poisonDps: 85,
@@ -401,7 +401,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         "Un énorme éclair frappe sa cible depuis le ciel et inflige d'énormes dégâts de zone.",
       maxCharge: 100,
-      chargePerDamage: 0.08,
+      chargePerDamage: 0.06,
       chargePerKill: 16,
       damageMultiplier: 1.65,
       auraRadius: 72,
@@ -459,8 +459,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         'Frappe le sol : lourds dégâts au contact et force les ennemis à mi-distance à l’attaquer (5s).',
       maxCharge: 100,
-      chargePerDamage: 0.14,
-      chargePerDamageTaken: 0.045,
+      chargePerDamage: 0.09,
+      chargePerDamageTaken: 0.01,
       chargePerKill: 22,
       durationSec: 5,
       damageMultiplier: 3.5,
@@ -502,7 +502,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 400,
-      damage: 78,
+      damage: 82,
       attackInterval: 1.25,
       attackWindup: 0.34,
       range: 145,
@@ -516,7 +516,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     },
     behaviors: {
       projectileId: 'lantoin_bolt',
-      healAmount: 85,
+      healAmount: 87,
       healRange: 135,
       healSearchRadius: 200,
     },
@@ -533,7 +533,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       auraRadius: 155,
       auraDps: 30,
       pullSpeed: 145,
-      pullDelaySec: 1.5,
+      pullDelaySec: 1,
     },
     visuals: {
       cardArt: '/assets/cards/card-lantoin.png',
@@ -632,7 +632,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 880,
-      damage: 150,
+      damage: 170,
       attackInterval: 1.3,
       attackWindup: 0.3,
       range: 26,
@@ -660,7 +660,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         'Jusqu’à sa mort, Yso projette sa cible plus loin après chaque bond et lui rebondit aussitôt dessus.',
       maxCharge: 100,
-      chargePerDamage: 0.055,
+      chargePerDamage: 0.06,
       chargePerKill: 12,
       knockbackDist: 64,
     },
@@ -698,8 +698,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 740,
-      damage: 44,
-      attackInterval: 0.34,
+      damage: 47,
+      attackInterval: 0.32,
       attackWindup: 0.14,
       range: 26,
       moveSpeed: 54,
@@ -726,7 +726,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       maxCharge: 100,
       chargePerDamage: 0.12,
       chargePerKill: 22,
-      damageMultiplier: 3.6,
+      damageMultiplier: 4.5,
       dashDistance: 135,
       dashDuration: 0.22,
       dashWidth: 34,
@@ -848,8 +848,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     kind: 'troop',
     count: 1,
     stats: {
-      hp: 165,
-      damage: 30,
+      hp: 187,
+      damage: 33,
       attackInterval: 0.42,
       attackWindup: 0.11,
       range: 82,
@@ -874,7 +874,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       description:
         'Crée un clone identique de Batys à ses côtés, avec ses PV et effets actuels.',
       maxCharge: 100,
-      chargePerDamage: 0.12,
+      chargePerDamage: 0.14,
       chargePerKill: 18,
     },
     visuals: {
