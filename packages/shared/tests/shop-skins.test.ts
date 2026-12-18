@@ -7,6 +7,7 @@ import {
   createInitialGameState,
   formatChestSourceLabel,
   generateDailyShopOffers,
+  getPveStageDef,
   getSkinsForCharacter,
   isValidAvatarId,
   playCard,
@@ -388,5 +389,99 @@ describe('Phase 6 — Skins & Daily Shop (shared)', () => {
       name: 'Al — Bastion de la Patrie',
       badge: 'AL',
     });
+  });
+
+  it('registers Yso Shadow Panther legendary skin for toxic_jungle_8 3-star reward and propagates sourceSkinId on pounce/toss', () => {
+    const skin = SKIN_REGISTRY.yso_shadow_panther;
+    expect(skin).toBeDefined();
+    expect(skin?.characterId).toBe('yso');
+    expect(skin?.rarity).toBe('legendary');
+    expect(skin?.acquisition).toBe('pve_boss');
+    expect(skin?.pveStageId).toBe('toxic_jungle_8');
+    expect(skin?.price).toBeUndefined();
+    expect(skin?.vfx?.accentColor).toBe(0xa855f7);
+
+    const oscureovStage = getPveStageDef('toxic_jungle_8');
+    expect(oscureovStage?.firstClearRewards.skinId).toBe('yso_shadow_panther');
+    expect(oscureovStage?.firstClearRewards.skinMinStars).toBe(3);
+
+    // Must never appear in shop catalog whether locked or owned
+    expect(
+      resolveShopSkinCatalog(new Set(), {}).some((s) => s.skin.id === 'yso_shadow_panther')
+    ).toBe(false);
+    expect(
+      resolveShopSkinCatalog(new Set(['yso_shadow_panther']), {
+        yso: 'yso_shadow_panther',
+      }).some((s) => s.skin.id === 'yso_shadow_panther')
+    ).toBe(false);
+
+    expect(getSkinsForCharacter('yso').map((s) => s.id)).toContain('yso_shadow_panther');
+    expect(
+      sanitizeEquippedSkins({ yso: 'yso_shadow_panther' }, ['yso_shadow_panther'])
+    ).toEqual({ yso: 'yso_shadow_panther' });
+    expect(resolveCardPortraitArt('yso', { yso: 'yso_shadow_panther' })).toBe(
+      '/assets/cards/card-yso-shadow-panther.png'
+    );
+    expect(resolveUnitSpriteUrls('yso', 'yso_shadow_panther')).toEqual({
+      frontUrl: '/assets/units/unit-yso-shadow-panther-front.png',
+      backUrl: '/assets/units/unit-yso-shadow-panther-back.png',
+    });
+    expect(isValidAvatarId('yso_shadow_panther')).toBe(true);
+
+    // Simulation test: pounce_impact and yso_toss carry sourceSkinId
+    const state = createInitialGameState(
+      [
+        ['yso', 'aleix', 'tagi', 'leoy'],
+        ['aleix', 'tagi', 'leoy', 'viktor'],
+      ],
+      {
+        arenaId: 'crystal_cavern',
+        shuffle: false,
+        equippedSkins: [{ yso: 'yso_shadow_panther' }, {}],
+      }
+    );
+    state.players[0].cash = 10;
+    state.players[1].cash = 10;
+    expect(playCard(state, 0, 'yso', 270, 560)).toBe(true);
+    expect(playCard(state, 1, 'aleix', 270, 260)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      stepSimulation(state, 0.05);
+    }
+
+    const yso = state.units.find((u) => u.team === 0 && u.defId === 'yso')!;
+    const enemy = state.units.find((u) => u.team === 1 && u.defId === 'aleix')!;
+    expect(yso.skinId).toBe('yso_shadow_panther');
+
+    // Activate ultimate and place Yso within pounce range of enemy
+    state.players[0].ultimateCharges.yso = 100;
+    expect(activateUltimate(state, 0, 'yso')).toBe(true);
+    yso.x = 270;
+    yso.y = 540;
+    enemy.x = 270;
+    enemy.y = 480;
+    yso.attackCooldown = 0;
+
+    let sawPounce = false;
+    let sawToss = false;
+    for (let i = 0; i < 30; i++) {
+      stepSimulation(state, 0.05);
+      if (
+        state.fxEvents.some(
+          (fx) => fx.type === 'pounce_impact' && fx.sourceSkinId === 'yso_shadow_panther'
+        )
+      ) {
+        sawPounce = true;
+      }
+      if (
+        state.fxEvents.some(
+          (fx) => fx.type === 'yso_toss' && fx.sourceSkinId === 'yso_shadow_panther'
+        )
+      ) {
+        sawToss = true;
+      }
+      if (sawPounce && sawToss) break;
+    }
+    expect(sawPounce).toBe(true);
+    expect(sawToss).toBe(true);
   });
 });

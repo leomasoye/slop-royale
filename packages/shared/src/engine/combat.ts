@@ -987,7 +987,7 @@ export function stepUnitPounce(
         0,
         def.targeting.targets,
         unit.defId,
-        { isProjectile: false, fromUltimate: isUltFrenzy }
+        { isProjectile: false, fromUltimate: isUltFrenzy, sourceSkinId: unit.skinId }
       );
       pushFx(state, {
         type: 'pounce_impact',
@@ -995,6 +995,7 @@ export function stepUnitPounce(
         y: target.y,
         team: unit.team,
         sourceDefId: unit.defId,
+        sourceSkinId: unit.skinId,
         radius: isUltFrenzy ? 44 : 34,
         isUltimate: isUltFrenzy,
       });
@@ -1025,6 +1026,7 @@ export function stepUnitPounce(
             y: hitEnemy.y,
             team: unit.team,
             sourceDefId: unit.defId,
+            sourceSkinId: unit.skinId,
             radius: 28,
             isUltimate: true,
           });

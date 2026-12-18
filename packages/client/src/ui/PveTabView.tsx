@@ -7,6 +7,7 @@ import {
   type PveChapterView,
   type PveStageView,
   type PveStagesResponse,
+  type SkinRarity,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
@@ -27,6 +28,13 @@ interface PveTabViewProps {
   pveError: string | null;
   onStartPveStage: (stageId: string) => void;
 }
+
+const SKIN_RARITY_LABELS: Record<SkinRarity, string> = {
+  rare: 'Rare',
+  epic: 'Épique',
+  legendary: 'Légendaire',
+  mythic: 'Mythique',
+};
 
 function formatStageDuration(sec: number): string {
   const mins = Math.floor(sec / 60);
@@ -586,71 +594,112 @@ export function PveTabView({
               </div>
 
               {/* Récompenses */}
-              <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
-                    {selectedStage.cleared
-                      ? 'Récompense de répétition'
-                      : 'Récompense 1re Victoire'}
-                  </span>
-                  {selectedStage.cleared && (
-                    <span className="text-[10px] text-[#94A3B8]">
-                      1re victoire déjà obtenue
-                    </span>
-                  )}
-                </div>
+              {(() => {
+                const rewardSkin = selectedStage.firstClearRewards.skinId
+                  ? getSkinDef(selectedStage.firstClearRewards.skinId)
+                  : undefined;
+                const rewardSkinMinStars =
+                  selectedStage.firstClearRewards.skinMinStars ?? 1;
+                const skinUnlocked = Boolean(
+                  rewardSkin &&
+                    (selectedStage.bestStars >= rewardSkinMinStars ||
+                      profile?.ownedSkinIds?.includes(rewardSkin.id))
+                );
+                const rarityLabel = rewardSkin
+                  ? SKIN_RARITY_LABELS[rewardSkin.rarity]
+                  : '';
 
-                {!selectedStage.cleared ? (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
-                      <RoyalGoldIcon className="w-3.5 h-3.5" />
-                      +{selectedStage.firstClearRewards.royalGold} Or
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#0AC8B9]/60 text-xs font-bold text-[#67E8F9] tabular-nums">
-                      <TranscendentCrystalIcon className="w-3.5 h-3.5" />
-                      +{selectedStage.firstClearRewards.transcendentCrystals} Cristaux
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
-                      +{selectedStage.firstClearRewards.xp} XP
-                    </span>
-                    {selectedStage.firstClearRewards.chestTier && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#F59E0B]/60 text-xs font-bold text-[#FDE68A]">
-                        <ChestIcon
-                          tier={selectedStage.firstClearRewards.chestTier}
-                          className="w-4 h-4"
-                        />
-                        {CHEST_TIER_LABELS[selectedStage.firstClearRewards.chestTier]}
+                return (
+                  <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-royal font-bold text-[10px] uppercase tracking-wider text-[#C8AA6E]">
+                        {selectedStage.cleared
+                          ? 'Récompense de répétition'
+                          : 'Récompense 1re Victoire'}
                       </span>
+                      {selectedStage.cleared && (
+                        <span className="text-[10px] text-[#94A3B8]">
+                          1re victoire déjà obtenue
+                        </span>
+                      )}
+                    </div>
+
+                    {!selectedStage.cleared ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
+                          <RoyalGoldIcon className="w-3.5 h-3.5" />
+                          +{selectedStage.firstClearRewards.royalGold} Or
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#0AC8B9]/60 text-xs font-bold text-[#67E8F9] tabular-nums">
+                          <TranscendentCrystalIcon className="w-3.5 h-3.5" />
+                          +{selectedStage.firstClearRewards.transcendentCrystals} Cristaux
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
+                          +{selectedStage.firstClearRewards.xp} XP
+                        </span>
+                        {selectedStage.firstClearRewards.chestTier && (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#F59E0B]/60 text-xs font-bold text-[#FDE68A]">
+                            <ChestIcon
+                              tier={selectedStage.firstClearRewards.chestTier}
+                              className="w-4 h-4"
+                            />
+                            {CHEST_TIER_LABELS[selectedStage.firstClearRewards.chestTier]}
+                          </span>
+                        )}
+                        {rewardSkin && rewardSkinMinStars <= 1 && (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#0C1F38] border border-[#A855F7]/75 text-xs font-bold text-[#E9D5FF]">
+                            <img
+                              src={rewardSkin.portraitAsset}
+                              alt={rewardSkin.name}
+                              className="w-4 h-4 rounded object-cover border border-[#C8AA6E]/70"
+                            />
+                            Skin {rarityLabel} · {rewardSkin.name}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
+                          <RoyalGoldIcon className="w-3.5 h-3.5" />
+                          +{selectedStage.repeatRewards.royalGold} Or
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
+                          +{selectedStage.repeatRewards.xp} XP
+                        </span>
+                      </div>
                     )}
-                    {(() => {
-                      const rewardSkin = selectedStage.firstClearRewards.skinId
-                        ? getSkinDef(selectedStage.firstClearRewards.skinId)
-                        : undefined;
-                      if (!rewardSkin) return null;
-                      return (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#0C1F38] border border-[#A855F7]/75 text-xs font-bold text-[#E9D5FF]">
+
+                    {rewardSkin && rewardSkinMinStars > 1 && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-[#1A1033]/85 border border-[#A855F7]/70 px-2 py-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
                           <img
                             src={rewardSkin.portraitAsset}
                             alt={rewardSkin.name}
-                            className="w-4 h-4 rounded object-cover border border-[#C8AA6E]/70"
+                            className="w-6 h-6 rounded object-cover border border-[#C8AA6E]/80 shrink-0"
                           />
-                          Skin Épique · {rewardSkin.name}
-                        </span>
-                      );
-                    })()}
+                          <div className="min-w-0">
+                            <div className="font-royal font-black text-[9.5px] uppercase tracking-wider text-[#FACC15]">
+                              Défi {rewardSkinMinStars}★ · Skin {rarityLabel}
+                            </div>
+                            <div className="text-[11px] font-bold text-[#F3E8FF] truncate">
+                              {rewardSkin.name}
+                            </div>
+                          </div>
+                        </div>
+                        {skinUnlocked ? (
+                          <span className="px-1.5 py-0.5 rounded bg-[#052E16] border border-[#22C55E]/70 font-royal font-bold text-[9px] uppercase text-[#86EFAC] shrink-0">
+                            Débloqué ✓
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded bg-[#091428] border border-[#FACC15]/50 font-royal font-bold text-[9px] uppercase text-[#FACC15] shrink-0">
+                            ★★★ Requis
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#C8AA6E]/60 text-xs font-bold text-[#FACC15] tabular-nums">
-                      <RoyalGoldIcon className="w-3.5 h-3.5" />
-                      +{selectedStage.repeatRewards.royalGold} Or
-                    </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#091428] border border-[#785A28]/60 text-xs font-bold text-[#E2E8F0] tabular-nums">
-                      +{selectedStage.repeatRewards.xp} XP
-                    </span>
-                  </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Aperçu du deck actif */}
               <div className="flex items-center justify-between gap-2">

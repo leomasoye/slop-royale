@@ -461,7 +461,8 @@ export async function finalizePveStage(
   );
 
   let grantedSkinId: string | null = null;
-  if (stage.firstClearRewards.skinId) {
+  const requiredSkinStars = stage.firstClearRewards.skinMinStars ?? 1;
+  if (stage.firstClearRewards.skinId && stars >= requiredSkinStars) {
     const skinRes = await grantPlayerSkin(
       db,
       user.id,

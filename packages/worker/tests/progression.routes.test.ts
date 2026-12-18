@@ -471,13 +471,13 @@ describe('progression & chest routes', () => {
     expect(dailyClaimed.reward.cards).toEqual(dailyPreview1.reward.cards);
   });
 
-  it('rolls 0 crystals and a random skin for crystal chests (preferring unowned)', () => {
-    const allSkins = getAllSkins();
-    expect(allSkins.length).toBeGreaterThan(1);
+  it('rolls 0 crystals and a random non-boss skin for crystal chests (preferring unowned)', () => {
+    const rollableSkins = getAllSkins().filter((s) => s.acquisition !== 'pve_boss');
+    expect(rollableSkins.length).toBeGreaterThan(1);
 
     const ownedCards = new Set(STARTER_CARD_IDS);
-    const mostlyOwned = new Set(allSkins.slice(0, -1).map((s) => s.id));
-    const expectedRemaining = allSkins[allSkins.length - 1]!.id;
+    const mostlyOwned = new Set(rollableSkins.slice(0, -1).map((s) => s.id));
+    const expectedRemaining = rollableSkins[rollableSkins.length - 1]!.id;
 
     let seed = 0.25;
     const detRng = () => {
@@ -490,11 +490,18 @@ describe('progression & chest routes', () => {
     expect(crystalLoot.skinId).toBe(expectedRemaining);
     expect(crystalLoot.cards.length).toBe(3);
 
-    const allOwned = new Set(allSkins.map((s) => s.id));
+    const allOwned = new Set(rollableSkins.map((s) => s.id));
     const duplicateLoot = rollChestRewards('crystal', ownedCards, detRng, allOwned);
     expect(duplicateLoot.transcendentCrystals).toBe(0);
     expect(duplicateLoot.skinId).not.toBeNull();
     expect(allOwned.has(duplicateLoot.skinId!)).toBe(true);
+
+    // Ensure crystal & legendary chests never roll pve_boss skins even when all other skins are owned
+    for (let i = 0; i < 10; i++) {
+      const legLoot = rollChestRewards('legendary', ownedCards, detRng, allOwned);
+      expect(legLoot.skinId).not.toBe('pauwl_abyssal_pirate');
+      expect(legLoot.skinId).not.toBe('yso_shadow_panther');
+    }
 
     const goldLoot = rollChestRewards('gold', ownedCards, detRng, mostlyOwned);
     expect(goldLoot.skinId).toBeNull();

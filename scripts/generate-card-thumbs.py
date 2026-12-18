@@ -24,6 +24,7 @@ BASE_CARDS = (
     "card-viktor.png",
     "card-viktor-unhooded.png",
     "card-yso.png",
+    "card-yso-shadow-panther.png",
 )
 
 

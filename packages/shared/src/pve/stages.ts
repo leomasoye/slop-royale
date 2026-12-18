@@ -3391,7 +3391,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 8,
     title: '8. Oscureov, Démon de l’Ombre',
     description:
-      'Boss Final du Monde 4 (3 min 30 · Très Dur · 3 phases) : rapide et insaisissable, Oscureov disparaît dans l’ombre, plonge le sanctuaire dans un Voile d’Obscurité passager, invoque ses mirages et enchaîne les ruées ! Récompense : Coffre Légendaire.',
+      'Boss Final du Monde 4 (3 min 30 · Très Dur · 3 phases) : rapide et insaisissable, Oscureov disparaît dans l’ombre, plonge le sanctuaire dans un Voile d’Obscurité passager, invoque ses mirages et enchaîne les ruées ! Récompense : Coffre Légendaire · Victoire 3★ : Skin Légendaire Yso — Panthère d’Ombre.',
     kind: 'boss_raid',
     arenaId: 'oscureov_abyss',
     timeLimitSec: 210,
@@ -3460,6 +3460,8 @@ export const PVE_STAGES: readonly PveStageDef[] = [
       transcendentCrystals: 160,
       xp: 2200,
       chestTier: 'legendary',
+      skinId: 'yso_shadow_panther',
+      skinMinStars: 3,
     },
     repeatRewards: {
       royalGold: 450,

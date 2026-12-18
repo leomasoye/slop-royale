@@ -318,4 +318,79 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     expect(repeat.reward?.pveIsFirstClear).toBe(false);
     expect(repeat.reward?.grantedSkinId).toBeNull();
   });
+
+  it('grants Legendary skin yso_shadow_panther only upon 3-star victory against Oscureov (toxic_jungle_8)', async () => {
+    const player = await createGuestUser(env);
+    const oscState = createInitialGameState(undefined, {
+      pveStageId: 'toxic_jungle_8',
+    });
+    oscState.status = 'finished';
+    oscState.winner = 0;
+
+    // 1-star victory (timeRemaining=20 / 210 < 0.15): grants chest/gold/crystals but NOT skin
+    oscState.elapsed = 190;
+    oscState.timeRemaining = 20;
+    const clear1Star = await finalizePveStage(env.DB, {
+      roomCode: 'PVE808',
+      matchSeq: 1,
+      userId: player.userId,
+      stageId: 'toxic_jungle_8',
+      winner: 0,
+      finishedState: oscState,
+      now: 1_700_000_300_000,
+    });
+    expect(clear1Star.reward?.pveStars).toBe(1);
+    expect(clear1Star.reward?.pveIsFirstClear).toBe(true);
+    expect(clear1Star.reward?.grantedSkinId).toBeNull();
+    let profile = await loadUserProfile(env.DB, player.userId);
+    expect(profile?.ownedSkinIds).not.toContain('yso_shadow_panther');
+
+    // 2-star victory (timeRemaining=40 / 210 ~ 0.19): still does NOT grant skin
+    oscState.elapsed = 170;
+    oscState.timeRemaining = 40;
+    const clear2Star = await finalizePveStage(env.DB, {
+      roomCode: 'PVE808',
+      matchSeq: 2,
+      userId: player.userId,
+      stageId: 'toxic_jungle_8',
+      winner: 0,
+      finishedState: oscState,
+      now: 1_700_000_310_000,
+    });
+    expect(clear2Star.reward?.pveStars).toBe(2);
+    expect(clear2Star.reward?.pveIsFirstClear).toBe(false);
+    expect(clear2Star.reward?.grantedSkinId).toBeNull();
+    profile = await loadUserProfile(env.DB, player.userId);
+    expect(profile?.ownedSkinIds).not.toContain('yso_shadow_panther');
+
+    // 3-star victory (timeRemaining=80 / 210 >= 0.30): grants yso_shadow_panther!
+    oscState.elapsed = 130;
+    oscState.timeRemaining = 80;
+    const clear3Star = await finalizePveStage(env.DB, {
+      roomCode: 'PVE808',
+      matchSeq: 3,
+      userId: player.userId,
+      stageId: 'toxic_jungle_8',
+      winner: 0,
+      finishedState: oscState,
+      now: 1_700_000_320_000,
+    });
+    expect(clear3Star.reward?.pveStars).toBe(3);
+    expect(clear3Star.reward?.grantedSkinId).toBe('yso_shadow_panther');
+    profile = await loadUserProfile(env.DB, player.userId);
+    expect(profile?.ownedSkinIds).toContain('yso_shadow_panther');
+
+    // Repeat 3-star victory is idempotent
+    const repeat3Star = await finalizePveStage(env.DB, {
+      roomCode: 'PVE808',
+      matchSeq: 4,
+      userId: player.userId,
+      stageId: 'toxic_jungle_8',
+      winner: 0,
+      finishedState: oscState,
+      now: 1_700_000_330_000,
+    });
+    expect(repeat3Star.reward?.pveStars).toBe(3);
+    expect(repeat3Star.reward?.grantedSkinId).toBeNull();
+  });
 });

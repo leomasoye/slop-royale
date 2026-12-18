@@ -1182,16 +1182,17 @@ export class UnitSpriteFactory {
       }
       handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
 
-      // Télégraphe de bond prêt sur Yso (accroupissement & anneau ambré)
+      // Télégraphe de bond prêt sur Yso (accroupissement & anneau ambré ou violet)
       if (unit.defId === 'yso' && unit.pounceReady && unit.pounceTimer <= 0 && unit.targetId !== null) {
         const coilPulse = 0.85 + 0.15 * Math.sin(elapsed * 14);
+        const isPanther = unit.skinId === 'yso_shadow_panther';
         scaleX *= 1.07;
         scaleY *= 0.92;
         offsetY += 2;
         handle.castAura.visible = true;
         handle.castAura
           .ellipse(0, 3, r * 1.1 * coilPulse, r * 0.52 * coilPulse)
-          .stroke({ color: 0xf59e0b, width: 2.2, alpha: 0.78 });
+          .stroke({ color: isPanther ? 0xa855f7 : 0xf59e0b, width: 2.2, alpha: 0.78 });
       }
     } else if (unit.animState === 'attack') {
       const windupRatio =
@@ -1228,7 +1229,7 @@ export class UnitSpriteFactory {
                           : handle.def.id === 'elza'
                             ? 0x7dd3fc
                             : handle.def.id === 'yso'
-                              ? 0xf59e0b
+                              ? (unit.skinId === 'yso_shadow_panther' ? 0xa855f7 : 0xf59e0b)
                               : 0xfacc15;
         handle.castAura.visible = true;
         handle.castAura
@@ -1811,13 +1812,14 @@ export class UnitSpriteFactory {
     } else if (unit.defId === 'yso' && unit.ultYsoActive) {
       const centerY = -r * 0.82;
       const pulseR = r * (1.34 + 0.14 * Math.sin(elapsed * 10));
+      const isPanther = unit.skinId === 'yso_shadow_panther';
       handle.ultOverlay.visible = true;
       handle.ultOverlay
         .circle(0, centerY, pulseR)
-        .fill({ color: 0xf59e0b, alpha: 0.14 })
-        .stroke({ color: 0xfacc15, width: 2.4, alpha: 0.9 })
+        .fill({ color: isPanther ? 0x6b21a8 : 0xf59e0b, alpha: isPanther ? 0.18 : 0.14 })
+        .stroke({ color: isPanther ? 0xa855f7 : 0xfacc15, width: 2.4, alpha: 0.9 })
         .circle(0, centerY, pulseR * 0.76)
-        .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.78 });
+        .stroke({ color: isPanther ? 0xe879f9 : 0x38bdf8, width: 1.5, alpha: 0.78 });
     } else if (unit.defId === 'batys' && unit.ultTimer > 0) {
       const centerY = -r * 0.82;
       const pulseR = r * (1.35 + 0.14 * Math.sin(elapsed * 14));

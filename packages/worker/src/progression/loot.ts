@@ -183,7 +183,7 @@ function pickCrystalChestSkin(
   ownedSkinIds: ReadonlySet<string>,
   rng: () => number
 ): SkinDef | null {
-  const allSkins = getAllSkins();
+  const allSkins = getAllSkins().filter((s) => s.acquisition !== 'pve_boss');
   if (allSkins.length === 0) return null;
   const unowned = allSkins.filter((s) => !ownedSkinIds.has(s.id));
   const pool = unowned.length > 0 ? unowned : allSkins;

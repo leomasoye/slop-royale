@@ -1926,7 +1926,12 @@ export class ArenaRenderer {
           );
           ghost.scale.set(handle.body.scale.x * handle.mainSprite.scale.x, handle.body.scale.y * handle.mainSprite.scale.y);
           ghost.rotation = handle.body.rotation;
-          ghost.tint = unit.defId === 'leoy' ? 0xc084fc : 0xfacc15;
+          ghost.tint =
+            unit.defId === 'leoy'
+              ? 0xc084fc
+              : unit.defId === 'yso' && unit.skinId === 'yso_shadow_panther'
+                ? 0xa855f7
+                : 0xfacc15;
           const maxAlpha = 0.45;
           ghost.alpha = maxAlpha;
           this.afterimageLayer.addChild(ghost);

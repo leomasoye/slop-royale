@@ -451,6 +451,7 @@ export interface PveRewardBundle {
   xp: number;
   chestTier?: ChestTier | null;
   skinId?: string | null;
+  skinMinStars?: number;
 }
 
 export interface PveRepeatRewardBundle {

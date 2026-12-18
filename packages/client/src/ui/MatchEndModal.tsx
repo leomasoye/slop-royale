@@ -638,16 +638,36 @@ export function MatchEndModal({
               {matchReward.grantedSkinId && (() => {
                 const unlockedSkin = getSkinDef(matchReward.grantedSkinId);
                 if (!unlockedSkin) return null;
+                const isLegendaryOrMythic =
+                  unlockedSkin.rarity === 'legendary' || unlockedSkin.rarity === 'mythic';
+                const rarityLabel =
+                  unlockedSkin.rarity === 'legendary'
+                    ? 'Légendaire'
+                    : unlockedSkin.rarity === 'mythic'
+                      ? 'Mythique'
+                      : unlockedSkin.rarity === 'epic'
+                        ? 'Épique'
+                        : 'Rare';
                 return (
-                  <div className="flex items-center gap-2.5 rounded-lg bg-[#1A1033]/90 border border-[#A855F7]/85 px-2.5 py-2 shadow-[0_0_14px_rgba(168,85,247,0.3)]">
+                  <div
+                    className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 ${
+                      isLegendaryOrMythic
+                        ? 'bg-[#1A1033]/95 border border-[#FACC15]/85 shadow-[0_0_16px_rgba(250,204,21,0.28)]'
+                        : 'bg-[#1A1033]/90 border border-[#A855F7]/85 shadow-[0_0_14px_rgba(168,85,247,0.3)]'
+                    }`}
+                  >
                     <img
                       src={unlockedSkin.portraitAsset}
                       alt={unlockedSkin.name}
                       className="w-10 h-10 rounded-lg object-cover border border-[#C8AA6E] shrink-0"
                     />
                     <div className="min-w-0">
-                      <div className="font-royal font-black text-[10px] uppercase tracking-wider text-[#E9D5FF]">
-                        Apparence Épique débloquée !
+                      <div
+                        className={`font-royal font-black text-[10px] uppercase tracking-wider ${
+                          isLegendaryOrMythic ? 'text-[#FACC15]' : 'text-[#E9D5FF]'
+                        }`}
+                      >
+                        Apparence {rarityLabel} débloquée !
                       </div>
                       <div className="font-royal font-bold text-xs text-[#FAF0D7] truncate">
                         {unlockedSkin.name}

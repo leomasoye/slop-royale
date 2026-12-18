@@ -532,7 +532,13 @@ export class VfxLayer {
     this.decals.push({ gfx, age: 0, ttl: 6.2, maxAlpha });
   }
 
-  private spawnSlash(x: number, y: number, kind: 'leoy' | 'leoy_ult' | 'viktor' | 'yso'): void {
+  private spawnSlash(
+    x: number,
+    y: number,
+    kind: 'leoy' | 'leoy_ult' | 'viktor' | 'yso',
+    primaryColor?: number,
+    secondaryColor?: number
+  ): void {
     const gfx = new PIXI.Graphics();
     gfx.position.set(x, y);
     if (kind === 'leoy_ult') {
@@ -552,15 +558,17 @@ export class VfxLayer {
         .stroke({ color: 0xe0f2fe, width: 2.5 });
       gfx.rotation = (Math.random() - 0.5) * 1.4;
     } else if (kind === 'yso') {
+      const ysoMain = primaryColor ?? 0xf59e0b;
+      const ysoHighlight = secondaryColor ?? 0xfef9c3;
       for (let k = -1; k <= 1; k++) {
         const off = k * 5;
         gfx
           .moveTo(-14, -8 + off)
           .lineTo(14, 6 + off)
-          .stroke({ color: 0xf59e0b, width: 3.8, cap: 'round' })
+          .stroke({ color: ysoMain, width: 3.8, cap: 'round' })
           .moveTo(-12, -7 + off)
           .lineTo(12, 5 + off)
-          .stroke({ color: 0xfef9c3, width: 1.6, cap: 'round' });
+          .stroke({ color: ysoHighlight, width: 1.6, cap: 'round' });
       }
       gfx.rotation = (Math.random() - 0.5) * 1.1;
     } else {
@@ -1115,9 +1123,13 @@ export class VfxLayer {
         }
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'yso') {
-        this.spawnShockwave(ev.x, ev.y, 52, 0xf59e0b, 0.38);
-        this.spawnShockwave(ev.x, ev.y, 36, 0x38bdf8, 0.3);
+        const isPanther = ev.sourceSkinId === 'yso_shadow_panther';
+        this.spawnShockwave(ev.x, ev.y, 52, skinVfx?.accentColor ?? 0xf59e0b, 0.38);
+        this.spawnShockwave(ev.x, ev.y, 36, skinVfx?.secondaryColor ?? 0x38bdf8, 0.3);
         this.spawnShapedParticles(ev.x, ev.y, 14, motif, accent, secondary, [65, 165], 5.5, 0.36);
+        if (isPanther) {
+          this.spawnShapedParticles(ev.x, ev.y, 10, 'shadow_wisp', 0x581c87, 0xe879f9, [55, 145], 5.0, 0.38);
+        }
         this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
         this.triggerZoomPunch(0.016);
       } else if (ev.sourceDefId === 'batys') {
@@ -1172,15 +1184,31 @@ export class VfxLayer {
 
     if (ev.type === 'pounce_impact') {
       const r = ev.radius ?? 34;
-      this.spawnShockwave(ev.x, ev.y, r, ev.isUltimate ? 0xfacc15 : 0xf59e0b, 0.32);
+      const isPanther = ev.sourceSkinId === 'yso_shadow_panther';
+      const pouncePrimary = skinVfx?.accentColor ?? (ev.isUltimate ? 0xfacc15 : 0xf59e0b);
+      const pounceSecondary = skinVfx?.secondaryColor ?? (isPanther ? 0xe879f9 : 0x38bdf8);
+      this.spawnShockwave(ev.x, ev.y, r, pouncePrimary, 0.32);
       if (ev.isUltimate) {
-        this.spawnShockwave(ev.x, ev.y, r * 0.72, 0x38bdf8, 0.24);
-        this.spawnComicImpactLines(ev.x, ev.y, 44, 0xfacc15);
+        this.spawnShockwave(ev.x, ev.y, r * 0.72, pounceSecondary, 0.24);
+        this.spawnComicImpactLines(ev.x, ev.y, 44, pouncePrimary);
         this.triggerHitstop(0.025);
         this.triggerZoomPunch(0.014);
       }
       this.spawnDebris(ev.x, ev.y, 6, ev.team, 0.6, 0.6);
-      this.spawnShapedParticles(ev.x, ev.y, 10, 'slash_shard', 0xfacc15, 0xf59e0b, [60, 145], 5.2, 0.32);
+      this.spawnShapedParticles(
+        ev.x,
+        ev.y,
+        10,
+        'slash_shard',
+        pouncePrimary,
+        skinVfx?.secondaryColor ?? 0xf59e0b,
+        [60, 145],
+        5.2,
+        0.32
+      );
+      if (isPanther) {
+        this.spawnShapedParticles(ev.x, ev.y, 7, 'shadow_wisp', 0x3b0764, 0xc084fc, [45, 115], 4.6, 0.34);
+      }
       this.spawnDecal(ev.x, ev.y + 3, 'claw', 28, ev.team);
       this.shakeIntensity = Math.max(this.shakeIntensity, ev.isUltimate ? 4.5 : 3);
       audioEngine.playPounceImpact(ev.x, Boolean(ev.isUltimate));
@@ -1189,8 +1217,10 @@ export class VfxLayer {
 
     if (ev.type === 'yso_toss') {
       const r = ev.radius ?? 28;
-      this.spawnShockwave(ev.x, ev.y, r, 0xfacc15, 0.26);
-      this.spawnShapedParticles(ev.x, ev.y, 8, 'slash_shard', 0xfef08a, 0x38bdf8, [55, 135], 4.6, 0.28);
+      const tossPrimary = skinVfx?.accentColor ?? 0xfacc15;
+      const tossSecondary = skinVfx?.secondaryColor ?? 0x38bdf8;
+      this.spawnShockwave(ev.x, ev.y, r, tossPrimary, 0.26);
+      this.spawnShapedParticles(ev.x, ev.y, 8, 'slash_shard', tossPrimary, tossSecondary, [55, 135], 4.6, 0.28);
       return;
     }
 
@@ -1728,7 +1758,7 @@ export class VfxLayer {
         this.spawnSlash(ev.x, ev.y, 'viktor');
         this.spawnShapedParticles(ev.x, ev.y, 5, motif, accent, secondary, [65, 130], 4.2, 0.22);
       } else if (ev.sourceDefId === 'yso') {
-        this.spawnSlash(ev.x, ev.y, 'yso');
+        this.spawnSlash(ev.x, ev.y, 'yso', accent, secondary);
         this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [60, 135], 4.8, 0.26);
       } else if (ev.sourceDefId === 'aleix' || ev.sourceDefId === 'al') {
         this.spawnShockwave(ev.x, ev.y, 26, accent, 0.24);
@@ -1743,11 +1773,12 @@ export class VfxLayer {
 
       if (ev.isUltimate || (ev.value ?? 0) >= 220) {
         const ultRing =
-          ev.sourceDefId === 'saasha'
+          skinVfx?.accentColor ??
+          (ev.sourceDefId === 'saasha'
             ? 0x22c55e
             : ev.sourceDefId === 'antonn'
               ? 0x38bdf8
-              : 0xfacc15;
+              : 0xfacc15);
         this.spawnComicImpactLines(ev.x, ev.y, ev.isUltimate ? 48 : 38, ultRing);
       }
 

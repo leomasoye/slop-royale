@@ -136,6 +136,28 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
       vfxSummary: 'Frappe Sismique & Provocation bleu argenté',
     },
   },
+  yso_shadow_panther: {
+    id: 'yso_shadow_panther',
+    characterId: 'yso',
+    name: 'Yso — Panthère d’Ombre',
+    shortLabel: 'Panthère',
+    description:
+      'Apparence Légendaire débloquée avec 3 étoiles contre Oscureov : Yso se métamorphose en panthère noire imprégnée de magie violette. Ses griffures, ses bonds et sa Fureur Bondissante libèrent des éclats d’ombre améthyste.',
+    rarity: 'legendary',
+    portraitAsset: '/assets/cards/card-yso-shadow-panther.png',
+    spriteAsset: '/assets/units/unit-yso-shadow-panther-front.png',
+    spriteFrontUrl: '/assets/units/unit-yso-shadow-panther-front.png',
+    spriteBackUrl: '/assets/units/unit-yso-shadow-panther-back.png',
+    acquisition: 'pve_boss',
+    pveStageId: 'toxic_jungle_8',
+    unlockHint: 'Débloqué avec une victoire 3★ contre Oscureov (Monde 4 · Niveau 8)',
+    accentColor: '#A855F7',
+    vfx: {
+      accentColor: 0xa855f7,
+      secondaryColor: 0xe879f9,
+      vfxSummary: 'Griffes, bonds & Fureur d’ombre violette',
+    },
+  },
 };
 
 export function getSkinDef(skinId: string | null | undefined): SkinDef | undefined {

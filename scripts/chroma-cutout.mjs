@@ -168,6 +168,10 @@ function isStrongMagenta(r, g, b) {
   return r > 155 && b > 155 && g < 130 && r - g > 50 && b - g > 50;
 }
 
+function isStrongGreen(r, g, b) {
+  return g > 155 && r < 130 && b < 130 && g - r > 50 && g - b > 50;
+}
+
 function colorDist(r, g, b, key) {
   return Math.hypot(r - key[0], g - key[1], b - key[2]);
 }
@@ -177,6 +181,7 @@ function cutoutChroma(filePath) {
   const { width, height, rgba } = decodePng(buf);
   const key = sampleCornerKey(width, height, rgba);
   const keyIsMagenta = isStrongMagenta(key[0], key[1], key[2]);
+  const keyIsGreen = isStrongGreen(key[0], key[1], key[2]);
 
   const total = width * height;
   const bgMask = new Uint8Array(total);
@@ -184,7 +189,7 @@ function cutoutChroma(filePath) {
   let head = 0;
   let tail = 0;
 
-  const hardTol = keyIsMagenta ? 115 : 65;
+  const hardTol = keyIsMagenta || keyIsGreen ? 115 : 65;
 
   const tryEnqueue = (x, y) => {
     if (x < 0 || x >= width || y < 0 || y >= height) return;
@@ -195,7 +200,12 @@ function cutoutChroma(filePath) {
     const g = rgba[idx + 1];
     const b = rgba[idx + 2];
     const a = rgba[idx + 3];
-    if (a < 25 || colorDist(r, g, b, key) <= hardTol || (keyIsMagenta && isStrongMagenta(r, g, b))) {
+    if (
+      a < 25 ||
+      colorDist(r, g, b, key) <= hardTol ||
+      (keyIsMagenta && isStrongMagenta(r, g, b)) ||
+      (keyIsGreen && isStrongGreen(r, g, b))
+    ) {
       bgMask[p] = 1;
       queue[tail++] = p;
     }
@@ -220,21 +230,22 @@ function cutoutChroma(filePath) {
     tryEnqueue(x, y - 1);
   }
 
-  // Also remove enclosed pure-magenta pockets (between legs, wings, shields)
-  if (keyIsMagenta) {
+  // Also remove enclosed pure-magenta or pure-green pockets (between legs, wings, shields, tail)
+  if (keyIsMagenta || keyIsGreen) {
     for (let p = 0; p < total; p++) {
       if (bgMask[p]) continue;
       const idx = p * 4;
       const r = rgba[idx];
       const g = rgba[idx + 1];
       const b = rgba[idx + 2];
-      if (isStrongMagenta(r, g, b) && colorDist(r, g, b, key) < 125) {
+      const isKeyColor = keyIsMagenta ? isStrongMagenta(r, g, b) : isStrongGreen(r, g, b);
+      if (isKeyColor && colorDist(r, g, b, key) < 125) {
         bgMask[p] = 1;
       }
     }
   }
 
-  // Apply transparency and 1px edge feathering + magenta despill
+  // Apply transparency and 1px edge feathering + chroma despill
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const p = y * width + x;
@@ -270,6 +281,13 @@ function cutoutChroma(filePath) {
             rgba[idx] = Math.max(0, Math.round(r - spill * 0.75));
             rgba[idx + 2] = Math.max(0, Math.round(b - spill * 0.75));
             rgba[idx + 1] = Math.min(255, Math.round(Math.max(g, maxAllowed * 0.45)));
+          }
+        } else if (keyIsGreen) {
+          // Despill green fringing on border pixels
+          const maxRB = Math.max(r, b);
+          if (g > maxRB + 18) {
+            const spill = g - maxRB;
+            rgba[idx + 1] = Math.max(0, Math.round(g - spill * 0.85));
           }
         }
         if (dist < hardTol + 48) {
