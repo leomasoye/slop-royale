@@ -122,7 +122,8 @@ export function getUltimateTargetUnit(
       !u.ultTagiReady &&
       !u.ultSaashaReady &&
       !u.ultAntonnReady &&
-      !u.ultYsoActive
+      !u.ultYsoActive &&
+      (u.dashTimer ?? 0) <= 0
   );
   const def = getCharacterDef(defId);
   if (def.ultimate?.kind === 'yso_pounce_toss') {
