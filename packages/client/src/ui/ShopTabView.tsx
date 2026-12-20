@@ -1,16 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  CHEST_TIER_LABELS,
   getCharacterDef,
   resolveCardPortraitArt,
+  type ChestOpenReward,
+  type PurchasableChestTier,
   type ShopSkinCatalogItem,
   type ShopSnapshotResponse,
   type SkinRarity,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
-import { buyDailyOfferApi, buySkinApi, fetchShopApi } from '../net/shopApi';
+import {
+  buyDailyOfferApi,
+  buyShopChestApi,
+  buySkinApi,
+  fetchShopApi,
+} from '../net/shopApi';
 import { CardPortrait } from './CardPortrait';
-import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
+import { ChestOpeningModal } from './ChestOpeningModal';
+import {
+  ChestIcon,
+  RoyalGoldIcon,
+  TranscendentCrystalIcon,
+} from './CurrencyIcons';
 import { MenuIcon, ScreenHeading, SegmentedControl } from './MobileMenuPrimitives';
 import { useRewardFeedback } from './RewardFeedbackProvider';
 
@@ -42,6 +55,13 @@ const RARITY_STYLES: Record<
   },
 };
 
+const CHEST_SHORT_LABELS: Record<PurchasableChestTier, string> = {
+  wooden: 'Bois',
+  silver: 'Argent',
+  gold: 'Or Royal',
+  obsidian: 'Obsidienne',
+};
+
 function formatCountdown(targetMs: number, nowMs: number): string {
   const diffSec = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
   const h = Math.floor(diffSec / 3600);
@@ -53,7 +73,13 @@ function formatCountdown(targetMs: number, nowMs: number): string {
 }
 
 export function ShopTabView() {
-  const { profile, equippedSkins, equipSkin, applyProfileSnapshot } = useProfile();
+  const {
+    profile,
+    equippedSkins,
+    applyProfileSnapshot,
+    previewChest,
+    openChest,
+  } = useProfile();
   const { triggerCelebrationBurst } = useRewardFeedback();
   const [subTab, setSubTab] = useState<ShopSubTab>('daily');
   const [shop, setShop] = useState<ShopSnapshotResponse | null>(null);
@@ -61,6 +87,10 @@ export function ShopTabView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [openingChest, setOpeningChest] = useState<{
+    chestId: string;
+    reward: ChestOpenReward;
+  } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadShop = useCallback(async () => {
@@ -107,6 +137,35 @@ export function ShopTabView() {
     }
   };
 
+  const handleBuyChest = async (tier: PurchasableChestTier) => {
+    if (busyKey) return;
+    setError(null);
+    setNotice(null);
+    setBusyKey(`chest:${tier}`);
+    try {
+      const purchaseId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      const res = await buyShopChestApi(tier, purchaseId);
+      applyProfileSnapshot(res.profile);
+      setShop(res.shop);
+      audioEngine.playShopPurchase();
+      triggerCelebrationBurst(undefined, undefined, 'gold');
+      try {
+        const preview = await previewChest(res.chest.id);
+        setOpeningChest({ chestId: res.chest.id, reward: preview.reward });
+      } catch {
+        setNotice(`${CHEST_TIER_LABELS[tier]} ajouté à tes coffres !`);
+      }
+    } catch (err) {
+      audioEngine.playUiError();
+      setError(err instanceof Error ? err.message : 'Achat impossible.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleBuySkin = async (item: ShopSkinCatalogItem) => {
     if (busyKey) return;
     setError(null);
@@ -118,41 +177,10 @@ export function ShopTabView() {
       setShop(res.shop);
       audioEngine.playShopPurchase();
       triggerCelebrationBurst(undefined, undefined, 'cyan');
-      setNotice(`${res.skin.name} débloqué !`);
+      setNotice(`${res.skin.shortLabel} débloqué !`);
     } catch (err) {
       audioEngine.playUiError();
       setError(err instanceof Error ? err.message : 'Achat impossible.');
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleToggleEquipSkin = async (item: ShopSkinCatalogItem) => {
-    if (busyKey) return;
-    setError(null);
-    setNotice(null);
-    setBusyKey(`equip:${item.skin.id}`);
-    try {
-      const nextSkinId = item.equipped ? null : item.skin.id;
-      await equipSkin(item.skin.characterId, nextSkinId);
-      audioEngine.playSkinEquip();
-      setShop((prev) =>
-        prev
-          ? {
-              ...prev,
-              skins: prev.skins.map((s) =>
-                s.skin.characterId === item.skin.characterId
-                  ? { ...s, equipped: s.skin.id === nextSkinId }
-                  : s
-              ),
-            }
-          : prev
-      );
-      setNotice(
-        nextSkinId ? `${item.skin.name} équipé !` : 'Apparence classique rétablie.'
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Équipement impossible.');
     } finally {
       setBusyKey(null);
     }
@@ -177,7 +205,7 @@ export function ShopTabView() {
       <SegmentedControl
         label="Rayon de la boutique"
         options={[
-          { id: 'daily', label: 'Offres du jour' },
+          { id: 'daily', label: 'Classique' },
           { id: 'skins', label: 'Apparences' },
         ]}
         value={subTab}
@@ -203,7 +231,7 @@ export function ShopTabView() {
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto mobile-scroll pr-0.5 space-y-3 pb-1">
+      <div className="flex-1 min-h-0 overflow-y-auto mobile-scroll pr-0.5 space-y-3.5 pb-1">
         {loading && !shop ? (
           <div className="mobile-bevel-panel p-5 text-center text-xs text-[#b8c6d0]">
             Ouverture de l’échoppe royale…
@@ -219,84 +247,151 @@ export function ShopTabView() {
             </p>
           </div>
         ) : shop && subTab === 'daily' ? (
-          <section className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2.5">
-              {shop.dailyOffers.map((offer, idx) => {
-                const def = getCharacterDef(offer.cardId);
-                const canAfford = goldBalance >= offer.priceGold;
-                const isBuying = busyKey === `daily:${offer.slotIndex}`;
-                const portrait = resolveCardPortraitArt(def.id, equippedSkins);
+          <>
+            <section className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="font-royal text-[11px] font-black uppercase tracking-wider text-[#f7d18a]">
+                  Offres du jour
+                </h3>
+              </div>
 
-                return (
-                  <article
-                    key={offer.offerId}
-                    style={{
-                      ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
-                    }}
-                    className={[
-                      'relative mobile-bevel-panel p-2.5 flex flex-col justify-between gap-2.5 ui-stagger-item',
-                      offer.purchased ? 'opacity-75' : '',
-                    ].join(' ')}
-                  >
-                    {offer.discountPercent && !offer.purchased && (
-                      <span className="absolute -top-1.5 right-2 z-20 px-1.5 py-0.5 rounded bg-[#881337] border border-[#f7d18a]/75 font-royal font-black text-[9px] uppercase text-[#FEF08A]">
-                        -{offer.discountPercent}%
-                      </span>
-                    )}
+              <div className="grid grid-cols-2 gap-2.5">
+                {shop.dailyOffers.map((offer, idx) => {
+                  const def = getCharacterDef(offer.cardId);
+                  const canAfford = goldBalance >= offer.priceGold;
+                  const isBuying = busyKey === `daily:${offer.slotIndex}`;
+                  const portrait = resolveCardPortraitArt(def.id, equippedSkins);
 
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="relative size-11 shrink-0 rounded-t-[24%] rounded-b-md overflow-hidden border border-[#a88652] bg-[#091522]">
-                        <CardPortrait
-                          cardArt={portrait}
-                          alt={def.name}
-                          badge={def.visuals.placeholder.badge}
-                          sizes="52px"
-                        />
-                        <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-[#091522]/95 border-t border-l border-[#d3a459] font-royal font-black text-[8px] text-[#fff5dd] leading-tight">
-                          N.{offer.currentLevel}
+                  return (
+                    <article
+                      key={offer.offerId}
+                      style={{
+                        ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
+                      }}
+                      className={[
+                        'relative mobile-bevel-panel p-2.5 flex flex-col justify-between gap-2.5 ui-stagger-item',
+                        offer.purchased ? 'opacity-75' : '',
+                      ].join(' ')}
+                    >
+                      {offer.discountPercent && !offer.purchased && (
+                        <span className="absolute -top-1.5 right-2 z-20 px-1.5 py-0.5 rounded bg-[#881337] border border-[#f7d18a]/75 font-royal font-black text-[9px] uppercase text-[#FEF08A]">
+                          -{offer.discountPercent}%
                         </span>
+                      )}
+
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="relative size-11 shrink-0 rounded-t-[24%] rounded-b-md overflow-hidden border border-[#a88652] bg-[#091522]">
+                          <CardPortrait
+                            cardArt={portrait}
+                            alt={def.name}
+                            badge={def.visuals.placeholder.badge}
+                            sizes="52px"
+                          />
+                          <span className="absolute bottom-0 right-0 px-1 rounded-tl bg-[#091522]/95 border-t border-l border-[#d3a459] font-royal font-black text-[8px] text-[#fff5dd] leading-tight">
+                            N.{offer.currentLevel}
+                          </span>
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
+                            {def.name}
+                          </h3>
+                          <p className="text-xs font-extrabold text-[#76e8c6] tabular-nums">
+                            +{offer.copies} copies
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
-                          {def.name}
-                        </h3>
-                        <p className="text-xs font-extrabold text-[#76e8c6] tabular-nums">
-                          +{offer.copies} copies
-                        </p>
-                      </div>
-                    </div>
+                      {offer.purchased ? (
+                        <div className="w-full py-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-[11px] uppercase text-[#76e8c6]">
+                          <MenuIcon name="check" size={14} />
+                          <span>Acheté</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canAfford || busyKey !== null}
+                          onClick={() => void handleBuyDaily(offer.slotIndex)}
+                          className={[
+                            'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                            canAfford
+                              ? 'mobile-crown-btn'
+                              : 'mobile-bevel-panel text-[#b8c6d0]',
+                          ].join(' ')}
+                        >
+                          <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span className="tabular-nums">
+                            {isBuying
+                              ? 'Achat…'
+                              : new Intl.NumberFormat('fr-FR').format(offer.priceGold)}
+                          </span>
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
 
-                    {offer.purchased ? (
-                      <div className="w-full py-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-[11px] uppercase text-[#76e8c6]">
-                        <MenuIcon name="check" size={14} />
-                        <span>Acheté</span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canAfford || busyKey !== null}
-                        onClick={() => void handleBuyDaily(offer.slotIndex)}
-                        className={[
-                          'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                          canAfford
-                            ? 'mobile-crown-btn'
-                            : 'mobile-bevel-panel text-[#b8c6d0]',
-                        ].join(' ')}
+            {shop.chestOffers && shop.chestOffers.length > 0 && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between px-0.5">
+                  <h3 className="font-royal text-[11px] font-black uppercase tracking-wider text-[#f7d18a]">
+                    Coffres
+                  </h3>
+                  <span className="text-[10.5px] font-semibold text-[#b8c6d0]">
+                    Ouverture instantanée
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  {shop.chestOffers.map((offer, idx) => {
+                    const canAfford = goldBalance >= offer.priceGold;
+                    const isBuying = busyKey === `chest:${offer.tier}`;
+
+                    return (
+                      <article
+                        key={offer.tier}
+                        style={{
+                          ['--stagger-delay' as string]: `${Math.min(idx + 4, 8) * 35}ms`,
+                        }}
+                        className="mobile-bevel-panel p-2.5 flex flex-col items-center gap-2 ui-stagger-item"
                       >
-                        <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span className="tabular-nums">
-                          {isBuying
-                            ? 'Achat…'
-                            : new Intl.NumberFormat('fr-FR').format(offer.priceGold)}
-                        </span>
-                      </button>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
+                        <div className="relative flex flex-col items-center justify-center gap-1 pt-0.5">
+                          <ChestIcon
+                            tier={offer.tier}
+                            className="w-12 h-12 drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)]"
+                          />
+                          <h4 className="font-royal text-xs font-black uppercase text-[#fff5dd] text-center">
+                            {CHEST_SHORT_LABELS[offer.tier] ?? CHEST_TIER_LABELS[offer.tier]}
+                          </h4>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={!canAfford || busyKey !== null}
+                          onClick={() => void handleBuyChest(offer.tier)}
+                          className={[
+                            'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                            canAfford
+                              ? 'mobile-crown-btn'
+                              : 'mobile-bevel-panel text-[#b8c6d0]',
+                          ].join(' ')}
+                        >
+                          <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span className="tabular-nums">
+                            {isBuying
+                              ? 'Achat…'
+                              : new Intl.NumberFormat('fr-FR').format(offer.priceGold)}
+                          </span>
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </>
         ) : shop && subTab === 'skins' ? (
           <section className="space-y-2.5">
             {shop.skins.length === 0 ? (
@@ -304,122 +399,122 @@ export function ShopTabView() {
                 Aucune apparence disponible pour le moment.
               </div>
             ) : (
-              shop.skins.map((item, idx) => {
-                const { skin, owned, equipped, canPurchase } = item;
-                const charDef = getCharacterDef(skin.characterId);
-                const rarity = RARITY_STYLES[skin.rarity];
-                const isGold = skin.price?.currency === 'royal_gold';
-                const priceAmount = skin.price?.amount ?? 0;
-                const canAfford = skin.price
-                  ? (isGold ? goldBalance : crystalBalance) >= priceAmount
-                  : false;
-                const isBusy =
-                  busyKey === `skin:${skin.id}` || busyKey === `equip:${skin.id}`;
+              <div className="grid grid-cols-2 gap-2.5">
+                {shop.skins.map((item, idx) => {
+                  const { skin, owned, canPurchase } = item;
+                  const charDef = getCharacterDef(skin.characterId);
+                  const rarity = RARITY_STYLES[skin.rarity];
+                  const isGold = skin.price?.currency === 'royal_gold';
+                  const priceAmount = skin.price?.amount ?? 0;
+                  const canAfford = skin.price
+                    ? (isGold ? goldBalance : crystalBalance) >= priceAmount
+                    : false;
+                  const isBusy = busyKey === `skin:${skin.id}`;
 
-                return (
-                  <article
-                    key={skin.id}
-                    style={{
-                      ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
-                    }}
-                    className={[
-                      'mobile-bevel-panel p-3 space-y-2.5 ui-stagger-item',
-                      equipped ? 'border-[#0AC8B9]' : rarity.borderClass,
-                    ].join(' ')}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <div className="relative size-16 shrink-0 rounded-t-[26%] rounded-b-lg overflow-hidden border border-[#a88652] bg-[#091522] shadow">
-                        <CardPortrait
-                          cardArt={skin.portraitAsset}
-                          alt={skin.name}
-                          badge={charDef.visuals.placeholder.badge}
-                          sizes="72px"
-                        />
-                      </div>
+                  return (
+                    <article
+                      key={skin.id}
+                      style={{
+                        ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
+                      }}
+                      className={[
+                        'relative mobile-bevel-panel p-2.5 flex flex-col justify-between gap-2 ui-stagger-item',
+                        owned ? 'border-[#0AC8B9]/55' : rarity.borderClass,
+                      ].join(' ')}
+                    >
+                      <div className="space-y-2">
+                        <div className="relative aspect-[4/5] w-full rounded-t-[18%] rounded-b-lg overflow-hidden border border-[#a88652] bg-[#091522]">
+                          <CardPortrait
+                            cardArt={skin.portraitAsset}
+                            alt={skin.shortLabel}
+                            badge={charDef.visuals.placeholder.badge}
+                            sizes="180px"
+                          />
 
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#f7d18a] truncate">
-                          {rarity.label} · {charDef.name}
+                          <span
+                            className={[
+                              'absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded border font-royal font-black text-[8.5px] uppercase tracking-wide inline-flex items-center gap-0.5 shadow',
+                              rarity.badgeClass,
+                            ].join(' ')}
+                          >
+                            {skin.vfx && <MenuIcon name="sparkles" size={10} />}
+                            <span>{rarity.label}</span>
+                          </span>
+
+                          <div
+                            title="Aperçu en combat"
+                            className="absolute bottom-1.5 right-1.5 size-11 rounded-md bg-[#07121e]/90 border border-[#61543f] grid place-items-center shadow-lg"
+                          >
+                            <img
+                              src={skin.spriteFrontUrl}
+                              alt={`${skin.shortLabel} en jeu`}
+                              className="w-9 h-9 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)]"
+                              draggable={false}
+                            />
+                          </div>
                         </div>
-                        <h3 className="font-royal text-sm sm:text-base font-black uppercase text-[#fff5dd] truncate">
-                          {skin.name}
-                        </h3>
-                        <p className="text-[11px] leading-snug text-[#b8c6d0]">
-                          {skin.description}
-                        </p>
-                        {skin.vfx?.vfxSummary && (
-                          <p className="text-[10.5px] italic text-[#76e8c6]">
-                            {skin.vfx.vfxSummary}
-                          </p>
-                        )}
+
+                        <div className="min-w-0 text-center space-y-0.5">
+                          <h3 className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
+                            {skin.shortLabel}
+                          </h3>
+                          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#b8c6d0] truncate">
+                            {charDef.name}
+                          </div>
+                        </div>
                       </div>
 
-                      <div
-                        title="Aperçu en combat"
-                        className="w-14 h-16 shrink-0 rounded-lg bg-[#07121e] border border-[#61543f] flex flex-col items-center justify-center p-1 relative overflow-hidden"
-                      >
-                        <div className="w-9 h-2.5 rounded-full bg-[#0AC8B9]/25 border border-[#0AC8B9]/60 absolute bottom-1.5" />
-                        <img
-                          src={skin.spriteFrontUrl}
-                          alt={`${skin.name} en jeu`}
-                          className="relative z-10 w-11 h-11 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
-                          draggable={false}
-                        />
-                      </div>
-                    </div>
-
-                    {owned ? (
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() => void handleToggleEquipSkin(item)}
-                        className={[
-                          'w-full min-h-[40px] px-3 font-royal font-black text-xs uppercase cursor-pointer transition disabled:opacity-50',
-                          equipped
-                            ? 'royal-blue-btn rounded-md'
-                            : 'mobile-crown-btn',
-                        ].join(' ')}
-                      >
-                        {isBusy
-                          ? 'Mise à jour…'
-                          : equipped
-                            ? 'Équipée ✓ (Retirer)'
-                            : 'Équiper l’apparence'}
-                      </button>
-                    ) : canPurchase && skin.price ? (
-                      <button
-                        type="button"
-                        disabled={!canAfford || busyKey !== null}
-                        onClick={() => void handleBuySkin(item)}
-                        className={[
-                          'w-full min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                          canAfford
-                            ? 'mobile-crown-btn'
-                            : 'mobile-bevel-panel text-[#b8c6d0]',
-                        ].join(' ')}
-                      >
-                        <span>{isBusy ? 'Achat…' : 'Acheter ·'}</span>
-                        {isGold ? (
-                          <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-                        ) : (
-                          <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        <span className="tabular-nums">
-                          {new Intl.NumberFormat('fr-FR').format(priceAmount)}
-                        </span>
-                      </button>
-                    ) : (
-                      <div className="w-full py-2 rounded-[5px] bg-[#091522] border border-[#61543f] text-center font-royal font-bold text-[10.5px] uppercase text-[#f7d18a]">
-                        Déblocable via Quête Royale
-                      </div>
-                    )}
-                  </article>
-                );
-              })
+                      {owned ? (
+                        <div className="w-full min-h-[36px] rounded-[5px] bg-[#0A323C]/70 border border-[#0AC8B9]/45 inline-flex items-center justify-center gap-1 font-royal font-black text-[10.5px] uppercase text-[#76e8c6]">
+                          <MenuIcon name="check" size={13} />
+                          <span>Possédée</span>
+                        </div>
+                      ) : canPurchase && skin.price ? (
+                        <button
+                          type="button"
+                          disabled={!canAfford || busyKey !== null}
+                          onClick={() => void handleBuySkin(item)}
+                          className={[
+                            'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                            canAfford
+                              ? 'mobile-crown-btn'
+                              : 'mobile-bevel-panel text-[#b8c6d0]',
+                          ].join(' ')}
+                        >
+                          {isGold ? (
+                            <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span className="tabular-nums">
+                            {isBusy
+                              ? 'Achat…'
+                              : new Intl.NumberFormat('fr-FR').format(priceAmount)}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="w-full min-h-[36px] rounded-[5px] bg-[#091522] border border-[#61543f] inline-flex items-center justify-center font-royal font-bold text-[10px] uppercase text-[#f7d18a]">
+                          Quête Royale
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             )}
           </section>
         ) : null}
       </div>
+
+      {openingChest && (
+        <ChestOpeningModal
+          reward={openingChest.reward}
+          onClaim={async () => {
+            await openChest(openingChest.chestId);
+          }}
+          onClose={() => setOpeningChest(null)}
+        />
+      )}
     </>
   );
 }

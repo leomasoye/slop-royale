@@ -406,11 +406,19 @@ export function ChampionSheetModal({
                       sizes="52px"
                     />
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
-                      {skin.name}
+                      {skin.shortLabel}
                     </div>
-                    <p className="text-[11px] text-[#b8c6d0] leading-snug">{skin.description}</p>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#f7d18a]">
+                      {skin.rarity === 'rare'
+                        ? 'Rare'
+                        : skin.rarity === 'epic'
+                          ? 'Épique'
+                          : skin.rarity === 'legendary'
+                            ? 'Légendaire'
+                            : 'Mythique'}
+                    </div>
                   </div>
                   <div className="size-11 rounded-lg bg-[#07121e] border border-[#61543f] grid place-items-center shrink-0">
                     <img

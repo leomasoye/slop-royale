@@ -22,6 +22,7 @@ interface ProfileTabViewProps {
   onOpenAuthModal: (mode: AccountModalMode) => void;
   onOpenQuests: () => void;
   onOpenRanked?: () => void;
+  onOpenSettings?: () => void;
   embedded?: boolean;
 }
 
@@ -29,6 +30,7 @@ export function ProfileTabView({
   onOpenAuthModal,
   onOpenQuests,
   onOpenRanked,
+  onOpenSettings,
   embedded = false,
 }: ProfileTabViewProps) {
   const {
@@ -311,9 +313,24 @@ export function ProfileTabView({
 
       {/* Paramètres Son, Vibrations & Déconnexion */}
       <div className="mobile-bevel-panel p-3.5 space-y-2.5">
-        <span className="block font-royal font-black text-xs uppercase tracking-wider text-[#f7d18a]">
-          Paramètres
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-royal font-black text-xs uppercase tracking-wider text-[#f7d18a]">
+            Paramètres
+          </span>
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playUiClick();
+                onOpenSettings();
+              }}
+              className="inline-flex items-center gap-1 text-[10.5px] font-royal font-bold uppercase text-[#abe0f7] hover:text-[#f7d18a] cursor-pointer"
+            >
+              <MenuIcon name="settings" size={13} />
+              <span>Complets</span>
+            </button>
+          )}
+        </div>
 
         <div className="grid grid-cols-2 gap-2.5">
           <button

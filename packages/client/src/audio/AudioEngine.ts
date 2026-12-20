@@ -13,6 +13,7 @@ const STORAGE_KEY = 'slop-royale-audio-v1';
 interface StoredAudioPrefs {
   muted: boolean;
   hapticsEnabled?: boolean;
+  volume?: number;
 }
 
 export interface ImpactAudioOptions {
@@ -45,6 +46,7 @@ class SlopAudioEngine {
 
   private muted = false;
   private hapticsEnabled = true;
+  private volume = 0.85;
   private uiRapidCount = 0;
   private uiRapidLastAt = 0;
   private timeStopActive = false;
@@ -64,22 +66,28 @@ class SlopAudioEngine {
     const prefs = this.loadPrefs();
     this.muted = prefs.muted;
     this.hapticsEnabled = prefs.hapticsEnabled;
+    this.volume = prefs.volume;
   }
 
-  private loadPrefs(): { muted: boolean; hapticsEnabled: boolean } {
+  private loadPrefs(): { muted: boolean; hapticsEnabled: boolean; volume: number } {
     try {
       if (typeof window === 'undefined' || !window.localStorage) {
-        return { muted: false, hapticsEnabled: true };
+        return { muted: false, hapticsEnabled: true, volume: 0.85 };
       }
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { muted: false, hapticsEnabled: true };
+      if (!raw) return { muted: false, hapticsEnabled: true, volume: 0.85 };
       const parsed = JSON.parse(raw) as Partial<StoredAudioPrefs>;
+      const rawVol =
+        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+          ? clamp(parsed.volume, 0, 1)
+          : 0.85;
       return {
         muted: Boolean(parsed.muted),
         hapticsEnabled: parsed.hapticsEnabled !== false,
+        volume: rawVol,
       };
     } catch {
-      return { muted: false, hapticsEnabled: true };
+      return { muted: false, hapticsEnabled: true, volume: 0.85 };
     }
   }
 
@@ -89,6 +97,7 @@ class SlopAudioEngine {
       const payload: StoredAudioPrefs = {
         muted: this.muted,
         hapticsEnabled: this.hapticsEnabled,
+        volume: this.volume,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -113,6 +122,23 @@ class SlopAudioEngine {
     return this.muted;
   }
 
+  getVolume(): number {
+    return this.volume;
+  }
+
+  setVolume(next: number): void {
+    const clamped = clamp(next, 0, 1);
+    if (Math.abs(this.volume - clamped) < 0.001) return;
+    this.volume = clamped;
+    this.savePrefs();
+    if (this.ctx && this.masterGain && !this.muted) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(this.volume, now, 0.02);
+    }
+    this.notify();
+  }
+
   setMuted(next: boolean): void {
     if (this.muted === next) return;
     this.muted = next;
@@ -120,7 +146,7 @@ class SlopAudioEngine {
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.85, now, 0.02);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, now, 0.02);
     }
     this.syncAmbience();
     this.notify();
@@ -178,7 +204,7 @@ class SlopAudioEngine {
     try {
       const ctx = new Ctor();
       const masterGain = ctx.createGain();
-      masterGain.gain.value = this.muted ? 0 : 0.85;
+      masterGain.gain.value = this.muted ? 0 : this.volume;
 
       const compressor = ctx.createDynamicsCompressor();
       compressor.threshold.value = -14;

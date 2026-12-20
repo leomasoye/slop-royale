@@ -1,11 +1,14 @@
 import {
   CHARACTER_REGISTRY,
   DAILY_SHOP_SLOT_COUNT,
+  SHOP_CHEST_OFFERS,
   generateDailyShopOffers,
+  getShopChestOffer,
   getSkinDef,
   resolveShopSkinCatalog,
   sanitizeEquippedSkins,
   type DailyShopOfferView,
+  type PlayerChestState,
   type ShopSnapshotResponse,
   type SkinDef,
 } from '@slop-royale/shared';
@@ -299,7 +302,98 @@ export async function getPlayerShop(
     dayKey,
     nextResetAt,
     dailyOffers,
+    chestOffers: [...SHOP_CHEST_OFFERS],
     skins,
+  };
+}
+
+export async function buyShopChest(
+  db: D1Database,
+  userId: string,
+  tier: string,
+  options?: { now?: number; purchaseId?: string }
+): Promise<ShopServiceResult<{ chest: PlayerChestState; priceGold: number }>> {
+  const offer = getShopChestOffer(tier);
+  if (!offer) {
+    return { ok: false, status: 400, error: 'Type de coffre invalide.' };
+  }
+
+  const nowMs = options?.now ?? Date.now();
+  const userRow = await db
+    .prepare('SELECT id, royal_gold, transcendent_crystals FROM users WHERE id = ?')
+    .bind(userId)
+    .first<UserCurrencyRow>();
+
+  if (!userRow) {
+    return { ok: false, status: 404, error: 'Profil introuvable.' };
+  }
+
+  if (userRow.royal_gold < offer.priceGold) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Il manque ${offer.priceGold - userRow.royal_gold} Or Royal.`,
+    };
+  }
+
+  const rawPurchaseId = options?.purchaseId?.trim();
+  const chestId =
+    rawPurchaseId && /^[a-zA-Z0-9_-]{8,64}$/.test(rawPurchaseId)
+      ? `shop_${rawPurchaseId}`
+      : `shop_${crypto.randomUUID()}`;
+
+  const nextGold = userRow.royal_gold - offer.priceGold;
+  const idempotencyKey = `shop-chest:${userId}:${chestId}`;
+  const payloadJson = JSON.stringify({
+    chestId,
+    tier: offer.tier,
+    priceGold: offer.priceGold,
+  });
+
+  const batch: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO reward_ledger (
+          idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+        ) VALUES (?, ?, 'shop_chest_buy', ?, 0, 0, ?, ?)`
+      )
+      .bind(idempotencyKey, userId, -offer.priceGold, payloadJson, nowMs),
+    db
+      .prepare(
+        `INSERT INTO player_chests (id, user_id, tier, source, created_at, opened_at)
+         VALUES (?, ?, ?, ?, ?, NULL)`
+      )
+      .bind(chestId, userId, offer.tier, 'shop_purchase', nowMs),
+    db
+      .prepare(
+        `UPDATE users
+         SET royal_gold = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(nextGold, nowMs, userId),
+  ];
+
+  try {
+    await db.batch(batch);
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return { ok: false, status: 409, error: 'Cet achat a déjà été effectué.' };
+    }
+    throw err;
+  }
+
+  return {
+    ok: true,
+    value: {
+      chest: {
+        id: chestId,
+        tier: offer.tier,
+        source: 'shop_purchase',
+        createdAt: nowMs,
+        openedAt: null,
+      },
+      priceGold: offer.priceGold,
+    },
   };
 }
 

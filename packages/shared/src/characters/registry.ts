@@ -44,6 +44,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-tagi.png',
       spriteFrontUrl: '/assets/units/unit-tagi-front.png',
       spriteBackUrl: '/assets/units/unit-tagi-back.png',
+      spritesheet: '/assets/characters/tagi/sheet.json',
       scale: 1,
       placeholder: {
         color: '#eab308',
@@ -849,7 +850,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     count: 1,
     stats: {
       hp: 187,
-      damage: 33,
+      damage: 27,
       attackInterval: 0.42,
       attackWindup: 0.11,
       range: 82,
@@ -864,7 +865,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
     behaviors: {
       projectileId: 'batys_kunai',
       allyAuraAttackSpeed: {
-        multiplierPerAlly: 1.25,
+        multiplierPerAlly: 1.1,
       },
     },
     ultimate: {

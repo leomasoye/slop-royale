@@ -1,5 +1,13 @@
 import type { PlayerProfile } from '../profile.js';
+import type { ChestTier, PlayerChestState } from '../progression/types.js';
 import type { SkinDef } from '../skins/types.js';
+
+export type PurchasableChestTier = Extract<ChestTier, 'wooden' | 'silver' | 'gold' | 'obsidian'>;
+
+export interface ShopChestOfferDef {
+  tier: PurchasableChestTier;
+  priceGold: number;
+}
 
 export interface DailyShopOfferDef {
   slotIndex: number;
@@ -28,12 +36,20 @@ export interface ShopSnapshotResponse {
   dayKey: string;
   nextResetAt: number;
   dailyOffers: DailyShopOfferView[];
+  chestOffers: ShopChestOfferDef[];
   skins: ShopSkinCatalogItem[];
 }
 
 export interface BuyDailyOfferResponse {
   profile: PlayerProfile;
   offer: DailyShopOfferView;
+  shop: ShopSnapshotResponse;
+}
+
+export interface BuyShopChestResponse {
+  profile: PlayerProfile;
+  chest: PlayerChestState;
+  priceGold: number;
   shop: ShopSnapshotResponse;
 }
 

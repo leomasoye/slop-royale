@@ -39,6 +39,7 @@ import { ProfileTabView } from './ProfileTabView';
 import { PveTabView } from './PveTabView';
 import { QuestsTabView } from './QuestsTabView';
 import { RankedTabView } from './RankedTabView';
+import { SettingsModal } from './SettingsModal';
 import { ShopTabView } from './ShopTabView';
 
 export type OnlineAction =
@@ -47,7 +48,14 @@ export type OnlineAction =
   | { kind: 'reconnecting'; code: string }
   | { kind: 'matchmaking'; mode: QueueMode };
 
-type LobbySheetKind = 'profile' | 'ranked' | 'chests' | 'quests' | 'friend' | null;
+type LobbySheetKind =
+  | 'profile'
+  | 'settings'
+  | 'ranked'
+  | 'chests'
+  | 'quests'
+  | 'friend'
+  | null;
 
 interface LobbyOverlayProps {
   difficulty: BotDifficulty;
@@ -275,6 +283,7 @@ export function LobbyOverlay({
           setActiveTab(nextTab);
         }}
         onOpenProfile={() => setActiveSheet('profile')}
+        onOpenSettings={() => setActiveSheet('settings')}
         upgradableCardsCount={upgradableCardsCount}
         notice={notice}
       >
@@ -911,8 +920,17 @@ export function LobbyOverlay({
           onOpenAuthModal={(m) => setAccountModalMode(m)}
           onOpenQuests={() => setActiveSheet('quests')}
           onOpenRanked={() => setActiveSheet('ranked')}
+          onOpenSettings={() => setActiveSheet('settings')}
         />
       </RoyalSheetModal>
+
+      <SettingsModal
+        open={activeSheet === 'settings'}
+        onClose={() => setActiveSheet(null)}
+        serverStatus={serverStatus}
+        onRetryServerCheck={onRetryServerCheck}
+        onOpenAuthModal={(m) => setAccountModalMode(m)}
+      />
 
       <ChampionSheetModal
         cardId={inspectedCardId}

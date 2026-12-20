@@ -26,6 +26,7 @@ interface LobbyShellProps {
   activeTab: LobbyTabId;
   onChangeTab: (tab: LobbyTabId) => void;
   onOpenProfile: () => void;
+  onOpenSettings: () => void;
   upgradableCardsCount?: number;
   notice?: string | null;
   children: ReactNode;
@@ -35,6 +36,7 @@ export function LobbyShell({
   activeTab,
   onChangeTab,
   onOpenProfile,
+  onOpenSettings,
   notice = null,
   children,
 }: LobbyShellProps) {
@@ -89,6 +91,19 @@ export function LobbyShell({
               <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
               <AnimatedCounter value={profile?.transcendentCrystals ?? 0} />
             </span>
+
+            <button
+              type="button"
+              aria-label="Ouvrir les paramètres"
+              title="Paramètres"
+              onClick={() => {
+                audioEngine.playUiClick();
+                onOpenSettings();
+              }}
+              className="mobile-bevel-panel grid size-10 shrink-0 place-items-center text-[#f7d18a] hover:text-[#fff5dd] cursor-pointer"
+            >
+              <MenuIcon name="settings" size={19} />
+            </button>
 
             <button
               type="button"

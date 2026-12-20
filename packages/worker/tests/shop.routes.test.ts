@@ -3,6 +3,7 @@ import {
   QUEST_REGISTRY,
   type AuthMeResponse,
   type BuyDailyOfferResponse,
+  type BuyShopChestResponse,
   type BuySkinResponse,
   type EquipSkinResponse,
   type ShopSnapshotResponse,
@@ -367,5 +368,94 @@ describe('shop & skins routes', () => {
       );
       expect(buyRes?.status).toBe(400);
     }
+  });
+
+  it('lists classic shop chests and buys one idempotently without reimbursing its cost', async () => {
+    const getRes = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${userToken}` },
+      }),
+      env
+    );
+    expect(getRes?.status).toBe(200);
+    const shop = (await getRes!.json()) as ShopSnapshotResponse;
+    expect(shop.chestOffers.map((c) => c.tier)).toEqual([
+      'wooden',
+      'silver',
+      'gold',
+      'obsidian',
+    ]);
+
+    // Priced above maximum possible gold roll per tier
+    const maxGoldByTier = { wooden: 65, silver: 150, gold: 340, obsidian: 720 };
+    for (const offer of shop.chestOffers) {
+      expect(offer.priceGold).toBeGreaterThan(maxGoldByTier[offer.tier]);
+    }
+
+    // Invalid tier rejected
+    const badTier = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/chests/crystal/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+      }),
+      env
+    );
+    expect(badTier?.status).toBe(400);
+
+    // Insufficient gold rejected
+    const u = db.users.get(userId)!;
+    u.royal_gold = 100;
+    const failBuy = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/chests/silver/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ purchaseId: 'chest_test_0001' }),
+      }),
+      env
+    );
+    expect(failBuy?.status).toBe(400);
+
+    // Sufficient gold succeeds and grants unopened chest
+    u.royal_gold = 1000;
+    const okBuy = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/chests/silver/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ purchaseId: 'chest_test_0001' }),
+      }),
+      env
+    );
+    expect(okBuy?.status).toBe(200);
+    const bought = (await okBuy!.json()) as BuyShopChestResponse;
+    expect(bought.priceGold).toBe(400);
+    expect(bought.chest.tier).toBe('silver');
+    expect(bought.chest.source).toBe('shop_purchase');
+    expect(bought.profile.royalGold).toBe(600);
+    expect(bought.profile.unopenedChests.some((c) => c.id === bought.chest.id)).toBe(true);
+
+    // Replay with same purchaseId rejected (idempotent)
+    const replay = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/chests/silver/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ purchaseId: 'chest_test_0001' }),
+      }),
+      env
+    );
+    expect(replay?.status).toBe(409);
   });
 });

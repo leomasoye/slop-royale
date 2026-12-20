@@ -40,6 +40,7 @@ export const CHEST_SOURCE_LABELS: Record<string, string> = {
   ranked_victory: 'Victoire Classée',
   pve_clear: 'Victoire Solo PvE',
   daily_quests_bonus: 'Quêtes Journalières (3/3)',
+  shop_purchase: 'Achat Boutique',
 };
 
 export const PLAYER_XP_THRESHOLDS: readonly number[] = [

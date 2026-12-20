@@ -1,7 +1,9 @@
 import type {
   BuyDailyOfferResponse,
+  BuyShopChestResponse,
   BuySkinResponse,
   EquipSkinResponse,
+  PurchasableChestTier,
   ShopSnapshotResponse,
 } from '@slop-royale/shared';
 import { resolveApiBase } from './apiBase';
@@ -79,6 +81,19 @@ export async function buyDailyOfferApi(
     {
       method: 'POST',
       body: JSON.stringify({}),
+    }
+  );
+}
+
+export async function buyShopChestApi(
+  tier: PurchasableChestTier,
+  purchaseId?: string
+): Promise<BuyShopChestResponse> {
+  return requestShopJson<BuyShopChestResponse>(
+    `/api/shop/chests/${encodeURIComponent(tier)}/buy`,
+    {
+      method: 'POST',
+      body: JSON.stringify(purchaseId ? { purchaseId } : {}),
     }
   );
 }

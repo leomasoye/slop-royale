@@ -206,6 +206,7 @@ export interface CharacterVisuals {
     attackUp: string;
     attackDown: string;
     idle?: string;
+    ult?: string;
     death?: string;
   };
   placeholder: CharacterPlaceholderVisual;

@@ -127,6 +127,8 @@ interface DeathGhost {
   age: number;
   ttl: number;
   maxAlpha: number;
+  frames?: PIXI.Texture[];
+  sprite?: PIXI.Sprite;
 }
 
 const MAX_DEATH_GHOSTS = 12;
@@ -290,9 +292,17 @@ export class ArenaRenderer {
           ]
         : [];
 
+    const spritesheetUrls = Array.from(
+      new Set(
+        unitDefs
+          .map((c) => c.visuals.spritesheet)
+          .filter((u): u is string => Boolean(u))
+      )
+    );
+
     const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls, ...leviathanExtraUrls]));
-    await Promise.all(
-      allUrls.map(async (url) => {
+    await Promise.all([
+      ...allUrls.map(async (url) => {
         try {
           const tex = await PIXI.Assets.load<PIXI.Texture>({
             src: url,
@@ -313,8 +323,22 @@ export class ArenaRenderer {
         } catch {
           // Tolère l'échec individuel pour préserver le fallback
         }
-      })
-    );
+      }),
+      ...spritesheetUrls.map(async (url) => {
+        try {
+          const sheet = await PIXI.Assets.load<PIXI.Spritesheet>(url);
+          if (sheet?.textureSource) {
+            sheet.textureSource.autoGenerateMipmaps = true;
+            sheet.textureSource.scaleMode = 'linear';
+            sheet.textureSource.mipmapFilter = 'linear';
+            sheet.textureSource.maxAnisotropy = 4;
+            sheet.textureSource.updateMipmaps();
+          }
+        } catch {
+          // Tolère l'échec individuel pour préserver le fallback
+        }
+      }),
+    ]);
   }
 
   async mount(container: HTMLElement): Promise<void> {
@@ -2051,40 +2075,65 @@ export class ArenaRenderer {
 
     for (const [id, handle] of this.unitHandles) {
       if (!activeIds.has(id)) {
-        // Projection de mort cartoon (fantôme éjecté 0.28s) — pas pour les bâtiments statiques
+        // Projection de mort cartoon (ou animation de mort 3D dédiée si disponible) — pas pour les bâtiments statiques
         if (!frozenByHitstop && !handle.isFadingOut && !isStaticUnit(handle.def) && handle.container.alpha > 0.05) {
           while (this.deathGhosts.length >= MAX_DEATH_GHOSTS) {
             const old = this.deathGhosts.shift();
             old?.display.destroy({ children: true });
           }
-          const ghostContainer = new PIXI.Container();
-          ghostContainer.position.set(handle.lastX, handle.lastY);
-          if (handle.mainSprite && handle.mainSprite.texture) {
-            const sp = new PIXI.Sprite(handle.mainSprite.texture);
-            sp.anchor.copyFrom(handle.mainSprite.anchor);
-            sp.scale.copyFrom(handle.mainSprite.scale);
-            if (handle.lastFacingLeft) sp.scale.x *= -1;
-            sp.tint = 0xffffff;
+          const deathFrames =
+            handle.spritesheet?.animations[`death_${handle.lastAngleKey}`] ??
+            handle.spritesheet?.animations['death_S'];
+
+          if (deathFrames && deathFrames.length > 0) {
+            const ghostContainer = new PIXI.Container();
+            ghostContainer.position.set(handle.lastX, handle.lastY);
+            const sp = new PIXI.Sprite(deathFrames[0]);
+            sp.anchor.set(0.5, handle.sheetAnchorY);
+            sp.scale.set(handle.sheetScale * handle.lastFlipX, handle.sheetScale);
             ghostContainer.addChild(sp);
+            this.deathGhostsLayer.addChild(ghostContainer);
+            this.deathGhosts.push({
+              display: ghostContainer,
+              vx: 0,
+              vy: 0,
+              spin: 0,
+              age: 0,
+              ttl: 0.95,
+              maxAlpha: 1,
+              frames: deathFrames,
+              sprite: sp,
+            });
           } else {
-            const r = handle.def.stats.hitRadius * handle.def.visuals.scale;
-            const g = new PIXI.Graphics();
-            g.circle(0, -r * 0.75, r)
-              .fill({ color: 0xfef08a })
-              .stroke({ color: INK, width: 2 });
-            ghostContainer.addChild(g);
+            const ghostContainer = new PIXI.Container();
+            ghostContainer.position.set(handle.lastX, handle.lastY);
+            if (handle.mainSprite && handle.mainSprite.texture) {
+              const sp = new PIXI.Sprite(handle.mainSprite.texture);
+              sp.anchor.copyFrom(handle.mainSprite.anchor);
+              sp.scale.copyFrom(handle.mainSprite.scale);
+              if (handle.lastFacingLeft) sp.scale.x *= -1;
+              sp.tint = 0xffffff;
+              ghostContainer.addChild(sp);
+            } else {
+              const r = handle.def.stats.hitRadius * handle.def.visuals.scale;
+              const g = new PIXI.Graphics();
+              g.circle(0, -r * 0.75, r)
+                .fill({ color: 0xfef08a })
+                .stroke({ color: INK, width: 2 });
+              ghostContainer.addChild(g);
+            }
+            this.deathGhostsLayer.addChild(ghostContainer);
+            const dir = handle.lastFacingLeft ? 1 : -1;
+            this.deathGhosts.push({
+              display: ghostContainer,
+              vx: dir * (48 + Math.random() * 28),
+              vy: -88,
+              spin: dir * 7.5,
+              age: 0,
+              ttl: 0.28,
+              maxAlpha: 0.88,
+            });
           }
-          this.deathGhostsLayer.addChild(ghostContainer);
-          const dir = handle.lastFacingLeft ? 1 : -1;
-          this.deathGhosts.push({
-            display: ghostContainer,
-            vx: dir * (48 + Math.random() * 28),
-            vy: -88,
-            spin: dir * 7.5,
-            age: 0,
-            ttl: 0.28,
-            maxAlpha: 0.88,
-          });
         }
 
         this.unitsLayer.removeChild(handle.container);
@@ -2103,12 +2152,24 @@ export class ArenaRenderer {
           continue;
         }
         const t = dg.age / dg.ttl;
-        dg.vy += 360 * dt;
-        dg.display.x += dg.vx * dt;
-        dg.display.y += dg.vy * dt;
-        dg.display.rotation += dg.spin * dt;
-        dg.display.scale.set(1 + t * 0.14, Math.max(0.35, 1 - t * 0.55));
-        dg.display.alpha = dg.maxAlpha * (1 - t);
+        if (dg.frames && dg.sprite) {
+          const animT = Math.min(1, t / 0.75);
+          const frameIdx = Math.min(
+            dg.frames.length - 1,
+            Math.floor(animT * dg.frames.length)
+          );
+          if (dg.sprite.texture !== dg.frames[frameIdx]) {
+            dg.sprite.texture = dg.frames[frameIdx];
+          }
+          dg.display.alpha = t > 0.75 ? dg.maxAlpha * (1 - (t - 0.75) / 0.25) : dg.maxAlpha;
+        } else {
+          dg.vy += 360 * dt;
+          dg.display.x += dg.vx * dt;
+          dg.display.y += dg.vy * dt;
+          dg.display.rotation += dg.spin * dt;
+          dg.display.scale.set(1 + t * 0.14, Math.max(0.35, 1 - t * 0.55));
+          dg.display.alpha = dg.maxAlpha * (1 - t);
+        }
         nextDeathGhosts.push(dg);
       }
       this.deathGhosts = nextDeathGhosts;

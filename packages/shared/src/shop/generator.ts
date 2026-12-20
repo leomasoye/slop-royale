@@ -3,9 +3,32 @@ import { CARD_MAX_LEVEL } from '../progression/scaling.js';
 import type { PlayerCardState } from '../progression/types.js';
 import { getAllSkins } from '../skins/registry.js';
 import type { SkinDef } from '../skins/types.js';
-import type { DailyShopOfferDef, ShopSkinCatalogItem } from './types.js';
+import type {
+  DailyShopOfferDef,
+  ShopChestOfferDef,
+  ShopSkinCatalogItem,
+} from './types.js';
 
 export const DAILY_SHOP_SLOT_COUNT = 4;
+
+/**
+ * Classic shop chest offers priced well above each tier's maximum gold roll
+ * so chest gold never reimburses the purchase:
+ * - wooden max roll: 65   -> 180 Or Royal
+ * - silver max roll: 150  -> 400 Or Royal
+ * - gold max roll: 340    -> 850 Or Royal
+ * - obsidian max roll: 720 -> 1800 Or Royal
+ */
+export const SHOP_CHEST_OFFERS: readonly ShopChestOfferDef[] = [
+  { tier: 'wooden', priceGold: 180 },
+  { tier: 'silver', priceGold: 400 },
+  { tier: 'gold', priceGold: 850 },
+  { tier: 'obsidian', priceGold: 1800 },
+] as const;
+
+export function getShopChestOffer(tier: string): ShopChestOfferDef | undefined {
+  return SHOP_CHEST_OFFERS.find((o) => o.tier === tier);
+}
 
 const ARENA_TIER_PRICE_MULT: Record<string, number> = {
   courtyard: 1.0,

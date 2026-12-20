@@ -14,6 +14,20 @@ import {
 
 const INK = 0x1a0f07;
 
+export type SheetAngleKey = 'S' | 'SE' | 'E' | 'NE' | 'N';
+
+function quantizeDirection8(angleRad: number): { angleKey: SheetAngleKey; flipX: 1 | -1 } {
+  const deg = (angleRad * 180) / Math.PI;
+  if (deg >= 67.5 && deg < 112.5) return { angleKey: 'S', flipX: 1 };
+  if (deg >= 22.5 && deg < 67.5) return { angleKey: 'SE', flipX: 1 };
+  if (deg >= -22.5 && deg < 22.5) return { angleKey: 'E', flipX: 1 };
+  if (deg >= -67.5 && deg < -22.5) return { angleKey: 'NE', flipX: 1 };
+  if (deg >= -112.5 && deg < -67.5) return { angleKey: 'N', flipX: 1 };
+  if (deg >= -157.5 && deg < -112.5) return { angleKey: 'NE', flipX: -1 };
+  if (deg >= 112.5 && deg < 157.5) return { angleKey: 'SE', flipX: -1 };
+  return { angleKey: 'E', flipX: -1 };
+}
+
 export interface UnitVisualHandle {
   container: PIXI.Container;
   body: PIXI.Container;
@@ -66,6 +80,15 @@ export interface UnitVisualHandle {
   lastFacingLeft: boolean;
   isFadingOut: boolean;
   def: CharacterDef;
+  spritesheet: PIXI.Spritesheet | null;
+  sheetScale: number;
+  sheetAnchorY: number;
+  lastDirAngle: number;
+  lastAngleKey: SheetAngleKey;
+  lastFlipX: 1 | -1;
+  attackAnimKind: 'attack' | 'ult';
+  wasUltReady: boolean;
+  idlePhase: number;
 }
 
 function buildTagiRig(
@@ -806,7 +829,46 @@ export class UnitSpriteFactory {
     const scaleForTex = (tex: PIXI.Texture | null, fallback: number): number =>
       tex && tex.width > 0 ? targetVisualSize / Math.max(tex.width, tex.height) : fallback;
 
-    if (frontTex && frontTex.width > 0) {
+    const loadedSheet =
+      !unit.skinId && def.visuals.spritesheet
+        ? PIXI.Assets.get<PIXI.Spritesheet>(def.visuals.spritesheet) ?? null
+        : null;
+    const activeSpritesheet =
+      loadedSheet && loadedSheet.animations && Object.keys(loadedSheet.animations).length > 0
+        ? loadedSheet
+        : null;
+    let sheetScale = 1;
+    let sheetAnchorY = 0.88;
+    const initialDirAngle = unit.facingUp ? -Math.PI / 2 : Math.PI / 2;
+    const initialQuant = quantizeDirection8(initialDirAngle);
+
+    if (activeSpritesheet) {
+      const meta = (activeSpritesheet.data as { meta?: { contentHeightRatio?: number; footAnchorY?: number; frameSize?: number } })?.meta;
+      const contentHeightRatio = meta?.contentHeightRatio ?? 0.76;
+      sheetAnchorY = meta?.footAnchorY ?? 0.88;
+      const initialFrames =
+        activeSpritesheet.animations[`idle_${initialQuant.angleKey}`] ??
+        activeSpritesheet.animations['idle_S'] ??
+        Object.values(activeSpritesheet.animations)[0];
+      const sampleTex = initialFrames?.[0] ?? null;
+      const frameH = sampleTex && sampleTex.height > 0 ? sampleTex.height : (meta?.frameSize ?? 160);
+      sheetScale = targetVisualSize / Math.max(1, frameH * contentHeightRatio);
+
+      if (sampleTex) {
+        mainSprite = new PIXI.Sprite(sampleTex);
+        mainSprite.anchor.set(0.5, sheetAnchorY);
+        mainSprite.scale.set(sheetScale);
+        body.addChild(mainSprite);
+
+        flashSprite = new PIXI.Sprite(sampleTex);
+        flashSprite.anchor.set(0.5, sheetAnchorY);
+        flashSprite.scale.set(sheetScale);
+        flashSprite.blendMode = 'add';
+        flashSprite.alpha = 0.78;
+        flashSprite.visible = false;
+        body.addChild(flashSprite);
+      }
+    } else if (frontTex && frontTex.width > 0) {
       frontScale = scaleForTex(frontTex, 1);
       backScale = scaleForTex(backTex, frontScale);
       frontWalkScale = scaleForTex(frontWalkTex, frontScale);
@@ -928,6 +990,15 @@ export class UnitSpriteFactory {
       lastFacingLeft: unit.facingLeft,
       isFadingOut: false,
       def,
+      spritesheet: activeSpritesheet,
+      sheetScale,
+      sheetAnchorY,
+      lastDirAngle: initialDirAngle,
+      lastAngleKey: initialQuant.angleKey,
+      lastFlipX: initialQuant.flipX,
+      attackAnimKind: 'attack',
+      wasUltReady: unit.ultTagiReady,
+      idlePhase: ((Math.abs(unit.x) * 0.017 + Math.abs(unit.y) * 0.011) % 1 + 1) % 1,
     };
   }
 
@@ -1020,15 +1091,23 @@ export class UnitSpriteFactory {
     const baseY = isFlying
       ? -16 + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
       : 2;
-    const flipX = isStatic ? 1 : unit.facingLeft ? -1 : 1;
 
     // Détection exacte du déclenchement d'attaque (fin du windup) + cycle de marche
+    const hasSpritesheet = Boolean(handle.spritesheet && handle.mainSprite);
     if (!isFrozen) {
       handle.afterimageCooldown = Math.max(0, handle.afterimageCooldown - dt);
       handle.stepDustCooldown = Math.max(0, handle.stepDustCooldown - dt);
+      if (unit.isWindingUp && !handle.wasWindingUp) {
+        handle.attackAnimKind =
+          unit.ultTagiReady || handle.wasUltReady || unit.ultTimer > 0 ? 'ult' : 'attack';
+      }
+      handle.wasUltReady = unit.ultTagiReady;
+
       if (handle.wasWindingUp && !unit.isWindingUp && unit.attackCooldown > 0.04) {
         handle.attackPulse = 1;
-        const holdDur = Math.min(0.28, Math.max(0.15, unit.attackCooldown * 0.62));
+        const holdDur = hasSpritesheet
+          ? Math.min(0.4, Math.max(0.28, unit.attackCooldown * 0.72))
+          : Math.min(0.28, Math.max(0.15, unit.attackCooldown * 0.62));
         handle.attackHoldDuration = holdDur;
         handle.attackHoldTimer = holdDur;
       } else if (unit.isWindingUp) {
@@ -1051,11 +1130,85 @@ export class UnitSpriteFactory {
           0.45,
           Math.min(2.2, effSpeed / Math.max(1, handle.def.stats.moveSpeed))
         );
-        handle.walkPhase = (handle.walkPhase + dt * 2.35 * speedRatio) % 1;
+        handle.walkPhase = (handle.walkPhase + dt * (hasSpritesheet ? 1.55 : 2.35) * speedRatio) % 1;
       } else {
         handle.walkPhase = 0.75;
       }
+      handle.idlePhase = (handle.idlePhase + dt * 0.9) % 1;
     }
+
+    let sheetFlipX: 1 | -1 = 1;
+    if (hasSpritesheet && handle.spritesheet && handle.mainSprite) {
+      if (!isFrozen) {
+        const dxMove = unit.x - handle.lastX;
+        const dyMove = unit.y - handle.lastY;
+        if (unit.animState === 'attack' || unit.isWindingUp || handle.attackHoldTimer > 0) {
+          handle.lastDirAngle = unit.attackAngle;
+        } else if (Math.hypot(unit.vx, unit.vy) > 1) {
+          handle.lastDirAngle = Math.atan2(unit.vy, unit.vx);
+        } else if (Math.hypot(dxMove, dyMove) > 0.5) {
+          handle.lastDirAngle = Math.atan2(dyMove, dxMove);
+        }
+      }
+      const quant = quantizeDirection8(handle.lastDirAngle);
+      handle.lastAngleKey = quant.angleKey;
+      handle.lastFlipX = quant.flipX;
+      sheetFlipX = quant.flipX;
+
+      const pickAnimFrames = (kind: 'idle' | 'walk' | 'attack' | 'ult'): PIXI.Texture[] | null => {
+        const anims = handle.spritesheet!.animations;
+        return (
+          anims[`${kind}_${quant.angleKey}`] ??
+          anims[`${kind}_S`] ??
+          (kind === 'ult' ? anims[`attack_${quant.angleKey}`] ?? anims['attack_S'] : null) ??
+          anims[`idle_${quant.angleKey}`] ??
+          anims['idle_S'] ??
+          null
+        );
+      };
+
+      let targetFrames: PIXI.Texture[] | null = null;
+      let frameIdx = 0;
+
+      if (unit.isWindingUp && handle.def.stats.attackWindup > 0) {
+        const windupProgress =
+          1 - Math.max(0, Math.min(1, unit.windupTimer / handle.def.stats.attackWindup));
+        targetFrames = pickAnimFrames(handle.attackAnimKind);
+        if (targetFrames && targetFrames.length > 0) {
+          const animT = windupProgress * 0.68;
+          frameIdx = Math.min(targetFrames.length - 1, Math.floor(animT * targetFrames.length));
+        }
+      } else if (handle.attackHoldTimer > 0 && handle.attackHoldDuration > 0) {
+        const releaseT = 1 - Math.max(0, Math.min(1, handle.attackHoldTimer / handle.attackHoldDuration));
+        targetFrames = pickAnimFrames(handle.attackAnimKind);
+        if (targetFrames && targetFrames.length > 0) {
+          const animT = 0.68 + releaseT * 0.32;
+          frameIdx = Math.min(targetFrames.length - 1, Math.floor(animT * targetFrames.length));
+        }
+      } else if (unit.animState === 'walk' && !isStatic) {
+        targetFrames = pickAnimFrames('walk');
+        if (targetFrames && targetFrames.length > 0) {
+          frameIdx = Math.floor(handle.walkPhase * targetFrames.length) % targetFrames.length;
+        }
+      } else {
+        targetFrames = pickAnimFrames('idle');
+        if (targetFrames && targetFrames.length > 0) {
+          frameIdx = Math.floor(handle.idlePhase * targetFrames.length) % targetFrames.length;
+        }
+      }
+
+      const targetTex = targetFrames?.[frameIdx] ?? null;
+      if (targetTex && handle.mainSprite.texture !== targetTex) {
+        handle.mainSprite.texture = targetTex;
+        handle.mainSprite.scale.set(handle.sheetScale);
+      }
+      if (targetTex && handle.flashSprite && handle.flashSprite.texture !== targetTex) {
+        handle.flashSprite.texture = targetTex;
+        handle.flashSprite.scale.set(handle.sheetScale);
+      }
+    }
+
+    const flipX = isStatic ? 1 : hasSpritesheet ? sheetFlipX : unit.facingLeft ? -1 : 1;
 
     // Sélection dynamique Face (!facingUp) vs Dos (facingUp) et Pose (Idle / Walk / Attack)
     const useBack = unit.facingUp && handle.backTex !== null;
@@ -1067,12 +1220,14 @@ export class UnitSpriteFactory {
     const attackScale = useBack ? handle.backAttackScale : handle.frontAttackScale;
 
     const showingAttackFrame =
+      !hasSpritesheet &&
       Boolean(attackTex) &&
       !unit.isWindingUp &&
       handle.attackHoldTimer > 0 &&
       (unit.animState !== 'walk' ||
         handle.attackHoldTimer > handle.attackHoldDuration * 0.38);
     const showingWalkFrame =
+      !hasSpritesheet &&
       !showingAttackFrame &&
       Boolean(walkTex) &&
       unit.animState === 'walk' &&
@@ -1080,8 +1235,8 @@ export class UnitSpriteFactory {
       handle.walkPhase < 0.52;
     const hasDirectionalFrames = Boolean(walkTex || attackTex);
 
-    if (handle.mainSprite && handle.frontTex) {
-      if (!isFrozen && idleTex) {
+    if (handle.mainSprite && (hasSpritesheet || handle.frontTex)) {
+      if (!hasSpritesheet && !isFrozen && idleTex) {
         const targetTex = showingAttackFrame
           ? attackTex!
           : showingWalkFrame
@@ -1164,7 +1319,9 @@ export class UnitSpriteFactory {
         -handle.def.stats.hitRadius * 0.45 + sinA * 9 * snap
       );
     } else if (unit.animState === 'walk' && !isStatic) {
-      if (hasDirectionalFrames) {
+      if (hasSpritesheet) {
+        offsetY = baseY + dropOffsetY;
+      } else if (hasDirectionalFrames) {
         const sway = Math.sin(handle.walkPhase * Math.PI * 2);
         const lift =
           handle.walkPhase < 0.5 ? Math.sin((handle.walkPhase / 0.5) * Math.PI) * 2.2 : 0;
@@ -1260,7 +1417,9 @@ export class UnitSpriteFactory {
           }
         }
 
-        if (attackTex) {
+        if (hasSpritesheet) {
+          // L'animation 3D gère déjà l'armement de l'attaque/ultime
+        } else if (attackTex) {
           offsetX = -cosA * 4 * windupRatio;
           offsetY = baseY + dropOffsetY - sinA * 2 * windupRatio;
           rot = -cosA * 0.11 * windupRatio;
@@ -1314,7 +1473,9 @@ export class UnitSpriteFactory {
           handle.weaponPivot.position.set(0, -handle.def.stats.hitRadius * 0.45);
         } else {
         const snap = Math.sin(pulse * Math.PI);
-        if (attackTex) {
+        if (hasSpritesheet) {
+          // L'animation 3D gère déjà la fin du coup sans recul 2D exagéré
+        } else if (attackTex) {
           offsetX = -cosA * 4 * windupRatio;
           offsetY = baseY + dropOffsetY - sinA * 2 * windupRatio;
           rot = -cosA * 0.11 * windupRatio;

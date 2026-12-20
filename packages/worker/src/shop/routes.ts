@@ -1,5 +1,6 @@
 import type {
   BuyDailyOfferResponse,
+  BuyShopChestResponse,
   BuySkinResponse,
   EquipSkinResponse,
 } from '@slop-royale/shared';
@@ -16,6 +17,7 @@ import {
 } from '../security.js';
 import {
   buyDailyShopOffer,
+  buyShopChest,
   buyShopSkin,
   equipPlayerSkin,
   getPlayerShop,
@@ -156,6 +158,44 @@ async function routeShopRequest(
     const payload: BuyDailyOfferResponse = {
       profile,
       offer: res.value.offer,
+      shop,
+    };
+    return Response.json(payload, { headers: shopHeaders(request, env, isHttps) });
+  }
+
+  const chestBuyMatch = /^\/api\/shop\/chests\/([^/]+)\/buy$/.exec(path);
+  if (method === 'POST' && chestBuyMatch) {
+    const limited = enforceRateLimit(request, env, isHttps, `shop:chest:${ip}`, 20);
+    if (limited) return limited;
+
+    let purchaseId: string | undefined;
+    try {
+      const body = (await request.json()) as { purchaseId?: unknown } | null;
+      if (body && typeof body === 'object' && typeof body.purchaseId === 'string') {
+        purchaseId = body.purchaseId;
+      }
+    } catch {
+      purchaseId = undefined;
+    }
+
+    const tier = decodeURIComponent(chestBuyMatch[1]!);
+    const res = await buyShopChest(env.DB, session.userId, tier, { purchaseId });
+    if (!res.ok) {
+      return jsonError(request, env, isHttps, res.status, res.error);
+    }
+
+    const [profile, shop] = await Promise.all([
+      loadUserProfile(env.DB, session.userId),
+      getPlayerShop(env.DB, session.userId),
+    ]);
+    if (!profile) {
+      return jsonError(request, env, isHttps, 500, 'Erreur lors du chargement du profil.');
+    }
+
+    const payload: BuyShopChestResponse = {
+      profile,
+      chest: res.value.chest,
+      priceGold: res.value.priceGold,
       shop,
     };
     return Response.json(payload, { headers: shopHeaders(request, env, isHttps) });
