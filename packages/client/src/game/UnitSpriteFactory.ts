@@ -735,12 +735,21 @@ export class UnitSpriteFactory {
     const teamRingColor = unit.team === 0 ? 0x2563eb : 0xdc2626;
     const teamTrimColor = unit.team === 0 ? 0xfacc15 : 0xfb923c;
 
-    // Ombre au sol nette
+    // Ombre au sol nette (directionnelle si spritesheet 3D, accordée aux ombres du décor)
+    const hasSheetConfig = Boolean(!unit.skinId && def.visuals.spritesheet);
     const shadow = new PIXI.Graphics();
-    shadow.ellipse(0, isFlying ? 18 : 5, radius * 0.95, radius * 0.42).fill({
-      color: 0x0f0905,
-      alpha: isFlying ? 0.34 : 0.44,
-    });
+    if (hasSheetConfig) {
+      shadow
+        .ellipse(4.5, isFlying ? 19 : 5.5, radius * 1.15, radius * 0.48)
+        .fill({ color: 0x0f172a, alpha: 0.34 })
+        .ellipse(0, isFlying ? 18 : 4.5, radius * 0.72, radius * 0.32)
+        .fill({ color: 0x0f0905, alpha: 0.28 });
+    } else {
+      shadow.ellipse(0, isFlying ? 18 : 5, radius * 0.95, radius * 0.42).fill({
+        color: 0x0f0905,
+        alpha: isFlying ? 0.34 : 0.44,
+      });
+    }
     container.addChild(shadow);
 
     // Anneau héraldique de camp pour lisibilité instantanée
@@ -867,6 +876,22 @@ export class UnitSpriteFactory {
         flashSprite.alpha = 0.78;
         flashSprite.visible = false;
         body.addChild(flashSprite);
+
+        // Orbe solaire dynamique pour Tagi 3D (donne le contraste magique manquant au spritesheet)
+        if (def.id === 'tagi') {
+          const orb = new PIXI.Graphics();
+          orb
+            .circle(0, 0, radius * 0.56)
+            .fill({ color: 0xfacc15, alpha: 0.24 })
+            .circle(0, 0, radius * 0.34)
+            .fill({ color: 0xfde047, alpha: 0.95 })
+            .stroke({ color: INK, width: 1.4, alpha: 0.7 })
+            .circle(-radius * 0.08, -radius * 0.08, radius * 0.14)
+            .fill({ color: 0xffffff, alpha: 0.92 });
+          orb.position.set(radius * 0.95, -radius * 1.12);
+          body.addChild(orb);
+          magicOrb = orb;
+        }
       }
     } else if (frontTex && frontTex.width > 0) {
       frontScale = scaleForTex(frontTex, 1);
@@ -1274,8 +1299,20 @@ export class UnitSpriteFactory {
         handle.veinsOverlay.alpha = 0.6 + 0.4 * Math.sin(elapsed * 5.5);
       }
       if (handle.magicOrb) {
-        const orbPulse = unit.isWindingUp ? 1.38 : 0.85 + 0.15 * Math.sin(elapsed * 6);
-        handle.magicOrb.scale.set(orbPulse);
+        const orbR = handle.def.stats.hitRadius * handle.def.visuals.scale;
+        if (hasSpritesheet && handle.def.id === 'tagi') {
+          const ultBoost = unit.ultTagiReady ? 1.28 : 1;
+          const orbPulse = (unit.isWindingUp ? 1.42 : 0.92 + 0.1 * Math.sin(elapsed * 6.5)) * ultBoost;
+          handle.magicOrb.scale.set(orbPulse);
+          handle.magicOrb.position.set(
+            orbR * 0.96,
+            -orbR * 1.12 + Math.sin(elapsed * 4.5 + unit.x * 0.05) * 2.8
+          );
+          handle.magicOrb.alpha = unit.ultTagiReady ? 1 : 0.94;
+        } else {
+          const orbPulse = unit.isWindingUp ? 1.38 : 0.85 + 0.15 * Math.sin(elapsed * 6);
+          handle.magicOrb.scale.set(orbPulse);
+        }
       }
     } else if (handle.magicOrb) {
       handle.magicOrb.scale.set(1);

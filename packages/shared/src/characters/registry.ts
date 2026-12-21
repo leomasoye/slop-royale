@@ -44,7 +44,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-tagi.png',
       spriteFrontUrl: '/assets/units/unit-tagi-front.png',
       spriteBackUrl: '/assets/units/unit-tagi-back.png',
-      spritesheet: '/assets/characters/tagi/sheet.json',
+      spritesheet: '/assets/characters/tagi/sheet.json?v=2',
       scale: 1,
       placeholder: {
         color: '#eab308',
@@ -285,9 +285,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       auraRadius: 68,
     },
     visuals: {
-      cardArt: '/assets/cards/card-drogon.png',
-      spriteFrontUrl: '/assets/units/unit-drogon-front.png',
-      spriteBackUrl: '/assets/units/unit-drogon-back.png',
+      cardArt: '/assets/cards/card-drogon.png?v=2',
+      spriteFrontUrl: '/assets/units/unit-drogon-front.png?v=2',
+      spriteBackUrl: '/assets/units/unit-drogon-back.png?v=2',
       scale: 1.18,
       placeholder: {
         color: '#dc2626',

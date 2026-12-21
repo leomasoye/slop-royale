@@ -26,7 +26,7 @@ import numpy as np
 from mathutils import Euler, Vector
 
 TARGET_HEIGHT = 1.80
-TARGET_CENTER_Z = 0.85
+TARGET_CENTER_Z = 0.82
 ANGLES_5 = [("S", 0.0), ("SE", 45.0), ("E", 90.0), ("NE", 135.0), ("N", 180.0)]
 ANGLES_2 = [("S", 0.0), ("N", 180.0)]
 SUPPORTED_EXTS = (".glb", ".gltf", ".fbx")
@@ -60,7 +60,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Output folder for preview.png (default: tools/3d-pipeline/output/<id>)",
     )
-    parser.add_argument("--frame-size", type=int, default=160, help="Square frame size in pixels")
+    parser.add_argument("--frame-size", type=int, default=224, help="Square frame size in pixels")
     parser.add_argument("--angles", type=int, choices=[2, 5], default=5, help="5 (S,SE,E,NE,N) or 2 (S,N)")
     parser.add_argument("--idle-frames", type=int, default=6)
     parser.add_argument("--walk-frames", type=int, default=8)
@@ -74,7 +74,7 @@ def parse_args() -> argparse.Namespace:
         default=0.0,
         help="Extra Z rotation in degrees applied to model to face -Y (South)",
     )
-    parser.add_argument("--outline-px", type=int, default=2, help="Ink outline radius in pixels (0 to disable)")
+    parser.add_argument("--outline-px", type=int, default=3, help="Ink outline radius in pixels (0 to disable)")
     parser.add_argument("--outline-color", default="#1A0F07", help="Ink outline hex color")
     parser.add_argument(
         "--matte-clamp",
@@ -128,7 +128,7 @@ def configure_render(scene: bpy.types.Scene, frame_size: int) -> None:
     try:
         scene.view_settings.view_transform = "Standard"
         scene.view_settings.look = "None"
-        scene.view_settings.exposure = 0.35
+        scene.view_settings.exposure = 0.48
     except Exception:
         pass
 
@@ -141,8 +141,8 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
     nodes = world.node_tree.nodes
     bg = nodes.get("Background")
     if bg:
-        bg.inputs["Color"].default_value = (0.86, 0.91, 1.0, 1.0)
-        bg.inputs["Strength"].default_value = 0.95
+        bg.inputs["Color"].default_value = (0.86, 0.92, 1.0, 1.0)
+        bg.inputs["Strength"].default_value = 1.05
 
     def add_light(name: str, ltype: str, loc: Tuple[float, float, float], rot_deg: Tuple[float, float, float], color, energy: float, size: float = 3.0):
         data = bpy.data.lights.new(name=name, type=ltype)
@@ -151,19 +151,19 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
         if ltype == "AREA" and hasattr(data, "size"):
             data.size = size
         elif ltype == "SUN" and hasattr(data, "angle"):
-            data.angle = math.radians(14.0)
+            data.angle = math.radians(10.0)
         obj = bpy.data.objects.new(name=name, object_data=data)
         obj.location = loc
         obj.rotation_euler = Euler(tuple(math.radians(a) for a in rot_deg), "XYZ")
         scene.collection.objects.link(obj)
         return obj
 
-    # Warm golden-hour key sun from top-left-front (consistent with arena lighting)
-    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.96, 0.86), 4.6)
-    # Bright soft sky fill from front-right so face & robe stay vibrant
-    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.88, 0.94, 1.0), 140.0, size=5.0)
-    # Warm golden rim from back-top to separate silhouette
-    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.92, 0.68), 160.0, size=3.5)
+    # Warm golden-hour key sun from top-left-front (matches sunlit arena walls & shadows)
+    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.945, 0.80), 5.4)
+    # Bright cool sky fill from front-right for Supercell warm/cool separation
+    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.82, 0.91, 1.0), 155.0, size=4.8)
+    # Crisp golden rim from back-top to pop silhouette off green grass
+    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.90, 0.60), 210.0, size=3.2)
 
 
 def setup_camera(scene: bpy.types.Scene, pitch_deg: float) -> bpy.types.Object:
@@ -176,9 +176,9 @@ def setup_camera(scene: bpy.types.Scene, pitch_deg: float) -> bpy.types.Object:
     scene.collection.objects.link(cam_obj)
     scene.camera = cam_obj
 
-    # Compute distance so TARGET_HEIGHT (~1.80) fits comfortably with room for ult & death
+    # Tighter framing so character occupies ~70-74% of frame height with headroom for ult & death
     pitch_rad = math.radians(pitch_deg)
-    dist = 6.6
+    dist = 5.8
     target = Vector((0.0, 0.0, TARGET_CENTER_Z))
     cam_pos = Vector((
         0.0,
@@ -324,6 +324,45 @@ def save_numpy_as_png(rgba: np.ndarray, path: Path) -> None:
     img.file_format = "PNG"
     img.save()
     bpy.data.images.remove(img)
+
+
+def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
+    """Subtle warm vibrance, contrast punch, and 3x3 unsharp mask to match painted 2D arenas."""
+    out = rgba.copy()
+    rgb = out[:, :, :3]
+    alpha = out[:, :, 3]
+    mask = alpha > 0.05
+
+    # Slight contrast S-curve around midtone + warm golden tint
+    rgb = np.clip((rgb - 0.5) * 1.12 + 0.51, 0.0, 1.0)
+    # Mild vibrance boost (saturation pushed more on less-saturated tones)
+    lum = (0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2])[:, :, None]
+    sat_diff = rgb - lum
+    rgb = np.clip(lum + sat_diff * 1.24, 0.0, 1.0)
+    # Gentle golden-hour warmth
+    rgb[:, :, 0] = np.clip(rgb[:, :, 0] * 1.03, 0.0, 1.0)
+    rgb[:, :, 1] = np.clip(rgb[:, :, 1] * 1.01, 0.0, 1.0)
+
+    # Lightweight 3x3 unsharp mask (only inside opaque sprite region to prevent edge halos)
+    padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    blur = (
+        padded[:-2, :-2] + padded[:-2, 1:-1] + padded[:-2, 2:]
+        + padded[1:-1, :-2] + padded[1:-1, 1:-1] * 2.0 + padded[1:-1, 2:]
+        + padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
+    ) / 10.0
+    sharpened = np.clip(rgb + (rgb - blur) * 0.55, 0.0, 1.0)
+
+    # Only sharpen strictly interior pixels so alpha edges stay clean
+    a_pad = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
+    interior = (
+        (a_pad[:-2, 1:-1] > 0.85)
+        & (a_pad[2:, 1:-1] > 0.85)
+        & (a_pad[1:-1, :-2] > 0.85)
+        & (a_pad[1:-1, 2:] > 0.85)
+        & mask
+    )
+    out[:, :, :3] = np.where(interior[:, :, None], sharpened, np.where(mask[:, :, None], rgb, 0.0))
+    return out
 
 
 def apply_ink_outline(rgba: np.ndarray, radius_px: int, outline_rgb: Tuple[float, float, float]) -> np.ndarray:
@@ -585,6 +624,7 @@ def main() -> None:
                     bpy.ops.render.render(write_still=True)
 
                     arr = load_png_as_numpy(png_file)
+                    arr = enhance_supercell_look(arr)
                     arr = apply_ink_outline(arr, args.outline_px, outline_rgb)
                     frames_np.append(arr)
 
