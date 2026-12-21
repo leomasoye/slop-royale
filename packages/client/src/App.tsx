@@ -619,23 +619,37 @@ export default function App() {
       />
       {/* HUD Supérieur Hextech */}
       <header className="relative z-10 w-full max-w-[460px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {hudState.status === 'playing' && mode !== 'training' ? (
             <button
               type="button"
+              aria-label="Abandonner le combat"
+              title="Abandonner"
               onClick={() => {
                 audioEngine.playUiClick();
                 setForfeitConfirmOpen(true);
               }}
-              className="px-2 py-1 rounded-lg royal-crimson-banner font-royal font-bold text-[11px] uppercase text-[#FFE4E6] cursor-pointer"
+              className="royal-stone-bar size-8 rounded-lg inline-flex items-center justify-center text-[#C8AA6E] hover:text-[#FFE4E6] hover:border-[#FB7185]/70 transition cursor-pointer"
             >
-              ✕ Abandonner
+              <svg
+                viewBox="0 0 24 24"
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 21V4" />
+                <path d="M5 5h11l-2.5 4.5L16 14H5" />
+              </svg>
             </button>
           ) : (
             <button
               type="button"
               onClick={exitToMenu}
-              className="px-2 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
+              className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
             >
               ← Menu
             </button>
@@ -754,15 +768,13 @@ export default function App() {
             Reset
           </button>
         ) : mode === 'pve_offline' ? (
-          <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center gap-1 font-royal font-bold text-[10px] uppercase">
-            <span className="px-1 py-0.5 rounded bg-[#052E16] border border-[#0AC8B9]/70 text-[8.5px] font-black text-[#76E8C6]">
-              PVE · HORS LIGNE
-            </span>
+          <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center font-royal font-bold text-[10px] uppercase text-[#76E8C6]">
+            Solo hors ligne
           </div>
         ) : (
           <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center font-royal font-bold text-[10px] uppercase">
             <span className={DIFFICULTY_BADGES[localMatch.difficulty].colorClass}>
-              IA · {DIFFICULTY_BADGES[localMatch.difficulty].label}
+              {DIFFICULTY_BADGES[localMatch.difficulty].label}
             </span>
           </div>
         )}
@@ -820,8 +832,8 @@ export default function App() {
           >
             <span className="truncate">
               {hudState.timeStop.team === 0
-                ? 'Vide Statique · Temps figé'
-                : 'Vide Statique adverse · Temps figé'}
+                ? 'Vide Statique — Temps figé'
+                : 'Vide Statique adverse — Temps figé'}
             </span>
             <span className="tabular-nums text-[#FEF08A] shrink-0">
               {hudState.timeStop.remaining.toFixed(1)}s
@@ -961,12 +973,12 @@ export default function App() {
               id="forfeit-dialog-title"
               className="font-royal font-black text-base uppercase tracking-wider text-[#FAF0D7]"
             >
-              Abandonner le combat ?
+              Abandonner ?
             </h3>
             <p className="text-xs text-[#CBD5E1] leading-relaxed">
-              La partie sera comptée comme une défaite et ne comptera pas pour les quêtes.
+              Ce combat comptera comme une défaite et ne fera pas avancer tes quêtes.
               {mode === 'online' && onlineMatch.roomMode === 'pve' && (
-                <> L’énergie dépensée n’est pas remboursée.</>
+                <> L’énergie utilisée ne sera pas rendue.</>
               )}
               {mode === 'online' && onlineMatch.roomMode === 'ranked' && (
                 <> Tu perdras des trophées.</>

@@ -203,7 +203,7 @@ export function RankedTabView({
                 <span className="text-[#f7d18a] font-bold">
                   Cartes N.{myLeague.cardLevelCap}
                 </span>{' '}
-                · Donjon N.{myLeague.playerLevelCap}
+                / Donjon N.{myLeague.playerLevelCap}
               </div>
             </div>
           </div>
@@ -422,21 +422,17 @@ export function RankedTabView({
                           <MenuIcon name="trophy" size={11} className="text-[#f7d18a]" />
                         </span>
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[#b8c6d0]">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-[#b8c6d0]">
                         <span>Max N.{l.cardLevelCap}</span>
-                        <span>·</span>
                         <span className="inline-flex items-center gap-1">
                           <ChestIcon tier={l.victoryChestTier} className="w-3 h-3" />
                           {CHEST_TIER_LABELS[l.victoryChestTier]}
                         </span>
                         {l.promotionCrystals > 0 && (
-                          <>
-                            <span>·</span>
-                            <span className="inline-flex items-center gap-0.5 text-[#76e8c6] font-bold">
-                              +{l.promotionCrystals}
-                              <TranscendentCrystalIcon className="w-3 h-3" />
-                            </span>
-                          </>
+                          <span className="inline-flex items-center gap-0.5 text-[#76e8c6] font-bold">
+                            +{l.promotionCrystals}
+                            <TranscendentCrystalIcon className="w-3 h-3" />
+                          </span>
                         )}
                       </div>
                     </div>
@@ -535,22 +531,18 @@ export function RankedTabView({
                         >
                           {isWin ? 'Victoire' : isDraw ? 'Égalité' : 'Défaite'}
                         </span>
-                        <span aria-hidden="true" className="text-[#61543f]">·</span>
                         <span className="font-royal font-bold text-xs text-[#fff5dd] truncate">
                           vs {m.opponent.displayName}
                         </span>
                       </div>
 
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#b8c6d0] truncate">
-                        <span className="text-[#f7d18a]">
+                      <div className="mt-0.5 flex items-center gap-2 text-[10px] text-[#b8c6d0] truncate">
+                        <span className="text-[#f7d18a] font-semibold">
                           {m.mode === 'ranked' ? 'Classé' : 'Rapide'}
                         </span>
-                        <span>·</span>
-                        <span>{arena.name}</span>
-                        <span>·</span>
-                        <span>{formatDuration(m.durationSec)}</span>
-                        <span>·</span>
-                        <span>{formatShortDate(m.finishedAt)}</span>
+                        <span className="truncate">{arena.name}</span>
+                        <span className="tabular-nums shrink-0">{formatDuration(m.durationSec)}</span>
+                        <span className="text-[#94a3b8] shrink-0">{formatShortDate(m.finishedAt)}</span>
                       </div>
                     </div>
 

@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DEFAULT_AVATAR_ID, resolveAvatarVisual } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { AnimatedCounter } from './AnimatedCounter';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
+import { CurrencyInfoModal, type CurrencyInfoKind } from './CurrencyInfoModal';
 import {
   ArtworkFrame,
   MenuIcon,
@@ -49,6 +50,7 @@ export function LobbyShell({
   children,
 }: LobbyShellProps) {
   const { profile } = useProfile();
+  const [currencyInfo, setCurrencyInfo] = useState<CurrencyInfoKind | null>(null);
   const avatarVisual = resolveAvatarVisual(profile?.avatarId ?? DEFAULT_AVATAR_ID);
 
   return (
@@ -82,23 +84,33 @@ export function LobbyShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <span
-              title="Or Royal"
+            <button
+              type="button"
+              title="Or Royal — cliquer pour plus d'infos"
               data-reward-target="gold"
-              className="flex items-center gap-1 rounded-[5px] border border-[#61543f] bg-[#091522] px-1.5 py-1 font-royal text-[11px] sm:text-xs font-extrabold text-[#f7d18a] tabular-nums shadow-[inset_0_1px_3px_rgba(0,0,0,0.65)]"
+              onClick={() => {
+                audioEngine.playUiClick();
+                setCurrencyInfo('gold');
+              }}
+              className="flex items-center gap-1 rounded-[5px] border border-[#61543f] bg-[#091522] px-1.5 py-1 font-royal text-[11px] sm:text-xs font-extrabold text-[#f7d18a] tabular-nums shadow-[inset_0_1px_3px_rgba(0,0,0,0.65)] hover:border-[#f7d18a] active:scale-95 transition cursor-pointer"
             >
               <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
               <AnimatedCounter value={profile?.royalGold ?? 0} />
-            </span>
+            </button>
 
-            <span
-              title="Cristaux Transcendants"
+            <button
+              type="button"
+              title="Cristaux Transcendants — cliquer pour plus d'infos"
               data-reward-target="crystals"
-              className="flex items-center gap-1 rounded-[5px] border border-[#61543f] bg-[#091522] px-1.5 py-1 font-royal text-[11px] sm:text-xs font-extrabold text-[#76e8c6] tabular-nums shadow-[inset_0_1px_3px_rgba(0,0,0,0.65)]"
+              onClick={() => {
+                audioEngine.playUiClick();
+                setCurrencyInfo('crystals');
+              }}
+              className="flex items-center gap-1 rounded-[5px] border border-[#61543f] bg-[#091522] px-1.5 py-1 font-royal text-[11px] sm:text-xs font-extrabold text-[#76e8c6] tabular-nums shadow-[inset_0_1px_3px_rgba(0,0,0,0.65)] hover:border-[#76e8c6] active:scale-95 transition cursor-pointer"
             >
               <TranscendentCrystalIcon className="w-3.5 h-3.5 shrink-0" />
               <AnimatedCounter value={profile?.transcendentCrystals ?? 0} />
-            </span>
+            </button>
 
             <button
               type="button"
@@ -205,6 +217,13 @@ export function LobbyShell({
           })}
         </nav>
       </div>
+
+      <CurrencyInfoModal
+        kind={currencyInfo}
+        onClose={() => setCurrencyInfo(null)}
+        royalGold={profile?.royalGold ?? 0}
+        transcendentCrystals={profile?.transcendentCrystals ?? 0}
+      />
     </div>
   );
 }

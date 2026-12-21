@@ -27,6 +27,7 @@ import {
   RoyalGoldIcon,
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
+import { CurrencyInfoModal } from './CurrencyInfoModal';
 import {
   Flourish,
   MenuIcon,
@@ -61,32 +62,32 @@ function getStageKindLabel(stage: PveStageView): string {
   if (stage.kind === 'boss_raid') {
     switch (stage.boss?.bossBehavior) {
       case 'sandworm':
-        return `Boss · Shailud (${formatStageDuration(stage.timeLimitSec)})`;
+        return `Boss : Shailud (${formatStageDuration(stage.timeLimitSec)})`;
       case 'kraken':
-        return `Boss · Krakosp (${formatStageDuration(stage.timeLimitSec)})`;
+        return `Boss : Krakosp (${formatStageDuration(stage.timeLimitSec)})`;
       case 'leviathan':
-        return `Boss Final · Leviratr (${formatStageDuration(stage.timeLimitSec)})`;
+        return `Boss final : Leviratr (${formatStageDuration(stage.timeLimitSec)})`;
       case 'arebola':
-        return `Boss · Arebola (${formatStageDuration(stage.timeLimitSec)})`;
+        return `Boss : Arebola (${formatStageDuration(stage.timeLimitSec)})`;
       case 'oscureov':
-        return `Boss Final · Oscureov (${formatStageDuration(stage.timeLimitSec)})`;
+        return `Boss final : Oscureov (${formatStageDuration(stage.timeLimitSec)})`;
       default:
         return 'Raid Boss';
     }
   }
   if (stage.kind === 'double_relic') {
-    return `Double Relique · ${formatStageDuration(stage.timeLimitSec)}`;
+    return `Double Relique (${formatStageDuration(stage.timeLimitSec)})`;
   }
   if (stage.kind === 'plant_hunt') {
-    return `Éradication · ${stage.plantHunt?.plants.length ?? 0} plantes`;
+    return `Éradication (${stage.plantHunt?.plants.length ?? 0} plantes)`;
   }
   if (stage.kind === 'base_assault') {
-    return `Siège · ${formatStageDuration(stage.timeLimitSec)}`;
+    return `Siège (${formatStageDuration(stage.timeLimitSec)})`;
   }
   if (stage.kind === 'survival') {
-    return `Survie · ${formatStageDuration(stage.timeLimitSec)}`;
+    return `Survie (${formatStageDuration(stage.timeLimitSec)})`;
   }
-  return `Défense · ${stage.waves?.length ?? 0} vagues`;
+  return `Défense (${stage.waves?.length ?? 0} vagues)`;
 }
 
 function getLaunchCtaLabel(stage: PveStageView, serverOnline: boolean, isBusy: boolean): string {
@@ -167,23 +168,27 @@ function formatRegenCountdown(nextRegenAt: number | null, nowMs: number): string
 function PveEnergyGauge({
   energyState,
   nowMs,
+  onClick,
 }: {
   energyState: PveEnergyState;
   nowMs: number;
+  onClick: () => void;
 }) {
   const isFull = energyState.energy >= energyState.max;
   const isEmpty = energyState.energy < PVE_ENERGY_COST;
   const countdown = formatRegenCountdown(energyState.nextRegenAt, nowMs);
 
   return (
-    <span
+    <button
+      type="button"
+      onClick={onClick}
       className={[
-        'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-royal text-[11px] font-black tabular-nums',
+        'inline-flex items-center gap-1 rounded-md border px-2 py-1 font-royal text-[11px] font-black tabular-nums transition active:scale-95 cursor-pointer',
         isEmpty
-          ? 'border-[#FB7185]/70 bg-[#4C0519]/75 text-[#FFE4E6]'
-          : 'border-[#0AC8B9]/65 bg-[#0A2536]/85 text-[#76E8C6]',
+          ? 'border-[#FB7185]/70 bg-[#4C0519]/75 text-[#FFE4E6] hover:border-[#FFE4E6]'
+          : 'border-[#0AC8B9]/65 bg-[#0A2536]/85 text-[#76E8C6] hover:border-[#f7d18a]',
       ].join(' ')}
-      title={`Énergie solo (${energyState.energy}/${energyState.max}) · +3 par heure`}
+      title={`Énergie solo (${energyState.energy}/${energyState.max}) — cliquer pour plus d'infos`}
     >
       <svg
         viewBox="0 0 24 24"
@@ -201,7 +206,7 @@ function PveEnergyGauge({
           {countdown}
         </span>
       )}
-    </span>
+    </button>
   );
 }
 
@@ -275,6 +280,7 @@ export function PveTabView({
   const [selectedChapterId, setSelectedChapterId] = useState<string>('goblin_glade');
   const [briefingStageId, setBriefingStageId] = useState<string | null>(null);
   const [atlasOpen, setAtlasOpen] = useState(false);
+  const [energyInfoOpen, setEnergyInfoOpen] = useState(false);
 
   const isOfflineMode = serverStatus === 'offline' || usingOfflineFallback;
 
@@ -397,17 +403,19 @@ export function PveTabView({
           data && (
             isOfflineMode ? (
               <span className="inline-flex items-center gap-1 rounded-md border border-[#0AC8B9]/55 bg-[#0A2536]/85 px-2 py-0.5 font-royal text-[10px] font-black uppercase text-[#76E8C6]">
-                Hors ligne · Pratique
+                Hors ligne
               </span>
             ) : (
-              <div className="flex items-center gap-1.5">
-                {liveEnergy && (
-                  <PveEnergyGauge energyState={liveEnergy} nowMs={nowMs} />
-                )}
-                <span className="font-royal text-[10.5px] font-bold text-[#b8c6d0] tabular-nums">
-                  Bonus {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap}
-                </span>
-              </div>
+              liveEnergy && (
+                <PveEnergyGauge
+                  energyState={liveEnergy}
+                  nowMs={nowMs}
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    setEnergyInfoOpen(true);
+                  }}
+                />
+              )
             )
           )
         }
@@ -430,7 +438,7 @@ export function PveTabView({
         <div className="relative flex items-center justify-between gap-2">
           <span className="font-royal text-xs font-black uppercase tracking-[0.12em] text-[#f7d18a] drop-shadow-[0_1px_2px_#000]">
             {activeChapter?.worldLabel ?? 'Monde 1'}
-            {activeChapter?.branchLabel ? ` · ${activeChapter.branchLabel}` : ''}
+            {activeChapter?.branchLabel ? ` — ${activeChapter.branchLabel}` : ''}
           </span>
 
           <button
@@ -558,7 +566,7 @@ export function PveTabView({
                       <div className="flex items-center gap-2 px-1 pt-1">
                         <span className="h-px flex-1 bg-[#A3E635]/35" />
                         <span className="font-royal font-black text-[9.5px] uppercase tracking-widest text-[#A3E635]">
-                          Partie I · Jungle Toxique (Niv. 1–5)
+                          Partie I — Jungle Toxique (Niv. 1–5)
                         </span>
                         <span className="h-px flex-1 bg-[#A3E635]/35" />
                       </div>
@@ -567,7 +575,7 @@ export function PveTabView({
                       <div className="flex items-center gap-2 px-1 pt-2">
                         <span className="h-px flex-1 bg-[#A855F7]/45" />
                         <span className="font-royal font-black text-[9.5px] uppercase tracking-widest text-[#C084FC]">
-                          Partie II · Forêt Sombre Obscure (Niv. 6–8)
+                          Partie II — Forêt Sombre Obscure (Niv. 6–8)
                         </span>
                         <span className="h-px flex-1 bg-[#A855F7]/45" />
                       </div>
@@ -613,9 +621,8 @@ export function PveTabView({
                         <span className="block font-royal text-xs sm:text-[13px] font-extrabold text-[#fff5dd] truncate">
                           {stage.title}
                         </span>
-                        <span className="flex items-center gap-1.5 text-[10.5px] text-[#b8c6d0] truncate">
+                        <span className="flex items-center gap-2 text-[10.5px] text-[#b8c6d0] truncate">
                           <span>{getStageKindLabel(stage)}</span>
-                          <span>·</span>
                           <span
                             className={
                               playerLevel >= stage.recommendedLevel
@@ -850,7 +857,7 @@ export function PveTabView({
                       />
                       <div className="min-w-0">
                         <div className="font-royal font-black text-[9.5px] uppercase text-[#FACC15]">
-                          Défi {rewardSkinMinStars}★ · Skin {rarityLabel}
+                          Défi {rewardSkinMinStars}★ — Skin {rarityLabel}
                         </div>
                         <div className="text-[11px] font-bold text-[#F3E8FF] truncate">
                           {rewardSkin.name}
@@ -956,6 +963,13 @@ export function PveTabView({
           );
         })()}
       </RoyalSheetModal>
+
+      <CurrencyInfoModal
+        kind={energyInfoOpen ? 'energy' : null}
+        onClose={() => setEnergyInfoOpen(false)}
+        energyState={liveEnergy}
+        nowMs={nowMs}
+      />
     </>
   );
 }

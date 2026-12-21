@@ -40,7 +40,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       ambientVy: [2, 10],
       rippleColor: 0x5eead4,
       accentHex: '#0AC8B9',
-      badgeLabel: 'Eau · Classique',
+      badgeLabel: 'Classique',
     },
   },
 
@@ -77,7 +77,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       ambientVy: [-18, -10],
       rippleColor: 0x5eead4,
       accentHex: '#FACC15',
-      badgeLabel: '1 Pont · Essai',
+      badgeLabel: 'Terrain d’essai',
     },
   },
 
@@ -149,7 +149,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       ambientVy: [-20, -10],
       rippleColor: 0xfb923c,
       accentHex: '#F97316',
-      badgeLabel: '1 Pont · Météores',
+      badgeLabel: 'Météores et lave',
     },
   },
 
@@ -209,7 +209,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       ambientVy: [28, 62],
       rippleColor: 0xbae6fd,
       accentHex: '#38BDF8',
-      badgeLabel: 'Givre · 3 Ponts',
+      badgeLabel: 'Tempête de givre',
     },
   },
 
@@ -274,7 +274,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       ambientVy: [-14, -4],
       rippleColor: 0xc084fc,
       accentHex: '#A855F7',
-      badgeLabel: 'Éclairs · Portails',
+      badgeLabel: 'Éclairs et portails',
     },
   },
 

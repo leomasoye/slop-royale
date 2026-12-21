@@ -61,22 +61,36 @@ export function ArenaSelector({
                 disabled && !isSelected ? 'opacity-50' : '',
               ].join(' ')}
             >
-              <div className="flex items-center justify-between gap-1.5">
+              <img
+                src={`/assets/arenas/arena-banner-${arena.id}.webp`}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                decoding="async"
+                className={[
+                  'pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity',
+                  isSelected ? 'opacity-55' : 'opacity-35',
+                ].join(' ')}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(7,20,34,0.92)_0%,rgba(7,20,34,0.72)_60%,rgba(7,20,34,0.38)_100%)]"
+              />
+              <div className="relative flex items-center justify-between gap-1.5">
                 <span
                   className={[
                     'font-royal font-black uppercase truncate',
                     compact ? 'text-[10px]' : 'text-[11px]',
-                    isSelected ? 'text-[#fff5dd]' : 'text-[#b8c6d0]',
+                    isSelected ? 'text-[#fff5dd]' : 'text-[#e2e8f0]',
                   ].join(' ')}
                 >
                   {arena.name}
                 </span>
               </div>
 
-              <div className="mt-0.5 flex items-center gap-1 text-[10px] font-medium truncate">
-                <span className="text-[#b8c6d0]">{bridgeLabel}</span>
-                <span className="text-[#61543f]">·</span>
-                <span className="truncate" style={{ color: arena.visualTheme.accentHex }}>
+              <div className="relative mt-0.5 flex items-center gap-2 text-[10px] font-medium truncate">
+                <span className="text-[#cbd5e1] shrink-0">{bridgeLabel}</span>
+                <span className="truncate font-semibold" style={{ color: arena.visualTheme.accentHex }}>
                   {arena.visualTheme.badgeLabel}
                 </span>
               </div>

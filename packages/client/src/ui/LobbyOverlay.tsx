@@ -93,10 +93,10 @@ interface LobbyOverlayProps {
 }
 
 const DIFFICULTIES: { id: BotDifficulty; label: string; hint: string }[] = [
-  { id: 'chill', label: 'Écuyer', hint: '2000 PV · Rythme posé' },
-  { id: 'normal', label: 'Chevalier', hint: '2500 PV · Équilibré' },
-  { id: 'hard', label: 'Roi', hint: '3000 PV · Contres vifs' },
-  { id: 'god', label: 'Dieu', hint: '5000 PV · IA impitoyable' },
+  { id: 'chill', label: 'Écuyer', hint: 'Donjon 2000 PV, rythme posé' },
+  { id: 'normal', label: 'Chevalier', hint: 'Donjon 2500 PV, équilibré' },
+  { id: 'hard', label: 'Roi', hint: 'Donjon 3000 PV, contres vifs' },
+  { id: 'god', label: 'Dieu', hint: 'Donjon 5000 PV, adversaire redoutable' },
 ];
 
 function formatSearchDuration(seconds: number): string {
@@ -512,7 +512,7 @@ export function LobbyOverlay({
 
                       <p className="text-[11px] text-[#f7e9ce]/90 leading-snug">
                         {matchmakingMode === 'ranked'
-                          ? `Fenêtre ±${queueSearchWindow ?? 100} 🏆 · ${
+                          ? `Écart ±${queueSearchWindow ?? 100} 🏆 — ${
                               queueWaitingCount > 1
                                 ? `${queueWaitingCount} joueurs en file`
                                 : 'Appariement par trophées…'
@@ -542,7 +542,7 @@ export function LobbyOverlay({
                           }}
                           className="royal-blue-btn rounded-md py-2 px-3 font-royal text-xs font-black uppercase cursor-pointer"
                         >
-                          Jouer vs IA
+                          Duel hors ligne
                         </button>
                       </div>
                     </div>
@@ -551,10 +551,11 @@ export function LobbyOverlay({
                       <h2 className="font-royal text-[26px] sm:text-[32px] leading-[1.04] font-black text-[#fff1ce] drop-shadow-[0_2px_2px_#000]">
                         Partie classée
                       </h2>
-                      <p className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-bold text-[#f7e9ce] tabular-nums">
-                        <MenuIcon name="trophy" size={14} className="text-[#f7d18a]" />
-                        <span>{myTrophies} trophées</span>
-                        <span aria-hidden="true">·</span>
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-bold text-[#f7e9ce] tabular-nums">
+                        <span className="inline-flex items-center gap-1.5">
+                          <MenuIcon name="trophy" size={14} className="text-[#f7d18a]" />
+                          <span>{myTrophies} trophées</span>
+                        </span>
                         <span className="text-[#76e8c6]">Niv. max {myLeague.cardLevelCap}</span>
                       </p>
 
@@ -632,12 +633,25 @@ export function LobbyOverlay({
               <section className="relative flex min-h-[146px] flex-1 flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] p-3.5 shadow-[0_6px_20px_rgba(3,11,20,0.65)] gap-2.5">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-cover bg-[position:65%_45%] opacity-35"
-                  style={{ backgroundImage: "url('/assets/ui/lobby-bg.jpg')" }}
+                  className={[
+                    'pointer-events-none absolute inset-0 bg-cover bg-right transition-all duration-300',
+                    soloSubTab === 'training' ? 'opacity-80' : 'opacity-60',
+                  ].join(' ')}
+                  style={{
+                    backgroundImage:
+                      soloSubTab === 'training'
+                        ? "url('/assets/arenas/arena-banner-training_camp.webp')"
+                        : `url('/assets/arenas/arena-banner-${selectedArenaId}.webp')`,
+                  }}
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(7,20,34,0.88)_0%,rgba(9,21,34,0.95)_100%)]"
+                  className={[
+                    'pointer-events-none absolute inset-0',
+                    soloSubTab === 'training'
+                      ? 'bg-[linear-gradient(90deg,rgba(7,20,34,0.92)_0%,rgba(7,20,34,0.6)_55%,rgba(7,20,34,0.12)_100%)]'
+                      : 'bg-[linear-gradient(180deg,rgba(7,20,34,0.72)_0%,rgba(9,21,34,0.9)_100%)]',
+                  ].join(' ')}
                 />
 
                 <div className="relative">
@@ -722,7 +736,7 @@ export function LobbyOverlay({
                           Camp d&apos;Entraînement
                         </h2>
                         <span className="font-royal text-[11px] font-bold text-[#f7d18a] tabular-nums shrink-0">
-                          1 pont · 10 000 PV
+                          1 pont central, 10 000 PV
                         </span>
                       </div>
                       <p className="text-xs text-[#b8c6d0] leading-snug">
