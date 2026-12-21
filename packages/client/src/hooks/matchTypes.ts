@@ -11,7 +11,7 @@ import {
 } from '@slop-royale/shared';
 import type { UltimateHudItem } from '../ui/UltimateBar';
 
-export type MatchMode = 'solo' | 'training' | 'online';
+export type MatchMode = 'solo' | 'training' | 'online' | 'pve_offline';
 
 export interface HudSnapshot {
   cash: number;

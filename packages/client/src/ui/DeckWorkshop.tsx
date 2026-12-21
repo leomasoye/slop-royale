@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARD_MAX_LEVEL,
   DECK_SIZE,
-  DEFAULT_DECK_IDS,
   UNLOCK_ARENA_LABELS,
   canUpgradeCard,
   getAllCharacters,
@@ -319,13 +318,6 @@ export function DeckWorkshop({
       pool[j] = tmp;
     }
     const next = sanitizeDeck(pool.slice(0, DECK_SIZE), ownedSet);
-    updateCurrentDeck(() => next);
-    if (next[0]) setInspectedId(next[0]);
-  };
-
-  const handleDefaultDeck = () => {
-    setPendingSwapCardId(null);
-    const next = sanitizeDeck(DEFAULT_DECK_IDS, ownedSet);
     updateCurrentDeck(() => next);
     if (next[0]) setInspectedId(next[0]);
   };
@@ -809,13 +801,6 @@ export function DeckWorkshop({
               className="px-2 py-1 rounded royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#F0E6D2] cursor-pointer"
             >
               Aléatoire
-            </button>
-            <button
-              type="button"
-              onClick={handleDefaultDeck}
-              className="px-2 py-1 rounded royal-stone-bar font-royal font-bold text-[10px] uppercase text-[#F0E6D2] cursor-pointer"
-            >
-              Défaut
             </button>
           </div>
         </div>

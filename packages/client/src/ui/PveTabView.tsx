@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   CHEST_TIER_LABELS,
+  PVE_CHAPTERS,
+  PVE_DAILY_REPEAT_REWARD_CAP,
   PVE_ENERGY_COST,
+  PVE_ENERGY_MAX,
+  PVE_ENERGY_REGEN_MS,
+  PVE_STAGES,
   getCharacterDef,
   getSkinDef,
   isPveChapterUnlocked,
@@ -200,6 +205,58 @@ function PveEnergyGauge({
   );
 }
 
+const PVE_CACHE_STORAGE_KEY = 'slop-royale:pve-cache:v1';
+
+function buildOfflinePveData(): PveStagesResponse {
+  try {
+    const raw = window.localStorage.getItem(PVE_CACHE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PveStagesResponse> | null;
+      if (parsed && Array.isArray(parsed.chapters) && Array.isArray(parsed.stages)) {
+        return {
+          ...(parsed as PveStagesResponse),
+          energy: {
+            energy: PVE_ENERGY_MAX,
+            max: PVE_ENERGY_MAX,
+            nextRegenAt: null,
+            regenIntervalMs: PVE_ENERGY_REGEN_MS,
+          },
+        };
+      }
+    }
+  } catch {
+    // Ignore storage/parse errors and build from static definitions
+  }
+
+  const chapters: PveChapterView[] = PVE_CHAPTERS.map((ch) => ({
+    ...ch,
+    unlocked: !ch.comingSoon,
+    completed: false,
+  }));
+  const stages: PveStageView[] = PVE_STAGES.map((st) => ({
+    ...st,
+    unlocked: true,
+    cleared: false,
+    bestStars: 0,
+    bestTimeSec: 0,
+    clearCount: 0,
+  }));
+  return {
+    chapters,
+    stages,
+    totalStars: 0,
+    maxStars: PVE_STAGES.length * 3,
+    repeatRewardsRemainingToday: PVE_DAILY_REPEAT_REWARD_CAP,
+    dailyRepeatRewardCap: PVE_DAILY_REPEAT_REWARD_CAP,
+    energy: {
+      energy: PVE_ENERGY_MAX,
+      max: PVE_ENERGY_MAX,
+      nextRegenAt: null,
+      regenIntervalMs: PVE_ENERGY_REGEN_MS,
+    },
+  };
+}
+
 export function PveTabView({
   activeDeck,
   serverStatus,
@@ -212,20 +269,39 @@ export function PveTabView({
   const [data, setData] = useState<PveStagesResponse | null>(null);
   const [energyState, setEnergyState] = useState<PveEnergyState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [usingOfflineFallback, setUsingOfflineFallback] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedChapterId, setSelectedChapterId] = useState<string>('goblin_glade');
   const [briefingStageId, setBriefingStageId] = useState<string | null>(null);
   const [atlasOpen, setAtlasOpen] = useState(false);
 
+  const isOfflineMode = serverStatus === 'offline' || usingOfflineFallback;
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadError(null);
+
+    if (serverStatus === 'offline') {
+      const offlineData = buildOfflinePveData();
+      setData(offlineData);
+      setEnergyState(offlineData.energy);
+      setUsingOfflineFallback(true);
+      setLoading(false);
+      return;
+    }
+
     void fetchPveStagesApi()
       .then((res) => {
         if (!active) return;
+        setUsingOfflineFallback(false);
         setData(res);
+        try {
+          window.localStorage.setItem(PVE_CACHE_STORAGE_KEY, JSON.stringify(res));
+        } catch {
+          // Ignore quota errors
+        }
         if (res.energy) {
           setEnergyState(res.energy);
           setNowMs(Date.now());
@@ -248,13 +324,12 @@ export function PveTabView({
           setSelectedChapterId(nextTarget.chapterId);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (!active) return;
-        setLoadError(
-          err instanceof Error
-            ? err.message
-            : 'Impossible de charger la campagne PvE.'
-        );
+        const offlineData = buildOfflinePveData();
+        setData(offlineData);
+        setEnergyState(offlineData.energy);
+        setUsingOfflineFallback(true);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -262,7 +337,7 @@ export function PveTabView({
     return () => {
       active = false;
     };
-  }, [profile?.id, profile?.xp, refreshProfile]);
+  }, [profile?.id, profile?.xp, refreshProfile, serverStatus]);
 
   const liveEnergy: PveEnergyState | null = (() => {
     if (!energyState) return null;
@@ -320,14 +395,20 @@ export function PveTabView({
         title="Campagne"
         rightSlot={
           data && (
-            <div className="flex items-center gap-1.5">
-              {liveEnergy && (
-                <PveEnergyGauge energyState={liveEnergy} nowMs={nowMs} />
-              )}
-              <span className="font-royal text-[10.5px] font-bold text-[#b8c6d0] tabular-nums">
-                Bonus {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap}
+            isOfflineMode ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-[#0AC8B9]/55 bg-[#0A2536]/85 px-2 py-0.5 font-royal text-[10px] font-black uppercase text-[#76E8C6]">
+                Hors ligne · Pratique
               </span>
-            </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                {liveEnergy && (
+                  <PveEnergyGauge energyState={liveEnergy} nowMs={nowMs} />
+                )}
+                <span className="font-royal text-[10.5px] font-bold text-[#b8c6d0] tabular-nums">
+                  Bonus {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap}
+                </span>
+              </div>
+            )
           )
         }
       />
@@ -399,6 +480,11 @@ export function PveTabView({
 
       {/* Corps défilant : étapes du voyage ou panneau Monde à venir */}
       <div className="flex-1 min-h-0 overflow-y-auto mobile-scroll pr-1 space-y-2.5 pb-1">
+        {isOfflineMode && (
+          <div className="rounded-xl border border-[#0AC8B9]/45 bg-[#0A2536]/80 px-3 py-2 text-[11px] text-[#CDFAFA] leading-snug">
+            Mode hors ligne : joue librement sans dépenser d’énergie. Les récompenses, étoiles et quêtes nécessitent une connexion.
+          </div>
+        )}
         {!loading && activeChapter && !isChapterUnlocked && (
           <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold flex items-center gap-2">
             <MenuIcon name="lock" size={15} />
@@ -820,9 +906,8 @@ export function PveTabView({
                 type="button"
                 disabled={
                   !briefingStage.unlocked ||
-                  serverStatus !== 'online' ||
                   isBusy ||
-                  !hasEnoughEnergy
+                  (!isOfflineMode && !hasEnoughEnergy)
                 }
                 onClick={() => {
                   audioEngine.playUiConfirm();
@@ -833,16 +918,21 @@ export function PveTabView({
                 className={[
                   'w-full min-h-[44px] px-4 inline-flex items-center justify-center gap-2 font-royal font-black text-sm uppercase tracking-wider',
                   !briefingStage.unlocked ||
-                  serverStatus !== 'online' ||
                   isBusy ||
-                  !hasEnoughEnergy
+                  (!isOfflineMode && !hasEnoughEnergy)
                     ? 'mobile-bevel-panel text-[#64748B] cursor-not-allowed'
                     : briefingStage.kind === 'boss_raid'
                       ? 'royal-god-btn rounded-md cursor-pointer'
                       : 'mobile-crown-btn cursor-pointer',
                 ].join(' ')}
               >
-                {!hasEnoughEnergy && briefingStage.unlocked && serverStatus === 'online' ? (
+                {isOfflineMode ? (
+                  <span>
+                    {briefingStage.unlocked
+                      ? 'Jouer hors ligne (Pratique)'
+                      : 'Niveau verrouillé'}
+                  </span>
+                ) : !hasEnoughEnergy && briefingStage.unlocked ? (
                   <span>
                     Énergie épuisée
                     {liveEnergy?.nextRegenAt
@@ -852,9 +942,9 @@ export function PveTabView({
                 ) : (
                   <>
                     <span>
-                      {getLaunchCtaLabel(briefingStage, serverStatus === 'online', isBusy)}
+                      {getLaunchCtaLabel(briefingStage, true, isBusy)}
                     </span>
-                    {briefingStage.unlocked && serverStatus === 'online' && !isBusy && (
+                    {briefingStage.unlocked && !isBusy && (
                       <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 bg-black/35 text-[11px] text-[#FEF08A] tabular-nums">
                         ⚡{PVE_ENERGY_COST}
                       </span>

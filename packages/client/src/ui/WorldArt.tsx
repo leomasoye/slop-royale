@@ -200,6 +200,7 @@ const SCENES: readonly ReactNode[] = [
 ];
 
 const WORLD_IMAGES: Record<string, string> = {
+  goblin_glade: '/assets/worlds/world-goblin_glade.webp',
   crystal_cavern: '/assets/worlds/world-crystal_cavern.webp',
   desert_ruins: '/assets/worlds/world-desert_ruins.webp',
   abyss_archipelago: '/assets/worlds/world-abyss_archipelago.webp',

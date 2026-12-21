@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DECK_SIZE,
-  DEFAULT_DECK_IDS,
   canUpgradeCard,
   getAllCharacters,
   getAverageDeckCost,
@@ -219,15 +218,6 @@ export function CardsTabView({
     onNotify?.(`Deck ${slotIndex + 1} mélangé.`);
   };
 
-  const handleDefaultDeck = () => {
-    audioEngine.playUiClick();
-    setReplacingSlotIdx(null);
-    setPendingCardToPlace(null);
-    const next = sanitizeDeck(DEFAULT_DECK_IDS, ownedSet);
-    updateCurrentDeck(() => next);
-    onNotify?.(`Deck ${slotIndex + 1} réinitialisé.`);
-  };
-
   const handleReplaceSlotWithCard = (targetSlotIdx: number, newCardId: string) => {
     if (ownedSet && !ownedSet.has(newCardId)) return;
     if (currentDeck.includes(newCardId)) return;
@@ -407,13 +397,6 @@ export function CardsTabView({
               className="px-2 py-1 rounded border border-[#61543f] bg-[#091522] hover:border-[#f7d18a] font-royal text-[10px] font-bold uppercase text-[#fff5dd] cursor-pointer"
             >
               Aléatoire
-            </button>
-            <button
-              type="button"
-              onClick={handleDefaultDeck}
-              className="px-2 py-1 rounded border border-[#61543f] bg-[#091522] hover:border-[#f7d18a] font-royal text-[10px] font-bold uppercase text-[#b8c6d0] cursor-pointer"
-            >
-              Défaut
             </button>
           </div>
         </div>

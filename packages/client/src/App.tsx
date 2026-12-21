@@ -237,6 +237,35 @@ export default function App() {
     onlineMatch.handleStartRankedMatch();
   }, [clearInputState, leaveOnlineSession, onlineMatch, refreshProfile]);
 
+  const launchPveStage = useCallback(
+    (stageId: string) => {
+      if (onlineMatch.serverStatus !== 'online' || !profile) {
+        const cardLevels: Record<string, number> = {};
+        if (profile?.cards) {
+          for (const c of profile.cards) {
+            cardLevels[c.cardId] = c.level;
+          }
+        }
+        const ok = localMatch.resetLocalPveMatch(
+          stageId,
+          cardLevels,
+          profile?.level ?? 1
+        );
+        if (ok) {
+          audioEngine.playUiConfirm();
+          setMode('pve_offline');
+          modeRef.current = 'pve_offline';
+          setShowEndModal(false);
+          setOpeningChestPending(null);
+          setScreen('arena');
+        }
+        return;
+      }
+      void onlineMatch.handleStartPveStage(stageId);
+    },
+    [localMatch, onlineMatch, profile]
+  );
+
   const handleLaunchPveStage = useCallback(
     (stageId: string) => {
       audioEngine.setTimeStop(false);
@@ -246,10 +275,12 @@ export default function App() {
       }
       setShowEndModal(false);
       setOpeningChestPending(null);
-      setScreen('lobby');
-      void onlineMatch.handleStartPveStage(stageId);
+      if (onlineMatch.serverStatus === 'online' && profile) {
+        setScreen('lobby');
+      }
+      launchPveStage(stageId);
     },
-    [clearInputState, onlineMatch]
+    [clearInputState, launchPveStage, onlineMatch, profile]
   );
 
   const handleOpenRewardChest = useCallback(
@@ -483,7 +514,7 @@ export default function App() {
           }}
           onStartQuickMatch={onlineMatch.handleStartQuickMatch}
           onStartRankedMatch={onlineMatch.handleStartRankedMatch}
-          onStartPveStage={(stageId) => void onlineMatch.handleStartPveStage(stageId)}
+          onStartPveStage={launchPveStage}
           pveError={onlineMatch.pveLaunchError}
           onCreateOnlineRoom={() => onlineMatch.handleCreateOnlineRoom(localMatch.selectedArenaId)}
           onJoinOnlineRoom={onlineMatch.handleJoinOnlineRoom}
@@ -722,6 +753,12 @@ export default function App() {
           >
             Reset
           </button>
+        ) : mode === 'pve_offline' ? (
+          <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center gap-1 font-royal font-bold text-[10px] uppercase">
+            <span className="px-1 py-0.5 rounded bg-[#052E16] border border-[#0AC8B9]/70 text-[8.5px] font-black text-[#76E8C6]">
+              PVE · HORS LIGNE
+            </span>
+          </div>
         ) : (
           <div className="px-2.5 py-1 rounded-lg royal-stone-bar flex items-center font-royal font-bold text-[10px] uppercase">
             <span className={DIFFICULTY_BADGES[localMatch.difficulty].colorClass}>

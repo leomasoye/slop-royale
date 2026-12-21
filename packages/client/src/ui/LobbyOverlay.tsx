@@ -186,6 +186,12 @@ export function LobbyOverlay({
   }, [refreshQuestsSummary, profile?.id, profile?.xp, profile?.trophies, profile?.royalGold]);
 
   useEffect(() => {
+    if (serverStatus === 'offline') {
+      setBattleMode('ai');
+    }
+  }, [serverStatus]);
+
+  useEffect(() => {
     if (onlineAction !== null || onlineError !== null) {
       setActiveSheet(null);
       setActiveTab('battle');
@@ -430,12 +436,12 @@ export function LobbyOverlay({
                 <section className="relative flex min-h-[146px] flex-1 flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] px-4 py-3 shadow-[0_6px_20px_rgba(3,11,20,0.65)]">
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-cover bg-[position:65%_45%] opacity-75"
-                    style={{ backgroundImage: "url('/assets/ui/lobby-bg.jpg')" }}
+                    className="pointer-events-none absolute inset-0 bg-cover bg-right opacity-85"
+                    style={{ backgroundImage: "url('/assets/ui/ranked-banner.webp')" }}
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#071422_5%,#071422eb_34%,#07142288_62%,transparent_90%),linear-gradient(0deg,#061020cc,transparent_45%)]"
+                    className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#071422_0%,#071422e0_32%,#07142266_58%,transparent_88%),linear-gradient(0deg,#061020b8,transparent_45%)]"
                   />
                   <Flourish className="pointer-events-none absolute right-4 bottom-2 w-20 text-[#f7d18a]/65" />
 

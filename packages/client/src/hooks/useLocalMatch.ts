@@ -6,6 +6,7 @@ import {
   createBotState,
   createInitialGameState,
   generateBotDeck,
+  getPveStageDef,
   playCard,
   stepSimulation,
   stepTrainingBot,
@@ -78,8 +79,33 @@ export function useLocalMatch({
     onMatchReset(nextState);
   }, [activeDeckRef, equippedSkinsRef, gameStateRef, rendererRef, onMatchReset]);
 
+  const resetLocalPveMatch = useCallback(
+    (
+      stageId: string,
+      cardLevels?: Record<string, number>,
+      playerLevel?: number
+    ): boolean => {
+      const stage = getPveStageDef(stageId);
+      if (!stage) return false;
+      const nextState = createInitialGameState([activeDeckRef.current, undefined], {
+        arenaId: stage.arenaId,
+        arenaSeed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
+        cardLevels: [cardLevels ?? {}, {}],
+        playerLevels: [playerLevel ?? 1, 1],
+        equippedSkins: [equippedSkinsRef.current, undefined],
+        normalizeLevels: false,
+        pveStageId: stage.id,
+      });
+      gameStateRef.current = nextState;
+      rendererRef.current?.resetVisuals();
+      onMatchReset(nextState);
+      return true;
+    },
+    [activeDeckRef, equippedSkinsRef, gameStateRef, rendererRef, onMatchReset]
+  );
+
   const stepLocalFrame = useCallback(
-    (mode: 'solo' | 'training', dt: number): GameState => {
+    (mode: 'solo' | 'training' | 'pve_offline', dt: number): GameState => {
       const state = gameStateRef.current;
       if (mode === 'solo') {
         stepTrainingBot(state, botStateRef.current, dt, difficultyRef.current);
@@ -114,6 +140,7 @@ export function useLocalMatch({
     setSelectedArenaId,
     resetSoloMatch,
     resetTrainingMatch,
+    resetLocalPveMatch,
     stepLocalFrame,
     playLocalCard,
     activateLocalUltimate,
