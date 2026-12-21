@@ -68,6 +68,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ult-frames", type=int, default=10)
     parser.add_argument("--death-frames", type=int, default=8)
     parser.add_argument("--pitch", type=float, default=42.0, help="Camera downward pitch in degrees")
+    parser.add_argument("--cam-dist", type=float, default=5.8, help="Camera distance from target (increase for long weapons)")
     parser.add_argument(
         "--yaw-offset",
         type=float,
@@ -81,6 +82,12 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=0.62,
         help="Minimum roughness for Principled BSDF materials (prevents plastic shine)",
+    )
+    parser.add_argument(
+        "--weapon",
+        default="none",
+        choices=["none", "spear", "greatsword", "auto"],
+        help="Attach a rigid weapon to mixamorig:RightHand ('spear', 'greatsword', or 'auto' = weapon.glb)",
     )
     return parser.parse_args(argv)
 
@@ -128,7 +135,7 @@ def configure_render(scene: bpy.types.Scene, frame_size: int) -> None:
     try:
         scene.view_settings.view_transform = "Standard"
         scene.view_settings.look = "None"
-        scene.view_settings.exposure = 0.48
+        scene.view_settings.exposure = 0.58
     except Exception:
         pass
 
@@ -161,12 +168,14 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
     # Warm golden-hour key sun from top-left-front (matches sunlit arena walls & shadows)
     add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.945, 0.80), 5.4)
     # Bright cool sky fill from front-right for Supercell warm/cool separation
-    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.82, 0.91, 1.0), 155.0, size=4.8)
+    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.88, 0.93, 1.0), 175.0, size=5.2)
+    # Soft front bounce fill so torsos, chests & faces stay warm and readable (no dark shadows)
+    add_light("FrontBounce", "AREA", (-1.0, -5.0, 2.2), (76.0, 0.0, -10.0), (1.0, 0.96, 0.90), 95.0, size=5.0)
     # Crisp golden rim from back-top to pop silhouette off green grass
     add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.90, 0.60), 210.0, size=3.2)
 
 
-def setup_camera(scene: bpy.types.Scene, pitch_deg: float) -> bpy.types.Object:
+def setup_camera(scene: bpy.types.Scene, pitch_deg: float, dist: float = 5.8) -> bpy.types.Object:
     cam_data = bpy.data.cameras.new("ClashCam")
     cam_data.lens = 85.0
     cam_data.sensor_width = 36.0
@@ -176,9 +185,8 @@ def setup_camera(scene: bpy.types.Scene, pitch_deg: float) -> bpy.types.Object:
     scene.collection.objects.link(cam_obj)
     scene.camera = cam_obj
 
-    # Tighter framing so character occupies ~70-74% of frame height with headroom for ult & death
+    # Framing distance (default 5.8; larger e.g. 7.2 gives extra margin for raised greatswords)
     pitch_rad = math.radians(pitch_deg)
-    dist = 5.8
     target = Vector((0.0, 0.0, TARGET_CENTER_Z))
     cam_pos = Vector((
         0.0,
@@ -333,8 +341,9 @@ def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
     alpha = out[:, :, 3]
     mask = alpha > 0.05
 
-    # Slight contrast S-curve around midtone + warm golden tint
-    rgb = np.clip((rgb - 0.5) * 1.12 + 0.51, 0.0, 1.0)
+    # Gentle midtone lift (keeps chests/faces vibrant) + mild contrast S-curve
+    rgb = np.power(np.clip(rgb, 0.0, 1.0), 0.90)
+    rgb = np.clip((rgb - 0.5) * 1.08 + 0.52, 0.0, 1.0)
     # Mild vibrance boost (saturation pushed more on less-saturated tones)
     lum = (0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2])[:, :, None]
     sat_diff = rgb - lum
@@ -504,6 +513,271 @@ def sample_frame_numbers(start: float, end: float, count: int, loop: bool) -> Li
     return [start + (end - start) * (i / (count - 1)) for i in range(count)]
 
 
+def make_stylized_material(
+    name: str,
+    base_color: Tuple[float, float, float, float],
+    metallic: float = 0.0,
+    roughness: float = 0.45,
+    emission_color: Optional[Tuple[float, float, float, float]] = None,
+    emission_strength: float = 0.0,
+) -> bpy.types.Material:
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = base_color
+        bsdf.inputs["Metallic"].default_value = metallic
+        bsdf.inputs["Roughness"].default_value = roughness
+        if emission_color is not None and emission_strength > 0:
+            em_inp = bsdf.inputs.get("Emission Color") or bsdf.inputs.get("Emission")
+            if em_inp:
+                em_inp.default_value = emission_color
+            em_str = bsdf.inputs.get("Emission Strength")
+            if em_str:
+                em_str.default_value = emission_strength
+    return mat
+
+
+def build_olympus_spear(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build a stylized Clash Royale golden Olympus lightning spear aligned along local +Z."""
+    weapon_root = bpy.data.objects.new("WEAPON_ROOT", None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    gold_mat = make_stylized_material("SpearGold", (0.98, 0.78, 0.22, 1.0), metallic=0.82, roughness=0.32)
+    grip_mat = make_stylized_material("SpearGrip", (0.34, 0.19, 0.10, 1.0), metallic=0.05, roughness=0.72)
+    blade_mat = make_stylized_material(
+        "SpearBladeGold",
+        (1.0, 0.88, 0.38, 1.0),
+        metallic=0.88,
+        roughness=0.22,
+        emission_color=(0.35, 0.86, 1.0, 1.0),
+        emission_strength=0.35,
+    )
+    cyan_mat = make_stylized_material(
+        "SpearLightningCore",
+        (0.25, 0.90, 1.0, 1.0),
+        metallic=0.1,
+        roughness=0.2,
+        emission_color=(0.15, 0.88, 1.0, 1.0),
+        emission_strength=3.2,
+    )
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    # Shaft (centered so z=0 is grip position inside fist)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.032, depth=1.95, location=(0.0, 0.0, 0.26))
+    add_part(bpy.context.active_object, gold_mat)
+
+    # Leather grip wrap around hand
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.041, depth=0.38, location=(0.0, 0.0, 0.02))
+    add_part(bpy.context.active_object, grip_mat)
+
+    # Butt cap spike at bottom
+    bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.052, radius2=0.008, depth=0.18, location=(0.0, 0.0, -0.78), rotation=(math.pi, 0.0, 0.0))
+    add_part(bpy.context.active_object, gold_mat)
+
+    # Guard collar rings below spearhead
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.068, depth=0.06, location=(0.0, 0.0, 1.18))
+    add_part(bpy.context.active_object, gold_mat)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.054, depth=0.09, location=(0.0, 0.0, 1.25))
+    add_part(bpy.context.active_object, cyan_mat)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.088, depth=0.06, location=(0.0, 0.0, 1.32))
+    add_part(bpy.context.active_object, gold_mat)
+
+    # Broad faceted diamond Olympus spearhead (Clash Royale chunky readable silhouette)
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.17, radius2=0.0, depth=0.52, location=(0.0, 0.0, 1.60), rotation=(0.0, 0.0, math.pi / 4))
+    head = bpy.context.active_object
+    head.scale = (1.0, 0.36, 1.0)
+    add_part(head, blade_mat)
+
+    # Lower barbed flare on spearhead
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.17, radius2=0.04, depth=0.16, location=(0.0, 0.0, 1.29), rotation=(math.pi, 0.0, math.pi / 4))
+    barb = bpy.context.active_object
+    barb.scale = (1.0, 0.36, 1.0)
+    add_part(barb, gold_mat)
+
+    # Glowing lightning ring encircling collar
+    bpy.ops.mesh.primitive_torus_add(major_segments=16, minor_segments=6, major_radius=0.11, minor_radius=0.016, location=(0.0, 0.0, 1.25))
+    add_part(bpy.context.active_object, cyan_mat)
+
+    return weapon_root, parts
+
+
+def build_aleix_greatsword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Aleix's chunky Clash Royale steel-and-gold greatsword aligned along local +Z."""
+    import bmesh
+
+    weapon_root = bpy.data.objects.new("WEAPON_ROOT", None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    steel_mat = make_stylized_material("SwordSteel", (0.28, 0.38, 0.50, 1.0), metallic=0.22, roughness=0.48)
+    edge_mat = make_stylized_material("SwordEdge", (0.64, 0.76, 0.88, 1.0), metallic=0.25, roughness=0.38)
+    gold_mat = make_stylized_material("SwordGold", (0.90, 0.60, 0.08, 1.0), metallic=0.28, roughness=0.44)
+    grip_mat = make_stylized_material("SwordGrip", (0.28, 0.14, 0.06, 1.0), metallic=0.0, roughness=0.78)
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    # Handle wrapped around z=0 (grip center inside fist)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.044, depth=0.44, location=(0.0, 0.0, -0.02))
+    add_part(bpy.context.active_object, grip_mat)
+
+    # Leather grip rings
+    for rz in (-0.16, -0.06, 0.04, 0.14):
+        bpy.ops.mesh.primitive_torus_add(major_segments=12, minor_segments=6, major_radius=0.046, minor_radius=0.008, location=(0.0, 0.0, rz))
+        add_part(bpy.context.active_object, gold_mat)
+
+    # Round golden pommel
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.072, location=(0.0, 0.0, -0.27))
+    add_part(bpy.context.active_object, gold_mat)
+
+    # Chunky beveled rectangular gold crossguard (signature look from card-aleix.png)
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.22))
+    guard = bpy.context.active_object
+    guard.scale = (0.48, 0.15, 0.12)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    bev = guard.modifiers.new("Bevel", "BEVEL")
+    bev.width = 0.022
+    bev.segments = 2
+    add_part(guard, gold_mat)
+
+    # Broad faceted diamond-cross-section greatsword blade (custom bmesh for crisp Supercell bevels!)
+    mesh = bpy.data.meshes.new("AleixBladeMesh")
+    bm = bmesh.new()
+    # Cross-section profile: wide X (cutting edge), thinner Y (spine thickness)
+    sections = [
+        (0.28, 0.17, 0.056),  # base at guard
+        (0.55, 0.18, 0.054),
+        (1.05, 0.19, 0.050),
+        (1.36, 0.185, 0.044), # shoulder before tip
+    ]
+    rings = []
+    for z, hw, ht in sections:
+        v_l = bm.verts.new((-hw, 0.0, z))
+        v_f = bm.verts.new((0.0, ht, z))
+        v_r = bm.verts.new((hw, 0.0, z))
+        v_b = bm.verts.new((0.0, -ht, z))
+        rings.append((v_l, v_f, v_r, v_b))
+    for i in range(len(rings) - 1):
+        a = rings[i]
+        b = rings[i + 1]
+        for k in range(4):
+            kn = (k + 1) % 4
+            bm.faces.new((a[k], a[kn], b[kn], b[k]))
+    # Bottom cap & sharp angled tip
+    bm.faces.new(rings[0][::-1])
+    tip = bm.verts.new((0.0, 0.0, 1.66))
+    top = rings[-1]
+    for k in range(4):
+        kn = (k + 1) % 4
+        bm.faces.new((top[k], top[kn], tip))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+
+    blade_obj = bpy.data.objects.new("AleixBlade", mesh)
+    scene.collection.objects.link(blade_obj)
+    add_part(blade_obj, steel_mat)
+
+    # Raised bright center ridge strip along blade for strong visual pop
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.80))
+    ridge = bpy.context.active_object
+    ridge.scale = (0.048, 0.105, 0.96)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    add_part(ridge, edge_mat)
+
+    return weapon_root, parts
+
+
+def build_or_load_weapon(
+    scene: bpy.types.Scene,
+    weapon_mode: str,
+    search_dir: Path,
+) -> Tuple[Optional[bpy.types.Object], List[bpy.types.Object]]:
+    if weapon_mode == "none":
+        return None, []
+    if weapon_mode == "spear":
+        return build_olympus_spear(scene)
+    if weapon_mode == "greatsword":
+        return build_aleix_greatsword(scene)
+    if weapon_mode == "auto" and search_dir.is_dir():
+        glb = search_dir / "weapon.glb"
+        if glb.exists():
+            root = bpy.data.objects.new("WEAPON_ROOT", None)
+            scene.collection.objects.link(root)
+            imported = import_model_file(glb)
+            imported_set = set(imported)
+            for obj in imported:
+                if obj.parent is None or obj.parent not in imported_set:
+                    obj.parent = root
+            return root, imported
+    return None, []
+
+
+def update_weapon_transform(
+    weapon_root: Optional[bpy.types.Object],
+    armatures: List[bpy.types.Object],
+    bone_suffix: str = "RightHand",
+) -> None:
+    """Place weapon cleanly inside the hand bone with normalized unit scale (immune to Mixamo 0.01 scale)."""
+    if weapon_root is None or not armatures:
+        return
+    arm = armatures[0]
+    hand = next((b for b in arm.pose.bones if b.name.endswith(bone_suffix)), None)
+    if hand is None:
+        return
+
+    world_head = arm.matrix_world @ hand.head
+    world_tail = arm.matrix_world @ hand.tail
+    mid_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{bone_suffix[:-4]}HandMiddle1")), None)
+    if mid_bone is not None:
+        grip_pos = (world_head + (arm.matrix_world @ mid_bone.head)) * 0.5
+    else:
+        grip_pos = world_head.lerp(world_tail, 0.5)
+
+    # Extract real anatomical fist grip axis: from ring/pinky knuckle toward index knuckle (thumb side = tip)
+    idx_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{bone_suffix[:-4]}HandIndex1")), None)
+    ring_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{bone_suffix[:-4]}HandRing1")), None)
+    if idx_bone is not None and ring_bone is not None:
+        spear_z = ((arm.matrix_world @ idx_bone.head) - (arm.matrix_world @ ring_bone.head)).normalized()
+        bone_mat = arm.matrix_world @ hand.matrix
+        up_ref = bone_mat.to_3x3().normalized().col[2].copy()
+        if abs(spear_z.dot(up_ref)) > 0.92:
+            up_ref = Vector((0.0, 0.0, 1.0)) if abs(spear_z.z) < 0.9 else Vector((1.0, 0.0, 0.0))
+        spear_x = up_ref.cross(spear_z).normalized()
+        spear_y = spear_z.cross(spear_x).normalized()
+        from mathutils import Matrix
+        rot_mat = Matrix((
+            (spear_x.x, spear_y.x, spear_z.x),
+            (spear_x.y, spear_y.y, spear_z.y),
+            (spear_x.z, spear_y.z, spear_z.z),
+        ))
+        final_mat = rot_mat.to_4x4()
+    else:
+        bone_mat = arm.matrix_world @ hand.matrix
+        rot_mat = bone_mat.to_3x3().normalized()
+        local_tilt = Euler((0.0, math.radians(90.0), 0.0), "XYZ").to_matrix()
+        final_mat = (rot_mat @ local_tilt).to_4x4()
+
+    final_mat.translation = grip_pos
+    weapon_root.matrix_world = final_mat
+
+
 def delete_objects_tree(objects: List[bpy.types.Object], root: Optional[bpy.types.Object]) -> None:
     to_remove = list(objects)
     if root and root not in to_remove:
@@ -565,7 +839,7 @@ def main() -> None:
     scene = bpy.context.scene
     configure_render(scene, args.frame_size)
     setup_world_and_lights(scene)
-    setup_camera(scene, args.pitch)
+    setup_camera(scene, args.pitch, args.cam_dist)
 
     rendered_rows: List[Tuple[str, str, List[np.ndarray]]] = []
     base_scale: Optional[float] = None
@@ -577,6 +851,8 @@ def main() -> None:
             anim_name: str,
             root: bpy.types.Object,
             imported_objs: List[bpy.types.Object],
+            armatures: List[bpy.types.Object],
+            weapon_root: Optional[bpy.types.Object],
             start_f: float,
             end_f: float,
         ) -> None:
@@ -618,6 +894,15 @@ def main() -> None:
                         cx = (min_b.x + max_b.x) * 0.5
                         cy = (min_b.y + max_b.y) * 0.5
                         root.location = Vector((base_loc.x - cx, base_loc.y - cy, base_loc.z))
+                    elif anim_name == "death":
+                        # Clamp death animation so body never sinks below Z=0 ground plane
+                        root.location = base_loc
+                        bpy.context.view_layer.update()
+                        min_d, _ = compute_world_bounds(scene, imported_objs)
+                        if min_d.z < 0.0:
+                            root.location = Vector((base_loc.x, base_loc.y, base_loc.z - min_d.z))
+                    bpy.context.view_layer.update()
+                    update_weapon_transform(weapon_root, armatures)
                     bpy.context.view_layer.update()
                     png_file = tmp_path / f"{anim_name}_{angle_label}_{idx}.png"
                     scene.render.filepath = str(png_file)
@@ -642,7 +927,9 @@ def main() -> None:
                 root, scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=base_scale)
                 if base_scale is None:
                     base_scale = scale
-                render_anim_for_angles(anim_name, root, imported, start_f, end_f)
+                weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+                render_anim_for_angles(anim_name, root, imported, armatures, weapon_root, start_f, end_f)
+                delete_objects_tree(weapon_objs, weapon_root)
                 delete_objects_tree(imported, root)
         else:
             imported = import_model_file(sources["single"])
@@ -650,6 +937,7 @@ def main() -> None:
             apply_matte_clamp(imported, args.matte_clamp)
             armatures = get_armatures(imported)
             root, base_scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=None)
+            weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
 
             matched_actions: Dict[str, bpy.types.Action] = {}
             for act in bpy.data.actions:
@@ -667,11 +955,12 @@ def main() -> None:
                             arm.animation_data_create()
                         arm.animation_data.action = act
                     start_f, end_f = get_action_frame_range(scene, armatures, act)
-                    render_anim_for_angles(anim_name, root, imported, start_f, end_f)
+                    render_anim_for_angles(anim_name, root, imported, armatures, weapon_root, start_f, end_f)
             else:
                 start_f, end_f = get_action_frame_range(scene, armatures)
-                render_anim_for_angles("idle", root, imported, start_f, end_f)
+                render_anim_for_angles("idle", root, imported, armatures, weapon_root, start_f, end_f)
 
+            delete_objects_tree(weapon_objs, weapon_root)
             delete_objects_tree(imported, root)
 
     if not rendered_rows:

@@ -168,6 +168,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-aleix.png',
       spriteFrontUrl: '/assets/units/unit-aleix-front.png',
       spriteBackUrl: '/assets/units/unit-aleix-back.png',
+      spritesheet: '/assets/characters/aleix/sheet.json?v=3',
       scale: 1.24,
       placeholder: {
         color: '#22c55e',
@@ -411,6 +412,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-antonn.png',
       spriteFrontUrl: '/assets/units/unit-antonn-front.png',
       spriteBackUrl: '/assets/units/unit-antonn-back.png',
+      spritesheet: '/assets/characters/antonn/sheet.json?v=2',
       scale: 1.08,
       placeholder: {
         color: '#38bdf8',

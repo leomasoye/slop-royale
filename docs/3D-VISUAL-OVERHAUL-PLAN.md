@@ -53,12 +53,12 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
 | `tagi` | Tagi | Humanoïde (robe) | Moyenne | Lévitation/petits pas + Orbe Solaire PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
 | `leoy` | Léoy | Humanoïde (combattant) | **Facile** | Mixamo bipède + épée attachée en main/VFX | ⏳ (quota 429) | ⬜ | ⬜ | ⬜ |
-| `viktor` | Viktor | Humanoïde (assassin) | **Facile** | Mixamo bipède + dagues + camouflage PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
-| `antonn` | Antonn | Humanoïde (lancier) | **Facile** | Mixamo bipède + lance foudre | ✅ | ⬜ | ⬜ | ⬜ |
+| `viktor` | Viktor | Humanoïde (assassin) | **Facile** | Mixamo bipède + dagues + camouflage PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `antonn` | Antonn | Humanoïde (lancier) | **Facile** | Mixamo bipède + lance foudre 3D (`--weapon spear`) | ✅ | ✅ | ✅ (224px WebP) | ✅ |
 | `pauwl` | Pauwl | Humanoïde (dueliste) | **Facile** | Mixamo bipède + haches / dash | ⏳ (quota 429) | ⬜ | ⬜ | ⬜ |
 | `saasha` | Saasha | Humanoïde (archère) | **Facile** | Mixamo archer + flèches/poison PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
 | `batys` | Batys | Humanoïde (ninja/kunai) | **Facile** | Mixamo bipède + lancer kunai + clone | ⏳ (quota 429) | ⬜ | ⬜ | ⬜ |
-| `aleix` | Aleix | Colosse musclé | Moyenne | Mixamo lourd + grande épée + bouclier PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
+| `aleix` | Aleix | Colosse musclé | Moyenne | Mixamo lourd + grande épée 3D (`--weapon greatsword`) + bouclier PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
 | `al` | AL | Colosse blindé | Moyenne | Mixamo lourd + slam sismique | ⏳ (quota 429) | ⬜ | ⬜ | ⬜ |
 | `lantoin` | Lantoin | Humanoïde (robe/cape) | Moyenne | Mixamo petits pas + vortex PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
 | `elza` | Elza | Humanoïde (robe givre) | Moyenne | Mixamo petits pas + blizzard PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
@@ -88,9 +88,11 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 | **Auras & États** | **PixiJS temps réel** | Vide Statique de Léoy, Furtivité de Viktor, Poison, Bouclier d'Aleix, Grâce d'Eeve |
 
 ### Visuels d'attaques & d'ultimes à générer (après reset du quota d'images)
+- [ ] **Remplacer les cercles vectoriels plats d'ultime (`ultOverlay` dans `UnitSpriteFactory.ts`) :** actuellement, quand un perso 3D déclenche/charge son ultime (ex. cercle bleu simple sur Antonn, anneaux géométriques sur Tagi), le tracé `PIXI.Graphics` plat contraste fortement avec le rendu 3D. À remplacer par de vrais VFX stylisés peints (runes lumineuses texturées, arcs électriques animés autour de la lance, ondes de choc radiales en dégradé/additive bloom, éclats/étincelles orientés).
 - [ ] **Icônes / sprites de projectiles & sorts** peints cel-shadés alignés sur la direction artistique 3D (`tagi_orb` / Méga-Orbe Solaire, `drogon_fireball` / souffle infernal, flèches & flèche empoisonnée de `saasha`, lance de foudre d'`antonn`, kunai de `batys`, hache de `pauwl`, vortex de `lantoin`, blizzard d'`elza`).
 - [ ] **Refonte visuelle des ultimes en combat :** séquences de télégraphe, arcs de frappe, impacts au sol et décals plus cohérents avec le volume 3D des personnages (pour remplacer les effets vectoriels basiques comme la petite boule jaune flottante de Tagi).
 - [ ] **Synchronisation exacte animation ↔ projectile/impact :** caler l'instant de départ de chaque projectile sur la frame précise de lancer/frappe de l'animation 3D.
+- [ ] **Polish des transitions d'animations 3D :** ajouter un léger *blend* / tempo adapté par personnage entre `idle`, `walk`, `attack` et `ult` pour un rendu plus fluide et naturel.
 
 ---
 
