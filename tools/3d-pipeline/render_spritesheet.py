@@ -23,6 +23,7 @@ from typing import Dict, List, Optional, Tuple
 
 import bpy
 import numpy as np
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Euler, Vector
 
 TARGET_HEIGHT = 1.80
@@ -60,20 +61,48 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Output folder for preview.png (default: tools/3d-pipeline/output/<id>)",
     )
-    parser.add_argument("--frame-size", type=int, default=224, help="Square frame size in pixels")
+    parser.add_argument("--frame-size", type=int, default=256, help="Square frame size in pixels")
     parser.add_argument("--angles", type=int, choices=[2, 5], default=5, help="5 (S,SE,E,NE,N) or 2 (S,N)")
     parser.add_argument("--idle-frames", type=int, default=6)
-    parser.add_argument("--walk-frames", type=int, default=8)
-    parser.add_argument("--attack-frames", type=int, default=8)
+    parser.add_argument("--walk-frames", type=int, default=12)
+    parser.add_argument("--attack-frames", type=int, default=9)
     parser.add_argument("--ult-frames", type=int, default=10)
     parser.add_argument("--death-frames", type=int, default=8)
     parser.add_argument("--pitch", type=float, default=42.0, help="Camera downward pitch in degrees")
-    parser.add_argument("--cam-dist", type=float, default=5.8, help="Camera distance from target (increase for long weapons)")
+    parser.add_argument(
+        "--cam-dist",
+        default="auto",
+        help="Camera distance from target ('auto' to fit all poses with margin, or a float like 7.5)",
+    )
     parser.add_argument(
         "--yaw-offset",
         type=float,
         default=0.0,
         help="Extra Z rotation in degrees applied to model to face -Y (South)",
+    )
+    parser.add_argument(
+        "--attack-yaw-offset",
+        type=float,
+        default=0.0,
+        help="Extra Z rotation in degrees applied only to the attack animation",
+    )
+    parser.add_argument(
+        "--ult-yaw-offset",
+        type=float,
+        default=0.0,
+        help="Extra Z rotation in degrees applied only to the ult animation",
+    )
+    parser.add_argument(
+        "--attack-release-ratio",
+        type=float,
+        default=0.50,
+        help="Normalized frame ratio (0..1) where attack impact/release occurs",
+    )
+    parser.add_argument(
+        "--ult-release-ratio",
+        type=float,
+        default=0.52,
+        help="Normalized frame ratio (0..1) where ult impact/release occurs",
     )
     parser.add_argument("--outline-px", type=int, default=3, help="Ink outline radius in pixels (0 to disable)")
     parser.add_argument("--outline-color", default="#1A0F07", help="Ink outline hex color")
@@ -127,15 +156,15 @@ def configure_render(scene: bpy.types.Scene, frame_size: int) -> None:
 
     if engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
         if hasattr(scene.eevee, "taa_render_samples"):
-            scene.eevee.taa_render_samples = 32
+            scene.eevee.taa_render_samples = 48
     elif engine == "CYCLES":
-        scene.cycles.samples = 32
+        scene.cycles.samples = 48
         scene.cycles.use_denoising = True
 
     try:
         scene.view_settings.view_transform = "Standard"
         scene.view_settings.look = "None"
-        scene.view_settings.exposure = 0.58
+        scene.view_settings.exposure = 0.42
     except Exception:
         pass
 
@@ -166,13 +195,13 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
         return obj
 
     # Warm golden-hour key sun from top-left-front (matches sunlit arena walls & shadows)
-    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.945, 0.80), 5.4)
+    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.945, 0.80), 4.6)
     # Bright cool sky fill from front-right for Supercell warm/cool separation
-    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.88, 0.93, 1.0), 175.0, size=5.2)
+    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.88, 0.93, 1.0), 155.0, size=5.2)
     # Soft front bounce fill so torsos, chests & faces stay warm and readable (no dark shadows)
-    add_light("FrontBounce", "AREA", (-1.0, -5.0, 2.2), (76.0, 0.0, -10.0), (1.0, 0.96, 0.90), 95.0, size=5.0)
+    add_light("FrontBounce", "AREA", (-1.0, -5.0, 2.2), (76.0, 0.0, -10.0), (1.0, 0.96, 0.90), 85.0, size=5.0)
     # Crisp golden rim from back-top to pop silhouette off green grass
-    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.90, 0.60), 210.0, size=3.2)
+    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.90, 0.60), 185.0, size=3.2)
 
 
 def setup_camera(scene: bpy.types.Scene, pitch_deg: float, dist: float = 5.8) -> bpy.types.Object:
@@ -335,7 +364,7 @@ def save_numpy_as_png(rgba: np.ndarray, path: Path) -> None:
 
 
 def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
-    """Subtle warm vibrance, contrast punch, and 3x3 unsharp mask to match painted 2D arenas."""
+    """Subtle warm vibrance, highlight rolloff, contrast punch, and 3x3 unsharp mask to match painted 2D arenas."""
     out = rgba.copy()
     rgb = out[:, :, :3]
     alpha = out[:, :, 3]
@@ -344,6 +373,8 @@ def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
     # Gentle midtone lift (keeps chests/faces vibrant) + mild contrast S-curve
     rgb = np.power(np.clip(rgb, 0.0, 1.0), 0.90)
     rgb = np.clip((rgb - 0.5) * 1.08 + 0.52, 0.0, 1.0)
+    # Soft highlight rolloff to prevent blown-out white blades/robes
+    rgb = np.clip(rgb / (1.0 + 0.14 * np.maximum(0.0, rgb - 0.75)), 0.0, 1.0)
     # Mild vibrance boost (saturation pushed more on less-saturated tones)
     lum = (0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2])[:, :, None]
     sat_diff = rgb - lum
@@ -359,7 +390,7 @@ def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
         + padded[1:-1, :-2] + padded[1:-1, 1:-1] * 2.0 + padded[1:-1, 2:]
         + padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
     ) / 10.0
-    sharpened = np.clip(rgb + (rgb - blur) * 0.55, 0.0, 1.0)
+    sharpened = np.clip(rgb + (rgb - blur) * 0.65, 0.0, 1.0)
 
     # Only sharpen strictly interior pixels so alpha edges stay clean
     a_pad = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
@@ -505,9 +536,18 @@ def ensure_base_color_textures(objects: List[bpy.types.Object], search_dir: Path
         mat.node_tree.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
 
 
-def sample_frame_numbers(start: float, end: float, count: int, loop: bool) -> List[float]:
+def sample_frame_numbers(start: float, end: float, count: int, loop: bool, anim_name: str = "") -> List[float]:
     if count <= 1 or end <= start:
         return [start]
+    # For long idle clips (> 90 frames, e.g. 5-10s Mixamo breathing), sample a smooth ping-pong loop
+    if anim_name == "idle" and (end - start) > 90.0:
+        span = 54.0
+        if count == 6:
+            ratios = [0.0, 0.30, 0.65, 1.0, 0.65, 0.30]
+        else:
+            half = max(1, count // 2)
+            ratios = [i / half for i in range(half)] + [1.0 - (i / max(1, count - half)) for i in range(count - half)]
+        return [start + span * r for r in ratios]
     if loop:
         return [start + (end - start) * (i / count) for i in range(count)]
     return [start + (end - start) * (i / (count - 1)) for i in range(count)]
@@ -544,15 +584,15 @@ def build_olympus_spear(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    gold_mat = make_stylized_material("SpearGold", (0.98, 0.78, 0.22, 1.0), metallic=0.82, roughness=0.32)
+    gold_mat = make_stylized_material("SpearGold", (0.84, 0.62, 0.16, 1.0), metallic=0.65, roughness=0.36)
     grip_mat = make_stylized_material("SpearGrip", (0.34, 0.19, 0.10, 1.0), metallic=0.05, roughness=0.72)
     blade_mat = make_stylized_material(
         "SpearBladeGold",
-        (1.0, 0.88, 0.38, 1.0),
-        metallic=0.88,
-        roughness=0.22,
+        (0.90, 0.72, 0.24, 1.0),
+        metallic=0.75,
+        roughness=0.28,
         emission_color=(0.35, 0.86, 1.0, 1.0),
-        emission_strength=0.35,
+        emission_strength=0.2,
     )
     cyan_mat = make_stylized_material(
         "SpearLightningCore",
@@ -560,7 +600,7 @@ def build_olympus_spear(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[
         metallic=0.1,
         roughness=0.2,
         emission_color=(0.15, 0.88, 1.0, 1.0),
-        emission_strength=3.2,
+        emission_strength=2.0,
     )
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
@@ -608,6 +648,11 @@ def build_olympus_spear(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[
     bpy.ops.mesh.primitive_torus_add(major_segments=16, minor_segments=6, major_radius=0.11, minor_radius=0.016, location=(0.0, 0.0, 1.25))
     add_part(bpy.context.active_object, cyan_mat)
 
+    # Chunkier Clash Royale proportions (0.76x length along Z, keep wide readable tip)
+    for p in parts:
+        p.location.z *= 0.76
+        p.scale.z *= 0.76
+
     return weapon_root, parts
 
 
@@ -619,9 +664,9 @@ def build_aleix_greatsword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, Li
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    steel_mat = make_stylized_material("SwordSteel", (0.28, 0.38, 0.50, 1.0), metallic=0.22, roughness=0.48)
-    edge_mat = make_stylized_material("SwordEdge", (0.64, 0.76, 0.88, 1.0), metallic=0.25, roughness=0.38)
-    gold_mat = make_stylized_material("SwordGold", (0.90, 0.60, 0.08, 1.0), metallic=0.28, roughness=0.44)
+    steel_mat = make_stylized_material("SwordSteel", (0.20, 0.27, 0.37, 1.0), metallic=0.32, roughness=0.48)
+    edge_mat = make_stylized_material("SwordEdge", (0.45, 0.54, 0.65, 1.0), metallic=0.35, roughness=0.36)
+    gold_mat = make_stylized_material("SwordGold", (0.80, 0.52, 0.10, 1.0), metallic=0.32, roughness=0.42)
     grip_mat = make_stylized_material("SwordGrip", (0.28, 0.14, 0.06, 1.0), metallic=0.0, roughness=0.78)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
@@ -700,6 +745,11 @@ def build_aleix_greatsword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, Li
     ridge.scale = (0.048, 0.105, 0.96)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     add_part(ridge, edge_mat)
+
+    # Chunkier Clash Royale proportions (0.80x length along Z, keep broad readable blade)
+    for p in parts:
+        p.location.z *= 0.80
+        p.scale.z *= 0.80
 
     return weapon_root, parts
 
@@ -802,6 +852,126 @@ def make_checker_preview(sheet: np.ndarray, tile: int = 16) -> np.ndarray:
     return out
 
 
+def find_hips_bone(armatures: List[bpy.types.Object]) -> Tuple[Optional[bpy.types.Object], Optional[bpy.types.PoseBone]]:
+    for arm in armatures:
+        if not arm.pose:
+            continue
+        for b in arm.pose.bones:
+            if "hips" in b.name.lower():
+                return arm, b
+    return None, None
+
+
+def get_anim_yaw_offset(args: argparse.Namespace, anim_name: str) -> float:
+    if anim_name == "ult":
+        return args.yaw_offset + args.ult_yaw_offset
+    if anim_name == "attack":
+        return args.yaw_offset + args.attack_yaw_offset
+    return args.yaw_offset
+
+
+def detect_walk_hips_recenter(
+    scene: bpy.types.Scene,
+    root: bpy.types.Object,
+    armatures: List[bpy.types.Object],
+    fnums: List[float],
+    base_loc: Vector,
+    base_yaw: float,
+) -> bool:
+    hips_arm, hips_bone = find_hips_bone(armatures)
+    if hips_arm is None or hips_bone is None or len(fnums) < 2:
+        return False
+    root.rotation_euler = Euler((0.0, 0.0, base_yaw), "XYZ")
+    root.location = base_loc
+    pts = []
+    for f in (fnums[0], fnums[len(fnums) // 2], fnums[-1]):
+        fi = int(math.floor(f))
+        scene.frame_set(fi, subframe=f - fi)
+        bpy.context.view_layer.update()
+        hw = hips_arm.matrix_world @ hips_bone.head
+        pts.append(Vector((hw.x, hw.y, 0.0)))
+    max_drift = max((p - pts[0]).length for p in pts[1:])
+    return max_drift > 0.08
+
+
+def required_cam_dist_for_vertices(
+    scene: bpy.types.Scene,
+    body_objs: List[bpy.types.Object],
+    weapon_objs: List[bpy.types.Object],
+    pitch_deg: float,
+    margin: float,
+    lens: float = 85.0,
+    sensor_width: float = 36.0,
+) -> float:
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    pitch_rad = math.radians(pitch_deg)
+    target = Vector((0.0, 0.0, TARGET_CENTER_Z))
+    right = Vector((1.0, 0.0, 0.0))
+    forward = Vector((0.0, math.cos(pitch_rad), -math.sin(pitch_rad)))
+    up = Vector((0.0, math.sin(pitch_rad), math.cos(pitch_rad)))
+    fov_scale = lens / sensor_width
+    half_span = max(0.05, 0.5 - margin)
+
+    all_objs = body_objs + weapon_objs if weapon_objs else body_objs
+    needed = 5.8
+    for obj in all_objs:
+        if obj.type != "MESH":
+            continue
+        eval_obj = obj.evaluated_get(depsgraph)
+        mesh = eval_obj.to_mesh()
+        if not mesh or len(mesh.vertices) == 0:
+            eval_obj.to_mesh_clear()
+            continue
+        mat = eval_obj.matrix_world
+        for v in mesh.vertices:
+            d = (mat @ v.co) - target
+            x = d.dot(right)
+            y = d.dot(up)
+            z = d.dot(forward)
+            req = (max(abs(x), abs(y)) * fov_scale / half_span) - z
+            if req > needed:
+                needed = req
+        eval_obj.to_mesh_clear()
+    return needed
+
+
+def apply_anim_recenter(
+    scene: bpy.types.Scene,
+    anim_name: str,
+    root: bpy.types.Object,
+    imported_objs: List[bpy.types.Object],
+    base_loc: Vector,
+    hips_arm: Optional[bpy.types.Object],
+    hips_bone: Optional[bpy.types.PoseBone],
+    hips0_world: Optional[Vector],
+    recenter_walk_hips: bool,
+) -> None:
+    root.location = base_loc
+    bpy.context.view_layer.update()
+    if anim_name == "walk" and recenter_walk_hips and hips_arm is not None and hips_bone is not None and hips0_world is not None:
+        hw = hips_arm.matrix_world @ hips_bone.head
+        root.location = Vector((
+            base_loc.x - (hw.x - hips0_world.x),
+            base_loc.y - (hw.y - hips0_world.y),
+            base_loc.z,
+        ))
+    elif anim_name in ("attack", "ult") and hips_arm is not None and hips_bone is not None and hips0_world is not None:
+        hw = hips_arm.matrix_world @ hips_bone.head
+        damp = 0.65
+        root.location = Vector((
+            base_loc.x - (hw.x - hips0_world.x) * damp,
+            base_loc.y - (hw.y - hips0_world.y) * damp,
+            base_loc.z,
+        ))
+    elif anim_name == "death":
+        min_d, max_d = compute_world_bounds(scene, imported_objs)
+        cx = (min_d.x + max_d.x) * 0.5
+        cy = (min_d.y + max_d.y) * 0.5
+        dz = -min_d.z if min_d.z < 0.0 else 0.0
+        root.location = Vector((base_loc.x - cx, base_loc.y - cy, base_loc.z + dz))
+    bpy.context.view_layer.update()
+
+
 def main() -> None:
     args = parse_args()
     repo_root = Path(__file__).resolve().parents[2]
@@ -832,17 +1002,136 @@ def main() -> None:
         "death": max(1, args.death_frames),
     }
 
+    # Ensure square grid atlas stays within WebGL mobile 4096x4096 texture limit
+    total_planned_frames = sum(frame_counts[a] for a in ANIM_ORDER) * len(angles)
+    planned_grid_cols = max(1, math.ceil(math.sqrt(total_planned_frames)))
+    planned_grid_rows = max(1, math.ceil(total_planned_frames / planned_grid_cols))
+    fs = args.frame_size
+    if planned_grid_cols * fs > 4096 or planned_grid_rows * fs > 4096:
+        max_fs = 4096 // max(planned_grid_cols, planned_grid_rows)
+        print(f"[WARN] Atlas would exceed 4096px ({planned_grid_cols * fs}x{planned_grid_rows * fs}); reducing frame_size {fs} -> {max_fs}")
+        fs = max_fs
+
+    cam_dist_arg = str(args.cam_dist).strip().lower()
+    auto_cam_dist = cam_dist_arg == "auto"
+    fixed_cam_dist = 5.8 if auto_cam_dist else float(cam_dist_arg)
+
     mode, sources = find_input_sources(input_path)
     tex_search_dir = input_path if input_path.is_dir() else input_path.parent
 
     clear_scene()
     scene = bpy.context.scene
-    configure_render(scene, args.frame_size)
+    configure_render(scene, fs)
     setup_world_and_lights(scene)
-    setup_camera(scene, args.pitch, args.cam_dist)
 
     rendered_rows: List[Tuple[str, str, List[np.ndarray]]] = []
+    anim_durations: Dict[str, float] = {}
     base_scale: Optional[float] = None
+    margin = 0.03 + (args.outline_px + 2) / max(1, fs)
+
+    def measure_anim_cam_dist(
+        anim_name: str,
+        root: bpy.types.Object,
+        imported_objs: List[bpy.types.Object],
+        armatures: List[bpy.types.Object],
+        weapon_root: Optional[bpy.types.Object],
+        weapon_objs: List[bpy.types.Object],
+        start_f: float,
+        end_f: float,
+    ) -> float:
+        loop = anim_name in LOOPING_ANIMS
+        fnums = sample_frame_numbers(start_f, end_f, frame_counts[anim_name], loop, anim_name=anim_name)
+        base_yaw = math.radians(get_anim_yaw_offset(args, anim_name))
+        base_loc = root.location.copy()
+        recenter_walk = anim_name == "walk" and detect_walk_hips_recenter(scene, root, armatures, fnums, base_loc, base_yaw)
+        hips_arm, hips_bone = find_hips_bone(armatures)
+
+        needed = 5.8
+        for _, angle_deg in angles:
+            root.rotation_euler = Euler((0.0, 0.0, base_yaw + math.radians(angle_deg)), "XYZ")
+            root.location = base_loc
+            hips0_world = None
+            if hips_arm is not None and hips_bone is not None:
+                f0 = fnums[0]
+                scene.frame_set(int(math.floor(f0)), subframe=f0 - int(math.floor(f0)))
+                bpy.context.view_layer.update()
+                hips0_world = (hips_arm.matrix_world @ hips_bone.head).copy()
+
+            for f in fnums:
+                fi = int(math.floor(f))
+                scene.frame_set(fi, subframe=f - fi)
+                apply_anim_recenter(
+                    scene,
+                    anim_name,
+                    root,
+                    imported_objs,
+                    base_loc,
+                    hips_arm,
+                    hips_bone,
+                    hips0_world,
+                    recenter_walk,
+                )
+                update_weapon_transform(weapon_root, armatures)
+                bpy.context.view_layer.update()
+                needed = max(
+                    needed,
+                    required_cam_dist_for_vertices(scene, imported_objs, weapon_objs, args.pitch, margin),
+                )
+        return needed
+
+    if auto_cam_dist:
+        computed_dist = 5.8
+        pass1_scale: Optional[float] = None
+        if mode == "multi_file":
+            ordered_anims = [a for a in ANIM_ORDER if a in sources]
+            for anim_name in ordered_anims:
+                imported = import_model_file(sources[anim_name])
+                ensure_base_color_textures(imported, tex_search_dir)
+                armatures = get_armatures(imported)
+                start_f, end_f = get_action_frame_range(scene, armatures)
+                scene.frame_set(int(start_f))
+                root, scale = normalize_root(scene, imported, get_anim_yaw_offset(args, anim_name), fixed_scale=pass1_scale)
+                if pass1_scale is None:
+                    pass1_scale = scale
+                weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+                d = measure_anim_cam_dist(anim_name, root, imported, armatures, weapon_root, weapon_objs, start_f, end_f)
+                computed_dist = max(computed_dist, d)
+                delete_objects_tree(weapon_objs, weapon_root)
+                delete_objects_tree(imported, root)
+        else:
+            imported = import_model_file(sources["single"])
+            armatures = get_armatures(imported)
+            root, pass1_scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=None)
+            weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+            matched_actions: Dict[str, bpy.types.Action] = {}
+            for act in bpy.data.actions:
+                kind = classify_action_name(act.name)
+                if kind and kind not in matched_actions:
+                    matched_actions[kind] = act
+            if matched_actions:
+                for anim_name in ANIM_ORDER:
+                    act = matched_actions.get(anim_name)
+                    if not act:
+                        continue
+                    for arm in armatures:
+                        if not arm.animation_data:
+                            arm.animation_data_create()
+                        arm.animation_data.action = act
+                    start_f, end_f = get_action_frame_range(scene, armatures, act)
+                    d = measure_anim_cam_dist(anim_name, root, imported, armatures, weapon_root, weapon_objs, start_f, end_f)
+                    computed_dist = max(computed_dist, d)
+            else:
+                start_f, end_f = get_action_frame_range(scene, armatures)
+                computed_dist = max(computed_dist, measure_anim_cam_dist("idle", root, imported, armatures, weapon_root, weapon_objs, start_f, end_f))
+            delete_objects_tree(weapon_objs, weapon_root)
+            delete_objects_tree(imported, root)
+
+        chosen_cam_dist = round(max(5.8, min(10.8, computed_dist)), 3)
+        print(f"[INFO] Auto-fit camera distance: {chosen_cam_dist} (raw needed: {computed_dist:.3f})")
+    else:
+        chosen_cam_dist = fixed_cam_dist
+
+    cam_obj = setup_camera(scene, args.pitch, chosen_cam_dist)
 
     with tempfile.TemporaryDirectory(prefix=f"sr_{args.id}_") as tmp_dir:
         tmp_path = Path(tmp_dir)
@@ -857,51 +1146,49 @@ def main() -> None:
             end_f: float,
         ) -> None:
             loop = anim_name in LOOPING_ANIMS
-            fnums = sample_frame_numbers(start_f, end_f, frame_counts[anim_name], loop)
-            base_yaw = math.radians(args.yaw_offset)
+            fnums = sample_frame_numbers(start_f, end_f, frame_counts[anim_name], loop, anim_name=anim_name)
+            fps = max(1.0, float(scene.render.fps) / max(1.0, float(scene.render.fps_base)))
+            if anim_name == "idle" and (end_f - start_f) > 90.0:
+                anim_durations[anim_name] = round(min(2.6, max(1.8, (54.0 / fps) * 1.4)), 3)
+            else:
+                anim_durations[anim_name] = round(max(0.25, (end_f - start_f) / fps), 3)
+
+            base_yaw = math.radians(get_anim_yaw_offset(args, anim_name))
             base_loc = root.location.copy()
 
-            # Detect root-motion drift on walk if "In Place" was not checked in Mixamo
-            recenter_walk_xy = False
-            if anim_name == "walk" and len(fnums) >= 2:
-                root.rotation_euler = Euler((0.0, 0.0, base_yaw), "XYZ")
-                root.location = base_loc
-                scene.frame_set(int(math.floor(fnums[0])))
-                bpy.context.view_layer.update()
-                min0, max0 = compute_world_bounds(scene, imported_objs)
-                c0 = Vector(((min0.x + max0.x) * 0.5, (min0.y + max0.y) * 0.5, 0.0))
-                mid_f = fnums[len(fnums) // 2]
-                scene.frame_set(int(math.floor(mid_f)), subframe=mid_f - int(math.floor(mid_f)))
-                bpy.context.view_layer.update()
-                minm, maxm = compute_world_bounds(scene, imported_objs)
-                cm = Vector(((minm.x + maxm.x) * 0.5, (minm.y + maxm.y) * 0.5, 0.0))
-                if (cm - c0).length > 0.15:
-                    recenter_walk_xy = True
+            # Detect root-motion drift on walk using Hips bone (immune to swinging weapons!)
+            recenter_walk_hips = anim_name == "walk" and detect_walk_hips_recenter(
+                scene, root, armatures, fnums, base_loc, base_yaw
+            )
+            hips_arm, hips_bone = find_hips_bone(armatures)
 
             for angle_label, angle_deg in angles:
                 root.rotation_euler = Euler((0.0, 0.0, base_yaw + math.radians(angle_deg)), "XYZ")
                 root.location = base_loc
                 bpy.context.view_layer.update()
+                hips0_world = None
+                if hips_arm is not None and hips_bone is not None:
+                    f0 = fnums[0]
+                    scene.frame_set(int(math.floor(f0)), subframe=f0 - int(math.floor(f0)))
+                    bpy.context.view_layer.update()
+                    hips0_world = (hips_arm.matrix_world @ hips_bone.head).copy()
+
                 frames_np: List[np.ndarray] = []
 
                 for idx, f in enumerate(fnums):
                     fi = int(math.floor(f))
                     scene.frame_set(fi, subframe=f - fi)
-                    if recenter_walk_xy:
-                        root.location = base_loc
-                        bpy.context.view_layer.update()
-                        min_b, max_b = compute_world_bounds(scene, imported_objs)
-                        cx = (min_b.x + max_b.x) * 0.5
-                        cy = (min_b.y + max_b.y) * 0.5
-                        root.location = Vector((base_loc.x - cx, base_loc.y - cy, base_loc.z))
-                    elif anim_name == "death":
-                        # Clamp death animation so body never sinks below Z=0 ground plane
-                        root.location = base_loc
-                        bpy.context.view_layer.update()
-                        min_d, _ = compute_world_bounds(scene, imported_objs)
-                        if min_d.z < 0.0:
-                            root.location = Vector((base_loc.x, base_loc.y, base_loc.z - min_d.z))
-                    bpy.context.view_layer.update()
+                    apply_anim_recenter(
+                        scene,
+                        anim_name,
+                        root,
+                        imported_objs,
+                        base_loc,
+                        hips_arm,
+                        hips_bone,
+                        hips0_world,
+                        recenter_walk_hips,
+                    )
                     update_weapon_transform(weapon_root, armatures)
                     bpy.context.view_layer.update()
                     png_file = tmp_path / f"{anim_name}_{angle_label}_{idx}.png"
@@ -924,7 +1211,7 @@ def main() -> None:
                 armatures = get_armatures(imported)
                 start_f, end_f = get_action_frame_range(scene, armatures)
                 scene.frame_set(int(start_f))
-                root, scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=base_scale)
+                root, scale = normalize_root(scene, imported, get_anim_yaw_offset(args, anim_name), fixed_scale=base_scale)
                 if base_scale is None:
                     base_scale = scale
                 weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
@@ -966,22 +1253,13 @@ def main() -> None:
     if not rendered_rows:
         raise RuntimeError("No frames were rendered.")
 
-    fs = args.frame_size
-
-    # Measure contentHeightRatio & footAnchorY from idle_S_0 (or first frame)
-    ref_frame = next(
-        (frames[0] for anim_name, angle_label, frames in rendered_rows if anim_name == "idle" and angle_label == "S"),
-        rendered_rows[0][2][0],
-    )
-    ys_non_empty = np.where(ref_frame[:, :, 3] > 0.1)[0]
-    if len(ys_non_empty) > 0:
-        min_y = int(ys_non_empty.min())
-        max_y = int(ys_non_empty.max())
-        content_height_ratio = round((max_y - min_y + 1) / fs, 4)
-        foot_anchor_y = round((max_y + 1) / fs, 4)
-    else:
-        content_height_ratio = 0.76
-        foot_anchor_y = 0.88
+    # Measure exact ground footAnchorY and body-only contentHeightRatio via camera projection
+    # (immune to tall spears/greatswords so every character keeps consistent scale in arena!)
+    bpy.context.view_layer.update()
+    uv_foot = world_to_camera_view(scene, cam_obj, Vector((0.0, 0.0, 0.0)))
+    uv_top = world_to_camera_view(scene, cam_obj, Vector((0.0, 0.0, TARGET_HEIGHT)))
+    foot_anchor_y = round(1.0 - float(uv_foot.y), 4)
+    content_height_ratio = round(max(0.1, abs(float(uv_top.y) - float(uv_foot.y))), 4)
 
     # 1) Build compact square grid atlas for WebGL mobile compatibility (<= 4096x4096)
     all_frames_flat: List[Tuple[str, str, int, np.ndarray]] = []
@@ -1052,7 +1330,7 @@ def main() -> None:
         "animations": animations_json,
         "meta": {
             "app": "slop-royale-3d-pipeline",
-            "version": "1.1",
+            "version": "1.2",
             "image": "sheet.png",
             "format": "RGBA8888",
             "size": {"w": atlas_w, "h": atlas_h},
@@ -1061,12 +1339,16 @@ def main() -> None:
             "contentHeightRatio": content_height_ratio,
             "footAnchorY": foot_anchor_y,
             "pitch": args.pitch,
+            "camDist": chosen_cam_dist,
+            "attackReleaseRatio": round(args.attack_release_ratio, 3),
+            "ultReleaseRatio": round(args.ult_release_ratio, 3),
+            "animDurations": anim_durations,
             "angles": [a[0] for a in angles],
         },
     }
     sheet_json_path.write_text(json.dumps(meta_payload, indent=2), encoding="utf-8")
 
-    print(f"[OK] Rendered {len(frames_json)} frames ({atlas_w}x{atlas_h})")
+    print(f"[OK] Rendered {len(frames_json)} frames ({atlas_w}x{atlas_h}) camDist={chosen_cam_dist} footAnchorY={foot_anchor_y} contentHeightRatio={content_height_ratio}")
     print(f"     Spritesheet : {sheet_png_path}")
     print(f"     Atlas JSON  : {sheet_json_path}")
     print(f"     Preview     : {preview_png_path}")

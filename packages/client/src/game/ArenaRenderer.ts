@@ -31,6 +31,7 @@ import { OscureovRenderer } from './OscureovRenderer';
 import { SandTornadoRenderer } from './SandTornadoRenderer';
 import { SandwormRenderer } from './SandwormRenderer';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
+import { getSoftGlowTexture, getSoftShadowTexture } from './GlowTextures';
 import { VfxLayer } from './VfxLayer';
 
 const INK = 0x1a0f07;
@@ -179,6 +180,10 @@ export class ArenaRenderer {
   private ghostSpriteDefId: string | null = null;
   private ghostVisualHasTexture = false;
   private ghostLoadingDefId: string | null = null;
+  private ghostAnimFrames: PIXI.Texture[] | null = null;
+  private ghostAnimSprite: PIXI.Sprite | null = null;
+  private ghostLoadingSheetUrl: string | null = null;
+  private lastRendererFxId = 0;
   private loadedSkinUrls = new Set<string>();
   private hazardsLayer = new PIXI.Graphics();
   private zonesLayer = new PIXI.Graphics();
@@ -310,14 +315,14 @@ export class ArenaRenderer {
               autoGenerateMipmaps: true,
               scaleMode: 'linear',
               mipmapFilter: 'linear',
-              maxAnisotropy: 4,
+              maxAnisotropy: 8,
             },
           });
           if (tex?.source) {
             tex.source.autoGenerateMipmaps = true;
             tex.source.scaleMode = 'linear';
             tex.source.mipmapFilter = 'linear';
-            tex.source.maxAnisotropy = 4;
+            tex.source.maxAnisotropy = 8;
             tex.source.updateMipmaps();
           }
         } catch {
@@ -331,7 +336,7 @@ export class ArenaRenderer {
             sheet.textureSource.autoGenerateMipmaps = true;
             sheet.textureSource.scaleMode = 'linear';
             sheet.textureSource.mipmapFilter = 'linear';
-            sheet.textureSource.maxAnisotropy = 4;
+            sheet.textureSource.maxAnisotropy = 8;
             sheet.textureSource.updateMipmaps();
           }
         } catch {
@@ -1213,13 +1218,20 @@ export class ArenaRenderer {
       .ellipse(0, 4, radius - 2, (radius - 2) * 0.54)
       .stroke({ color: goldColor, width: 2 });
 
-    // Prévisualisation réelle de la troupe (sprite raster si prêt, sinon rig procédural — jamais de texte)
-    const previewKey = `${cardId}:${skinId ?? ''}`;
+    // Prévisualisation réelle de la troupe (spritesheet 3D animé si dispo, sinon sprite raster, sinon rig procédural)
+    const sheetUrl = !skinId && def.visuals.spritesheet ? def.visuals.spritesheet : null;
+    const loadedSheet = sheetUrl ? PIXI.Assets.get<PIXI.Spritesheet>(sheetUrl) ?? null : null;
+    const activeSheet =
+      loadedSheet && loadedSheet.animations && Object.keys(loadedSheet.animations).length > 0
+        ? loadedSheet
+        : null;
+
+    const previewKey = `${cardId}:${skinId ?? ''}:${activeSheet ? '3d' : '2d'}`;
     const { tex, url } = this.getCachedPreviewTexture(cardId, skinId);
     const shouldRebuild =
       this.ghostSpriteDefId !== previewKey ||
       !this.ghostVisual ||
-      (!this.ghostVisualHasTexture && tex !== null);
+      (!activeSheet && !this.ghostVisualHasTexture && tex !== null);
 
     if (shouldRebuild) {
       if (this.ghostVisual) {
@@ -1227,60 +1239,146 @@ export class ArenaRenderer {
         this.ghostVisual.destroy({ children: true });
         this.ghostVisual = null;
       }
+      this.ghostAnimFrames = null;
+      this.ghostAnimSprite = null;
       this.ghostSpriteDefId = previewKey;
 
-      if (tex) {
-        const wrapper = new PIXI.Container();
-        const shadow = new PIXI.Graphics();
-        const r = def.stats.hitRadius * def.visuals.scale;
-        const isFlying = def.targeting.layer === 'air';
-        shadow.ellipse(0, isFlying ? 14 : 4, r * 0.9, r * 0.4).fill({
-          color: 0x0f0905,
-          alpha: 0.32,
-        });
-        wrapper.addChild(shadow);
+      const r = def.stats.hitRadius * def.visuals.scale;
+      const isFlying = def.targeting.layer === 'air';
 
-        const sprite = new PIXI.Sprite(tex);
-        const targetSize = r * 3.15;
-        const s = targetSize / Math.max(tex.width, tex.height);
-        sprite.anchor.set(0.5, 0.84);
-        sprite.scale.set(s);
-        sprite.position.set(0, isFlying ? -14 : 2);
-        wrapper.addChild(sprite);
+      if (activeSheet) {
+        const meta = (
+          activeSheet.data as {
+            meta?: { contentHeightRatio?: number; footAnchorY?: number; frameSize?: number };
+          }
+        )?.meta;
+        const contentHeightRatio = meta?.contentHeightRatio ?? 0.76;
+        const footAnchorY = meta?.footAnchorY ?? 0.88;
+        const frames =
+          activeSheet.animations['idle_N'] ??
+          activeSheet.animations['idle_S'] ??
+          Object.values(activeSheet.animations)[0] ??
+          null;
+        const sampleTex = frames?.[0] ?? null;
 
-        this.ghostVisual = wrapper;
-        this.ghostVisualHasTexture = true;
-        this.ghostContainer.addChild(wrapper);
-      } else {
-        this.ghostVisual = this.spriteFactory.createPreviewContainer(cardId);
-        this.ghostVisualHasTexture = false;
-        this.ghostContainer.addChild(this.ghostVisual);
+        if (sampleTex) {
+          const wrapper = new PIXI.Container();
+          const shadow = new PIXI.Sprite(getSoftShadowTexture());
+          shadow.anchor.set(0.5);
+          shadow.position.set(4.0, isFlying ? 15 : 5.0);
+          shadow.width = r * 2.7;
+          shadow.height = r * 1.15;
+          shadow.alpha = 0.5;
+          wrapper.addChild(shadow);
 
-        if (url && this.ghostLoadingDefId !== cardId) {
-          this.ghostLoadingDefId = cardId;
-          void PIXI.Assets.load<PIXI.Texture>({
-            src: url,
-            data: {
-              autoGenerateMipmaps: true,
-              scaleMode: 'linear',
-              mipmapFilter: 'linear',
-              maxAnisotropy: 4,
-            },
+          const glow = new PIXI.Sprite(getSoftGlowTexture());
+          glow.anchor.set(0.5);
+          glow.position.set(0, isFlying ? 14 : 4);
+          glow.width = r * 3.4;
+          glow.height = r * 1.75;
+          glow.tint = 0x0ac8b9;
+          glow.blendMode = 'add';
+          glow.alpha = 0.34;
+          wrapper.addChild(glow);
+
+          const targetSize = r * 3.15;
+          const frameH = sampleTex.height > 0 ? sampleTex.height : (meta?.frameSize ?? 256);
+          const s = targetSize / Math.max(1, frameH * contentHeightRatio);
+          const sprite = new PIXI.Sprite(sampleTex);
+          sprite.anchor.set(0.5, footAnchorY);
+          sprite.scale.set(s);
+          sprite.position.set(0, isFlying ? -14 : 2);
+          wrapper.addChild(sprite);
+
+          this.ghostVisual = wrapper;
+          this.ghostVisualHasTexture = true;
+          this.ghostAnimFrames = frames;
+          this.ghostAnimSprite = sprite;
+          this.ghostContainer.addChild(wrapper);
+        }
+      } else if (sheetUrl && this.ghostLoadingSheetUrl !== sheetUrl) {
+        this.ghostLoadingSheetUrl = sheetUrl;
+        void PIXI.Assets.load<PIXI.Spritesheet>(sheetUrl)
+          .then((sheet) => {
+            if (sheet?.textureSource) {
+              sheet.textureSource.autoGenerateMipmaps = true;
+              sheet.textureSource.scaleMode = 'linear';
+              sheet.textureSource.mipmapFilter = 'linear';
+              sheet.textureSource.maxAnisotropy = 8;
+              sheet.textureSource.updateMipmaps();
+            }
           })
-            .catch(() => {})
-            .finally(() => {
-              if (this.ghostLoadingDefId === cardId) {
-                this.ghostLoadingDefId = null;
-              }
-            });
+          .catch(() => {})
+          .finally(() => {
+            if (this.ghostLoadingSheetUrl === sheetUrl) {
+              this.ghostLoadingSheetUrl = null;
+            }
+          });
+      }
+
+      if (!this.ghostVisual) {
+        if (tex) {
+          const wrapper = new PIXI.Container();
+          const shadow = new PIXI.Sprite(getSoftShadowTexture());
+          shadow.anchor.set(0.5);
+          shadow.position.set(0, isFlying ? 14 : 4);
+          shadow.width = r * 2.2;
+          shadow.height = r * 0.95;
+          shadow.alpha = 0.48;
+          wrapper.addChild(shadow);
+
+          const sprite = new PIXI.Sprite(tex);
+          const targetSize = r * 3.15;
+          const s = targetSize / Math.max(tex.width, tex.height);
+          sprite.anchor.set(0.5, 0.84);
+          sprite.scale.set(s);
+          sprite.position.set(0, isFlying ? -14 : 2);
+          wrapper.addChild(sprite);
+
+          this.ghostVisual = wrapper;
+          this.ghostVisualHasTexture = true;
+          this.ghostContainer.addChild(wrapper);
+        } else {
+          this.ghostVisual = this.spriteFactory.createPreviewContainer(cardId);
+          this.ghostVisualHasTexture = false;
+          this.ghostContainer.addChild(this.ghostVisual);
+
+          if (url && this.ghostLoadingDefId !== cardId) {
+            this.ghostLoadingDefId = cardId;
+            void PIXI.Assets.load<PIXI.Texture>({
+              src: url,
+              data: {
+                autoGenerateMipmaps: true,
+                scaleMode: 'linear',
+                mipmapFilter: 'linear',
+                maxAnisotropy: 8,
+              },
+            })
+              .catch(() => {})
+              .finally(() => {
+                if (this.ghostLoadingDefId === cardId) {
+                  this.ghostLoadingDefId = null;
+                }
+              });
+          }
         }
       }
     }
 
+    if (this.ghostAnimFrames && this.ghostAnimFrames.length > 0 && this.ghostAnimSprite) {
+      const idx =
+        Math.floor((this.visualTime * 0.45) * this.ghostAnimFrames.length) %
+        this.ghostAnimFrames.length;
+      const frame = this.ghostAnimFrames[idx];
+      if (frame && this.ghostAnimSprite.texture !== frame) {
+        this.ghostAnimSprite.texture = frame;
+      }
+    }
+
     if (this.ghostVisual) {
-      const bob = Math.sin(this.visualTime * 6) * 2.5;
+      const bob = Math.sin(this.visualTime * 5.2) * (this.ghostAnimSprite ? 1.4 : 2.5);
       this.ghostVisual.position.set(0, bob);
-      this.ghostVisual.alpha = 0.88;
+      this.ghostVisual.alpha = 0.92;
     }
   }
 
@@ -1294,6 +1392,10 @@ export class ArenaRenderer {
     this.seenProjectileIds.clear();
     this.seenPendingDeployIds.clear();
     this.seenTelegraphHazardIds.clear();
+    this.lastRendererFxId = 0;
+    this.ghostAnimFrames = null;
+    this.ghostAnimSprite = null;
+    this.ghostSpriteDefId = null;
     this.previewActive = false;
     this.previewCardId = null;
     this.previewPos = null;
@@ -1962,28 +2064,59 @@ export class ArenaRenderer {
           this.afterimages.push({ sprite: ghost, age: 0, ttl: 0.24, maxAlpha });
         }
 
-        if (!isStaticUnit(handle.def) && unit.animState === 'walk' && handle.stepDustCooldown <= 0) {
-          handle.stepDustCooldown = 0.22 + Math.random() * 0.1;
-          if (unit.team === 0 && isUnitStealthed(unit)) {
-            this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
-          } else if (handle.def.targeting.layer === 'ground') {
-            if (hasRiver && unit.y >= riverYMin && unit.y <= riverYMax) {
-              this.pushGroundRipple(
-                unit.x + (Math.random() - 0.5) * 18,
-                unit.y + 4,
-                9,
-                this.arenaDef.visualTheme.rippleColor,
-                0.42,
-                0.45
-              );
-            } else if (
-              handle.def.feedback?.weight === 'heavy' ||
-              handle.def.feedback?.weight === 'colossus' ||
-              unit.defId === 'viktor' ||
-              unit.defId === 'yso'
-            ) {
-              this.pushGroundRipple(unit.x, unit.y + 4, 7, 0xd6d3d1, 0.3, 0.32);
+        if (!isStaticUnit(handle.def) && unit.animState === 'walk') {
+          const crossedHalfStep =
+            (handle.prevWalkPhase < 0.25 && handle.walkPhase >= 0.25) ||
+            (handle.prevWalkPhase < 0.75 && handle.walkPhase >= 0.75) ||
+            handle.walkPhase < handle.prevWalkPhase;
+          if (crossedHalfStep) {
+            if (unit.team === 0 && isUnitStealthed(unit)) {
+              this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
+            } else if (handle.def.targeting.layer === 'ground') {
+              if (hasRiver && unit.y >= riverYMin && unit.y <= riverYMax) {
+                this.pushGroundRipple(
+                  unit.x + (Math.random() - 0.5) * 14,
+                  unit.y + 4,
+                  9,
+                  this.arenaDef.visualTheme.rippleColor,
+                  0.42,
+                  0.45
+                );
+              } else if (
+                handle.def.feedback?.weight === 'heavy' ||
+                handle.def.feedback?.weight === 'colossus' ||
+                unit.defId === 'viktor' ||
+                unit.defId === 'yso'
+              ) {
+                const rad = handle.def.feedback?.weight === 'colossus' ? 11 : 7;
+                this.pushGroundRipple(unit.x, unit.y + 4, rad, 0xd6d3d1, 0.34, 0.36);
+              }
             }
+          }
+        }
+      }
+    }
+
+    // Déclenche l'animation 'ult' one-shot d'Antonn lorsqu'il invoque la Foudre de l'Olympe instantanément
+    for (const ev of state.fxEvents) {
+      if (ev.id <= this.lastRendererFxId) continue;
+      this.lastRendererFxId = ev.id;
+      if (ev.type === 'lightning_strike' && ev.sourceDefId === 'antonn') {
+        let bestUnit: (typeof state.units)[number] | null = null;
+        let bestDist = Number.POSITIVE_INFINITY;
+        for (const u of state.units) {
+          if (u.defId !== 'antonn' || u.team !== ev.team || u.hp <= 0) continue;
+          const d = Math.hypot(u.x - ev.x, u.y - ev.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestUnit = u;
+          }
+        }
+        if (bestUnit) {
+          const h = this.unitHandles.get(bestUnit.id);
+          if (h) {
+            h.lastDirAngle = Math.atan2(ev.y - bestUnit.y, ev.x - bestUnit.x);
+            this.spriteFactory.triggerUltCast(h, 0.85);
           }
         }
       }

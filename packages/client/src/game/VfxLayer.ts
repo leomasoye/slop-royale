@@ -9,9 +9,11 @@ import {
   type TeamId,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
+import { getSoftGlowTexture, getStarFlareTexture } from './GlowTextures';
 
 const INK = 0x1a0f07;
 const MAX_DECALS = 16;
+const MAX_GLOW_FLASHES = 24;
 
 function easeOutCubic(t: number): number {
   const inv = 1 - Math.max(0, Math.min(1, t));
@@ -116,6 +118,16 @@ interface DefensiveBeam {
   ttl: number;
 }
 
+interface GlowFlash {
+  sprite: PIXI.Sprite;
+  startSize: number;
+  endSize: number;
+  maxAlpha: number;
+  spin: number;
+  age: number;
+  ttl: number;
+}
+
 export interface VfxUpdateResult {
   shakeX: number;
   shakeY: number;
@@ -143,6 +155,7 @@ export class VfxLayer {
   private decals: GroundDecal[] = [];
   private impactLines: ImpactLines[] = [];
   private beams: DefensiveBeam[] = [];
+  private glowFlashes: GlowFlash[] = [];
 
   private lastFxId = 0;
   private shakeIntensity = 0;
@@ -182,6 +195,7 @@ export class VfxLayer {
     for (const dc of this.decals) dc.gfx.destroy();
     for (const il of this.impactLines) il.gfx.destroy();
     for (const b of this.beams) b.gfx.destroy();
+    for (const gf of this.glowFlashes) gf.sprite.destroy();
 
     this.particles = [];
     this.shockwaves = [];
@@ -194,6 +208,7 @@ export class VfxLayer {
     this.decals = [];
     this.impactLines = [];
     this.beams = [];
+    this.glowFlashes = [];
   }
 
   addDirectionalKick(dx: number, dy: number, mag: number): void {
@@ -532,16 +547,66 @@ export class VfxLayer {
     this.decals.push({ gfx, age: 0, ttl: 6.2, maxAlpha });
   }
 
+  private spawnGlowFlash(
+    x: number,
+    y: number,
+    color: number,
+    startSize: number,
+    endSize: number,
+    ttl: number,
+    maxAlpha = 0.85,
+    kind: 'glow' | 'flare' = 'glow',
+    spin = 0
+  ): void {
+    while (this.glowFlashes.length >= MAX_GLOW_FLASHES) {
+      const oldest = this.glowFlashes.shift();
+      oldest?.sprite.destroy();
+    }
+    const sprite = new PIXI.Sprite(
+      kind === 'flare' ? getStarFlareTexture() : getSoftGlowTexture()
+    );
+    sprite.anchor.set(0.5);
+    sprite.position.set(x, y);
+    sprite.width = startSize;
+    sprite.height = startSize;
+    sprite.tint = color;
+    sprite.blendMode = 'add';
+    sprite.alpha = maxAlpha;
+    this.effectsContainer.addChild(sprite);
+    this.glowFlashes.push({
+      sprite,
+      startSize,
+      endSize,
+      maxAlpha,
+      spin,
+      age: 0,
+      ttl,
+    });
+  }
+
   private spawnSlash(
     x: number,
     y: number,
-    kind: 'leoy' | 'leoy_ult' | 'viktor' | 'yso',
+    kind: 'leoy' | 'leoy_ult' | 'viktor' | 'yso' | 'aleix',
     primaryColor?: number,
     secondaryColor?: number
   ): void {
     const gfx = new PIXI.Graphics();
     gfx.position.set(x, y);
-    if (kind === 'leoy_ult') {
+    if (kind === 'aleix') {
+      const main = primaryColor ?? 0x4ade80;
+      const hi = secondaryColor ?? 0xfef08a;
+      gfx
+        .arc(0, 0, 32, -Math.PI * 0.82, Math.PI * 0.28)
+        .stroke({ color: INK, width: 10.5, cap: 'round' })
+        .arc(0, 0, 32, -Math.PI * 0.78, Math.PI * 0.24)
+        .stroke({ color: 0x94a3b8, width: 7, cap: 'round' })
+        .arc(0, 0, 32, -Math.PI * 0.72, Math.PI * 0.18)
+        .stroke({ color: main, width: 3.6, cap: 'round' })
+        .arc(0, 0, 30, -Math.PI * 0.65, Math.PI * 0.08)
+        .stroke({ color: hi, width: 1.8, cap: 'round' });
+      gfx.rotation = (Math.random() - 0.5) * 1.2;
+    } else if (kind === 'leoy_ult') {
       gfx
         .arc(0, 0, 29, -Math.PI * 0.85, Math.PI * 0.35)
         .stroke({ color: 0xa855f7, width: 7.5 })
@@ -653,6 +718,8 @@ export class VfxLayer {
     this.spawnShockwave(x, y, radius, 0x38bdf8, 0.42);
     this.spawnShockwave(x, y, radius * 0.72, 0xfef08a, 0.34);
     this.spawnShockwave(x, y, radius * 1.18, 0xffffff, 0.28);
+    this.spawnGlowFlash(x, y, 0x38bdf8, radius * 0.9, radius * 2.5, 0.38, 0.72, 'glow');
+    this.spawnGlowFlash(x, y, 0xfef08a, 44, 132, 0.28, 0.95, 'flare', 2.4);
     this.spawnShapedParticles(x, y, 10, 'lightning_arc', 0x38bdf8, 0xfef08a, [90, 225], 6.4, 0.4);
     this.spawnShapedParticles(x, y, 8, 'spark_diamond', 0xfef08a, 0xffffff, [75, 190], 5.2, 0.36);
     this.spawnComicImpactLines(x, y, 62, 0x38bdf8);
@@ -944,6 +1011,8 @@ export class VfxLayer {
     this.spawnShockwave(x, y, 122, 0xfef08a, 0.56);
     this.spawnShockwave(x, y, 94, 0xf97316, 0.42);
     this.spawnShockwave(x, y, 144, teamColor, 0.66);
+    this.spawnGlowFlash(x, y - 6, 0xf97316, 68, 260, 0.46, 0.78, 'glow');
+    this.spawnGlowFlash(x, y - 6, 0xfef08a, 54, 175, 0.32, 0.95, 'flare', 1.8);
 
     const firePalette = [0xfef08a, 0xfacc15, 0xf97316, 0xea580c];
     for (let i = 0; i < 9; i++) {
@@ -1050,6 +1119,8 @@ export class VfxLayer {
       if (ev.sourceDefId === 'tagi') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.5, 0xfacc15, 0.36);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.1, 0x0ac8b9, 0.28);
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfacc15, 42, 138, 0.38, 0.74, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfef08a, 34, 96, 0.3, 0.92, 'flare', 2.8);
         this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [60, 145], 5.5, 0.35);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4);
         this.triggerZoomPunch(0.014);
@@ -1060,6 +1131,8 @@ export class VfxLayer {
       } else if (ev.sourceDefId === 'aleix') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 36) * 1.4, 0x4ade80, 0.36);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 36) * 1.05, 0xc8aa6e, 0.28);
+        this.spawnGlowFlash(ev.x, ev.y - 18, 0x4ade80, 56, 175, 0.42, 0.72, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 18, 0xfef08a, 42, 118, 0.32, 0.9, 'flare', 1.6);
         this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [55, 130], 5.4, 0.34);
         this.shakeIntensity = Math.max(this.shakeIntensity, 3.8);
         this.triggerZoomPunch(0.016);
@@ -1101,6 +1174,8 @@ export class VfxLayer {
       } else if (ev.sourceDefId === 'antonn') {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.7, 0x38bdf8, 0.38);
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.2, 0xfacc15, 0.3);
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0x38bdf8, 46, 152, 0.38, 0.75, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfef08a, 34, 102, 0.3, 0.92, 'flare', 3.4);
         this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [60, 145], 5.2, 0.35);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4);
       } else if (ev.sourceDefId === 'lantoin') {
@@ -1153,6 +1228,7 @@ export class VfxLayer {
       this.spawnShockwave(ev.x, ev.y, slamR, mainColor, 0.38);
       this.spawnShockwave(ev.x, ev.y, slamR * 0.7, innerColor, 0.28);
       this.spawnShockwave(ev.x, ev.y, tauntR, outerColor, 0.52);
+      this.spawnGlowFlash(ev.x, ev.y, mainColor, 48, slamR * 2.1, 0.38, 0.65, 'glow');
       this.spawnDebris(ev.x, ev.y, 12, ev.team, 0.85, 0.85);
       this.spawnShapedParticles(ev.x, ev.y, 14, 'stone_chunk', mainColor, innerColor, [80, 195], 6.0, 0.38);
       this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0x94a3b8, innerColor, [60, 145], 5.2, 0.32);
@@ -1760,13 +1836,28 @@ export class VfxLayer {
       } else if (ev.sourceDefId === 'yso') {
         this.spawnSlash(ev.x, ev.y, 'yso', accent, secondary);
         this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [60, 135], 4.8, 0.26);
-      } else if (ev.sourceDefId === 'aleix' || ev.sourceDefId === 'al') {
+      } else if (ev.sourceDefId === 'aleix') {
+        this.spawnSlash(ev.x, ev.y, 'aleix', accent, secondary);
+        this.spawnShockwave(ev.x, ev.y, 32, accent, 0.26);
+        this.spawnGlowFlash(ev.x, ev.y, accent, 24, 78, 0.22, 0.56, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y, 0xfef08a, 18, 52, 0.16, 0.8, 'flare', 2.0);
+        this.spawnShapedParticles(ev.x, ev.y, 8, motif, accent, secondary, [70, 155], 5.6, 0.3);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.2);
+      } else if (ev.sourceDefId === 'al') {
         this.spawnShockwave(ev.x, ev.y, 26, accent, 0.24);
         this.spawnShapedParticles(ev.x, ev.y, 8, motif, accent, secondary, [70, 150], 5.5, 0.3);
-        this.shakeIntensity = Math.max(this.shakeIntensity, ev.sourceDefId === 'al' ? 2.4 : 1.9);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 2.4);
       } else if (ev.sourceDefId === 'tagi') {
         this.spawnShockwave(ev.x, ev.y, 22, 0x0ac8b9, 0.24);
+        this.spawnGlowFlash(ev.x, ev.y, 0xfacc15, 22, ev.isUltimate ? 110 : 62, 0.24, ev.isUltimate ? 0.8 : 0.52, 'glow');
+        if (ev.isUltimate) {
+          this.spawnGlowFlash(ev.x, ev.y, 0xfef08a, 24, 76, 0.2, 0.9, 'flare', 2.4);
+        }
         this.spawnShapedParticles(ev.x, ev.y, 6, motif, accent, secondary, [55, 125], 4.8, 0.25);
+      } else if (ev.sourceDefId === 'antonn') {
+        this.spawnGlowFlash(ev.x, ev.y, 0x38bdf8, 22, 72, 0.22, 0.58, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y, 0xfef08a, 18, 56, 0.16, 0.82, 'flare', 3.0);
+        this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [55, 135], 4.8, 0.26);
       } else {
         this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [55, 135], 4.8, 0.26);
       }
@@ -2690,6 +2781,24 @@ export class VfxLayer {
         nextBeams.push(b);
       }
       this.beams = nextBeams;
+
+      const nextGlowFlashes: GlowFlash[] = [];
+      for (const gf of this.glowFlashes) {
+        gf.age += dt;
+        if (gf.age >= gf.ttl) {
+          gf.sprite.destroy();
+          continue;
+        }
+        const t = gf.age / gf.ttl;
+        const eased = easeOutCubic(t);
+        const size = gf.startSize + (gf.endSize - gf.startSize) * eased;
+        gf.sprite.width = size;
+        gf.sprite.height = size;
+        gf.sprite.rotation += gf.spin * dt;
+        gf.sprite.alpha = gf.maxAlpha * (1 - t * t);
+        nextGlowFlashes.push(gf);
+      }
+      this.glowFlashes = nextGlowFlashes;
     }
 
     let shakeX = this.kickX;

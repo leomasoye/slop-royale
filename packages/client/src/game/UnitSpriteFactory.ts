@@ -11,13 +11,56 @@ import {
   type CharacterDef,
   type UnitState,
 } from '@slop-royale/shared';
+import {
+  getRuneRingTexture,
+  getSoftGlowTexture,
+  getSoftShadowTexture,
+  getStarFlareTexture,
+} from './GlowTextures';
 
 const INK = 0x1a0f07;
 
 export type SheetAngleKey = 'S' | 'SE' | 'E' | 'NE' | 'N';
 
-function quantizeDirection8(angleRad: number): { angleKey: SheetAngleKey; flipX: 1 | -1 } {
+const ANGLE_CENTERS_DEG: ReadonlyArray<{ key: SheetAngleKey; flipX: 1 | -1; center: number }> = [
+  { key: 'S', flipX: 1, center: 90 },
+  { key: 'SE', flipX: 1, center: 45 },
+  { key: 'E', flipX: 1, center: 0 },
+  { key: 'NE', flipX: 1, center: -45 },
+  { key: 'N', flipX: 1, center: -90 },
+  { key: 'NE', flipX: -1, center: -135 },
+  { key: 'SE', flipX: -1, center: 135 },
+  { key: 'E', flipX: -1, center: 180 },
+];
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let diff = b - a;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
+
+function angularDistDeg(a: number, b: number): number {
+  let d = ((a - b + 540) % 360) - 180;
+  if (d < -180) d += 360;
+  return Math.abs(d);
+}
+
+function quantizeDirection8(
+  angleRad: number,
+  prevKey?: SheetAngleKey,
+  prevFlipX?: 1 | -1
+): { angleKey: SheetAngleKey; flipX: 1 | -1 } {
   const deg = (angleRad * 180) / Math.PI;
+  if (prevKey && prevFlipX) {
+    const prevEntry = ANGLE_CENTERS_DEG.find(
+      (e) => e.key === prevKey && e.flipX === prevFlipX
+    );
+    // ±6° hysteresis band around 45° sector boundaries prevents diagonal flicker
+    if (prevEntry && angularDistDeg(deg, prevEntry.center) <= 28.5) {
+      return { angleKey: prevKey, flipX: prevFlipX };
+    }
+  }
   if (deg >= 67.5 && deg < 112.5) return { angleKey: 'S', flipX: 1 };
   if (deg >= 22.5 && deg < 67.5) return { angleKey: 'SE', flipX: 1 };
   if (deg >= -22.5 && deg < 22.5) return { angleKey: 'E', flipX: 1 };
@@ -26,6 +69,53 @@ function quantizeDirection8(angleRad: number): { angleKey: SheetAngleKey; flipX:
   if (deg >= -157.5 && deg < -112.5) return { angleKey: 'NE', flipX: -1 };
   if (deg >= 112.5 && deg < 157.5) return { angleKey: 'SE', flipX: -1 };
   return { angleKey: 'E', flipX: -1 };
+}
+
+function drawElectricArc(
+  gfx: PIXI.Graphics,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  jitter: number,
+  seed: number,
+  color: number,
+  width: number,
+  alpha: number
+): void {
+  const segs = 4;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const pts: number[] = [x1, y1];
+  for (let i = 1; i < segs; i++) {
+    const t = i / segs;
+    const off = Math.sin(seed + i * 3.7) * jitter;
+    pts.push(x1 + dx * t + nx * off, y1 + dy * t + ny * off);
+  }
+  pts.push(x2, y2);
+  gfx.moveTo(pts[0]!, pts[1]!);
+  for (let i = 2; i < pts.length; i += 2) {
+    gfx.lineTo(pts[i]!, pts[i + 1]!);
+  }
+  gfx.stroke({ color, width, alpha, cap: 'round', join: 'round' });
+}
+
+interface SheetMeta {
+  contentHeightRatio?: number;
+  footAnchorY?: number;
+  frameSize?: number;
+  attackReleaseRatio?: number;
+  ultReleaseRatio?: number;
+  animDurations?: {
+    idle?: number;
+    walk?: number;
+    attack?: number;
+    ult?: number;
+    death?: number;
+  };
 }
 
 export interface UnitVisualHandle {
@@ -88,7 +178,20 @@ export interface UnitVisualHandle {
   lastFlipX: 1 | -1;
   attackAnimKind: 'attack' | 'ult';
   wasUltReady: boolean;
+  wasAntonnUltReady: boolean;
+  prevUltTimer: number;
+  ultCastTimer: number;
+  ultCastDuration: number;
+  attackReleaseRatio: number;
+  ultReleaseRatio: number;
+  idleCycleDuration: number;
+  smoothedMoveSpeed: number;
+  prevWalkPhase: number;
   idlePhase: number;
+  groundGlow: PIXI.Sprite;
+  auraGlow: PIXI.Sprite;
+  runeRingSprite: PIXI.Sprite;
+  flareSprite: PIXI.Sprite;
 }
 
 function buildTagiRig(
@@ -735,36 +838,81 @@ export class UnitSpriteFactory {
     const teamRingColor = unit.team === 0 ? 0x2563eb : 0xdc2626;
     const teamTrimColor = unit.team === 0 ? 0xfacc15 : 0xfb923c;
 
-    // Ombre au sol nette (directionnelle si spritesheet 3D, accordée aux ombres du décor)
+    // Ombre au sol douce & naturelle (directionnelle pour spritesheet 3D, accordée au soleil heure dorée)
     const hasSheetConfig = Boolean(!unit.skinId && def.visuals.spritesheet);
-    const shadow = new PIXI.Graphics();
     if (hasSheetConfig) {
-      shadow
-        .ellipse(4.5, isFlying ? 19 : 5.5, radius * 1.15, radius * 0.48)
-        .fill({ color: 0x0f172a, alpha: 0.34 })
-        .ellipse(0, isFlying ? 18 : 4.5, radius * 0.72, radius * 0.32)
-        .fill({ color: 0x0f0905, alpha: 0.28 });
+      const softShadow = new PIXI.Sprite(getSoftShadowTexture());
+      softShadow.anchor.set(0.5);
+      softShadow.position.set(4.0, isFlying ? 19 : 5.0);
+      softShadow.width = radius * 2.75;
+      softShadow.height = radius * 1.18;
+      softShadow.alpha = 0.56;
+      container.addChild(softShadow);
+
+      const contactAo = new PIXI.Sprite(getSoftShadowTexture());
+      contactAo.anchor.set(0.5);
+      contactAo.position.set(0, isFlying ? 18 : 4.0);
+      contactAo.width = radius * 1.65;
+      contactAo.height = radius * 0.72;
+      contactAo.alpha = 0.42;
+      container.addChild(contactAo);
     } else {
+      const shadow = new PIXI.Graphics();
       shadow.ellipse(0, isFlying ? 18 : 5, radius * 0.95, radius * 0.42).fill({
         color: 0x0f0905,
         alpha: isFlying ? 0.34 : 0.44,
       });
+      container.addChild(shadow);
     }
-    container.addChild(shadow);
 
-    // Anneau héraldique de camp pour lisibilité instantanée
+    // Anneau héraldique de camp pour lisibilité instantanée (plus raffiné sous les unités 3D)
     const teamRing = new PIXI.Graphics();
-    teamRing
-      .ellipse(0, isFlying ? 18 : 4, radius + 3.5, (radius + 3.5) * 0.52)
-      .stroke({ color: INK, width: 3.5, alpha: 0.78 })
-      .ellipse(0, isFlying ? 18 : 4, radius + 3.5, (radius + 3.5) * 0.52)
-      .stroke({ color: teamRingColor, width: 2.4, alpha: 0.98 })
-      .ellipse(0, isFlying ? 18 : 4, radius + 1.2, (radius + 1.2) * 0.52)
-      .stroke({ color: teamTrimColor, width: 1.2, alpha: 0.85 });
+    if (hasSheetConfig) {
+      teamRing
+        .ellipse(0, isFlying ? 18 : 4, radius + 3.2, (radius + 3.2) * 0.5)
+        .fill({ color: teamRingColor, alpha: 0.14 })
+        .ellipse(0, isFlying ? 18 : 4, radius + 3.2, (radius + 3.2) * 0.5)
+        .stroke({ color: INK, width: 2.6, alpha: 0.45 })
+        .ellipse(0, isFlying ? 18 : 4, radius + 3.0, (radius + 3.0) * 0.5)
+        .stroke({ color: teamRingColor, width: 1.8, alpha: 0.88 })
+        .ellipse(0, isFlying ? 18 : 4, radius + 1.1, (radius + 1.1) * 0.5)
+        .stroke({ color: teamTrimColor, width: 1.0, alpha: 0.68 });
+    } else {
+      teamRing
+        .ellipse(0, isFlying ? 18 : 4, radius + 3.5, (radius + 3.5) * 0.52)
+        .stroke({ color: INK, width: 3.5, alpha: 0.78 })
+        .ellipse(0, isFlying ? 18 : 4, radius + 3.5, (radius + 3.5) * 0.52)
+        .stroke({ color: teamRingColor, width: 2.4, alpha: 0.98 })
+        .ellipse(0, isFlying ? 18 : 4, radius + 1.2, (radius + 1.2) * 0.52)
+        .stroke({ color: teamTrimColor, width: 1.2, alpha: 0.85 });
+    }
     container.addChild(teamRing);
+
+    // Lueur additive au sol (visible lors des ultimes / incantations)
+    const groundGlow = new PIXI.Sprite(getSoftGlowTexture());
+    groundGlow.anchor.set(0.5);
+    groundGlow.position.set(0, isFlying ? 18 : 4);
+    groundGlow.blendMode = 'add';
+    groundGlow.visible = false;
+    container.addChild(groundGlow);
+
+    // Anneau runique peint additif au sol
+    const runeRingSprite = new PIXI.Sprite(getRuneRingTexture());
+    runeRingSprite.anchor.set(0.5);
+    runeRingSprite.position.set(0, isFlying ? 18 : 4);
+    runeRingSprite.blendMode = 'add';
+    runeRingSprite.visible = false;
+    container.addChild(runeRingSprite);
 
     const body = new PIXI.Container();
     body.y = isFlying ? -16 : 2;
+    const auraGlow = new PIXI.Sprite(getSoftGlowTexture());
+    auraGlow.anchor.set(0.5);
+    auraGlow.position.set(0, -radius * 0.95);
+    auraGlow.blendMode = 'add';
+    auraGlow.visible = false;
+    body.addChild(auraGlow);
+
     const castAura = new PIXI.Graphics();
     castAura.visible = false;
     body.addChild(castAura);
@@ -848,19 +996,31 @@ export class UnitSpriteFactory {
         : null;
     let sheetScale = 1;
     let sheetAnchorY = 0.88;
+    let attackReleaseRatio = def.id === 'aleix' ? 0.44 : 0.5;
+    let ultReleaseRatio = def.id === 'aleix' ? 0.4 : 0.52;
+    let idleCycleDuration = 2.4;
     const initialDirAngle = unit.facingUp ? -Math.PI / 2 : Math.PI / 2;
     const initialQuant = quantizeDirection8(initialDirAngle);
 
     if (activeSpritesheet) {
-      const meta = (activeSpritesheet.data as { meta?: { contentHeightRatio?: number; footAnchorY?: number; frameSize?: number } })?.meta;
+      const meta = (activeSpritesheet.data as { meta?: SheetMeta })?.meta;
       const contentHeightRatio = meta?.contentHeightRatio ?? 0.76;
       sheetAnchorY = meta?.footAnchorY ?? 0.88;
+      if (typeof meta?.attackReleaseRatio === 'number') {
+        attackReleaseRatio = meta.attackReleaseRatio;
+      }
+      if (typeof meta?.ultReleaseRatio === 'number') {
+        ultReleaseRatio = meta.ultReleaseRatio;
+      }
+      if (typeof meta?.animDurations?.idle === 'number' && meta.animDurations.idle > 0.4) {
+        idleCycleDuration = meta.animDurations.idle;
+      }
       const initialFrames =
         activeSpritesheet.animations[`idle_${initialQuant.angleKey}`] ??
         activeSpritesheet.animations['idle_S'] ??
         Object.values(activeSpritesheet.animations)[0];
       const sampleTex = initialFrames?.[0] ?? null;
-      const frameH = sampleTex && sampleTex.height > 0 ? sampleTex.height : (meta?.frameSize ?? 160);
+      const frameH = sampleTex && sampleTex.height > 0 ? sampleTex.height : (meta?.frameSize ?? 256);
       sheetScale = targetVisualSize / Math.max(1, frameH * contentHeightRatio);
 
       if (sampleTex) {
@@ -876,22 +1036,6 @@ export class UnitSpriteFactory {
         flashSprite.alpha = 0.78;
         flashSprite.visible = false;
         body.addChild(flashSprite);
-
-        // Orbe solaire dynamique pour Tagi 3D (donne le contraste magique manquant au spritesheet)
-        if (def.id === 'tagi') {
-          const orb = new PIXI.Graphics();
-          orb
-            .circle(0, 0, radius * 0.56)
-            .fill({ color: 0xfacc15, alpha: 0.24 })
-            .circle(0, 0, radius * 0.34)
-            .fill({ color: 0xfde047, alpha: 0.95 })
-            .stroke({ color: INK, width: 1.4, alpha: 0.7 })
-            .circle(-radius * 0.08, -radius * 0.08, radius * 0.14)
-            .fill({ color: 0xffffff, alpha: 0.92 });
-          orb.position.set(radius * 0.95, -radius * 1.12);
-          body.addChild(orb);
-          magicOrb = orb;
-        }
       }
     } else if (frontTex && frontTex.width > 0) {
       frontScale = scaleForTex(frontTex, 1);
@@ -935,6 +1079,13 @@ export class UnitSpriteFactory {
     const ultOverlay = new PIXI.Graphics();
     ultOverlay.visible = false;
     container.addChild(ultOverlay);
+
+    // Étoile de lumière additive pour pics d'incantation, éclairs & ultimes
+    const flareSprite = new PIXI.Sprite(getStarFlareTexture());
+    flareSprite.anchor.set(0.5);
+    flareSprite.blendMode = 'add';
+    flareSprite.visible = false;
+    container.addChild(flareSprite);
 
     // Barre de PV Hextech avec écusson de camp & traînée de dégâts différée
     const hpWidth = Math.max(34, radius * 2.15);
@@ -1023,8 +1174,26 @@ export class UnitSpriteFactory {
       lastFlipX: initialQuant.flipX,
       attackAnimKind: 'attack',
       wasUltReady: unit.ultTagiReady,
+      wasAntonnUltReady: unit.ultAntonnReady,
+      prevUltTimer: unit.ultTimer,
+      ultCastTimer: 0,
+      ultCastDuration: 0.85,
+      attackReleaseRatio,
+      ultReleaseRatio,
+      idleCycleDuration,
+      smoothedMoveSpeed: def.stats.moveSpeed,
+      prevWalkPhase: ((Math.abs(unit.x) * 0.013 + Math.abs(unit.y) * 0.007) % 1 + 1) % 1,
       idlePhase: ((Math.abs(unit.x) * 0.017 + Math.abs(unit.y) * 0.011) % 1 + 1) % 1,
+      groundGlow,
+      auraGlow,
+      runeRingSprite,
+      flareSprite,
     };
+  }
+
+  triggerUltCast(handle: UnitVisualHandle, durationSec = 0.85): void {
+    handle.ultCastDuration = Math.max(0.25, durationSec);
+    handle.ultCastTimer = handle.ultCastDuration;
   }
 
   refreshUnitTexturesIfReady(handle: UnitVisualHandle): void {
@@ -1117,21 +1286,45 @@ export class UnitSpriteFactory {
       ? -16 + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
       : 2;
 
-    // Détection exacte du déclenchement d'attaque (fin du windup) + cycle de marche
+    // Détection exacte du déclenchement d'attaque / ultime one-shot + cycle de marche couplé à la vitesse
     const hasSpritesheet = Boolean(handle.spritesheet && handle.mainSprite);
+    let windupRatioForLight = 0;
     if (!isFrozen) {
       handle.afterimageCooldown = Math.max(0, handle.afterimageCooldown - dt);
       handle.stepDustCooldown = Math.max(0, handle.stepDustCooldown - dt);
+
+      // Déclenchement one-shot de l'animation d'ultime pour Aleix (activation bouclier) & Antonn (lancer foudre)
+      if (handle.def.id === 'aleix') {
+        const shieldJustActivated = handle.prevShieldHp <= 0 && unit.shieldHp > 0;
+        const ultJustActivated = handle.prevUltTimer <= 0 && unit.ultTimer > 0;
+        if (shieldJustActivated || ultJustActivated) {
+          this.triggerUltCast(handle, 0.78);
+        }
+      } else if (handle.def.id === 'antonn') {
+        if (handle.wasAntonnUltReady && !unit.ultAntonnReady) {
+          this.triggerUltCast(handle, 0.85);
+        }
+      }
+      handle.wasAntonnUltReady = unit.ultAntonnReady;
+      handle.prevUltTimer = unit.ultTimer;
+
+      if (handle.ultCastTimer > 0) {
+        handle.ultCastTimer = Math.max(0, handle.ultCastTimer - dt);
+      }
+
       if (unit.isWindingUp && !handle.wasWindingUp) {
+        // Seul Tagi remplace son attaque normale par l'animation 'ult' quand son Méga-Orbe est prêt
         handle.attackAnimKind =
-          unit.ultTagiReady || handle.wasUltReady || unit.ultTimer > 0 ? 'ult' : 'attack';
+          handle.def.id === 'tagi' && (unit.ultTagiReady || handle.wasUltReady)
+            ? 'ult'
+            : 'attack';
       }
       handle.wasUltReady = unit.ultTagiReady;
 
       if (handle.wasWindingUp && !unit.isWindingUp && unit.attackCooldown > 0.04) {
         handle.attackPulse = 1;
         const holdDur = hasSpritesheet
-          ? Math.min(0.4, Math.max(0.28, unit.attackCooldown * 0.72))
+          ? Math.min(0.46, Math.max(0.28, unit.attackCooldown * 0.55))
           : Math.min(0.28, Math.max(0.15, unit.attackCooldown * 0.62));
         handle.attackHoldDuration = holdDur;
         handle.attackHoldTimer = holdDur;
@@ -1145,21 +1338,29 @@ export class UnitSpriteFactory {
         handle.attackPulse = Math.max(0, handle.attackPulse - dt * 4.2);
       }
 
+      handle.prevWalkPhase = handle.walkPhase;
       if (unit.animState === 'walk' && !isStatic) {
+        const velSpeed = Math.hypot(unit.vx, unit.vy);
         const dispSpeed =
           dt > 0.001 ? Math.hypot(unit.x - handle.lastX, unit.y - handle.lastY) / dt : 0;
-        const velSpeed = Math.hypot(unit.vx, unit.vy);
-        const effSpeed =
-          dispSpeed > 1 ? dispSpeed : velSpeed > 1 ? velSpeed : handle.def.stats.moveSpeed;
-        const speedRatio = Math.max(
-          0.45,
-          Math.min(2.2, effSpeed / Math.max(1, handle.def.stats.moveSpeed))
-        );
-        handle.walkPhase = (handle.walkPhase + dt * (hasSpritesheet ? 1.55 : 2.35) * speedRatio) % 1;
-      } else {
-        handle.walkPhase = 0.75;
+        const rawSpeed =
+          velSpeed > 1 ? velSpeed : Math.min(dispSpeed, handle.def.stats.moveSpeed * 2.2);
+        const targetSpeed = rawSpeed > 1 ? rawSpeed : handle.def.stats.moveSpeed;
+        handle.smoothedMoveSpeed +=
+          (targetSpeed - handle.smoothedMoveSpeed) * Math.min(1, dt * 12);
+
+        const baseStride =
+          weight === 'colossus' ? 46 : weight === 'heavy' ? 42 : weight === 'medium' ? 38 : 35;
+        const stridePx = baseStride * Math.pow(Math.max(0.6, handle.def.visuals.scale), 0.35);
+        const cyclesPerSec = Math.max(0.35, Math.min(2.15, handle.smoothedMoveSpeed / stridePx));
+        handle.walkPhase = (handle.walkPhase + dt * cyclesPerSec) % 1;
       }
-      handle.idlePhase = (handle.idlePhase + dt * 0.9) % 1;
+      handle.idlePhase = (handle.idlePhase + dt / Math.max(0.6, handle.idleCycleDuration)) % 1;
+    }
+
+    if (unit.isWindingUp && handle.def.stats.attackWindup > 0) {
+      windupRatioForLight =
+        1 - Math.max(0, Math.min(1, unit.windupTimer / handle.def.stats.attackWindup));
     }
 
     let sheetFlipX: 1 | -1 = 1;
@@ -1167,15 +1368,36 @@ export class UnitSpriteFactory {
       if (!isFrozen) {
         const dxMove = unit.x - handle.lastX;
         const dyMove = unit.y - handle.lastY;
-        if (unit.animState === 'attack' || unit.isWindingUp || handle.attackHoldTimer > 0) {
-          handle.lastDirAngle = unit.attackAngle;
+        let desiredAngle: number | null = null;
+        let turnSpeed = 16;
+        if (
+          unit.animState === 'attack' ||
+          unit.isWindingUp ||
+          handle.attackHoldTimer > 0 ||
+          handle.ultCastTimer > 0
+        ) {
+          desiredAngle = unit.attackAngle;
+          turnSpeed = 28;
         } else if (Math.hypot(unit.vx, unit.vy) > 1) {
-          handle.lastDirAngle = Math.atan2(unit.vy, unit.vx);
+          desiredAngle = Math.atan2(unit.vy, unit.vx);
+          turnSpeed = 16;
         } else if (Math.hypot(dxMove, dyMove) > 0.5) {
-          handle.lastDirAngle = Math.atan2(dyMove, dxMove);
+          desiredAngle = Math.atan2(dyMove, dxMove);
+          turnSpeed = 16;
+        }
+        if (desiredAngle !== null) {
+          handle.lastDirAngle = lerpAngle(
+            handle.lastDirAngle,
+            desiredAngle,
+            Math.min(1, dt * turnSpeed)
+          );
         }
       }
-      const quant = quantizeDirection8(handle.lastDirAngle);
+      const quant = quantizeDirection8(
+        handle.lastDirAngle,
+        handle.lastAngleKey,
+        handle.lastFlipX
+      );
       handle.lastAngleKey = quant.angleKey;
       handle.lastFlipX = quant.flipX;
       sheetFlipX = quant.flipX;
@@ -1195,19 +1417,28 @@ export class UnitSpriteFactory {
       let targetFrames: PIXI.Texture[] | null = null;
       let frameIdx = 0;
 
-      if (unit.isWindingUp && handle.def.stats.attackWindup > 0) {
-        const windupProgress =
-          1 - Math.max(0, Math.min(1, unit.windupTimer / handle.def.stats.attackWindup));
+      if (handle.ultCastTimer > 0 && handle.ultCastDuration > 0) {
+        const castT = 1 - Math.max(0, Math.min(1, handle.ultCastTimer / handle.ultCastDuration));
+        targetFrames = pickAnimFrames('ult');
+        if (targetFrames && targetFrames.length > 0) {
+          frameIdx = Math.min(targetFrames.length - 1, Math.floor(castT * targetFrames.length));
+        }
+      } else if (unit.isWindingUp && handle.def.stats.attackWindup > 0) {
+        const releaseRatio =
+          handle.attackAnimKind === 'ult' ? handle.ultReleaseRatio : handle.attackReleaseRatio;
         targetFrames = pickAnimFrames(handle.attackAnimKind);
         if (targetFrames && targetFrames.length > 0) {
-          const animT = windupProgress * 0.68;
+          const animT = windupRatioForLight * releaseRatio;
           frameIdx = Math.min(targetFrames.length - 1, Math.floor(animT * targetFrames.length));
         }
       } else if (handle.attackHoldTimer > 0 && handle.attackHoldDuration > 0) {
-        const releaseT = 1 - Math.max(0, Math.min(1, handle.attackHoldTimer / handle.attackHoldDuration));
+        const releaseRatio =
+          handle.attackAnimKind === 'ult' ? handle.ultReleaseRatio : handle.attackReleaseRatio;
+        const releaseT =
+          1 - Math.max(0, Math.min(1, handle.attackHoldTimer / handle.attackHoldDuration));
         targetFrames = pickAnimFrames(handle.attackAnimKind);
         if (targetFrames && targetFrames.length > 0) {
-          const animT = 0.68 + releaseT * 0.32;
+          const animT = releaseRatio + releaseT * (1 - releaseRatio);
           frameIdx = Math.min(targetFrames.length - 1, Math.floor(animT * targetFrames.length));
         }
       } else if (unit.animState === 'walk' && !isStatic) {
@@ -1367,7 +1598,7 @@ export class UnitSpriteFactory {
         scaleX *= 1 + Math.abs(sway) * 0.02;
         scaleY *= 1 - Math.abs(sway) * 0.02;
       } else {
-        const stride = Math.sin(elapsed * 10 + unit.x * 0.05);
+        const stride = Math.sin(handle.walkPhase * Math.PI * 2);
         const hop = Math.abs(stride) * (isFlying ? 1.6 : 4.2);
         offsetY = baseY - hop;
         rot = stride * (isFlying ? 0.045 : 0.08);
@@ -1626,7 +1857,37 @@ export class UnitSpriteFactory {
     handle.body.scale.set(scaleX, scaleY);
 
     if (handle.flashSprite) {
-      handle.flashSprite.visible = unit.hitFlash > 0;
+      if (unit.hitFlash > 0) {
+        handle.flashSprite.visible = true;
+        handle.flashSprite.tint = 0xffffff;
+        handle.flashSprite.alpha = 0.78;
+      } else if (hasSpritesheet && !isFrozen) {
+        const isHeroCastingUlt = handle.ultCastTimer > 0;
+        const isHeroUltReady =
+          (unit.defId === 'tagi' && unit.ultTagiReady) ||
+          (unit.defId === 'antonn' && unit.ultAntonnReady);
+        const isHighWindup = unit.isWindingUp && windupRatioForLight > 0.45;
+        if (isHeroCastingUlt || isHeroUltReady || isHighWindup) {
+          const rimColor =
+            handle.def.id === 'antonn'
+              ? 0x38bdf8
+              : handle.def.id === 'aleix'
+                ? 0x4ade80
+                : 0xfacc15;
+          const pulseAmt = 0.5 + 0.5 * Math.sin(elapsed * (isHeroCastingUlt ? 18 : 7));
+          handle.flashSprite.visible = true;
+          handle.flashSprite.tint = rimColor;
+          handle.flashSprite.alpha = isHeroCastingUlt
+            ? 0.24 + 0.16 * pulseAmt
+            : isHeroUltReady
+              ? 0.14 + 0.12 * pulseAmt
+              : 0.12 + (windupRatioForLight - 0.45) * 0.34;
+        } else {
+          handle.flashSprite.visible = false;
+        }
+      } else {
+        handle.flashSprite.visible = false;
+      }
     }
     if (handle.fallbackFlash) {
       handle.fallbackFlash.visible = unit.hitFlash > 0;
@@ -1673,6 +1934,10 @@ export class UnitSpriteFactory {
     // Rendu des états Ultimes (Tagi, Viktor, Aleix, Drogon, Léoy) et stase temporelle
     handle.ultOverlay.clear();
     handle.ultOverlay.visible = false;
+    handle.groundGlow.visible = false;
+    handle.auraGlow.visible = false;
+    handle.runeRingSprite.visible = false;
+    handle.flareSprite.visible = false;
 
     if (
       unit.fadeOutDuration !== undefined &&
@@ -1872,32 +2137,131 @@ export class UnitSpriteFactory {
       return;
     }
 
-    if (unit.defId === 'tagi' && unit.ultTagiReady) {
-      const pulseR = r * (1.28 + 0.14 * Math.sin(elapsed * 8));
-      handle.ultOverlay.visible = true;
-      handle.ultOverlay
-        .circle(0, -r * 0.9, pulseR)
-        .fill({ color: 0xfacc15, alpha: 0.14 })
-        .stroke({ color: 0xfef08a, width: 2.5, alpha: 0.9 })
-        .circle(0, -r * 0.9, pulseR * 0.72)
-        .stroke({ color: 0x0ac8b9, width: 1.8, alpha: 0.8 });
-    } else if (isUnitShielded(unit)) {
+    if (unit.defId === 'tagi' && (unit.ultTagiReady || handle.ultCastTimer > 0)) {
+      const pulse = 0.92 + 0.12 * Math.sin(elapsed * 8);
+      const centerY = -r * 0.95;
+      handle.groundGlow.visible = true;
+      handle.groundGlow.tint = 0xfacc15;
+      handle.groundGlow.width = r * 4.4 * pulse;
+      handle.groundGlow.height = r * 2.2 * pulse;
+      handle.groundGlow.alpha = 0.42;
+
+      handle.runeRingSprite.visible = true;
+      handle.runeRingSprite.tint = 0x0ac8b9;
+      handle.runeRingSprite.width = r * 3.1 * pulse;
+      handle.runeRingSprite.height = r * 1.62 * pulse;
+      handle.runeRingSprite.rotation = elapsed * 1.4;
+      handle.runeRingSprite.alpha = 0.72;
+
+      handle.auraGlow.visible = true;
+      handle.auraGlow.tint = 0xfde047;
+      handle.auraGlow.position.set(0, centerY);
+      handle.auraGlow.width = r * 3.3 * pulse;
+      handle.auraGlow.height = r * 3.3 * pulse;
+      handle.auraGlow.alpha = 0.28 + 0.1 * Math.sin(elapsed * 10);
+
+      const flareDist = r * 0.85;
+      handle.flareSprite.visible = true;
+      handle.flareSprite.tint = 0xfef08a;
+      handle.flareSprite.position.set(
+        Math.cos(unit.attackAngle) * flareDist,
+        centerY + Math.sin(unit.attackAngle) * flareDist * 0.55
+      );
+      const flareSz = r * (unit.isWindingUp ? 2.1 + windupRatioForLight * 0.9 : 1.75) * pulse;
+      handle.flareSprite.width = flareSz;
+      handle.flareSprite.height = flareSz;
+      handle.flareSprite.rotation = elapsed * 2.6;
+      handle.flareSprite.alpha = 0.88;
+    } else if (hasSpritesheet && unit.defId === 'tagi' && unit.isWindingUp) {
+      const centerY = -r * 0.95;
+      handle.auraGlow.visible = true;
+      handle.auraGlow.tint = 0xfacc15;
+      handle.auraGlow.position.set(0, centerY);
+      const gSz = r * (1.8 + windupRatioForLight * 1.2);
+      handle.auraGlow.width = gSz;
+      handle.auraGlow.height = gSz;
+      handle.auraGlow.alpha = 0.18 + windupRatioForLight * 0.26;
+
+      handle.flareSprite.visible = true;
+      handle.flareSprite.tint = 0xfef08a;
+      handle.flareSprite.position.set(
+        Math.cos(unit.attackAngle) * r * 0.8,
+        centerY + Math.sin(unit.attackAngle) * r * 0.48
+      );
+      const fSz = r * (0.9 + windupRatioForLight * 1.0);
+      handle.flareSprite.width = fSz;
+      handle.flareSprite.height = fSz;
+      handle.flareSprite.rotation = elapsed * 3.0;
+      handle.flareSprite.alpha = 0.45 + windupRatioForLight * 0.45;
+    } else if (isUnitShielded(unit) || (hasSpritesheet && unit.defId === 'aleix' && handle.ultCastTimer > 0)) {
+      const shielded = isUnitShielded(unit);
       const flicker =
-        unit.ultTimer < 1.5 ? 0.55 + 0.45 * Math.sin(elapsed * 18) : 1;
-      const domeR = r * 1.48;
-      const domeY = -r * 0.95;
-      const hexPts: number[] = [];
-      for (let i = 0; i < 6; i++) {
-        const a = (Math.PI / 3) * i - Math.PI / 6;
-        hexPts.push(Math.cos(a) * domeR, domeY + Math.sin(a) * domeR);
+        shielded && unit.ultTimer < 1.5 ? 0.55 + 0.45 * Math.sin(elapsed * 18) : 1;
+      const pulse = 0.94 + 0.06 * Math.sin(elapsed * 6);
+      const domeR = r * 1.42;
+      const domeY = -r * 0.92;
+
+      if (hasSpritesheet) {
+        handle.groundGlow.visible = true;
+        handle.groundGlow.tint = handle.ultCastTimer > 0 ? 0xfacc15 : 0x4ade80;
+        handle.groundGlow.width = r * 4.1 * pulse;
+        handle.groundGlow.height = r * 2.05 * pulse;
+        handle.groundGlow.alpha = (handle.ultCastTimer > 0 ? 0.48 : 0.28) * flicker;
+
+        handle.auraGlow.visible = true;
+        handle.auraGlow.tint = 0x4ade80;
+        handle.auraGlow.position.set(0, domeY);
+        handle.auraGlow.width = r * 3.1 * pulse;
+        handle.auraGlow.height = r * 3.1 * pulse;
+        handle.auraGlow.alpha = (handle.ultCastTimer > 0 ? 0.36 : 0.16) * flicker;
+
+        if (handle.ultCastTimer > 0) {
+          const ct = 1 - handle.ultCastTimer / Math.max(0.01, handle.ultCastDuration);
+          const flashA = Math.sin(ct * Math.PI);
+          handle.flareSprite.visible = true;
+          handle.flareSprite.tint = 0xfef08a;
+          handle.flareSprite.position.set(0, domeY);
+          handle.flareSprite.width = r * (1.8 + 1.8 * flashA);
+          handle.flareSprite.height = r * (1.8 + 1.8 * flashA);
+          handle.flareSprite.rotation = elapsed * 1.8;
+          handle.flareSprite.alpha = 0.8 * flashA;
+        }
       }
-      handle.ultOverlay.visible = true;
-      handle.ultOverlay
-        .poly(hexPts)
-        .fill({ color: 0x94a3b8, alpha: 0.2 * flicker })
-        .stroke({ color: 0xe2e8f0, width: 2.6, alpha: 0.9 * flicker })
-        .circle(0, domeY, domeR * 0.86)
-        .stroke({ color: 0xcbd5e1, width: 1.4, alpha: 0.78 * flicker });
+
+      if (shielded) {
+        const hexPts: number[] = [];
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i - Math.PI / 6;
+          hexPts.push(Math.cos(a) * domeR, domeY + Math.sin(a) * domeR);
+        }
+        handle.ultOverlay.visible = true;
+        if (hasSpritesheet) {
+          // Dôme hexagonal facetté translucide à reflets or/émeraude (plus organique avec la 3D)
+          handle.ultOverlay
+            .poly(hexPts)
+            .fill({ color: 0x34d399, alpha: 0.11 * flicker })
+            .stroke({ color: 0xc8aa6e, width: 2.0, alpha: 0.72 * flicker });
+          for (let i = 0; i < 6; i++) {
+            const a1 = (Math.PI / 3) * i - Math.PI / 6 + 0.12;
+            const a2 = a1 + 0.56;
+            handle.ultOverlay
+              .arc(0, domeY, domeR * 0.88, a1, a2)
+              .stroke({
+                color: i % 2 === 0 ? 0xfef08a : 0x6ee7b7,
+                width: 1.8,
+                alpha: 0.72 * flicker,
+                cap: 'round',
+              });
+          }
+        } else {
+          handle.ultOverlay
+            .poly(hexPts)
+            .fill({ color: 0x94a3b8, alpha: 0.2 * flicker })
+            .stroke({ color: 0xe2e8f0, width: 2.6, alpha: 0.9 * flicker })
+            .circle(0, domeY, domeR * 0.86)
+            .stroke({ color: 0xcbd5e1, width: 1.4, alpha: 0.78 * flicker });
+        }
+      }
     } else if (isUnitDrogonInferno(unit)) {
       const flicker =
         unit.ultTimer < 1.5 ? 0.6 + 0.4 * Math.sin(elapsed * 18) : 1;
@@ -1957,16 +2321,102 @@ export class UnitSpriteFactory {
         .stroke({ color: 0x4ade80, width: 2.3, alpha: 0.92 })
         .circle(0, centerY, pulseR * 0.72)
         .stroke({ color: 0xd9f99d, width: 1.4, alpha: 0.82 });
-    } else if (unit.defId === 'antonn' && unit.ultAntonnReady) {
-      const centerY = -r * 0.85;
-      const pulseR = r * (1.42 + 0.16 * Math.sin(elapsed * 12));
-      handle.ultOverlay.visible = true;
-      handle.ultOverlay
-        .circle(0, centerY, pulseR)
-        .fill({ color: 0x38bdf8, alpha: 0.16 })
-        .stroke({ color: 0x38bdf8, width: 2.4, alpha: 0.92 })
-        .circle(0, centerY, pulseR * 0.75)
-        .stroke({ color: 0xfacc15, width: 1.6, alpha: 0.85 });
+    } else if (unit.defId === 'antonn' && (unit.ultAntonnReady || handle.ultCastTimer > 0)) {
+      const centerY = -r * 0.95;
+      const pulse = 0.92 + 0.14 * Math.sin(elapsed * 11);
+      if (hasSpritesheet) {
+        handle.groundGlow.visible = true;
+        handle.groundGlow.tint = 0x38bdf8;
+        handle.groundGlow.width = r * 4.3 * pulse;
+        handle.groundGlow.height = r * 2.15 * pulse;
+        handle.groundGlow.alpha = handle.ultCastTimer > 0 ? 0.52 : 0.36;
+
+        handle.runeRingSprite.visible = true;
+        handle.runeRingSprite.tint = 0x38bdf8;
+        handle.runeRingSprite.width = r * 3.0 * pulse;
+        handle.runeRingSprite.height = r * 1.56 * pulse;
+        handle.runeRingSprite.rotation = -elapsed * 2.2;
+        handle.runeRingSprite.alpha = 0.76;
+
+        handle.auraGlow.visible = true;
+        handle.auraGlow.tint = 0x38bdf8;
+        handle.auraGlow.position.set(0, centerY);
+        handle.auraGlow.width = r * 3.2 * pulse;
+        handle.auraGlow.height = r * 3.2 * pulse;
+        handle.auraGlow.alpha = handle.ultCastTimer > 0 ? 0.38 : 0.24;
+
+        handle.flareSprite.visible = true;
+        handle.flareSprite.tint = 0xfef08a;
+        handle.flareSprite.position.set(0, centerY - r * 0.55);
+        const fSz = r * (handle.ultCastTimer > 0 ? 2.5 : 1.65) * pulse;
+        handle.flareSprite.width = fSz;
+        handle.flareSprite.height = fSz;
+        handle.flareSprite.rotation = elapsed * 3.6;
+        handle.flareSprite.alpha = handle.ultCastTimer > 0 ? 0.95 : 0.75;
+
+        // 3 arcs électriques brisés animés autour d'Antonn (remplace le cercle bleu plat)
+        handle.ultOverlay.visible = true;
+        for (let k = 0; k < 3; k++) {
+          const baseA = elapsed * 3.2 + (Math.PI * 2 * k) / 3;
+          const a2 = baseA + 1.05;
+          const rx = r * 1.26;
+          const ry = r * 0.95;
+          drawElectricArc(
+            handle.ultOverlay,
+            Math.cos(baseA) * rx,
+            centerY + Math.sin(baseA) * ry,
+            Math.cos(a2) * rx,
+            centerY + Math.sin(a2) * ry,
+            6.5,
+            elapsed * 24 + k * 5.3,
+            k === 2 ? 0xfacc15 : 0x38bdf8,
+            2.6,
+            0.9
+          );
+          drawElectricArc(
+            handle.ultOverlay,
+            Math.cos(baseA) * rx,
+            centerY + Math.sin(baseA) * ry,
+            Math.cos(a2) * rx,
+            centerY + Math.sin(a2) * ry,
+            4.5,
+            elapsed * 24 + k * 5.3,
+            0xffffff,
+            1.1,
+            0.95
+          );
+        }
+      } else {
+        const pulseR = r * (1.42 + 0.16 * Math.sin(elapsed * 12));
+        handle.ultOverlay.visible = true;
+        handle.ultOverlay
+          .circle(0, centerY, pulseR)
+          .fill({ color: 0x38bdf8, alpha: 0.16 })
+          .stroke({ color: 0x38bdf8, width: 2.4, alpha: 0.92 })
+          .circle(0, centerY, pulseR * 0.75)
+          .stroke({ color: 0xfacc15, width: 1.6, alpha: 0.85 });
+      }
+    } else if (hasSpritesheet && unit.defId === 'antonn' && unit.isWindingUp) {
+      const centerY = -r * 0.95;
+      handle.auraGlow.visible = true;
+      handle.auraGlow.tint = 0x38bdf8;
+      handle.auraGlow.position.set(0, centerY);
+      const gSz = r * (1.7 + windupRatioForLight * 1.15);
+      handle.auraGlow.width = gSz;
+      handle.auraGlow.height = gSz;
+      handle.auraGlow.alpha = 0.16 + windupRatioForLight * 0.24;
+
+      handle.flareSprite.visible = true;
+      handle.flareSprite.tint = 0xfef08a;
+      handle.flareSprite.position.set(
+        Math.cos(unit.attackAngle) * r * 0.9,
+        centerY + Math.sin(unit.attackAngle) * r * 0.5
+      );
+      const fSz = r * (0.85 + windupRatioForLight * 1.0);
+      handle.flareSprite.width = fSz;
+      handle.flareSprite.height = fSz;
+      handle.flareSprite.rotation = elapsed * 4.0;
+      handle.flareSprite.alpha = 0.4 + windupRatioForLight * 0.5;
     } else if (unit.defId === 'al' && unit.ultTimer > 0) {
       const pulseR = r * (1.35 + 0.12 * Math.sin(elapsed * 9));
       handle.ultOverlay.visible = true;

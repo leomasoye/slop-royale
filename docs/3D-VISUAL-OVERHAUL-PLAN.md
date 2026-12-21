@@ -26,10 +26,10 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 - [x] Lecteur 8 directions + mort animée sur place dans `ArenaRenderer.ts` / `UnitSpriteFactory.ts`
 - [x] Refonte qualité **224 px WebP**, éclairage heure dorée + vibrance/unsharp mask, contour `#1A0F07` 3 px
 - [x] Ombre portée directionnelle au sol + Orbe Solaire dynamique attachée en combat
-- [ ] **Points de finition relevés en test :**
-  - **Animation `death` dans le sol :** recaler `min_z >= 0` par frame sur `death` dans `render_spritesheet.py` (certaines chutes Mixamo traversent légèrement `Z=0`).
-  - **Boule jaune de Tagi :** à affiner ou retirer une fois les vrais VFX d'attaque/ultime retravaillés.
-  - **Cercle de camp (`teamRing`) & transitions d'animations :** adoucir/redessiner le cercle sous les unités 3D (trop géométrique face à la 3D) et lisser les enchaînements `idle` ↔ `walk` ↔ `attack`.
+- [x] **Points de finition relevés en test :**
+  - **Animation `death` dans le sol :** `min_z >= 0` recalé par frame dans `render_spritesheet.py`.
+  - **Boule jaune de Tagi :** retirée et remplacée par des halos/étoiles lumineuses additifs dynamiques (`GlowTextures.ts`).
+  - **Cercle de camp (`teamRing`) & transitions d'animations :** anneau affiné sous les unités 3D, rotation 8 directions lissée avec hystérésis `±6°`, cadence des pas couplée à la vitesse réelle et boucle `idle` douce.
 - [ ] Validation finale en jeu par l'utilisateur (`npm run dev`)
 
 ---
@@ -88,11 +88,11 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 | **Auras & États** | **PixiJS temps réel** | Vide Statique de Léoy, Furtivité de Viktor, Poison, Bouclier d'Aleix, Grâce d'Eeve |
 
 ### Visuels d'attaques & d'ultimes à générer (après reset du quota d'images)
-- [ ] **Remplacer les cercles vectoriels plats d'ultime (`ultOverlay` dans `UnitSpriteFactory.ts`) :** actuellement, quand un perso 3D déclenche/charge son ultime (ex. cercle bleu simple sur Antonn, anneaux géométriques sur Tagi), le tracé `PIXI.Graphics` plat contraste fortement avec le rendu 3D. À remplacer par de vrais VFX stylisés peints (runes lumineuses texturées, arcs électriques animés autour de la lance, ondes de choc radiales en dégradé/additive bloom, éclats/étincelles orientés).
+- [x] **Remplacer les cercles vectoriels plats d'ultime (`ultOverlay` dans `UnitSpriteFactory.ts`) :** remplacés sur les héros 3D (`tagi`, `antonn`, `aleix`) par des halos radiaux additifs, anneaux runiques texturés, étoiles de lumière (`GlowTextures.ts`), arcs électriques animés pour Antonn et dôme hexagonal facetté or/émeraude pour Aleix.
 - [ ] **Icônes / sprites de projectiles & sorts** peints cel-shadés alignés sur la direction artistique 3D (`tagi_orb` / Méga-Orbe Solaire, `drogon_fireball` / souffle infernal, flèches & flèche empoisonnée de `saasha`, lance de foudre d'`antonn`, kunai de `batys`, hache de `pauwl`, vortex de `lantoin`, blizzard d'`elza`).
 - [ ] **Refonte visuelle des ultimes en combat :** séquences de télégraphe, arcs de frappe, impacts au sol et décals plus cohérents avec le volume 3D des personnages (pour remplacer les effets vectoriels basiques comme la petite boule jaune flottante de Tagi).
-- [ ] **Synchronisation exacte animation ↔ projectile/impact :** caler l'instant de départ de chaque projectile sur la frame précise de lancer/frappe de l'animation 3D.
-- [ ] **Polish des transitions d'animations 3D :** ajouter un léger *blend* / tempo adapté par personnage entre `idle`, `walk`, `attack` et `ult` pour un rendu plus fluide et naturel.
+- [x] **Synchronisation exacte animation ↔ projectile/impact :** calage sur `attackReleaseRatio` / `ultReleaseRatio` exportés par `render_spritesheet.py`, anim `ult` one-shot pour Aleix et Antonn.
+- [x] **Polish des transitions d'animations 3D :** cadence de marche proportionnelle à la vitesse réelle (`stridePx` selon le poids), hystérésis angulaire `±6°`, `walk` 12 frames recentré sur `Hips`, auto-fit caméra (`0` frame coupée) et aperçu de déploiement 3D animé.
 
 ---
 

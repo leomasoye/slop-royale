@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image
 
 
-def optimize_folder(folder: Path, quality: int = 92) -> None:
+def optimize_folder(folder: Path, quality: int = 94) -> None:
     png_path = folder / "sheet.png"
     webp_path = folder / "sheet.webp"
     json_path = folder / "sheet.json"
@@ -29,7 +29,7 @@ def optimize_folder(folder: Path, quality: int = 92) -> None:
     png_size = png_path.stat().st_size
     with Image.open(png_path) as img:
         rgba = img.convert("RGBA")
-        rgba.save(webp_path, format="WEBP", quality=quality, method=6, alpha_quality=95)
+        rgba.save(webp_path, format="WEBP", quality=quality, method=6, alpha_quality=100)
 
     webp_size = webp_path.stat().st_size
     payload = json.loads(json_path.read_text(encoding="utf-8"))
@@ -47,7 +47,7 @@ def main() -> None:
         print("Usage: python tools/3d-pipeline/optimize_sheet.py <character_assets_folder> [quality]")
         sys.exit(1)
     folder = Path(sys.argv[1]).resolve()
-    quality = int(sys.argv[2]) if len(sys.argv) >= 3 else 92
+    quality = int(sys.argv[2]) if len(sys.argv) >= 3 else 94
     optimize_folder(folder, quality=quality)
 
 
