@@ -22,45 +22,94 @@ export function getNavigationTarget(
   isFlying: boolean,
   bridges: readonly BridgeRect[],
   riverYMin = RIVER_Y_MIN,
-  riverYMax = RIVER_Y_MAX
+  riverYMax = RIVER_Y_MAX,
+  hitRadius = 12
 ): { x: number; y: number } {
-  if (isFlying || bridges.length === 0) {
+  if (isFlying || bridges.length === 0 || riverYMax <= riverYMin) {
     return { x: targetX, y: targetY };
   }
 
   const riverCenterY = (riverYMin + riverYMax) / 2;
-  const needsCrossDown = unit.y < riverYMin && targetY > riverYMax;
-  const needsCrossUp = unit.y > riverYMax && targetY < riverYMin;
+  const inRiverBand = unit.y >= riverYMin - 4 && unit.y <= riverYMax + 4;
+
+  if (inRiverBand) {
+    let currentBridge = bridges[0]!;
+    let minBridgeDist = Math.abs(unit.x - currentBridge.x);
+    for (let i = 1; i < bridges.length; i++) {
+      const candidate = bridges[i]!;
+      const d = Math.abs(unit.x - candidate.x);
+      if (d < minBridgeDist) {
+        minBridgeDist = d;
+        currentBridge = candidate;
+      }
+    }
+    const safeHalf = Math.max(6, currentBridge.width / 2 - hitRadius * 0.45);
+    const clampedX = Math.max(
+      currentBridge.x - safeHalf,
+      Math.min(currentBridge.x + safeHalf, targetX)
+    );
+
+    if (targetY < riverYMin) {
+      return { x: clampedX, y: riverYMin - 10 };
+    }
+    if (targetY > riverYMax) {
+      return { x: clampedX, y: riverYMax + 10 };
+    }
+    if (Math.abs(targetX - currentBridge.x) > currentBridge.width) {
+      const exitY = unit.y <= riverCenterY ? riverYMin - 10 : riverYMax + 10;
+      return { x: currentBridge.x, y: exitY };
+    }
+    return { x: clampedX, y: targetY };
+  }
+
+  const unitAbove = unit.y < riverYMin - 4;
+  const unitBelow = unit.y > riverYMax + 4;
+  const targetInRiver = targetY >= riverYMin - 4 && targetY <= riverYMax + 4;
+  const needsCrossDown = unitAbove && (targetY > riverYMax + 4 || targetInRiver);
+  const needsCrossUp = unitBelow && (targetY < riverYMin - 4 || targetInRiver);
 
   if (!needsCrossDown && !needsCrossUp) {
     return { x: targetX, y: targetY };
   }
 
   let nearestBridge = bridges[0]!;
-  let bestDist = Math.abs(unit.x - nearestBridge.x);
-  for (let i = 1; i < bridges.length; i++) {
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < bridges.length; i++) {
     const candidate = bridges[i]!;
-    const dist = Math.abs(unit.x - candidate.x);
-    const diff = dist - bestDist;
-    if (
-      diff < -24 ||
-      (Math.abs(diff) <= 24 &&
-        Math.abs(targetX - candidate.x) < Math.abs(targetX - nearestBridge.x))
-    ) {
-      bestDist = dist;
+    const distFromUnit = Math.abs(unit.x - candidate.x);
+    const distFromTarget = Math.abs(targetX - candidate.x);
+    const dirBias =
+      Math.abs(unit.vx) > 8 &&
+      Math.sign(candidate.x - unit.x) === Math.sign(unit.vx)
+        ? -18
+        : 0;
+    const score = distFromUnit + distFromTarget * 0.35 + dirBias;
+    if (score < bestScore) {
+      bestScore = score;
       nearestBridge = candidate;
     }
   }
 
-  const halfBridge = nearestBridge.width * 0.25;
-  const onBridgeX = Math.abs(unit.x - nearestBridge.x) <= halfBridge;
+  const safeHalf = Math.max(8, nearestBridge.width / 2 - hitRadius * 0.45);
+  const onBridgeX = Math.abs(unit.x - nearestBridge.x) <= safeHalf;
 
-  if (!onBridgeX) {
-    const entryY = needsCrossUp ? riverYMax + 6 : riverYMin - 6;
-    return { x: nearestBridge.x, y: entryY };
+  if (onBridgeX) {
+    const innerHalf = safeHalf * 0.85;
+    const laneX = Math.max(
+      nearestBridge.x - innerHalf,
+      Math.min(nearestBridge.x + innerHalf, targetX)
+    );
+    const exitY = needsCrossUp ? riverYMin - 10 : riverYMax + 10;
+    return { x: laneX, y: exitY };
   }
 
-  return { x: nearestBridge.x, y: riverCenterY + (needsCrossUp ? -36 : 36) };
+  const entryHalf = safeHalf * 0.6;
+  const entryX = Math.max(
+    nearestBridge.x - entryHalf,
+    Math.min(nearestBridge.x + entryHalf, unit.x)
+  );
+  const entryY = needsCrossUp ? riverYMax + 4 : riverYMin - 4;
+  return { x: entryX, y: entryY };
 }
 
 export function isOnAnyBridgeX(
@@ -79,6 +128,12 @@ export function isOnAnyBridgeX(
 }
 
 export function resolveUnitSeparationAndBounds(state: GameState): void {
+  const arena = getArenaDef(state.arenaId);
+  const bridges = arena.bridges;
+  const riverYMin = arena.riverYMin;
+  const riverYMax = arena.riverYMax;
+  const hasRiver = arena.riverKind !== 'none' && riverYMax > riverYMin;
+
   const units = state.units;
   for (let i = 0; i < units.length; i++) {
     const a = units[i]!;
@@ -114,8 +169,25 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
       }
 
       const overlap = (minDist - dist) * 0.45;
-      const nx = dx / dist;
-      const ny = dy / dist;
+      let nx = dx / dist;
+      let ny = dy / dist;
+
+      if (hasRiver && defA.targeting.layer === 'ground') {
+        const aOnBridge = a.y > riverYMin - 4 && a.y < riverYMax + 4;
+        const bOnBridge = b.y > riverYMin - 4 && b.y < riverYMax + 4;
+        if (aOnBridge || bOnBridge) {
+          nx *= 0.45;
+          if (Math.abs(ny) < 0.25) {
+            ny = (i + j) % 2 === 0 ? 0.55 : -0.55;
+          }
+          const len = Math.hypot(nx, ny);
+          if (len > 0.001) {
+            nx /= len;
+            ny /= len;
+          }
+        }
+      }
+
       if (aImmovable || (a.isBoss && !b.isBoss)) {
         b.x += nx * overlap * 2;
         b.y += ny * overlap * 2;
@@ -131,11 +203,6 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     }
   }
 
-  const arena = getArenaDef(state.arenaId);
-  const bridges = arena.bridges;
-  const riverYMin = arena.riverYMin;
-  const riverYMax = arena.riverYMax;
-  const hasRiver = arena.riverKind !== 'none' && riverYMax > riverYMin;
   for (const u of units) {
     if (u.hp <= 0) continue;
     const def = getCharacterDef(u.defId);
@@ -151,7 +218,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
         for (const b of bridges) {
           if (!nearest || Math.abs(u.x - b.x) < Math.abs(u.x - nearest.x)) nearest = b;
         }
-        if (nearest && Math.abs(u.x - nearest.x) <= nearest.width / 2 + r + 16) {
+        if (nearest && Math.abs(u.x - nearest.x) <= nearest.width / 2 + r + 28) {
           // Frôle le bord du pont : on recale latéralement au lieu de téléporter en arrière
           const half = Math.max(2, nearest.width / 2 - r * 0.35);
           u.x = Math.max(nearest.x - half, Math.min(nearest.x + half, u.x));
@@ -223,7 +290,8 @@ export function stepUnitMovement(
     isFlying,
     arena.bridges,
     arena.riverYMin,
-    arena.riverYMax
+    arena.riverYMax,
+    def.stats.hitRadius
   );
   const dx = waypoint.x - unit.x;
   const dy = waypoint.y - unit.y;
@@ -238,10 +306,10 @@ export function stepUnitMovement(
     unit.x += unit.vx * dt;
     unit.y += unit.vy * dt;
     unit.animState = 'walk';
-    if (Math.abs(unit.vy) > 6) {
+    if (Math.abs(unit.vy) > 8) {
       unit.facingUp = unit.vy < 0;
     }
-    const flipThresholdX = unit.isBoss ? 12 : 6;
+    const flipThresholdX = unit.isBoss ? 14 : 10;
     if (Math.abs(unit.vx) > flipThresholdX) {
       unit.facingLeft = unit.vx < 0;
     }

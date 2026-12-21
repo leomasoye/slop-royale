@@ -5,7 +5,12 @@ import { useProfile } from '../context/ProfileContext';
 import { AnimatedCounter } from './AnimatedCounter';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
-import { ArtworkFrame, MenuIcon, type MenuIconName } from './MobileMenuPrimitives';
+import {
+  ArtworkFrame,
+  MenuIcon,
+  RoyalNotifSeal,
+  type MenuIconName,
+} from './MobileMenuPrimitives';
 
 export type LobbyTabId = 'battle' | 'cards' | 'shop' | 'pve';
 
@@ -28,6 +33,7 @@ interface LobbyShellProps {
   onOpenProfile: () => void;
   onOpenSettings: () => void;
   upgradableCardsCount?: number;
+  battleNotifCount?: number;
   notice?: string | null;
   children: ReactNode;
 }
@@ -37,6 +43,8 @@ export function LobbyShell({
   onChangeTab,
   onOpenProfile,
   onOpenSettings,
+  upgradableCardsCount = 0,
+  battleNotifCount = 0,
   notice = null,
   children,
 }: LobbyShellProps) {
@@ -178,6 +186,20 @@ export function LobbyShell({
               >
                 <MenuIcon name={tab.icon} size={19} />
                 <span className="leading-none">{tab.label}</span>
+                {tab.id === 'cards' && upgradableCardsCount > 0 && (
+                  <RoyalNotifSeal
+                    count={upgradableCardsCount}
+                    variant="emerald"
+                    className="absolute top-0.5 right-[calc(50%-24px)] z-10"
+                  />
+                )}
+                {tab.id === 'battle' && battleNotifCount > 0 && activeTab !== 'battle' && (
+                  <RoyalNotifSeal
+                    count={battleNotifCount}
+                    variant="ruby"
+                    className="absolute top-0.5 right-[calc(50%-24px)] z-10"
+                  />
+                )}
               </button>
             );
           })}

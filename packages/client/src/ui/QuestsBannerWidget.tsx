@@ -3,6 +3,7 @@ import { DAILY_QUEST_COUNT, type QuestsResponse } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { fetchQuestsApi } from '../net/questsApi';
+import { RoyalNotifSeal } from './MobileMenuPrimitives';
 
 interface QuestsBannerWidgetProps {
   onOpenQuests: () => void;
@@ -74,7 +75,11 @@ export function QuestsBannerWidget({ onOpenQuests }: QuestsBannerWidgetProps) {
             />
           </svg>
           {claimableCount > 0 && (
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#FACC15] border border-[#091428] animate-pulse" />
+            <RoyalNotifSeal
+              count={claimableCount}
+              variant="ruby"
+              className="absolute -top-2 -right-2 z-10"
+            />
           )}
         </div>
 

@@ -13,14 +13,20 @@ export class StateInterpolator {
   private prevState: GameState | null = null;
   private currState: GameState | null = null;
   private receivedAt = 0;
+  private smoothedIntervalMs = SNAPSHOT_INTERVAL_MS;
 
   reset(): void {
     this.prevState = null;
     this.currState = null;
     this.receivedAt = 0;
+    this.smoothedIntervalMs = SNAPSHOT_INTERVAL_MS;
   }
 
   pushSnapshot(displayState: GameState, now = performance.now()): void {
+    if (this.receivedAt > 0) {
+      const dt = Math.max(35, Math.min(110, now - this.receivedAt));
+      this.smoothedIntervalMs = this.smoothedIntervalMs * 0.7 + dt * 0.3;
+    }
     this.prevState = this.currState;
     this.currState = displayState;
     this.receivedAt = now;
@@ -36,13 +42,17 @@ export class StateInterpolator {
       return this.currState;
     }
 
-    const alpha = Math.max(0, Math.min(1, (now - this.receivedAt) / SNAPSHOT_INTERVAL_MS));
+    const alpha = Math.max(
+      0,
+      Math.min(1, (now - this.receivedAt) / this.smoothedIntervalMs)
+    );
     const prevUnits = new Map(this.prevState.units.map((u) => [u.id, u]));
     const prevProjs = new Map(this.prevState.projectiles.map((p) => [p.id, p]));
 
     const units = this.currState.units.map((u) => {
       const prev = prevUnits.get(u.id);
       if (!prev) return u;
+      if (Math.hypot(u.x - prev.x, u.y - prev.y) > 140) return u;
       return {
         ...u,
         x: prev.x + (u.x - prev.x) * alpha,

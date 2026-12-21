@@ -506,3 +506,32 @@ export function RoyalSheetModal({
     </div>
   );
 }
+
+export function RoyalNotifSeal({
+  count,
+  label,
+  variant = 'ruby',
+  className = '',
+}: {
+  count?: number;
+  label?: string;
+  variant?: 'ruby' | 'emerald';
+  className?: string;
+}) {
+  if (!label && (count === undefined || count <= 0)) {
+    return null;
+  }
+  const text = label ?? (count !== undefined && count > 99 ? '99+' : String(count));
+  return (
+    <span
+      aria-hidden="true"
+      className={[
+        'royal-notif-seal',
+        variant === 'emerald' ? 'royal-notif-seal-emerald' : 'royal-notif-seal-ruby',
+        className,
+      ].join(' ')}
+    >
+      {text}
+    </span>
+  );
+}

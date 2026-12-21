@@ -31,6 +31,7 @@ import {
   ArchChampCard,
   Flourish,
   MenuIcon,
+  RoyalNotifSeal,
   RoyalSheetModal,
   ScreenHeading,
   SegmentedControl,
@@ -291,6 +292,7 @@ export function LobbyOverlay({
         onOpenProfile={() => setActiveSheet('profile')}
         onOpenSettings={() => setActiveSheet('settings')}
         upgradableCardsCount={upgradableCardsCount}
+        battleNotifCount={pendingChestsCount + claimableQuestsCount}
         notice={notice}
       >
         {activeTab === 'battle' && (
@@ -298,7 +300,7 @@ export function LobbyOverlay({
             <ScreenHeading title="Bataille" />
 
             {/* Accès rapides Coffres & Quêtes */}
-            <div className="grid shrink-0 grid-cols-2 gap-2">
+            <div className="grid shrink-0 grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -306,10 +308,15 @@ export function LobbyOverlay({
                   setActiveSheet('chests');
                 }}
                 className={[
-                  'mobile-bevel-panel px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer',
-                  pendingChestsCount > 0 ? 'border-[#f7d18a]' : '',
+                  'relative overflow-visible mobile-bevel-panel px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer',
+                  pendingChestsCount > 0 ? 'royal-notif-ready' : '',
                 ].join(' ')}
               >
+                <RoyalNotifSeal
+                  count={pendingChestsCount}
+                  variant="ruby"
+                  className="absolute -top-2 -right-1.5 z-10"
+                />
                 <div className="flex items-center gap-2 min-w-0">
                   <ChestIcon tier="wooden" className="w-6 h-6 shrink-0" />
                   <span className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
@@ -334,10 +341,15 @@ export function LobbyOverlay({
                   setActiveSheet('quests');
                 }}
                 className={[
-                  'mobile-bevel-panel px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer',
-                  claimableQuestsCount > 0 ? 'border-[#f7d18a]' : '',
+                  'relative overflow-visible mobile-bevel-panel px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer',
+                  claimableQuestsCount > 0 ? 'royal-notif-ready' : '',
                 ].join(' ')}
               >
+                <RoyalNotifSeal
+                  count={claimableQuestsCount}
+                  variant="ruby"
+                  className="absolute -top-2 -right-1.5 z-10"
+                />
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[#f7d18a]">
                     <MenuIcon name="scroll" size={18} />
