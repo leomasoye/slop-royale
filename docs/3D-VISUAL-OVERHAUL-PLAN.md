@@ -26,6 +26,10 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 - [x] Lecteur 8 directions + mort animée sur place dans `ArenaRenderer.ts` / `UnitSpriteFactory.ts`
 - [x] Refonte qualité **224 px WebP**, éclairage heure dorée + vibrance/unsharp mask, contour `#1A0F07` 3 px
 - [x] Ombre portée directionnelle au sol + Orbe Solaire dynamique attachée en combat
+- [ ] **Points de finition relevés en test :**
+  - **Animation `death` dans le sol :** recaler `min_z >= 0` par frame sur `death` dans `render_spritesheet.py` (certaines chutes Mixamo traversent légèrement `Z=0`).
+  - **Boule jaune de Tagi :** à affiner ou retirer une fois les vrais VFX d'attaque/ultime retravaillés.
+  - **Cercle de camp (`teamRing`) & transitions d'animations :** adoucir/redessiner le cercle sous les unités 3D (trop géométrique face à la 3D) et lisser les enchaînements `idle` ↔ `walk` ↔ `attack`.
 - [ ] Validation finale en jeu par l'utilisateur (`npm run dev`)
 
 ---
@@ -82,6 +86,11 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 | **Projectiles solides** | 3D pré-rendue orientée selon l'angle (optionnel) | Flèches de Saasha, Kunais de Batys, Haches de Pauwl, Lance d'Antonn |
 | **Sorts & Énergies** | **PixiJS temps réel** (`VfxLayer.ts` + shaders) | Orbe Solaire de Tagi, Boule de feu de Drogon, Blizzard d'Elza, Vortex de Lantoin, Éclairs d'Antonn |
 | **Auras & États** | **PixiJS temps réel** | Vide Statique de Léoy, Furtivité de Viktor, Poison, Bouclier d'Aleix, Grâce d'Eeve |
+
+### Visuels d'attaques & d'ultimes à générer (après reset du quota d'images)
+- [ ] **Icônes / sprites de projectiles & sorts** peints cel-shadés alignés sur la direction artistique 3D (`tagi_orb` / Méga-Orbe Solaire, `drogon_fireball` / souffle infernal, flèches & flèche empoisonnée de `saasha`, lance de foudre d'`antonn`, kunai de `batys`, hache de `pauwl`, vortex de `lantoin`, blizzard d'`elza`).
+- [ ] **Refonte visuelle des ultimes en combat :** séquences de télégraphe, arcs de frappe, impacts au sol et décals plus cohérents avec le volume 3D des personnages (pour remplacer les effets vectoriels basiques comme la petite boule jaune flottante de Tagi).
+- [ ] **Synchronisation exacte animation ↔ projectile/impact :** caler l'instant de départ de chaque projectile sur la frame précise de lancer/frappe de l'animation 3D.
 
 ---
 
