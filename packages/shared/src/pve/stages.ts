@@ -99,7 +99,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 1,
     title: '1. L’Avant-Garde Verte',
     description:
-      'Les éclaireurs gobelins surgissent des fourrés. Défendez votre Donjon contre 3 vagues successives.',
+      'Défendez votre Donjon contre 3 vagues d’éclaireurs gobelins.',
     kind: 'wave_defense',
     arenaId: 'goblin_glade',
     timeLimitSec: 0,
@@ -147,7 +147,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 2,
     title: '2. Embuscade des Lanciers',
     description:
-      'Les lanciers couvrent l’avancée rapide des éclaireurs sur les deux ponts de la clairière.',
+      'Les lanciers couvrent les éclaireurs sur les deux ponts.',
     kind: 'wave_defense',
     arenaId: 'goblin_glade',
     timeLimitSec: 0,
@@ -205,7 +205,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 3,
     title: '3. La Charge des Brutes',
     description:
-      'De massives Brutes gobelines encaissent vos coups pendant que la horde déferle.',
+      'Des Brutes gobelines encaissent pendant que la horde avance.',
     kind: 'wave_defense',
     arenaId: 'goblin_glade',
     timeLimitSec: 0,
@@ -264,7 +264,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 4,
     title: '4. Marée de la Clairière',
     description:
-      'Cinq vagues endurcies convergent vers votre Donjon avant l’antre du Roi Gobelin.',
+      'Cinq vagues convergent vers votre Donjon avant le Roi Gobelin.',
     kind: 'wave_defense',
     arenaId: 'goblin_glade',
     timeLimitSec: 0,
@@ -330,7 +330,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 5,
     title: '5. Grog, Roi des Gobelins',
     description:
-      'Traversez les ponts et terrassez le colossal Roi Grog en moins de 2 min 30 malgré ses écrasements et ses renforts !',
+      'Battez le Roi Grog et ses écrasements avant la fin du chrono.',
     kind: 'boss_raid',
     arenaId: 'goblin_glade',
     timeLimitSec: 150,
@@ -387,7 +387,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 1,
     title: '1. Patrouille des Nains',
     description:
-      'Peu nombreux mais lourdement cuirassés, les guerriers et arbalétriers nains chargent à découvert dans la caverne sans pont ni rivière.',
+      'Guerriers et arbalétriers nains chargent à découvert, sans pont.',
     kind: 'wave_defense',
     arenaId: 'crystal_cavern',
     timeLimitSec: 0,
@@ -468,7 +468,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 2,
     title: '2. Siège du Bastion Nain',
     description:
-      'Attaquez et détruisez le Bastion Nain en moins de 2 minutes malgré sa garnison qui défend et contre-attaque !',
+      'Détruisez le Bastion Nain malgré sa garnison.',
     kind: 'base_assault',
     arenaId: 'crystal_cavern',
     timeLimitSec: 120,
@@ -562,7 +562,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 3,
     title: '3. L’Éveil des Golems',
     description:
-      'Défendez votre Donjon contre les Nains et les massifs Golems de Cristal qui se divisent en deux fragments à leur mort.',
+      'Les Golems de Cristal se divisent en deux fragments à leur mort.',
     kind: 'wave_defense',
     arenaId: 'crystal_cavern',
     timeLimitSec: 0,
@@ -664,7 +664,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 4,
     title: '4. Tholkrim, Roi des Nains',
     description:
-      'Affrontez Tholkrim, Roi des Nains (2 phases) ! Esquivez sa baliste destructrice visant vos troupes reculées, encaissez son marteau massif et survivez à sa rage à 50 % PV.',
+      '2 phases : esquivez sa baliste visant l’arrière et survivez à sa rage à 50 % PV.',
     kind: 'boss_raid',
     arenaId: 'crystal_cavern',
     timeLimitSec: 120,
@@ -728,7 +728,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 5,
     title: '5. Siège de la Citadelle des Golems',
     description:
-      'Assiégez et détruisez la Citadelle des Golems en moins de 2 min 30 malgré ses colosses de cristal et leurs éclats qui défendent la forteresse !',
+      'Détruisez la Citadelle des Golems défendue par des colosses de cristal.',
     kind: 'base_assault',
     arenaId: 'crystal_cavern',
     timeLimitSec: 150,
@@ -869,7 +869,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 6,
     title: '6. Marée de Magma & Cristal',
     description:
-      'Défendez votre Donjon contre 5 vagues de Golems de Cristal et de Golems de Magma rouges : lents, explosifs et obsédés par votre tour !',
+      'Les Golems de Magma explosent et foncent droit sur votre tour.',
     kind: 'wave_defense',
     arenaId: 'crystal_cavern',
     timeLimitSec: 0,
@@ -998,7 +998,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 7,
     title: '7. Rockaror, Titan de Cristal',
     description:
-      'Affrontez Rockaror (2 phases) ! Encaissez sa pluie de roches régulière, brisez les éclats de golem qu’il perd tous les 10 % PV (puis tous les 5 % sous 30 % PV) et terrassez-le en moins de 3 minutes.',
+      '2 phases : pluie de roches et éclats de golem perdus à chaque palier de PV.',
     kind: 'boss_raid',
     arenaId: 'crystal_cavern',
     timeLimitSec: 180,
@@ -1057,7 +1057,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 1,
     title: '1. Tempête des Sables',
     description:
-      'Mode Survie (1 min 30) : tenez bon face aux nuées de scarabées, scorpions venimeux et momies tout en évitant les tourbillons de sable qui ralentissent vos troupes.',
+      'Tenez bon face aux nuées du désert et aux tourbillons qui ralentissent.',
     kind: 'survival',
     arenaId: 'desert_ruins',
     timeLimitSec: 90,
@@ -1143,7 +1143,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 2,
     title: '2. Les Obélisques Maudits',
     description:
-      'Double Relique (2 min 30) : détruisez les deux Obélisques Maudits qui défendent les flancs du désert. Lorsque le premier tombe, le second entre en fureur !',
+      'Détruisez les 2 Obélisques. Le second s’enrage quand le premier tombe.',
     kind: 'double_relic',
     arenaId: 'desert_ruins',
     timeLimitSec: 150,
@@ -1221,7 +1221,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 3,
     title: '3. Contre-Attaque du Désert',
     description:
-      'Repoussez 5 vagues acharnées de scarabées, scorpions venimeux et momies gardiennes à travers le passage central malgré les tempêtes de sable.',
+      'Cinq vagues traversent le passage central sous les tempêtes de sable.',
     kind: 'wave_defense',
     arenaId: 'desert_ruins',
     timeLimitSec: 0,
@@ -1308,7 +1308,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 4,
     title: '4. Shailud, le Ver des Sables',
     description:
-      'Arène libre sans pont ni tour (3 min) : déployez vos troupes partout ! Traquez les anneaux de Shailud qui affleurent le sable, esquivez ses embuscades mortelles et frappez quand il émerge. Sous 40 % PV, il accélère ses attaques !',
+      'Arène libre : frappez Shailud quand il émerge et esquivez ses embuscades.',
     kind: 'boss_raid',
     arenaId: 'shailud_dunes',
     timeLimitSec: 180,
@@ -1363,7 +1363,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 5,
     title: '5. Embuscade des Vipères',
     description:
-      'Des Vipères des Dunes ultra-rapides et des Vautours aériens surgissent au cœur de tornades de sable mouvantes qui aspirent vos troupes.',
+      'Vipères rapides et vautours surgissent autour de tornades aspirantes.',
     kind: 'wave_defense',
     arenaId: 'desert_ruins',
     timeLimitSec: 0,
@@ -1454,7 +1454,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 6,
     title: '6. La Tempête Hurlante',
     description:
-      'Mode Survie (2 min) : affrontez la tempête de sable ! Des bourrasques balaient le passage et repoussent vos troupes tandis que tornades et monstres convergent.',
+      'Tenez face aux bourrasques qui repoussent vos troupes et aux tornades.',
     kind: 'survival',
     arenaId: 'desert_ruins',
     timeLimitSec: 120,
@@ -1565,7 +1565,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 7,
     title: '7. Avant-Poste du Pharaon',
     description:
-      'Siège (2 min 40) : percez la Citadelle des Sables avant le grand assaut final ! Esquivez les tornades et brisez sa garnison de vipères, vautours, scorpions et momies.',
+      'Percez la Citadelle des Sables au milieu des tornades.',
     kind: 'base_assault',
     arenaId: 'desert_ruins',
     timeLimitSec: 160,
@@ -1677,7 +1677,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 8,
     title: '8. Siège de la Grande Pyramide',
     description:
-      'Assaut Final (3 min · Difficile) : la Grande Pyramide est protégée par un Sceau Solaire ! Détruisez d’abord les deux Obélisques Maudits qui la protègent, puis abattez la Pyramide face à toute la légion du désert et ses tempêtes.',
+      'Détruisez d’abord les 2 Obélisques pour lever le sceau de la Pyramide.',
     kind: 'base_assault',
     arenaId: 'desert_ruins',
     timeLimitSec: 180,
@@ -1817,7 +1817,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 1,
     title: '1. Pluie de Boulets',
     description:
-      'Défendez vos pontons contre les Corsaires Squelettes, Canonniers de zone et Raies aériennes pendant qu’un galion bombarde l’arène — ses boulets blessent aussi les ennemis !',
+      'Défendez vos pontons sous les boulets — ils blessent aussi les ennemis.',
     kind: 'wave_defense',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 0,
@@ -1898,7 +1898,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 2,
     title: '2. La Proue du Galion Noir',
     description:
-      'Assiégez le Galion Noir en moins de 2 min 30 ! Survivez aux vagues de marée qui repoussent vos troupes au sol et percez la défense aérienne des Raies des Abysses.',
+      'Coulez le Galion Noir malgré les vagues de marée et les raies.',
     kind: 'base_assault',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 150,
@@ -1992,7 +1992,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 3,
     title: '3. Le Chant des Sirènes',
     description:
-      'Les Sirènes soignent leurs alliés et ralentissent vos troupes derrière la carapace des Crabes Cuirassés. Méfiez-vous du tourbillon qui aspire vos unités !',
+      'Les Sirènes soignent derrière les Crabes. Méfiez-vous du tourbillon.',
     kind: 'wave_defense',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 0,
@@ -2073,7 +2073,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 4,
     title: '4. Marée d’Épaves',
     description:
-      'Survie (1 min 45) : résistez aux Méduses Électriques qui explosent à leur mort et aux Harponneurs venimeux tandis que geysers et vagues de marée balayent les pontons.',
+      'Les Méduses explosent à leur mort au milieu des geysers et des marées.',
     kind: 'survival',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 105,
@@ -2180,7 +2180,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 5,
     title: '5. Les Phares Maudits',
     description:
-      'Double Relique (2 min 30) : abattez les deux Phares Abyssaux qui foudroient jusqu’à deux cibles à la fois. Détruire le premier déchaîne la garde du second !',
+      'Abattez les 2 Phares qui foudroient deux cibles à la fois.',
     kind: 'double_relic',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 150,
@@ -2260,7 +2260,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 6,
     title: '6. Krakosp, Terreur des Abysses',
     description:
-      'Grand Boss (3 min · 3 phases) : tranchez ses tentacules pour briser sa Carapace Abyssale (-25 % dégâts) et lui infliger de lourds contrecoups, tout en esquivant son encre et son maelström !',
+      '3 phases : tranchez ses tentacules pour briser sa Carapace Abyssale.',
     kind: 'boss_raid',
     arenaId: 'kraken_maelstrom',
     timeLimitSec: 180,
@@ -2335,7 +2335,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 7,
     title: '7. L’Armada Engloutie',
     description:
-      'Assiégez le Vaisseau Fantôme en moins de 2 min 40 ! Brisez la ligne du Capitaine Fantôme et de ses corsaires spectraux sous les salves de boulets.',
+      'Abattez le Vaisseau Fantôme sous les salves de boulets.',
     kind: 'base_assault',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 160,
@@ -2443,7 +2443,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 8,
     title: '8. La Fosse Bioluminescente',
     description:
-      'Repoussez 5 vagues d’élite menées par les Tortues Forteresses auto-régénérantes, les Capitaines Fantômes et les escadrilles électriques !',
+      'Cinq vagues d’élite menées par les Tortues Forteresses régénérantes.',
     kind: 'wave_defense',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 0,
@@ -2532,7 +2532,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 9,
     title: '9. Le Dernier Rempart du Gouffre',
     description:
-      'Survie Ultime (2 min) : tenez face à toutes les forces des abysses tandis que raz-de-marée, geysers et tourbillons se déchaînent avant l’antre de Leviratr.',
+      'Tenez face aux forces des abysses, geysers et raz-de-marée.',
     kind: 'survival',
     arenaId: 'abyss_archipelago',
     timeLimitSec: 120,
@@ -2657,7 +2657,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 10,
     title: '10. Leviratr, Souverain des Abysses',
     description:
-      'Boss Final du Monde 3B (3 min 15 · 3 phases) : affrontez Leviratr le serpentin dans sa fosse ! Esquivez ses plongées Raz-de-Marée et ses tempêtes de geysers, brisez son Bouclier d’Écailles et débloquez le skin Épique de Päuwl !',
+      '3 phases : esquivez ses raz-de-marée et brisez son Bouclier d’Écailles.',
     kind: 'boss_raid',
     arenaId: 'leviathan_trench',
     timeLimitSec: 195,
@@ -2752,7 +2752,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 1,
     title: '1. Essaim de la Canopée',
     description:
-      'Les insectes géants et cobras cracheurs surgissent de la canopée. Défendez votre Donjon contre 4 vagues tout en évitant les nuages de spores toxiques.',
+      'Quatre vagues d’insectes et de cobras parmi les nuages de spores.',
     kind: 'wave_defense',
     arenaId: 'toxic_jungle',
     timeLimitSec: 0,
@@ -2831,7 +2831,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 2,
     title: '2. Éclosion Carnivore',
     description:
-      'Éradication (3 min 05) : détruisez les 5 Plantes Carnivores Géantes qui éclosent progressivement sur le terrain tout en défendant votre Donjon contre les hordes d’insectes et de cobras !',
+      'Détruisez les 5 Plantes Carnivores avant qu’elles n’envahissent l’arène.',
     kind: 'plant_hunt',
     arenaId: 'toxic_jungle',
     timeLimitSec: 185,
@@ -2935,7 +2935,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 3,
     title: '3. Marais des Pustules & Spores',
     description:
-      'Les Scarabées Pustuleux explosent à leur mort tandis que les Crapauds Mycelium soignent la horde. Repoussez 5 vagues au cœur du marais toxique.',
+      'Les Scarabées explosent et les Crapauds soignent la horde.',
     kind: 'wave_defense',
     arenaId: 'toxic_jungle',
     timeLimitSec: 0,
@@ -3025,7 +3025,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 4,
     title: '4. Jardin Dévoreur',
     description:
-      'Éradication (3 min 20) : abattez les 6 Plantes Carnivores Géantes qui écloront deux par deux puis en vagues successives tandis que scarabées explosifs, crapauds soigneurs et mantes assiègent votre Donjon !',
+      'Abattez les 6 Plantes Carnivores qui écloront par vagues successives.',
     kind: 'plant_hunt',
     arenaId: 'toxic_jungle',
     timeLimitSec: 200,
@@ -3142,7 +3142,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 5,
     title: '5. Arebola, l’Arbre Toxique',
     description:
-      'Boss de la Partie I (3 min 15 · 3 phases) : abattez les Bulbes de Sève qui régénèrent Arebola, esquivez les éruptions de racines et brisez sa canopée maudite pour ouvrir l’accès à la Forêt Sombre !',
+      '3 phases : détruisez les Bulbes de Sève qui régénèrent Arebola.',
     kind: 'boss_raid',
     arenaId: 'arebola_grove',
     timeLimitSec: 195,
@@ -3220,7 +3220,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 6,
     title: '6. Lisière de la Forêt Obscure',
     description:
-      'Partie II : vous pénétrez dans la Forêt Sombre Obscure ! Repoussez 5 vagues de Chauves-Souris Vampires, Traqueurs d’Ombre camouflés, Feux Follets et Ents d’Écorce Noire sous la brume d’éclipse.',
+      'Cinq vagues d’ombres et de chauves-souris sous la brume d’éclipse.',
     kind: 'wave_defense',
     arenaId: 'dark_forest',
     timeLimitSec: 0,
@@ -3310,7 +3310,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 7,
     title: '7. Les Autels d’Éclipse',
     description:
-      'Double Relique (3 min 10) : traversez les deux ponts de racines et détruisez les 2 Totems d’Éclipse avant qu’ils ne submergent le champ de bataille ! Attention : la chute du premier déchaîne la Frénésie Nocturne.',
+      'Détruisez les 2 Totems d’Éclipse. Le premier tombé déclenche la Frénésie.',
     kind: 'double_relic',
     arenaId: 'dark_forest',
     timeLimitSec: 190,
@@ -3391,7 +3391,7 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     order: 8,
     title: '8. Oscureov, Démon de l’Ombre',
     description:
-      'Boss Final du Monde 4 (3 min 30 · Très Dur · 3 phases) : rapide et insaisissable, Oscureov disparaît dans l’ombre, plonge le sanctuaire dans un Voile d’Obscurité passager, invoque ses mirages et enchaîne les ruées ! Récompense : Coffre Légendaire · Victoire 3★ : Skin Légendaire Yso — Panthère d’Ombre.',
+      '3 phases : embuscades d’ombre, voile d’obscurité, mirages et ruées.',
     kind: 'boss_raid',
     arenaId: 'oscureov_abyss',
     timeLimitSec: 210,

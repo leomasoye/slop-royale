@@ -24,7 +24,7 @@ import {
   isUniqueConstraintError,
 } from '../progression/service.js';
 import { recordMatchQuestProgress } from '../quests/service.js';
-import { grantPlayerSkin } from '../shop/service.js';
+import { grantPlayerSkin, loadPlayerOwnedSkinIds } from '../shop/service.js';
 
 interface UserPveRow {
   id: string;
@@ -119,6 +119,37 @@ async function countTodayPveRepeatRewards(
   return Number(row?.cnt ?? 0);
 }
 
+async function reconcileEarnedPveSkins(
+  db: D1Database,
+  userId: string,
+  progressRows: readonly PveProgressRow[],
+  nowMs: number
+): Promise<void> {
+  const earnedStages = PVE_STAGES.filter((stage) => {
+    const skinId = stage.firstClearRewards.skinId;
+    if (!skinId) return false;
+    const minStars = stage.firstClearRewards.skinMinStars ?? 1;
+    const row = progressRows.find((r) => r.stage_id === stage.id);
+    return Boolean(row && row.best_stars >= minStars);
+  });
+  if (earnedStages.length === 0) return;
+
+  const ownedSkinSet = new Set(await loadPlayerOwnedSkinIds(db, userId));
+  for (const stage of earnedStages) {
+    const skinId = stage.firstClearRewards.skinId!;
+    if (ownedSkinSet.has(skinId)) continue;
+    await grantPlayerSkin(
+      db,
+      userId,
+      skinId,
+      `pve_boss:${stage.id}`,
+      `pve-skin:${userId}:${stage.id}`,
+      nowMs
+    );
+    ownedSkinSet.add(skinId);
+  }
+}
+
 export async function getPlayerPveStages(
   db: D1Database,
   userId: string | null,
@@ -133,6 +164,7 @@ export async function getPlayerPveStages(
       loadUserPveProgressRows(db, userId),
       countTodayPveRepeatRewards(db, userId, nowMs),
     ]);
+    await reconcileEarnedPveSkins(db, userId, rows, nowMs);
     repeatUsedToday = usedCount;
     for (const r of rows) {
       progressByStage.set(r.stage_id, {
@@ -461,8 +493,9 @@ export async function finalizePveStage(
   );
 
   let grantedSkinId: string | null = null;
+  const bestStarsAfter = Math.max(existingProgress?.best_stars ?? 0, stars);
   const requiredSkinStars = stage.firstClearRewards.skinMinStars ?? 1;
-  if (stage.firstClearRewards.skinId && stars >= requiredSkinStars) {
+  if (stage.firstClearRewards.skinId && bestStarsAfter >= requiredSkinStars) {
     const skinRes = await grantPlayerSkin(
       db,
       user.id,

@@ -155,7 +155,7 @@ export function PveTabView({
   pveError,
   onStartPveStage,
 }: PveTabViewProps) {
-  const { profile, equippedSkins } = useProfile();
+  const { profile, equippedSkins, refreshProfile } = useProfile();
   const playerLevel = profile?.level ?? 1;
   const [data, setData] = useState<PveStagesResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -172,6 +172,16 @@ export function PveTabView({
       .then((res) => {
         if (!active) return;
         setData(res);
+        const ownedIds = profile?.ownedSkinIds ?? [];
+        const hasUnreconciledSkin = res.stages.some((s) => {
+          const skinId = s.firstClearRewards.skinId;
+          if (!skinId) return false;
+          const minStars = s.firstClearRewards.skinMinStars ?? 1;
+          return s.bestStars >= minStars && !ownedIds.includes(skinId);
+        });
+        if (hasUnreconciledSkin) {
+          void refreshProfile();
+        }
         const nextTarget =
           res.stages.find((s) => s.unlocked && !s.cleared) ??
           [...res.stages].reverse().find((s) => s.unlocked) ??
@@ -194,7 +204,7 @@ export function PveTabView({
     return () => {
       active = false;
     };
-  }, [profile?.id, profile?.xp]);
+  }, [profile?.id, profile?.xp, refreshProfile]);
 
   const chapters = data?.chapters ?? [];
   const allStages = data?.stages ?? [];
@@ -546,9 +556,7 @@ export function PveTabView({
           const rewardSkinMinStars =
             briefingStage.firstClearRewards.skinMinStars ?? 1;
           const skinUnlocked = Boolean(
-            rewardSkin &&
-              (briefingStage.bestStars >= rewardSkinMinStars ||
-                profile?.ownedSkinIds?.includes(rewardSkin.id))
+            rewardSkin && profile?.ownedSkinIds?.includes(rewardSkin.id)
           );
           const rarityLabel = rewardSkin
             ? SKIN_RARITY_LABELS[rewardSkin.rarity]

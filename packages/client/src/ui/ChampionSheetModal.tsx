@@ -17,6 +17,7 @@ import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
 import { RoyalGoldIcon } from './CurrencyIcons';
 import { MenuIcon, RoyalSheetModal, SegmentedControl } from './MobileMenuPrimitives';
+import { RarityCrest } from './RarityCrest';
 import { useRewardFeedback } from './RewardFeedbackProvider';
 
 type SheetSubTab = 'combat' | 'skins';
@@ -406,19 +407,11 @@ export function ChampionSheetModal({
                       sizes="52px"
                     />
                   </div>
-                  <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
                       {skin.shortLabel}
                     </div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#f7d18a]">
-                      {skin.rarity === 'rare'
-                        ? 'Rare'
-                        : skin.rarity === 'epic'
-                          ? 'Épique'
-                          : skin.rarity === 'legendary'
-                            ? 'Légendaire'
-                            : 'Mythique'}
-                    </div>
+                    <RarityCrest rarity={skin.rarity} size="xs" />
                   </div>
                   <div className="size-11 rounded-lg bg-[#07121e] border border-[#61543f] grid place-items-center shrink-0">
                     <img

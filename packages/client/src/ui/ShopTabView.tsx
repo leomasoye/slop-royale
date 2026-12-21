@@ -7,7 +7,6 @@ import {
   type PurchasableChestTier,
   type ShopSkinCatalogItem,
   type ShopSnapshotResponse,
-  type SkinRarity,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
@@ -25,35 +24,10 @@ import {
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
 import { MenuIcon, ScreenHeading, SegmentedControl } from './MobileMenuPrimitives';
+import { RARITY_CREST_THEMES, RarityCrest } from './RarityCrest';
 import { useRewardFeedback } from './RewardFeedbackProvider';
 
 type ShopSubTab = 'daily' | 'skins';
-
-const RARITY_STYLES: Record<
-  SkinRarity,
-  { label: string; badgeClass: string; borderClass: string }
-> = {
-  rare: {
-    label: 'Rare',
-    badgeClass: 'bg-[#0A323C] border-[#0AC8B9]/75 text-[#CDFAFA]',
-    borderClass: 'border-[#0AC8B9]/45',
-  },
-  epic: {
-    label: 'Épique',
-    badgeClass: 'bg-[#3a2c51] border-[#C084FC]/75 text-[#abe0f7]',
-    borderClass: 'border-[#C084FC]/50',
-  },
-  legendary: {
-    label: 'Légendaire',
-    badgeClass: 'bg-[#451A03] border-[#FACC15]/85 text-[#FEF08A]',
-    borderClass: 'border-[#FACC15]/55',
-  },
-  mythic: {
-    label: 'Mythique',
-    badgeClass: 'bg-[#451A03] border-[#FACC15]/85 text-[#FEF08A]',
-    borderClass: 'border-[#FACC15]/55',
-  },
-};
 
 const CHEST_SHORT_LABELS: Record<PurchasableChestTier, string> = {
   wooden: 'Bois',
@@ -403,7 +377,7 @@ export function ShopTabView() {
                 {shop.skins.map((item, idx) => {
                   const { skin, owned, canPurchase } = item;
                   const charDef = getCharacterDef(skin.characterId);
-                  const rarity = RARITY_STYLES[skin.rarity];
+                  const rarityTheme = RARITY_CREST_THEMES[skin.rarity];
                   const isGold = skin.price?.currency === 'royal_gold';
                   const priceAmount = skin.price?.amount ?? 0;
                   const canAfford = skin.price
@@ -418,43 +392,52 @@ export function ShopTabView() {
                         ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
                       }}
                       className={[
-                        'relative mobile-bevel-panel p-2.5 flex flex-col justify-between gap-2 ui-stagger-item',
-                        owned ? 'border-[#0AC8B9]/55' : rarity.borderClass,
+                        'relative mobile-bevel-panel p-2.5 flex flex-col justify-between gap-2.5 ui-stagger-item',
+                        owned ? 'border-[#0AC8B9]/65' : rarityTheme.frameClass,
                       ].join(' ')}
                     >
-                      <div className="space-y-2">
-                        <div className="relative aspect-[4/5] w-full rounded-t-[18%] rounded-b-lg overflow-hidden border border-[#a88652] bg-[#091522]">
-                          <CardPortrait
-                            cardArt={skin.portraitAsset}
-                            alt={skin.shortLabel}
-                            badge={charDef.visuals.placeholder.badge}
-                            sizes="180px"
-                          />
-
-                          <span
+                      <div className="space-y-3.5">
+                        {/* Outer non-clipped wrapper so the forged rarity crest cleanly straddles the arch seam */}
+                        <div className="relative">
+                          <div
                             className={[
-                              'absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded border font-royal font-black text-[8.5px] uppercase tracking-wide inline-flex items-center gap-0.5 shadow',
-                              rarity.badgeClass,
+                              'relative aspect-[4/5] w-full rounded-t-[20%] rounded-b-lg overflow-hidden border-[1.5px] bg-[#091522]',
+                              rarityTheme.frameClass,
                             ].join(' ')}
                           >
-                            {skin.vfx && <MenuIcon name="sparkles" size={10} />}
-                            <span>{rarity.label}</span>
-                          </span>
-
-                          <div
-                            title="Aperçu en combat"
-                            className="absolute bottom-1.5 right-1.5 size-11 rounded-md bg-[#07121e]/90 border border-[#61543f] grid place-items-center shadow-lg"
-                          >
-                            <img
-                              src={skin.spriteFrontUrl}
-                              alt={`${skin.shortLabel} en jeu`}
-                              className="w-9 h-9 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)]"
-                              draggable={false}
+                            <CardPortrait
+                              cardArt={skin.portraitAsset}
+                              alt={skin.shortLabel}
+                              badge={charDef.visuals.placeholder.badge}
+                              sizes="180px"
                             />
+                            {/* Subtle bottom vignette so the forged crest reads cleanly */}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-[#050c17]/90 to-transparent"
+                            />
+
+                            {/* Medallion in-game sprite preview (safe top-right, zero crest collision) */}
+                            <div
+                              title="Aperçu en combat"
+                              className="absolute top-2 right-2 size-10 rounded-full bg-[radial-gradient(circle_at_35%_30%,#1e3a52_0%,#091522_72%,#050c17_100%)] border border-[#c8aa6e]/80 shadow-[inset_0_1px_0_rgba(245,234,210,0.35),0_3px_8px_rgba(0,0,0,0.85)] grid place-items-center"
+                            >
+                              <img
+                                src={skin.spriteFrontUrl}
+                                alt={`${skin.shortLabel} en jeu`}
+                                className="w-8 h-8 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]"
+                                draggable={false}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Forged metallic rarity crest anchored cleanly on the bottom seam */}
+                          <div className="pointer-events-none absolute -bottom-2.5 inset-x-0 flex justify-center z-10">
+                            <RarityCrest rarity={skin.rarity} />
                           </div>
                         </div>
 
-                        <div className="min-w-0 text-center space-y-0.5">
+                        <div className="min-w-0 text-center space-y-0.5 pt-0.5">
                           <h3 className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
                             {skin.shortLabel}
                           </h3>

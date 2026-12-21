@@ -44,7 +44,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-tagi.png',
       spriteFrontUrl: '/assets/units/unit-tagi-front.png',
       spriteBackUrl: '/assets/units/unit-tagi-back.png',
-      spritesheet: '/assets/characters/tagi/sheet.json',
+      // Temporairement désactivé pour garder l'ancien sprite 2D comme les autres champions
+      // spritesheet: '/assets/characters/tagi/sheet.json',
       scale: 1,
       placeholder: {
         color: '#eab308',

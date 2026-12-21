@@ -393,4 +393,43 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     expect(repeat3Star.reward?.pveStars).toBe(3);
     expect(repeat3Star.reward?.grantedSkinId).toBeNull();
   });
+
+  it('reconciles missing yso_shadow_panther retroactively when best_stars is already 3', async () => {
+    // Simulate a player who already has 3 stars on toxic_jungle_8 in DB without owning the skin row
+    // (including the edge case where reward_ledger already recorded pve-skin:...)
+    db.pveProgress.set(`${player.userId}:toxic_jungle_8`, {
+      user_id: player.userId,
+      stage_id: 'toxic_jungle_8',
+      best_stars: 3,
+      best_time_sec: 120,
+      first_cleared_at: 1_700_000_100_000,
+      clear_count: 1,
+    });
+    db.rewardLedger.set(`pve-skin:${player.userId}:toxic_jungle_8`, {
+      idempotency_key: `pve-skin:${player.userId}:toxic_jungle_8`,
+      user_id: player.userId,
+      reason: 'grant_skin:pve_boss:toxic_jungle_8',
+      delta_gold: 0,
+      delta_crystals: 0,
+      delta_xp: 0,
+      payload_json: '{}',
+      created_at: 1_700_000_100_000,
+    });
+
+    const beforeProfile = await loadUserProfile(env.DB, player.userId);
+    expect(beforeProfile?.ownedSkinIds).not.toContain('yso_shadow_panther');
+
+    // Loading PvE stages reconciles the missing skin row cleanly
+    const stagesRes = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/stages', {
+        method: 'GET',
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${player.token}` },
+      }),
+      env
+    );
+    expect(stagesRes?.status).toBe(200);
+
+    const afterProfile = await loadUserProfile(env.DB, player.userId);
+    expect(afterProfile?.ownedSkinIds).toContain('yso_shadow_panther');
+  });
 });

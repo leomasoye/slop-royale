@@ -241,6 +241,18 @@ export async function grantPlayerSkin(
     await runBatch();
   } catch (err) {
     if (isUniqueConstraintError(err)) {
+      // Self-heal if reward_ledger already has the idempotency key but player_skins is missing the row
+      const owned = await loadPlayerOwnedSkinIds(db, userId);
+      if (!owned.includes(skinId)) {
+        await db
+          .prepare(
+            `INSERT OR IGNORE INTO player_skins (user_id, skin_id, source, acquired_at)
+             VALUES (?, ?, ?, ?)`
+          )
+          .bind(userId, skinId, source, nowMs)
+          .run();
+        return { granted: true, skinId };
+      }
       return { granted: false, skinId: null };
     }
     if (isMissingTableError(err, 'player_skins')) {
@@ -249,6 +261,17 @@ export async function grantPlayerSkin(
         await runBatch();
       } catch (retryErr) {
         if (isUniqueConstraintError(retryErr)) {
+          const owned = await loadPlayerOwnedSkinIds(db, userId);
+          if (!owned.includes(skinId)) {
+            await db
+              .prepare(
+                `INSERT OR IGNORE INTO player_skins (user_id, skin_id, source, acquired_at)
+                 VALUES (?, ?, ?, ?)`
+              )
+              .bind(userId, skinId, source, nowMs)
+              .run();
+            return { granted: true, skinId };
+          }
           return { granted: false, skinId: null };
         }
         throw retryErr;
