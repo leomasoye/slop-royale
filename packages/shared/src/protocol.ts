@@ -26,6 +26,7 @@ export type ClientMessage =
   | { type: 'PLAY_CARD'; cardId: string; x: number; y: number }
   | { type: 'ACTIVATE_ULTIMATE'; defId: string }
   | { type: 'REMATCH_VOTE' }
+  | { type: 'FORFEIT' }
   | { type: 'LEAVE_ROOM' }
   | { type: 'PING'; t: number }
   | { type: 'QUEUE_JOIN'; mode?: QueueMode; deck?: string[] }

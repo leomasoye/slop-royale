@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { getLeagueById, type LeagueId } from '@slop-royale/shared';
 
 interface LeagueBadgeProps {
@@ -24,6 +25,24 @@ export function LeagueCrestIcon({
   className?: string;
 }) {
   const league = getLeagueById(leagueId);
+  const src = `/assets/ui/leagues/league-${league.id}.webp`;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
+  if (failedSrc !== src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        onError={() => setFailedSrc(src)}
+        className={[
+          SIZE_MAP[size],
+          'shrink-0 rounded-md object-contain drop-shadow-[0_2px_5px_rgba(0,0,0,0.65)]',
+          className,
+        ].join(' ')}
+      />
+    );
+  }
 
   return (
     <svg

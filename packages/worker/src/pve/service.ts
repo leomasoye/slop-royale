@@ -1,7 +1,10 @@
 import {
   PVE_CHAPTERS,
   PVE_DAILY_REPEAT_REWARD_CAP,
+  PVE_ENERGY_COST,
+  PVE_ENERGY_MAX,
   PVE_STAGES,
+  computePveEnergy,
   computePveStars,
   getLeagueById,
   getPlayerLevelFromXp,
@@ -10,10 +13,12 @@ import {
   isPveChapterCompleted,
   isPveChapterUnlocked,
   isPveStageUnlocked,
+  toPveEnergyState,
   type GameState,
   type MatchRewardPayload,
   type PlayerChestState,
   type PveChapterView,
+  type PveEnergyState,
   type PveStageProgress,
   type PveStagesResponse,
   type TeamId,
@@ -150,6 +155,132 @@ async function reconcileEarnedPveSkins(
   }
 }
 
+interface PveEnergyRow {
+  user_id: string;
+  energy: number;
+  updated_at: number;
+}
+
+function isMissingPveEnergyTableError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('no such table') && msg.includes('player_pve_energy');
+}
+
+async function ensurePveEnergyTable(db: D1Database): Promise<void> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS player_pve_energy (
+        user_id TEXT PRIMARY KEY,
+        energy INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`
+    )
+    .run();
+}
+
+async function loadPveEnergyRow(
+  db: D1Database,
+  userId: string
+): Promise<PveEnergyRow | null> {
+  const query = () =>
+    db
+      .prepare(
+        `SELECT user_id, energy, updated_at
+         FROM player_pve_energy
+         WHERE user_id = ?`
+      )
+      .bind(userId)
+      .first<PveEnergyRow>();
+
+  try {
+    return (await query()) ?? null;
+  } catch (err) {
+    if (!isMissingPveEnergyTableError(err)) throw err;
+    await ensurePveEnergyTable(db);
+    return (await query()) ?? null;
+  }
+}
+
+export async function loadPveEnergy(
+  db: D1Database,
+  userId: string | null,
+  nowMs = Date.now()
+): Promise<PveEnergyState> {
+  if (!userId) {
+    return toPveEnergyState(PVE_ENERGY_MAX, nowMs, nowMs);
+  }
+  const row = await loadPveEnergyRow(db, userId);
+  if (!row) {
+    return toPveEnergyState(PVE_ENERGY_MAX, nowMs, nowMs);
+  }
+  return toPveEnergyState(row.energy, row.updated_at, nowMs);
+}
+
+async function savePveEnergyRow(
+  db: D1Database,
+  userId: string,
+  energy: number,
+  updatedAt: number
+): Promise<void> {
+  const run = () =>
+    db
+      .prepare(
+        `INSERT INTO player_pve_energy (user_id, energy, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET energy = excluded.energy, updated_at = excluded.updated_at`
+      )
+      .bind(userId, energy, updatedAt)
+      .run();
+
+  try {
+    await run();
+  } catch (err) {
+    if (!isMissingPveEnergyTableError(err)) throw err;
+    await ensurePveEnergyTable(db);
+    await run();
+  }
+}
+
+export async function consumePveEnergy(
+  db: D1Database,
+  userId: string,
+  nowMs = Date.now()
+): Promise<{ ok: true; state: PveEnergyState } | { ok: false; state: PveEnergyState }> {
+  const row = await loadPveEnergyRow(db, userId);
+  const current = row
+    ? computePveEnergy(row.energy, row.updated_at, nowMs)
+    : { energy: PVE_ENERGY_MAX, updatedAt: nowMs };
+
+  if (current.energy < PVE_ENERGY_COST) {
+    return {
+      ok: false,
+      state: toPveEnergyState(current.energy, current.updatedAt, nowMs),
+    };
+  }
+
+  const nextEnergy = current.energy - PVE_ENERGY_COST;
+  const nextUpdatedAt = current.energy >= PVE_ENERGY_MAX ? nowMs : current.updatedAt;
+  await savePveEnergyRow(db, userId, nextEnergy, nextUpdatedAt);
+  return {
+    ok: true,
+    state: toPveEnergyState(nextEnergy, nextUpdatedAt, nowMs),
+  };
+}
+
+export async function refundPveEnergy(
+  db: D1Database,
+  userId: string,
+  nowMs = Date.now()
+): Promise<void> {
+  const row = await loadPveEnergyRow(db, userId);
+  if (!row) return;
+  const current = computePveEnergy(row.energy, row.updated_at, nowMs);
+  const nextEnergy = Math.min(PVE_ENERGY_MAX, current.energy + PVE_ENERGY_COST);
+  const nextUpdatedAt = nextEnergy >= PVE_ENERGY_MAX ? nowMs : current.updatedAt;
+  await savePveEnergyRow(db, userId, nextEnergy, nextUpdatedAt);
+}
+
 export async function getPlayerPveStages(
   db: D1Database,
   userId: string | null,
@@ -158,6 +289,8 @@ export async function getPlayerPveStages(
   const progressByStage = new Map<string, PveStageProgress>();
   const clearedIds = new Set<string>();
   let repeatUsedToday = 0;
+
+  const energy = await loadPveEnergy(db, userId, nowMs);
 
   if (userId) {
     const [rows, usedCount] = await Promise.all([
@@ -212,6 +345,7 @@ export async function getPlayerPveStages(
       PVE_DAILY_REPEAT_REWARD_CAP - repeatUsedToday
     ),
     dailyRepeatRewardCap: PVE_DAILY_REPEAT_REWARD_CAP,
+    energy,
   };
 }
 
@@ -290,16 +424,18 @@ export async function finalizePveStage(
   const league = getLeagueById(user.league_id);
 
   if (input.winner !== 0) {
-    try {
-      await recordMatchQuestProgress(db, {
-        userId: user.id,
-        mode: 'pve',
-        outcome: 'defeat',
-        stats: input.finishedState.players[0].stats,
-        now: nowMs,
-      });
-    } catch {
-      // Quest tracking must never fail PvE finalization
+    if (input.finishedState.forfeitedBy !== 0) {
+      try {
+        await recordMatchQuestProgress(db, {
+          userId: user.id,
+          mode: 'pve',
+          outcome: 'defeat',
+          stats: input.finishedState.players[0].stats,
+          now: nowMs,
+        });
+      } catch {
+        // Quest tracking must never fail PvE finalization
+      }
     }
     return {
       matchId,

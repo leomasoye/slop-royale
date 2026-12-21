@@ -1,5 +1,6 @@
 import type { ArenaHazardRule, ArenaId } from '../arenas/types.js';
 import type { ChestTier } from '../progression/types.js';
+import type { PveEnergyState } from './energy.js';
 
 export type PveStageKind =
   | 'wave_defense'
@@ -575,10 +576,12 @@ export interface PveStagesResponse {
   maxStars: number;
   repeatRewardsRemainingToday: number;
   dailyRepeatRewardCap: number;
+  energy: PveEnergyState;
 }
 
 export interface PveStartResponse {
   code: string;
   stageId: string;
   arenaId: ArenaId;
+  energy: PveEnergyState;
 }

@@ -99,7 +99,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,json,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,jpg,webp,svg,json,webmanifest}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         dontCacheBustURLsMatching: /-[a-zA-Z0-9_-]{8,}\.(?:js|css)$/,
         cleanupOutdatedCaches: true,

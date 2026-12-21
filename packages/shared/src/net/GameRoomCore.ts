@@ -781,6 +781,20 @@ export class GameRoomCore {
     }
   }
 
+  handleForfeit(team: TeamId): void {
+    if (this.phase !== 'playing' || !this.state || this.state.status !== 'playing') return;
+    const otherTeam: TeamId = team === 0 ? 1 : 0;
+    this.touchActivity();
+    this.state.status = 'finished';
+    this.state.winner = otherTeam;
+    this.state.forfeitedBy = team;
+    this.stopTickLoop();
+    this.setPhase('finished');
+    this.sendStateTo(this.seats[0], 'SNAPSHOT');
+    this.sendStateTo(this.seats[1], 'SNAPSHOT');
+    this.broadcastStatus();
+  }
+
   handleDisconnect(team: TeamId, socket: RoomSocket, intentional = false): void {
     const seat = this.seats[team];
     if (!seat || seat.socket !== socket) return;
@@ -838,6 +852,9 @@ export class GameRoomCore {
       if (this.state && this.state.status === 'playing') {
         this.state.status = 'finished';
         this.state.winner = otherTeam;
+        if (intentional) {
+          this.state.forfeitedBy = team;
+        }
         this.stopTickLoop();
         this.setPhase('finished');
         this.sendStateTo(other, 'SNAPSHOT');

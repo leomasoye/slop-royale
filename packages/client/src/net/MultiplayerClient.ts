@@ -693,6 +693,12 @@ export class MultiplayerClient {
     this.ws.send(JSON.stringify(msg));
   }
 
+  forfeit(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const msg: ClientMessage = { type: 'FORFEIT' };
+    this.ws.send(JSON.stringify(msg));
+  }
+
   leaveRoom(): void {
     this.opSeq += 1;
     this.intentionalClose = true;

@@ -439,6 +439,10 @@ export function useOnlineMatch({
     mpClientRef.current?.voteRematch();
   }, []);
 
+  const forfeitOnlineMatch = useCallback(() => {
+    mpClientRef.current?.forfeit();
+  }, []);
+
   const playOnlineCard = useCallback(
     (cardId: string, x: number, y: number): boolean => {
       const current = interpolatorRef.current.getLatestState() ?? gameStateRef.current;
@@ -556,6 +560,7 @@ export function useOnlineMatch({
     leaveOnlineSession,
     updateOnlineDeck,
     voteOnlineRematch,
+    forfeitOnlineMatch,
     playOnlineCard,
     activateOnlineUltimate,
     getOnlineRenderState,

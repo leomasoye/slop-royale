@@ -140,6 +140,14 @@ export class InMemoryD1 {
       clear_count: number;
     }
   >();
+  pveEnergy = new Map<
+    string,
+    {
+      user_id: string;
+      energy: number;
+      updated_at: number;
+    }
+  >();
   questProgress = new Map<
     string,
     {
@@ -240,6 +248,7 @@ export class InMemoryD1 {
       seasons: cloneMap(this.seasons),
       matches: cloneMap(this.matches),
       pveProgress: cloneMap(this.pveProgress),
+      pveEnergy: cloneMap(this.pveEnergy),
       questProgress: cloneMap(this.questProgress),
       questClaims: cloneMap(this.questClaims),
       playerSkins: cloneMap(this.playerSkins),
@@ -274,6 +283,7 @@ export class InMemoryD1 {
       this.seasons = snap.seasons;
       this.matches = snap.matches;
       this.pveProgress = snap.pveProgress;
+      this.pveEnergy = snap.pveEnergy;
       this.questProgress = snap.questProgress;
       this.questClaims = snap.questClaims;
       this.playerSkins = snap.playerSkins;
@@ -1105,6 +1115,18 @@ export class InMemoryD1 {
         u.level = level;
         u.updated_at = updated_at;
       }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, energy, updated_at FROM player_pve_energy WHERE user_id = ?')) {
+      const [userId] = params as [string];
+      const row = this.pveEnergy.get(userId);
+      return { results: row ? [{ ...row }] : [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_pve_energy')) {
+      const [user_id, energy, updated_at] = params as [string, number, number];
+      this.pveEnergy.set(user_id, { user_id, energy, updated_at });
       return { results: [] };
     }
 

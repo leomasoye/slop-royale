@@ -197,6 +197,8 @@ export class RoomManager {
       room.handleActivateUltimate(binding.team, msg.defId);
     } else if (msg.type === 'REMATCH_VOTE') {
       room.handleRematchVote(binding.team);
+    } else if (msg.type === 'FORFEIT') {
+      room.handleForfeit(binding.team);
     } else if (msg.type === 'LEAVE_ROOM') {
       this.detachPrevious(ws, true);
     }

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   CHEST_TIER_LABELS,
+  PVE_ENERGY_COST,
   getCharacterDef,
   getSkinDef,
   isPveChapterUnlocked,
   resolveCardPortraitArt,
+  toPveEnergyState,
   type PveChapterView,
+  type PveEnergyState,
   type PveStageView,
   type PveStagesResponse,
   type SkinRarity,
@@ -148,6 +151,55 @@ function shortWorldKey(ch: PveChapterView): string {
   return String(ch.order);
 }
 
+function formatRegenCountdown(nextRegenAt: number | null, nowMs: number): string {
+  if (nextRegenAt === null) return '';
+  const remSec = Math.max(0, Math.ceil((nextRegenAt - nowMs) / 1000));
+  const m = Math.floor(remSec / 60);
+  const s = remSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function PveEnergyGauge({
+  energyState,
+  nowMs,
+}: {
+  energyState: PveEnergyState;
+  nowMs: number;
+}) {
+  const isFull = energyState.energy >= energyState.max;
+  const isEmpty = energyState.energy < PVE_ENERGY_COST;
+  const countdown = formatRegenCountdown(energyState.nextRegenAt, nowMs);
+
+  return (
+    <span
+      className={[
+        'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-royal text-[11px] font-black tabular-nums',
+        isEmpty
+          ? 'border-[#FB7185]/70 bg-[#4C0519]/75 text-[#FFE4E6]'
+          : 'border-[#0AC8B9]/65 bg-[#0A2536]/85 text-[#76E8C6]',
+      ].join(' ')}
+      title={`Énergie solo (${energyState.energy}/${energyState.max}) · +3 par heure`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className={isEmpty ? 'w-3 h-3 text-[#FB7185]' : 'w-3 h-3 text-[#FACC15]'}
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M13 2L4.5 13H11l-1 9 9.5-12H13l0-8z" />
+      </svg>
+      <span>
+        {energyState.energy}/{energyState.max}
+      </span>
+      {!isFull && countdown && (
+        <span className="text-[9.5px] font-bold text-[#F7D18A] opacity-90">
+          {countdown}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function PveTabView({
   activeDeck,
   serverStatus,
@@ -158,6 +210,8 @@ export function PveTabView({
   const { profile, equippedSkins, refreshProfile } = useProfile();
   const playerLevel = profile?.level ?? 1;
   const [data, setData] = useState<PveStagesResponse | null>(null);
+  const [energyState, setEnergyState] = useState<PveEnergyState | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedChapterId, setSelectedChapterId] = useState<string>('goblin_glade');
@@ -172,6 +226,10 @@ export function PveTabView({
       .then((res) => {
         if (!active) return;
         setData(res);
+        if (res.energy) {
+          setEnergyState(res.energy);
+          setNowMs(Date.now());
+        }
         const ownedIds = profile?.ownedSkinIds ?? [];
         const hasUnreconciledSkin = res.stages.some((s) => {
           const skinId = s.firstClearRewards.skinId;
@@ -205,6 +263,24 @@ export function PveTabView({
       active = false;
     };
   }, [profile?.id, profile?.xp, refreshProfile]);
+
+  const liveEnergy: PveEnergyState | null = (() => {
+    if (!energyState) return null;
+    if (energyState.energy >= energyState.max || energyState.nextRegenAt === null) {
+      return energyState;
+    }
+    const baseUpdatedAt = energyState.nextRegenAt - energyState.regenIntervalMs;
+    return toPveEnergyState(energyState.energy, baseUpdatedAt, nowMs);
+  })();
+
+  const isEnergyFull = liveEnergy ? liveEnergy.energy >= liveEnergy.max : true;
+  const hasEnoughEnergy = liveEnergy ? liveEnergy.energy >= PVE_ENERGY_COST : true;
+
+  useEffect(() => {
+    if (!energyState || isEnergyFull) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [energyState, isEnergyFull]);
 
   const chapters = data?.chapters ?? [];
   const allStages = data?.stages ?? [];
@@ -244,9 +320,14 @@ export function PveTabView({
         title="Campagne"
         rightSlot={
           data && (
-            <span className="font-royal text-[11px] font-bold text-[#b8c6d0] tabular-nums">
-              Bonus {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {liveEnergy && (
+                <PveEnergyGauge energyState={liveEnergy} nowMs={nowMs} />
+              )}
+              <span className="font-royal text-[10.5px] font-bold text-[#b8c6d0] tabular-nums">
+                Bonus {data.repeatRewardsRemainingToday}/{data.dailyRepeatRewardCap}
+              </span>
+            </div>
           )
         }
       />
@@ -738,7 +819,10 @@ export function PveTabView({
               <button
                 type="button"
                 disabled={
-                  !briefingStage.unlocked || serverStatus !== 'online' || isBusy
+                  !briefingStage.unlocked ||
+                  serverStatus !== 'online' ||
+                  isBusy ||
+                  !hasEnoughEnergy
                 }
                 onClick={() => {
                   audioEngine.playUiConfirm();
@@ -747,15 +831,36 @@ export function PveTabView({
                   onStartPveStage(id);
                 }}
                 className={[
-                  'w-full min-h-[44px] px-4 font-royal font-black text-sm uppercase tracking-wider',
-                  !briefingStage.unlocked || serverStatus !== 'online' || isBusy
+                  'w-full min-h-[44px] px-4 inline-flex items-center justify-center gap-2 font-royal font-black text-sm uppercase tracking-wider',
+                  !briefingStage.unlocked ||
+                  serverStatus !== 'online' ||
+                  isBusy ||
+                  !hasEnoughEnergy
                     ? 'mobile-bevel-panel text-[#64748B] cursor-not-allowed'
                     : briefingStage.kind === 'boss_raid'
                       ? 'royal-god-btn rounded-md cursor-pointer'
                       : 'mobile-crown-btn cursor-pointer',
                 ].join(' ')}
               >
-                {getLaunchCtaLabel(briefingStage, serverStatus === 'online', isBusy)}
+                {!hasEnoughEnergy && briefingStage.unlocked && serverStatus === 'online' ? (
+                  <span>
+                    Énergie épuisée
+                    {liveEnergy?.nextRegenAt
+                      ? ` (${formatRegenCountdown(liveEnergy.nextRegenAt, nowMs)})`
+                      : ''}
+                  </span>
+                ) : (
+                  <>
+                    <span>
+                      {getLaunchCtaLabel(briefingStage, serverStatus === 'online', isBusy)}
+                    </span>
+                    {briefingStage.unlocked && serverStatus === 'online' && !isBusy && (
+                      <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 bg-black/35 text-[11px] text-[#FEF08A] tabular-nums">
+                        ⚡{PVE_ENERGY_COST}
+                      </span>
+                    )}
+                  </>
+                )}
               </button>
             </div>
           );

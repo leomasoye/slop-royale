@@ -199,7 +199,15 @@ const SCENES: readonly ReactNode[] = [
   </>,
 ];
 
-/** Illustrated vector landscape backdrop for each PvE campaign chapter. */
+const WORLD_IMAGES: Record<string, string> = {
+  crystal_cavern: '/assets/worlds/world-crystal_cavern.webp',
+  desert_ruins: '/assets/worlds/world-desert_ruins.webp',
+  abyss_archipelago: '/assets/worlds/world-abyss_archipelago.webp',
+  toxic_jungle: '/assets/worlds/world-toxic_jungle.webp',
+  snowy_peaks: '/assets/worlds/world-snowy_peaks.webp',
+};
+
+/** Illustrated landscape backdrop for each PvE campaign chapter. */
 export function WorldArt({
   chapterId,
   className = '',
@@ -208,6 +216,19 @@ export function WorldArt({
   className?: string;
 }) {
   const id = useId();
+  const imageSrc = WORLD_IMAGES[chapterId];
+  if (imageSrc) {
+    return (
+      <img
+        src={imageSrc}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        className={`${className} object-cover`}
+      />
+    );
+  }
   const idx = CHAPTER_SCENE_INDEX[chapterId] ?? 0;
   const [sky, light, deep, sun] = PALETTES[idx] ?? PALETTES[0]!;
 

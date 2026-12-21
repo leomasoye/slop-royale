@@ -360,6 +360,7 @@ export class GameRoomDO extends DurableObject<Env> {
         p0UserId: room.getSeatUserId(0),
         p1UserId: room.getSeatUserId(1),
         winner: finishedState.winner,
+        forfeitTeam: finishedState.forfeitedBy ?? null,
         durationSec: Math.round(finishedState.elapsed),
         levelCapApplied:
           room.mode === 'ranked' ? this.cardLevelCap : null,
@@ -717,6 +718,8 @@ export class GameRoomDO extends DurableObject<Env> {
       }
     } else if (msg.type === 'REMATCH_VOTE') {
       this.room.handleRematchVote(team);
+    } else if (msg.type === 'FORFEIT') {
+      this.room.handleForfeit(team);
     } else if (msg.type === 'LEAVE_ROOM') {
       this.room.handleDisconnect(team, socket, true);
       try {

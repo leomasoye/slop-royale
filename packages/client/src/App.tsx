@@ -76,6 +76,7 @@ export default function App() {
   } | null>(null);
   const [openingChestId, setOpeningChestId] = useState<string | null>(null);
   const [openedRewardChestIds, setOpenedRewardChestIds] = useState<string[]>([]);
+  const [forfeitConfirmOpen, setForfeitConfirmOpen] = useState(false);
 
   const activeDeck = deckStore.decks[deckStore.activeIndex]!;
   const activeDeckRef = useRef<string[]>(activeDeck);
@@ -206,6 +207,7 @@ export default function App() {
     clearInputState();
     const wasOnline = modeRef.current === 'online';
     leaveOnlineSession(wasOnline);
+    setForfeitConfirmOpen(false);
     setShowEndModal(false);
     setOpeningChestPending(null);
     setScreen('lobby');
@@ -213,6 +215,16 @@ export default function App() {
       void refreshProfile();
     }
   }, [clearInputState, leaveOnlineSession, refreshProfile]);
+
+  const handleConfirmForfeit = useCallback(() => {
+    audioEngine.playUiClose();
+    setForfeitConfirmOpen(false);
+    if (modeRef.current === 'online') {
+      onlineMatch.forfeitOnlineMatch();
+      return;
+    }
+    exitToMenu();
+  }, [exitToMenu, onlineMatch]);
 
   const handleQueueRankedAgain = useCallback(() => {
     audioEngine.setTimeStop(false);
@@ -383,6 +395,7 @@ export default function App() {
       setShowEndModal(false);
       return;
     }
+    setForfeitConfirmOpen(false);
 
     const delayMs = hasTowerExplosion ? 1750 : 450;
     const timer = window.setTimeout(() => {
@@ -576,13 +589,26 @@ export default function App() {
       {/* HUD Supérieur Hextech */}
       <header className="relative z-10 w-full max-w-[460px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={exitToMenu}
-            className="px-2 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
-          >
-            ← Menu
-          </button>
+          {hudState.status === 'playing' && mode !== 'training' ? (
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playUiClick();
+                setForfeitConfirmOpen(true);
+              }}
+              className="px-2 py-1 rounded-lg royal-crimson-banner font-royal font-bold text-[11px] uppercase text-[#FFE4E6] cursor-pointer"
+            >
+              ✕ Abandonner
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={exitToMenu}
+              className="px-2 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
+            >
+              ← Menu
+            </button>
+          )}
           <AudioToggleButton compact />
         </div>
 
@@ -877,6 +903,59 @@ export default function App() {
           }}
           onMenu={exitToMenu}
         />
+      )}
+
+      {forfeitConfirmOpen && hudState.status === 'playing' && mode !== 'training' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="forfeit-dialog-title"
+          onClick={() => {
+            audioEngine.playUiClose();
+            setForfeitConfirmOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-[340px] royal-wood-panel rounded-2xl p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="forfeit-dialog-title"
+              className="font-royal font-black text-base uppercase tracking-wider text-[#FAF0D7]"
+            >
+              Abandonner le combat ?
+            </h3>
+            <p className="text-xs text-[#CBD5E1] leading-relaxed">
+              La partie sera comptée comme une défaite et ne comptera pas pour les quêtes.
+              {mode === 'online' && onlineMatch.roomMode === 'pve' && (
+                <> L’énergie dépensée n’est pas remboursée.</>
+              )}
+              {mode === 'online' && onlineMatch.roomMode === 'ranked' && (
+                <> Tu perdras des trophées.</>
+              )}
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  setForfeitConfirmOpen(false);
+                }}
+                className="flex-1 min-h-[40px] px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase text-[#F0E6D2] cursor-pointer"
+              >
+                Continuer
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmForfeit}
+                className="flex-1 min-h-[40px] px-3 rounded-xl royal-crimson-banner font-royal font-black text-xs uppercase text-[#FFE4E6] cursor-pointer"
+              >
+                Abandonner
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {openingChestPending && (

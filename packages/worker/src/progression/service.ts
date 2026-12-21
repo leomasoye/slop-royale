@@ -1048,6 +1048,7 @@ export interface FinalizeMatchInput {
   p0UserId: string | null;
   p1UserId: string | null;
   winner: TeamId | 'draw';
+  forfeitTeam?: TeamId | null;
   durationSec: number;
   levelCapApplied?: number | null;
   p0Stats?: PlayerMatchStats | null;
@@ -1466,16 +1467,18 @@ export async function finalizeMatch(
           : null,
     };
 
-    try {
-      await recordMatchQuestProgress(db, {
-        userId: p.user.id,
-        mode: input.mode as 'ranked' | 'quick',
-        outcome: p.outcome,
-        stats: p.team === 0 ? input.p0Stats : input.p1Stats,
-        now: nowMs,
-      });
-    } catch {
-      // Quest tracking must never fail match finalization
+    if (p.team !== input.forfeitTeam) {
+      try {
+        await recordMatchQuestProgress(db, {
+          userId: p.user.id,
+          mode: input.mode as 'ranked' | 'quick',
+          outcome: p.outcome,
+          stats: p.team === 0 ? input.p0Stats : input.p1Stats,
+          now: nowMs,
+        });
+      } catch {
+        // Quest tracking must never fail match finalization
+      }
     }
   }
 

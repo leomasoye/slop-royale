@@ -432,4 +432,51 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     const afterProfile = await loadUserProfile(env.DB, player.userId);
     expect(afterProfile?.ownedSkinIds).toContain('yso_shadow_panther');
   });
+
+  it('enforces PvE energy limit (10 max, 1 per launch, 429 when empty)', async () => {
+    const stagesRes = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/stages', {
+        method: 'GET',
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${player.token}` },
+      }),
+      env
+    );
+    const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
+    expect(stagesBody.energy.max).toBe(10);
+    expect(stagesBody.energy.energy).toBe(10);
+
+    for (let i = 0; i < 10; i++) {
+      const res = await handlePveRequest(
+        new Request('https://sloproyale.gg/api/pve/start', {
+          method: 'POST',
+          headers: {
+            Origin: 'https://sloproyale.gg',
+            Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ stageId: 'goblin_glade_1' }),
+        }),
+        env
+      );
+      expect(res?.status).toBe(201);
+      const body = (await res!.json()) as { energy: { energy: number } };
+      expect(body.energy.energy).toBe(9 - i);
+    }
+
+    const blocked = await handlePveRequest(
+      new Request('https://sloproyale.gg/api/pve/start', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${player.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ stageId: 'goblin_glade_1' }),
+      }),
+      env
+    );
+    expect(blocked?.status).toBe(429);
+    const blockedBody = (await blocked!.json()) as { error: string };
+    expect(blockedBody.error).toContain('Énergie épuisée');
+  });
 });

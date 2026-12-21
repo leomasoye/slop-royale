@@ -10,7 +10,12 @@ import {
   isValidMutationOrigin,
   withCorsHeaders,
 } from '../security.js';
-import { canUserStartPveStage, getPlayerPveStages } from './service.js';
+import {
+  canUserStartPveStage,
+  consumePveEnergy,
+  getPlayerPveStages,
+  refundPveEnergy,
+} from './service.js';
 
 function pveHeaders(request: Request, env: Env, isHttps: boolean): Headers {
   const headers = withCorsHeaders(request, env);
@@ -144,15 +149,37 @@ async function routePveRequest(
     return jsonError(request, env, isHttps, gate.status, gate.error);
   }
 
-  const code = await allocateRoomCode(env, 'pve', stage.arenaId, {
-    expectedUserIds: [session.userId],
-    pveStageId: stage.id,
-  });
+  const nowMs = Date.now();
+  const energyRes = await consumePveEnergy(env.DB, session.userId, nowMs);
+  if (!energyRes.ok) {
+    const minsLeft = energyRes.state.nextRegenAt
+      ? Math.max(1, Math.ceil((energyRes.state.nextRegenAt - nowMs) / 60_000))
+      : 1;
+    return Response.json(
+      {
+        error: `Énergie épuisée — prochaine recharge dans ${minsLeft} min.`,
+        energy: energyRes.state,
+      },
+      { status: 429, headers: pveHeaders(request, env, isHttps) }
+    );
+  }
+
+  let code: string;
+  try {
+    code = await allocateRoomCode(env, 'pve', stage.arenaId, {
+      expectedUserIds: [session.userId],
+      pveStageId: stage.id,
+    });
+  } catch (err) {
+    await refundPveEnergy(env.DB, session.userId, Date.now()).catch(() => {});
+    throw err;
+  }
 
   const responsePayload: PveStartResponse = {
     code,
     stageId: stage.id,
     arenaId: stage.arenaId,
+    energy: energyRes.state,
   };
   return Response.json(responsePayload, {
     status: 201,

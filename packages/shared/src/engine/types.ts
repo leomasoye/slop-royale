@@ -326,6 +326,7 @@ export interface GameState {
   timeStop: TimeStopState | null;
   status: MatchStatus;
   winner: TeamId | 'draw' | null;
+  forfeitedBy?: TeamId | null;
   players: [PlayerState, PlayerState];
   towers: [TowerState, TowerState];
   units: UnitState[];

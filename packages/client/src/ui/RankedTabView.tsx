@@ -150,90 +150,102 @@ export function RankedTabView({
       </div>
 
       {/* Carte Ligue du joueur + CTA Classé */}
-      <div className="mobile-bevel-panel p-3.5 space-y-3">
-        <div className="flex items-center gap-3">
-          <div
-            className="size-14 rounded-xl border-2 flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(0,0,0,0.55)]"
-            style={{
-              backgroundColor: myLeague.bgHex,
-              borderColor: myLeague.accentHex,
-            }}
-          >
-            <LeagueCrestIcon leagueId={myLeague.id} size="lg" />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="font-royal font-black text-sm uppercase truncate"
-                style={{ color: myLeague.accentHex }}
-              >
-                {myLeague.name}
-              </span>
-              {leaderboard?.myRank && (
-                <span className="font-royal font-black text-xs text-[#fff5dd] tabular-nums shrink-0">
-                  #{leaderboard.myRank}
-                </span>
-              )}
-            </div>
-
-            <div className="mt-0.5 flex items-center gap-1.5 text-xs font-royal font-bold text-[#fff5dd] tabular-nums">
-              <MenuIcon name="trophy" size={13} className="text-[#f7d18a]" />
-              <span>{myTrophies}</span>
-              {profile && profile.bestTrophies > myTrophies && (
-                <span className="text-[10.5px] font-sans text-[#b8c6d0]">
-                  (Record {profile.bestTrophies})
-                </span>
-              )}
-            </div>
-
-            <div className="mt-1 text-[10.5px] text-[#b8c6d0]">
-              Plafond :{' '}
-              <span className="text-[#f7d18a] font-bold">
-                Cartes N.{myLeague.cardLevelCap}
-              </span>{' '}
-              · Donjon N.{myLeague.playerLevelCap}
-            </div>
-          </div>
-        </div>
-
-        {/* Barre vers la ligue suivante */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#f7d18a]">
-            <span>
-              {nextLeague
-                ? `Prochaine : ${nextLeague.shortName} (${nextLeague.minTrophies})`
-                : 'Ligue maximale'}
-            </span>
-            <span className="tabular-nums text-[#76e8c6]">
-              {nextLeague ? `${Math.max(0, nextLeague.minTrophies - myTrophies)} restants` : 'MAX'}
-            </span>
-          </div>
-          <div className="h-2 rounded-full bg-[#091522] border border-[#61543f] overflow-hidden">
+      <div className="mobile-bevel-panel relative overflow-hidden">
+        <img
+          src="/assets/ui/ranked-banner.webp"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-75"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#060D1Ae6_0%,#060D1A99_58%,#060D1A40_100%)]"
+        />
+        <div className="relative p-3.5 space-y-3">
+          <div className="flex items-center gap-3">
             <div
-              className="h-full transition-all duration-250"
+              className="size-14 rounded-xl border-2 flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(0,0,0,0.55)]"
               style={{
-                width: `${Math.round(progressRatio * 100)}%`,
-                background: `linear-gradient(90deg, ${myLeague.accentHex}, #76e8c6)`,
+                backgroundColor: myLeague.bgHex,
+                borderColor: myLeague.accentHex,
               }}
-            />
-          </div>
-        </div>
+            >
+              <LeagueCrestIcon leagueId={myLeague.id} size="lg" />
+            </div>
 
-        <button
-          type="button"
-          disabled={isBusy || serverStatus !== 'online' || !profile}
-          onClick={() => {
-            audioEngine.playUiConfirm();
-            onStartRankedMatch();
-          }}
-          className="mobile-crown-btn w-full min-h-[42px] px-4 inline-flex items-center justify-center gap-2 font-royal font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
-        >
-          <span>
-            {serverStatus !== 'online' ? 'Serveur indisponible' : 'Jouer en classé'}
-          </span>
-          {serverStatus === 'online' && <MenuIcon name="arrow" size={16} />}
-        </button>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="font-royal font-black text-sm uppercase truncate"
+                  style={{ color: myLeague.accentHex }}
+                >
+                  {myLeague.name}
+                </span>
+                {leaderboard?.myRank && (
+                  <span className="font-royal font-black text-xs text-[#fff5dd] tabular-nums shrink-0">
+                    #{leaderboard.myRank}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs font-royal font-bold text-[#fff5dd] tabular-nums">
+                <MenuIcon name="trophy" size={13} className="text-[#f7d18a]" />
+                <span>{myTrophies}</span>
+                {profile && profile.bestTrophies > myTrophies && (
+                  <span className="text-[10.5px] font-sans text-[#b8c6d0]">
+                    (Record {profile.bestTrophies})
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-1 text-[10.5px] text-[#b8c6d0]">
+                Plafond :{' '}
+                <span className="text-[#f7d18a] font-bold">
+                  Cartes N.{myLeague.cardLevelCap}
+                </span>{' '}
+                · Donjon N.{myLeague.playerLevelCap}
+              </div>
+            </div>
+          </div>
+
+          {/* Barre vers la ligue suivante */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#f7d18a]">
+              <span>
+                {nextLeague
+                  ? `Prochaine : ${nextLeague.shortName} (${nextLeague.minTrophies})`
+                  : 'Ligue maximale'}
+              </span>
+              <span className="tabular-nums text-[#76e8c6]">
+                {nextLeague ? `${Math.max(0, nextLeague.minTrophies - myTrophies)} restants` : 'MAX'}
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-[#091522] border border-[#61543f] overflow-hidden">
+              <div
+                className="h-full transition-all duration-250"
+                style={{
+                  width: `${Math.round(progressRatio * 100)}%`,
+                  background: `linear-gradient(90deg, ${myLeague.accentHex}, #76e8c6)`,
+                }}
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={isBusy || serverStatus !== 'online' || !profile}
+            onClick={() => {
+              audioEngine.playUiConfirm();
+              onStartRankedMatch();
+            }}
+            className="mobile-crown-btn w-full min-h-[42px] px-4 inline-flex items-center justify-center gap-2 font-royal font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
+          >
+            <span>
+              {serverStatus !== 'online' ? 'Serveur indisponible' : 'Jouer en classé'}
+            </span>
+            {serverStatus === 'online' && <MenuIcon name="arrow" size={16} />}
+          </button>
+        </div>
       </div>
 
       {/* Sous-onglets */}
