@@ -1412,6 +1412,7 @@ export class ArenaRenderer {
       if (!this.seenPendingDeployIds.has(dep.id)) {
         const def = getCharacterDef(dep.defId);
         audioEngine.playDeployStart(dep.x, def.feedback?.weight ?? 'medium');
+        audioEngine.playDeployVoice(dep.x, dep.defId);
       }
     }
     this.seenPendingDeployIds = activePendingIds;

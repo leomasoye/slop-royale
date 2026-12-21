@@ -18,5 +18,8 @@
     "sim:pve": "npm run build --workspace=@slop-royale/shared && node scripts/sim-pve.mjs",
     "eval:pve": "npm run build --workspace=@slop-royale/shared && node scripts/eval-pve.mjs",
     "sim:balance": "npm run build --workspace=@slop-royale/shared && node scripts/sim-balance.mjs"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.3.0"
   }
 }

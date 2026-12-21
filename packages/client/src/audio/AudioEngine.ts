@@ -7,13 +7,33 @@ import {
   type UltimateAudioKind,
   type UnitWeightClass,
 } from '@slop-royale/shared';
+import { MusicDirector } from './MusicDirector';
+import { SampleBank, type PlaySampleOptions } from './SampleBank';
+import {
+  SOUND_MANIFEST,
+  getChampionVoiceSoundId,
+  resolveAmbienceForArena,
+  type MusicTrackId,
+  type SoundId,
+} from './soundManifest';
 
-const STORAGE_KEY = 'slop-royale-audio-v1';
+const STORAGE_KEY_V1 = 'slop-royale-audio-v1';
+const STORAGE_KEY = 'slop-royale-audio-v2';
 
 interface StoredAudioPrefs {
   muted: boolean;
   hapticsEnabled?: boolean;
   volume?: number;
+  musicVolume?: number;
+  musicMuted?: boolean;
+  sfxVolume?: number;
+  sfxMuted?: boolean;
+}
+
+export interface MusicContextInput {
+  mode: 'lobby' | 'battle' | 'boss' | 'silent';
+  arenaId?: string;
+  intensity?: 0 | 1 | 2;
 }
 
 export interface ImpactAudioOptions {
@@ -27,6 +47,11 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+function toPerceptualGain(slider01: number): number {
+  const c = clamp(slider01, 0, 1);
+  return c * c;
+}
+
 function jitter(base: number, pct = 0.07): number {
   return base * (1 + (Math.random() * 2 - 1) * pct);
 }
@@ -37,8 +62,15 @@ class SlopAudioEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private sfxBus: GainNode | null = null;
   private heroBus: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private sfxVolGain: GainNode | null = null;
+  private musicVolGain: GainNode | null = null;
+  private musicDuckGain: GainNode | null = null;
   private duckGain: GainNode | null = null;
   private timeStopFilter: BiquadFilterNode | null = null;
+
+  private readonly sampleBank = new SampleBank();
+  private readonly musicDirector = new MusicDirector();
 
   private whiteBuffer: AudioBuffer | null = null;
   private pinkBuffer: AudioBuffer | null = null;
@@ -47,6 +79,14 @@ class SlopAudioEngine {
   private muted = false;
   private hapticsEnabled = true;
   private volume = 0.85;
+  private musicVolume = 0.6;
+  private musicMuted = false;
+  private sfxVolume = 0.9;
+  private sfxMuted = false;
+  private chestDuckActive = false;
+  private musicContext: MusicContextInput = { mode: 'lobby' };
+  private lifecycleBound = false;
+  private wasHidden = false;
   private uiRapidCount = 0;
   private uiRapidLastAt = 0;
   private timeStopActive = false;
@@ -67,27 +107,52 @@ class SlopAudioEngine {
     this.muted = prefs.muted;
     this.hapticsEnabled = prefs.hapticsEnabled;
     this.volume = prefs.volume;
+    this.musicVolume = prefs.musicVolume;
+    this.musicMuted = prefs.musicMuted;
+    this.sfxVolume = prefs.sfxVolume;
+    this.sfxMuted = prefs.sfxMuted;
   }
 
-  private loadPrefs(): { muted: boolean; hapticsEnabled: boolean; volume: number } {
+  private loadPrefs(): {
+    muted: boolean;
+    hapticsEnabled: boolean;
+    volume: number;
+    musicVolume: number;
+    musicMuted: boolean;
+    sfxVolume: number;
+    sfxMuted: boolean;
+  } {
+    const defaults = {
+      muted: false,
+      hapticsEnabled: true,
+      volume: 0.85,
+      musicVolume: 0.6,
+      musicMuted: false,
+      sfxVolume: 0.9,
+      sfxMuted: false,
+    };
     try {
       if (typeof window === 'undefined' || !window.localStorage) {
-        return { muted: false, hapticsEnabled: true, volume: 0.85 };
+        return defaults;
       }
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { muted: false, hapticsEnabled: true, volume: 0.85 };
+      const raw =
+        window.localStorage.getItem(STORAGE_KEY) ??
+        window.localStorage.getItem(STORAGE_KEY_V1);
+      if (!raw) return defaults;
       const parsed = JSON.parse(raw) as Partial<StoredAudioPrefs>;
-      const rawVol =
-        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
-          ? clamp(parsed.volume, 0, 1)
-          : 0.85;
+      const num = (v: unknown, fb: number) =>
+        typeof v === 'number' && Number.isFinite(v) ? clamp(v, 0, 1) : fb;
       return {
         muted: Boolean(parsed.muted),
         hapticsEnabled: parsed.hapticsEnabled !== false,
-        volume: rawVol,
+        volume: num(parsed.volume, defaults.volume),
+        musicVolume: num(parsed.musicVolume, defaults.musicVolume),
+        musicMuted: Boolean(parsed.musicMuted),
+        sfxVolume: num(parsed.sfxVolume, defaults.sfxVolume),
+        sfxMuted: Boolean(parsed.sfxMuted),
       };
     } catch {
-      return { muted: false, hapticsEnabled: true, volume: 0.85 };
+      return defaults;
     }
   }
 
@@ -98,6 +163,10 @@ class SlopAudioEngine {
         muted: this.muted,
         hapticsEnabled: this.hapticsEnabled,
         volume: this.volume,
+        musicVolume: this.musicVolume,
+        musicMuted: this.musicMuted,
+        sfxVolume: this.sfxVolume,
+        sfxMuted: this.sfxMuted,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -126,29 +195,119 @@ class SlopAudioEngine {
     return this.volume;
   }
 
+  getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  isMusicMuted(): boolean {
+    return this.musicMuted;
+  }
+
+  getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  isSfxMuted(): boolean {
+    return this.sfxMuted;
+  }
+
+  private applyBusGains(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.masterGain) {
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : toPerceptualGain(this.volume),
+        now,
+        0.02
+      );
+    }
+    if (this.musicVolGain) {
+      this.musicVolGain.gain.cancelScheduledValues(now);
+      this.musicVolGain.gain.setTargetAtTime(
+        this.musicMuted ? 0 : toPerceptualGain(this.musicVolume),
+        now,
+        0.03
+      );
+    }
+    if (this.sfxVolGain) {
+      this.sfxVolGain.gain.cancelScheduledValues(now);
+      this.sfxVolGain.gain.setTargetAtTime(
+        this.sfxMuted ? 0 : toPerceptualGain(this.sfxVolume),
+        now,
+        0.02
+      );
+    }
+  }
+
   setVolume(next: number): void {
     const clamped = clamp(next, 0, 1);
     if (Math.abs(this.volume - clamped) < 0.001) return;
     this.volume = clamped;
     this.savePrefs();
-    if (this.ctx && this.masterGain && !this.muted) {
-      const now = this.ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(this.volume, now, 0.02);
-    }
+    this.applyBusGains();
     this.notify();
+  }
+
+  setMusicVolume(next: number): void {
+    const clamped = clamp(next, 0, 1);
+    if (Math.abs(this.musicVolume - clamped) < 0.001) return;
+    this.musicVolume = clamped;
+    this.savePrefs();
+    this.applyBusGains();
+    this.syncMusic();
+    this.notify();
+  }
+
+  setMusicMuted(next: boolean): void {
+    if (this.musicMuted === next) return;
+    this.musicMuted = next;
+    this.savePrefs();
+    this.applyBusGains();
+    this.syncMusic();
+    this.notify();
+  }
+
+  toggleMusicMute(): boolean {
+    this.unlock();
+    this.setMusicMuted(!this.musicMuted);
+    return this.musicMuted;
+  }
+
+  setSfxVolume(next: number): void {
+    const clamped = clamp(next, 0, 1);
+    if (Math.abs(this.sfxVolume - clamped) < 0.001) return;
+    this.sfxVolume = clamped;
+    this.savePrefs();
+    this.applyBusGains();
+    this.notify();
+  }
+
+  setSfxMuted(next: boolean): void {
+    if (this.sfxMuted === next) return;
+    this.sfxMuted = next;
+    this.savePrefs();
+    this.applyBusGains();
+    this.syncAmbience();
+    this.notify();
+  }
+
+  toggleSfxMute(): boolean {
+    this.unlock();
+    this.setSfxMuted(!this.sfxMuted);
+    if (!this.sfxMuted) {
+      this.playUiClick();
+    }
+    return this.sfxMuted;
   }
 
   setMuted(next: boolean): void {
     if (this.muted === next) return;
     this.muted = next;
     this.savePrefs();
-    if (this.ctx && this.masterGain) {
-      const now = this.ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, now, 0.02);
-    }
+    this.applyBusGains();
     this.syncAmbience();
+    this.syncMusic();
     this.notify();
   }
 
@@ -183,12 +342,72 @@ class SlopAudioEngine {
   unlock(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
+    this.bindLifecycleHandlers();
     if (ctx.state === 'suspended') {
-      void ctx.resume().then(() => {
-        this.syncAmbience();
-      }).catch(() => {});
+      void ctx.resume()
+        .then(() => {
+          this.sampleBank.preloadGroup(ctx, 'core');
+          this.syncAmbience();
+          this.syncMusic();
+        })
+        .catch(() => {});
     } else {
+      this.sampleBank.preloadGroup(ctx, 'core');
       this.syncAmbience();
+      this.syncMusic();
+    }
+  }
+
+  preloadBattleAssets(isBoss = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.sampleBank.preloadGroup(ctx, 'battle');
+    this.musicDirector.preloadTrack(ctx, 'battle_normal');
+    this.musicDirector.preloadTrack(ctx, 'battle_intense');
+    this.musicDirector.preloadTrack(ctx, 'battle_overtime');
+    if (isBoss) {
+      this.sampleBank.preloadGroup(ctx, 'boss');
+      this.musicDirector.preloadTrack(ctx, 'boss');
+    }
+  }
+
+  private bindLifecycleHandlers(): void {
+    if (this.lifecycleBound || typeof document === 'undefined') return;
+    this.lifecycleBound = true;
+
+    document.addEventListener('visibilitychange', () => {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      if (document.hidden) {
+        this.wasHidden = true;
+        if (ctx.state === 'running') {
+          void ctx.suspend().catch(() => {});
+        }
+      } else if (this.wasHidden) {
+        this.wasHidden = false;
+        if (!this.muted && ctx.state === 'suspended') {
+          void ctx.resume()
+            .then(() => {
+              this.musicDirector.syncOnResume(
+                this.ctx,
+                this.musicBus,
+                this.ambienceGain,
+                !this.muted && !this.musicMuted,
+                !this.muted && !this.sfxMuted
+              );
+              this.syncAmbience();
+            })
+            .catch(() => {});
+        }
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', () => {
+        if (this.ctx && this.ctx.state === 'running') {
+          void this.ctx.suspend().catch(() => {});
+        }
+      });
     }
   }
 
@@ -204,7 +423,7 @@ class SlopAudioEngine {
     try {
       const ctx = new Ctor();
       const masterGain = ctx.createGain();
-      masterGain.gain.value = this.muted ? 0 : this.volume;
+      masterGain.gain.value = this.muted ? 0 : toPerceptualGain(this.volume);
 
       const compressor = ctx.createDynamicsCompressor();
       compressor.threshold.value = -14;
@@ -212,6 +431,18 @@ class SlopAudioEngine {
       compressor.ratio.value = 4.5;
       compressor.attack.value = 0.004;
       compressor.release.value = 0.16;
+
+      const sfxVolGain = ctx.createGain();
+      sfxVolGain.gain.value = this.sfxMuted ? 0 : toPerceptualGain(this.sfxVolume);
+
+      const musicVolGain = ctx.createGain();
+      musicVolGain.gain.value = this.musicMuted ? 0 : toPerceptualGain(this.musicVolume);
+
+      const musicDuckGain = ctx.createGain();
+      musicDuckGain.gain.value = this.chestDuckActive ? 0.35 : 1;
+
+      const musicBus = ctx.createGain();
+      musicBus.gain.value = 0.72;
 
       const sfxBus = ctx.createGain();
       sfxBus.gain.value = 0.92;
@@ -227,11 +458,18 @@ class SlopAudioEngine {
       const heroBus = ctx.createGain();
       heroBus.gain.value = 1.05;
 
+      // SFX & Ambience chain
       sfxBus.connect(timeStopFilter);
       timeStopFilter.connect(duckGain);
-      duckGain.connect(compressor);
+      duckGain.connect(sfxVolGain);
+      heroBus.connect(sfxVolGain);
+      sfxVolGain.connect(compressor);
 
-      heroBus.connect(compressor);
+      // Music chain (ducked independently, separate music volume slider)
+      musicBus.connect(musicDuckGain);
+      musicDuckGain.connect(musicVolGain);
+      musicVolGain.connect(compressor);
+
       compressor.connect(masterGain);
       masterGain.connect(ctx.destination);
 
@@ -240,11 +478,15 @@ class SlopAudioEngine {
       this.compressor = compressor;
       this.sfxBus = sfxBus;
       this.heroBus = heroBus;
+      this.musicBus = musicBus;
+      this.sfxVolGain = sfxVolGain;
+      this.musicVolGain = musicVolGain;
+      this.musicDuckGain = musicDuckGain;
       this.duckGain = duckGain;
       this.timeStopFilter = timeStopFilter;
 
       const ambienceGain = ctx.createGain();
-      ambienceGain.gain.value = 0;
+      ambienceGain.gain.value = 0.4;
       ambienceGain.connect(timeStopFilter);
       this.ambienceGain = ambienceGain;
 
@@ -253,6 +495,72 @@ class SlopAudioEngine {
     } catch {
       return null;
     }
+  }
+
+  private playSample(id: SoundId, opts: PlaySampleOptions = {}): boolean {
+    if (this.muted || this.sfxMuted) return true;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return false;
+    const def = SOUND_MANIFEST[id];
+    const dest = def.bus === 'hero' ? this.heroBus : this.sfxBus;
+    if (!dest) return false;
+    return this.sampleBank.play(ctx, dest, id, opts);
+  }
+
+  setMusicContext(next: MusicContextInput): void {
+    if (
+      this.musicContext.mode === next.mode &&
+      this.musicContext.arenaId === next.arenaId &&
+      this.musicContext.intensity === next.intensity
+    ) {
+      return;
+    }
+    this.musicContext = next;
+    this.syncMusic();
+  }
+
+  setChestDuck(active: boolean): void {
+    if (this.chestDuckActive === active) return;
+    this.chestDuckActive = active;
+    if (!this.ctx || !this.musicDuckGain) return;
+    const now = this.ctx.currentTime;
+    this.musicDuckGain.gain.cancelScheduledValues(now);
+    this.musicDuckGain.gain.setTargetAtTime(active ? 0.35 : 1, now, 0.14);
+  }
+
+  private resolveMusicTrack(): MusicTrackId | null {
+    const { mode, intensity = 0 } = this.musicContext;
+    if (mode === 'silent') return null;
+    if (mode === 'lobby') return 'lobby';
+    if (mode === 'boss') return 'boss';
+    if (intensity === 2) return 'battle_overtime';
+    if (intensity === 1) return 'battle_intense';
+    return 'battle_normal';
+  }
+
+  private syncMusic(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const musicEnabled = !this.muted && !this.musicMuted && ctx.state === 'running';
+    const trackId = this.resolveMusicTrack();
+    this.musicDirector.setMusic(ctx, this.musicBus, trackId, {
+      fadeSec: trackId === 'lobby' ? 0.85 : 1.0,
+      enabled: musicEnabled,
+    });
+
+    const isArenaActive =
+      this.musicContext.mode === 'battle' || this.musicContext.mode === 'boss';
+    const ambienceEnabled = !this.muted && !this.sfxMuted && ctx.state === 'running';
+    this.musicDirector.setAmbience(
+      ctx,
+      this.ambienceGain,
+      isArenaActive ? resolveAmbienceForArena(this.musicContext.arenaId) : null,
+      {
+        level: 0.32,
+        fadeSec: 0.9,
+        enabled: ambienceEnabled,
+      }
+    );
   }
 
   private createNoiseBuffers(ctx: AudioContext): void {
@@ -317,7 +625,7 @@ class SlopAudioEngine {
     bus: GainNode;
     now: number;
   } | null {
-    if (this.muted) return null;
+    if (this.muted || this.sfxMuted) return null;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return null;
     const bus = busKind === 'hero' ? this.heroBus : this.sfxBus;
@@ -490,6 +798,15 @@ class SlopAudioEngine {
     this.duckGain.gain.linearRampToValueAtTime(level, now + 0.02);
     this.duckGain.gain.setValueAtTime(level, now + holdSec);
     this.duckGain.gain.linearRampToValueAtTime(1, now + holdSec + releaseSec);
+
+    if (this.musicDuckGain && !this.chestDuckActive) {
+      const mLevel = Math.max(0.28, level * 0.85);
+      this.musicDuckGain.gain.cancelScheduledValues(now);
+      this.musicDuckGain.gain.setValueAtTime(this.musicDuckGain.gain.value, now);
+      this.musicDuckGain.gain.linearRampToValueAtTime(mLevel, now + 0.025);
+      this.musicDuckGain.gain.setValueAtTime(mLevel, now + holdSec);
+      this.musicDuckGain.gain.linearRampToValueAtTime(1, now + holdSec + releaseSec + 0.1);
+    }
   }
 
   vibrate(pattern: number | number[]): void {
@@ -589,6 +906,8 @@ class SlopAudioEngine {
 
   playUiClick(): void {
     this.unlock();
+    this.vibrateNav();
+    if (this.playSample('ui_click')) return;
     if (!this.canPlay('ui_click', 45)) return;
     this.playNoiseBurst({
       busKind: 'hero',
@@ -606,11 +925,12 @@ class SlopAudioEngine {
       duration: 0.025,
       gain: 0.06,
     });
-    this.vibrateNav();
   }
 
   playUiConfirm(): void {
     this.unlock();
+    this.vibrate(12);
+    if (this.playSample('ui_confirm')) return;
     if (!this.canPlay('ui_confirm', 65)) return;
     this.playNoiseBurst({
       busKind: 'hero',
@@ -641,6 +961,8 @@ class SlopAudioEngine {
 
   playUiClose(): void {
     this.unlock();
+    this.vibrateNav();
+    if (this.playSample('ui_close')) return;
     if (!this.canPlay('ui_close', 65)) return;
     this.playNoiseBurst({
       busKind: 'hero',
@@ -663,6 +985,8 @@ class SlopAudioEngine {
 
   playUiError(): void {
     this.unlock();
+    this.vibrateError();
+    if (this.playSample('ui_error')) return;
     if (!this.canPlay('ui_error', 90)) return;
     this.playNoiseBurst({
       busKind: 'hero',
@@ -693,12 +1017,14 @@ class SlopAudioEngine {
 
   playUiCollect(step?: number): void {
     this.unlock();
-    if (!this.canPlay('ui_collect', 36)) return;
+    this.vibrate(6);
     const scale = [1, 1.12, 1.25, 1.33, 1.5, 1.66, 1.88];
     const ratio =
       step !== undefined
         ? scale[Math.max(0, Math.min(scale.length - 1, step))]!
         : this.nextRapidPitchMultiplier();
+    if (this.playSample('ui_collect', { playbackRate: Math.min(1.5, ratio) })) return;
+    if (!this.canPlay('ui_collect', 36)) return;
     this.playMetallicPartials({
       busKind: 'hero',
       fundamental: jitter(740 * ratio, 0.05),
@@ -706,11 +1032,12 @@ class SlopAudioEngine {
       duration: 0.11,
       gain: 0.065,
     });
-    this.vibrate(6);
   }
 
   playCardPick(): void {
     this.unlock();
+    this.vibrate(8);
+    if (this.playSample('card_pick')) return;
     if (!this.canPlay('card_pick', 55)) return;
     this.playNoiseBurst({
       busKind: 'hero',
@@ -733,6 +1060,7 @@ class SlopAudioEngine {
   }
 
   playCardUnlocked(): void {
+    if (this.playSample('card_unlock')) return;
     if (!this.canPlay('card_unlock', 150)) return;
     this.playMetallicPartials({
       busKind: 'hero',
@@ -744,6 +1072,8 @@ class SlopAudioEngine {
   }
 
   playInvalidDrop(): void {
+    this.vibrateError();
+    if (this.playSample('invalid_drop')) return;
     if (!this.canPlay('invalid_drop', 120)) return;
     this.playNoiseBurst({
       busKind: 'hero',
@@ -765,6 +1095,7 @@ class SlopAudioEngine {
   }
 
   playUltimateReady(): void {
+    if (this.playSample('ult_ready')) return;
     if (!this.canPlay('ult_ready', 280)) return;
     this.playMetallicPartials({
       busKind: 'hero',
@@ -783,7 +1114,16 @@ class SlopAudioEngine {
     });
   }
 
+  playMatchStart(): void {
+    this.unlock();
+    this.vibrate([12, 24, 18]);
+    if (this.playSample('match_start')) return;
+    this.playPhaseBanner('gold');
+  }
+
   playPhaseBanner(tone: 'cyan' | 'bronze' | 'gold' | 'crimson'): void {
+    if (tone === 'crimson' && this.playSample('overtime_gong')) return;
+    if (tone !== 'crimson' && this.playSample('ult_ready', { playbackRate: tone === 'gold' ? 1.08 : 0.96 })) return;
     if (!this.canPlay('phase_banner', 250)) return;
     const base =
       tone === 'crimson' ? 145 : tone === 'gold' ? 220 : tone === 'cyan' ? 196 : 168;
@@ -815,6 +1155,7 @@ class SlopAudioEngine {
   }
 
   playCountdownTick(sec: number): void {
+    if (this.playSample('countdown_tick', { playbackRate: sec <= 3 ? 1.25 : 1.0, gainScale: sec <= 3 ? 1.25 : 0.9 })) return;
     if (!this.canPlay(`countdown_${sec}`, 400)) return;
     const urgent = sec <= 3;
     this.playThump({
@@ -836,8 +1177,9 @@ class SlopAudioEngine {
   }
 
   playStatTick(): void {
-    if (!this.canPlay('stat_tick', 50)) return;
     const mult = this.nextRapidPitchMultiplier();
+    if (this.playSample('ui_stat_tick', { playbackRate: Math.min(1.4, mult) })) return;
+    if (!this.canPlay('stat_tick', 50)) return;
     this.playNoiseBurst({
       busKind: 'hero',
       noise: 'white',
@@ -850,6 +1192,7 @@ class SlopAudioEngine {
   }
 
   playMvpReveal(): void {
+    if (this.playSample('mvp_reveal')) return;
     if (!this.canPlay('mvp_reveal', 400)) return;
     this.playThump({
       busKind: 'hero',
@@ -870,7 +1213,14 @@ class SlopAudioEngine {
 
   playMatchEnd(result: 'victory' | 'defeat' | 'draw'): void {
     if (!this.canPlay('match_end', 600)) return;
-    this.duck(0.35, 0.35, 0.6);
+    this.duck(0.32, 0.5, 0.8);
+    const sid: SoundId =
+      result === 'victory'
+        ? 'victory_fanfare'
+        : result === 'defeat'
+          ? 'defeat_horn'
+          : 'draw_sting';
+    if (this.playSample(sid)) return;
 
     if (result === 'victory') {
       this.playThump({
@@ -973,9 +1323,26 @@ class SlopAudioEngine {
     });
   }
 
+  playDeployVoice(x: number, characterId?: string): void {
+    const sid = getChampionVoiceSoundId(characterId);
+    if (!sid) return;
+    this.playSample(sid, { pan: this.panFromArenaX(x) });
+  }
+
   playDeployLand(x: number, weight: UnitWeightClass = 'medium'): void {
-    if (!this.canPlay(`deploy_land_${weight}`, 45)) return;
     const pan = this.panFromArenaX(x);
+    const vib = weight === 'colossus' ? 22 : weight === 'heavy' ? 15 : weight === 'medium' ? 10 : 0;
+    if (vib > 0) this.vibrate(vib);
+    const sid: SoundId =
+      weight === 'colossus'
+        ? 'deploy_colossus'
+        : weight === 'heavy'
+          ? 'deploy_heavy'
+          : weight === 'medium'
+            ? 'deploy_medium'
+            : 'deploy_light';
+    if (this.playSample(sid, { pan })) return;
+    if (!this.canPlay(`deploy_land_${weight}`, 45)) return;
     const cfg =
       weight === 'colossus'
         ? { f0: 118, f1: 36, dur: 0.22, gain: 0.22, dustFreq: 420, dustGain: 0.16, vib: 22 }
@@ -1005,8 +1372,19 @@ class SlopAudioEngine {
   }
 
   playProjectileLaunch(x: number, style: ProjectileState['style']): void {
-    if (!this.canPlay(`proj_${style}`, 55)) return;
     const pan = this.panFromArenaX(x);
+    const mapped: SoundId =
+      style === 'batys_kunai'
+        ? 'proj_blade'
+        : style === 'drogon_fireball' || style === 'drogon_flame_jet'
+          ? 'proj_fire'
+          : style === 'elza_frost'
+            ? 'proj_frost'
+            : style === 'tagi_orb' || style === 'tagi_ult_orb' || style === 'lantoin_bolt'
+              ? 'proj_magic'
+              : 'proj_swing';
+    if (this.playSample(mapped, { pan })) return;
+    if (!this.canPlay(`proj_${style}`, 55)) return;
 
     if (style === 'batys_kunai') {
       this.playNoiseBurst({
@@ -1225,11 +1603,14 @@ class SlopAudioEngine {
   }
 
   playImpact(x: number, material: ImpactMaterial, opts: ImpactAudioOptions = {}): void {
+    const pan = this.panFromArenaX(x);
+    const boost = opts.isUltimate ? 1.3 : opts.heavy || opts.isTower ? 1.12 : 1;
+    const sampleKey = `impact_${material}` as SoundId;
+    if (sampleKey in SOUND_MANIFEST && this.playSample(sampleKey, { pan, gainScale: boost })) {
+      return;
+    }
     const gap = opts.isUltimate ? 25 : material === 'dagger_slice' ? 42 : 50;
     if (!this.canPlay(`hit_${material}`, gap)) return;
-
-    const pan = this.panFromArenaX(x);
-    const boost = opts.isUltimate ? 1.35 : opts.heavy || opts.isTower ? 1.15 : 1;
 
     switch (material) {
       case 'steel_slash':
@@ -1479,6 +1860,7 @@ class SlopAudioEngine {
   }
 
   playPoisonTick(x: number): void {
+    if (this.playSample('poison_tick', { pan: this.panFromArenaX(x) })) return;
     if (!this.canPlay('poison_tick', 140)) return;
     this.playNoiseBurst({
       noise: 'white',
@@ -1493,6 +1875,7 @@ class SlopAudioEngine {
   }
 
   playHeal(x: number): void {
+    if (this.playSample('heal', { pan: this.panFromArenaX(x) })) return;
     if (!this.canPlay('heal_chime', 100)) return;
     const pan = this.panFromArenaX(x);
     this.playMetallicPartials({
@@ -1513,9 +1896,10 @@ class SlopAudioEngine {
   }
 
   playDeath(x: number, weight: UnitWeightClass = 'medium'): void {
+    const heavy = weight === 'heavy' || weight === 'colossus';
+    if (this.playSample('death', { pan: this.panFromArenaX(x), playbackRate: heavy ? 0.84 : 1.04, gainScale: heavy ? 1.2 : 0.9 })) return;
     if (!this.canPlay('unit_death', 65)) return;
     const pan = this.panFromArenaX(x);
-    const heavy = weight === 'heavy' || weight === 'colossus';
     this.playNoiseBurst({
       noise: 'pink',
       filterType: 'bandpass',
@@ -1536,10 +1920,12 @@ class SlopAudioEngine {
   }
 
   playUltimate(x: number, kind: UltimateAudioKind): void {
-    if (!this.canPlay(`ult_${kind}`, 90)) return;
     const pan = this.panFromArenaX(x);
-    this.duck(0.42, 0.25, 0.45);
+    this.duck(0.4, 0.25, 0.45);
     this.vibrate(24);
+    const ultKey = `ult_${kind}` as SoundId;
+    if (ultKey in SOUND_MANIFEST && this.playSample(ultKey, { pan })) return;
+    if (!this.canPlay(`ult_${kind}`, 90)) return;
 
     switch (kind) {
       case 'time_stop': {
@@ -1976,9 +2362,14 @@ class SlopAudioEngine {
   }
 
   playTowerMainExplosion(x: number): void {
-    if (!this.canPlay('tower_main_explosion', 200)) return;
     const pan = this.panFromArenaX(x);
     this.duck(0.3, 0.45, 0.75);
+    this.vibrate([30, 35, 55]);
+    if (this.playSample('tower_blast', { pan })) {
+      this.playSample('rubble', { pan, delay: 0.14 });
+      return;
+    }
+    if (!this.canPlay('tower_main_explosion', 200)) return;
 
     this.playThump({
       busKind: 'hero',
@@ -2036,6 +2427,7 @@ class SlopAudioEngine {
   }
 
   playShieldShatter(x: number): void {
+    if (this.playSample('shield_shatter', { pan: this.panFromArenaX(x) })) return;
     if (!this.canPlay('shield_shatter', 90)) return;
     const pan = this.panFromArenaX(x);
     this.playNoiseBurst({
@@ -2075,8 +2467,9 @@ class SlopAudioEngine {
   // ---------------------------------------------------------------------------
 
   playChestShake(): void {
-    if (!this.canPlay('chest_shake', 120)) return;
     this.vibrate(10);
+    if (this.playSample('chest_shake')) return;
+    if (!this.canPlay('chest_shake', 120)) return;
     // Cliquetis de serrure + bois creux qui tremble
     this.playNoiseBurst({
       noise: 'brown',
@@ -2097,9 +2490,15 @@ class SlopAudioEngine {
   }
 
   playChestOpen(tier: ChestTier): void {
-    if (!this.canPlay('chest_open', 220)) return;
     const isLegendary = tier === 'legendary';
     this.vibrate(isLegendary ? [22, 30, 38] : 24);
+    if (this.playSample('chest_open', { gainScale: isLegendary ? 1.25 : 1.0 })) {
+      if (isLegendary) {
+        this.playSample('chest_reveal_new', { delay: 0.18 });
+      }
+      return;
+    }
+    if (!this.canPlay('chest_open', 220)) return;
     const isElite = tier === 'gold' || tier === 'obsidian' || tier === 'crystal' || isLegendary;
 
     // Loquet qui saute + craquement de couvercle
@@ -2145,8 +2544,9 @@ class SlopAudioEngine {
   }
 
   playChestCardReveal(isNewUnlock = false): void {
-    if (!this.canPlay('chest_reveal', 90)) return;
     this.vibrate(isNewUnlock ? 16 : 8);
+    if (this.playSample(isNewUnlock ? 'chest_reveal_new' : 'chest_reveal')) return;
+    if (!this.canPlay('chest_reveal', 90)) return;
 
     // Froissement de parchemin + éclat de matière
     this.playNoiseBurst({
@@ -2183,8 +2583,9 @@ class SlopAudioEngine {
   }
 
   playCardUpgrade(): void {
-    if (!this.canPlay('card_upgrade', 180)) return;
     this.vibrateSuccess();
+    if (this.playSample('card_upgrade')) return;
+    if (!this.canPlay('card_upgrade', 180)) return;
     // Coup d'enclume forgée + résonance d'or
     this.playNoiseBurst({
       busKind: 'hero',
@@ -2276,55 +2677,14 @@ class SlopAudioEngine {
   }
 
   private syncAmbience(): void {
-    const { active, intensity } = this.ambienceDesired;
-    if (!active || this.muted || !this.ctx || this.ctx.state !== 'running') {
-      this.stopAmbienceBed();
-      this.clearAmbienceDrum();
-      return;
-    }
-
-    // Layer A: Calm Courtyard Breeze Bed
-    if (!this.ambienceSource && this.pinkBuffer && this.ambienceGain) {
-      try {
-        const src = this.ctx.createBufferSource();
-        src.buffer = this.pinkBuffer;
-        src.loop = true;
-
-        const bp = this.ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = 360;
-        bp.Q.value = 0.7;
-
-        src.connect(bp);
-        bp.connect(this.ambienceGain);
-        src.start();
-        this.ambienceSource = src;
-      } catch {
-        this.ambienceSource = null;
-      }
-    }
-    if (this.ambienceGain) {
-      const targetBedGain = intensity === 0 ? 0.022 : intensity === 1 ? 0.028 : 0.032;
-      this.ambienceGain.gain.setTargetAtTime(targetBedGain, this.ctx.currentTime, 0.35);
-    }
-
-    // Layer B: Distant War-Drum Pulse when intensity >= 1 and not frozen
-    if (intensity >= 1 && !this.timeStopActive && typeof window !== 'undefined') {
-      const drumLevel: 1 | 2 = intensity === 2 ? 2 : 1;
-      const targetMs = drumLevel === 2 ? 520 : 760;
-      if (this.ambienceDrumInterval === null || this.ambienceDrumIntervalMs !== targetMs) {
-        this.clearAmbienceDrum();
-        this.ambienceDrumIntervalMs = targetMs;
-        this.ambienceDrumInterval = window.setInterval(() => {
-          this.playAmbienceDrumPulse(drumLevel);
-        }, targetMs);
-      }
-    } else {
-      this.clearAmbienceDrum();
-    }
+    // Real arena ambience MP3 loops are managed by MusicDirector via setMusicContext().
+    // Keep legacy synthetic hiss stopped so it never muddies the real audio mix.
+    this.stopAmbienceBed();
+    this.clearAmbienceDrum();
   }
 
   playPortalWhoosh(x: number): void {
+    if (this.playSample('portal_whoosh', { pan: this.panFromArenaX(x) })) return;
     if (!this.canPlay('portal_whoosh', 120)) return;
     const pan = this.panFromArenaX(x);
     this.playNoiseBurst({
@@ -2837,6 +3197,8 @@ class SlopAudioEngine {
   }
 
   playTrophyDelta(positive: boolean): void {
+    if (positive) this.vibrate(12);
+    if (this.playSample(positive ? 'trophy_up' : 'trophy_down')) return;
     if (!this.canPlay('trophy_delta', 180)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -2859,6 +3221,8 @@ class SlopAudioEngine {
   }
 
   playLeaguePromotion(): void {
+    this.vibrate([16, 28, 24]);
+    if (this.playSample('league_promotion')) return;
     if (!this.canPlay('league_promo', 600)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -2881,6 +3245,8 @@ class SlopAudioEngine {
   }
 
   playShopPurchase(): void {
+    this.vibrateSuccess();
+    if (this.playSample('shop_purchase')) return;
     if (!this.canPlay('shop_purchase', 120)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -2926,9 +3292,11 @@ class SlopAudioEngine {
   }
 
   playWormErupt(x: number): void {
-    if (!this.canPlay('worm_erupt', 300)) return;
     const pan = this.panFromArenaX(x);
     this.duck(0.35, 0.3, 0.55);
+    this.vibrate(28);
+    if (this.playSample('boss_roar', { pan }) && this.playSample('explosion', { pan, delay: 0.04 })) return;
+    if (!this.canPlay('worm_erupt', 300)) return;
     this.playThump({
       busKind: 'hero',
       freqStart: jitter(128, 0.06),
@@ -3015,6 +3383,8 @@ class SlopAudioEngine {
   }
 
   playSkinEquip(): void {
+    this.vibrate(10);
+    if (this.playSample('skin_equip')) return;
     if (!this.canPlay('skin_equip', 100)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;

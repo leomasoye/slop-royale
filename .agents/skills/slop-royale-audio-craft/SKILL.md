@@ -17,12 +17,21 @@ Le son dans **Slop Royale** doit évoquer le poids physique, la matière (bronze
   3. Un **relâchement/air** (queue filtrée ou écho court).
 - **Variation organique obligatoire** : appliquer un *jitter* de hauteur (`±6 % à ±8 %`) et une légère variation de filtre à chaque déclenchement pour éviter l'effet mitrailleuse mécanique (notamment sur Viktor ou Saasha).
 
-## 2. Graphe de Mixage, Spatialisation & Ducking
+## 2. Graphe de Mixage, Samples Réels, Musique Adaptative & Ducking
+
+Depuis la refonte audio, `packages/client/src/audio/` repose sur une architecture hybride **Samples MP3 studio normalisés + fallback synthétique** :
+- **`soundManifest.ts`** : registre typé de tous les sons (`SOUND_MANIFEST`), musiques (`MUSIC_TRACK_URLS`), ambiances (`AMBIENCE_URLS`) et voix/signatures de déploiement des 14 champions (`getChampionVoiceSoundId`).
+- **`SampleBank.ts`** : chargement lazy par groupes (`core`, `battle`, `boss`), sélection anti-répétition (*avoid-last*), jitter pitch/volume et limite de polyphonie. Retourne `false` si un buffer n'est pas encore prêt pour déclencher le fallback synthétique.
+- **`MusicDirector.ts`** : crossfades fluides (`lobby` ↔ `battle_normal` ↔ `battle_intense` ↔ `battle_overtime` ↔ `boss`) + ambiances d'arène (`courtyard`, `volcano`, `frost`, `arcane`, `abyss`, `jungle`).
+- **Pipeline** : `assets-src/audio/` (gitignoré) → `node scripts/process-audio.mjs` (`ffmpeg-static`) → `packages/client/public/assets/audio/` (MP3 44.1 kHz, SFX mono -18 LUFS, musiques stéréo -23 LUFS, ambiances -30 LUFS).
+- **Préférences** : persistées dans `localStorage` (`slop-royale-audio-v2`, migration auto depuis `v1`) avec sliders séparés **Musique**, **Effets & Voix (SFX)** et **Volume principal** (courbe quadratique `v * v`).
+- **Cache PWA** : les MP3 ne sont pas pré-cachés dans `globPatterns` ; ils utilisent `runtimeCaching` (`CacheFirst`, `slop-royale-audio-v1`) dans `packages/client/vite.config.ts`.
 
 ```text
-sfxBus ──▶ timeStopFilter (LPF 22kHz → 480Hz si Vide Statique) ──▶ duckGain (0.42..1.0) ──┐
-                                                                                           ├──▶ DynamicsCompressor ──▶ masterGain ──▶ destination
-heroBus (Ultimes, Explosions de Donjon, Bannières, Fin de Match) ──────────────────────────┘
+sfxBus ──▶ timeStopFilter (LPF 22kHz → 480Hz si Vide Statique) ──▶ duckGain (0.42..1.0) ──▶ sfxVolGain ──┐
+ambienceBus (MP3 d'arène) ──▶ timeStopFilter ─────────────────────────────────────────────▶ sfxVolGain ──┼──▶ DynamicsCompressor ──▶ masterGain ──▶ destination
+heroBus (UI, Coffres, Voix, Ultimes, Explosions, Fanfares) ───────────────────────────────▶ sfxVolGain ──┤
+musicBus (Musiques adaptatives) ──▶ musicDuckGain ──▶ musicVolGain ──────────────────────────────────────┘
 ```
 
 - **Panoramique stéréo spatialisé** : toute source issue de l'arène passe par un `StereoPannerNode` mappé de `x / ARENA_WIDTH` vers `[-0.65, +0.65]` (`panFromArenaX(x)`).

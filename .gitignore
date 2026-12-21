@@ -10,3 +10,4 @@ tools/3d-pipeline/models/**/*.fbx
 tools/3d-pipeline/models/**/*.blend
 tools/3d-pipeline/models/**/*.blend1
 tools/3d-pipeline/output/
+assets-src/

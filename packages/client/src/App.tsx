@@ -390,6 +390,25 @@ export default function App() {
   );
   const leviathanEnraged = Boolean(hudState.pveState?.leviathan?.enraged);
   const bossEnraged = sandwormEnraged || krakenEnraged || leviathanEnraged;
+  const isBossStage = Boolean(
+    hudState.pveState?.sandworm ||
+      hudState.pveState?.kraken ||
+      hudState.pveState?.leviathan ||
+      hudState.pveState?.arebola ||
+      hudState.pveState?.oscureov
+  );
+
+  // Duck la musique pendant l'ouverture d'un coffre
+  useEffect(() => {
+    audioEngine.setChestDuck(Boolean(openingChestPending));
+  }, [openingChestPending]);
+
+  // Précharge les sons de combat et joue le cor d'ouverture à chaque nouveau match
+  useEffect(() => {
+    if (screen !== 'arena') return;
+    audioEngine.preloadBattleAssets(isBossStage);
+    audioEngine.playMatchStart();
+  }, [screen, matchKey, isBossStage]);
 
   useEffect(() => {
     const active = screen === 'arena' && hudState.status === 'playing';
@@ -404,14 +423,27 @@ export default function App() {
           ? 1
           : 0;
     audioEngine.setMatchAmbience(active, intensity);
+    if (screen === 'lobby') {
+      audioEngine.setMusicContext({ mode: 'lobby' });
+    } else if (hudState.status === 'finished') {
+      audioEngine.setMusicContext({ mode: 'silent' });
+    } else if (active) {
+      audioEngine.setMusicContext({
+        mode: isBossStage ? 'boss' : 'battle',
+        arenaId: activeArenaId,
+        intensity,
+      });
+    }
     return () => {
       audioEngine.setMatchAmbience(false, 0);
     };
   }, [
     screen,
     mode,
+    activeArenaId,
     arenaHasNoTowers,
     bossEnraged,
+    isBossStage,
     hudState.status,
     hudState.isOvertime,
     hudState.cashMultiplier,

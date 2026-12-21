@@ -24,6 +24,10 @@ export function SettingsModal({
   const { profile, logout, startGuestSession } = useProfile();
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [volume, setVolume] = useState(() => audioEngine.getVolume());
+  const [musicMuted, setMusicMuted] = useState(() => audioEngine.isMusicMuted());
+  const [musicVolume, setMusicVolume] = useState(() => audioEngine.getMusicVolume());
+  const [sfxMuted, setSfxMuted] = useState(() => audioEngine.isSfxMuted());
+  const [sfxVolume, setSfxVolume] = useState(() => audioEngine.getSfxVolume());
   const [hapticsEnabled, setHapticsEnabled] = useState(() =>
     audioEngine.isHapticsEnabled()
   );
@@ -33,12 +37,18 @@ export function SettingsModal({
     return audioEngine.subscribe(() => {
       setMuted(audioEngine.isMuted());
       setVolume(audioEngine.getVolume());
+      setMusicMuted(audioEngine.isMusicMuted());
+      setMusicVolume(audioEngine.getMusicVolume());
+      setSfxMuted(audioEngine.isSfxMuted());
+      setSfxVolume(audioEngine.getSfxVolume());
       setHapticsEnabled(audioEngine.isHapticsEnabled());
     });
   }, []);
 
   const avatarVisual = resolveAvatarVisual(profile?.avatarId ?? DEFAULT_AVATAR_ID);
   const volumePercent = Math.round(volume * 100);
+  const musicPercent = Math.round(musicVolume * 100);
+  const sfxPercent = Math.round(sfxVolume * 100);
 
   const handleLogout = async () => {
     setBusy(true);
@@ -104,6 +114,80 @@ export function SettingsModal({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">
             <label
+              htmlFor="slop-settings-music-volume"
+              className="font-royal font-bold uppercase text-[#fff5dd]"
+            >
+              Musique
+            </label>
+            <button
+              type="button"
+              onClick={() => audioEngine.toggleMusicMute()}
+              className="font-royal font-black text-[10.5px] text-[#f7d18a] tabular-nums cursor-pointer hover:underline"
+            >
+              {muted || musicMuted ? 'Coupée' : `${musicPercent}%`}
+            </button>
+          </div>
+          <input
+            id="slop-settings-music-volume"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={musicMuted ? 0 : musicPercent}
+            onChange={(e) => {
+              const nextPct = Number(e.target.value);
+              const nextVol = nextPct / 100;
+              audioEngine.setMusicVolume(nextVol);
+              if (nextVol > 0 && musicMuted) {
+                audioEngine.setMusicMuted(false);
+              } else if (nextVol === 0 && !musicMuted) {
+                audioEngine.setMusicMuted(true);
+              }
+            }}
+            className="w-full h-2 rounded-full appearance-none bg-[#07121e] border border-[#61543f] accent-[#f7d18a] cursor-pointer"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <label
+              htmlFor="slop-settings-sfx-volume"
+              className="font-royal font-bold uppercase text-[#fff5dd]"
+            >
+              Effets &amp; Voix (SFX)
+            </label>
+            <button
+              type="button"
+              onClick={() => audioEngine.toggleSfxMute()}
+              className="font-royal font-black text-[10.5px] text-[#0AC8B9] tabular-nums cursor-pointer hover:underline"
+            >
+              {muted || sfxMuted ? 'Coupés' : `${sfxPercent}%`}
+            </button>
+          </div>
+          <input
+            id="slop-settings-sfx-volume"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={sfxMuted ? 0 : sfxPercent}
+            onChange={(e) => {
+              const nextPct = Number(e.target.value);
+              const nextVol = nextPct / 100;
+              audioEngine.setSfxVolume(nextVol);
+              if (nextVol > 0 && sfxMuted) {
+                audioEngine.setSfxMuted(false);
+              } else if (nextVol === 0 && !sfxMuted) {
+                audioEngine.setSfxMuted(true);
+              }
+            }}
+            className="w-full h-2 rounded-full appearance-none bg-[#07121e] border border-[#61543f] accent-[#0AC8B9] cursor-pointer"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <label
               htmlFor="slop-settings-volume"
               className="font-royal font-bold uppercase text-[#fff5dd]"
             >
@@ -133,6 +217,10 @@ export function SettingsModal({
             className="w-full h-2 rounded-full appearance-none bg-[#07121e] border border-[#61543f] accent-[#0AC8B9] cursor-pointer"
           />
         </div>
+
+        <p className="text-[9.5px] leading-snug text-[#9fb3c4]/80 pt-1">
+          Musiques : Kevin MacLeod (incompetech.com, CC BY 4.0) · SFX : OpenGameArt (CC0)
+        </p>
       </section>
 
       {/* Sensations */}
