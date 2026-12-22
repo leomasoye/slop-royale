@@ -5,6 +5,7 @@ import {
   ARENA_WIDTH,
   DEPLOY_ZONE_PLAYER_0,
   FULL_ARENA_DEPLOY_ZONE,
+  STARTER_CARD_IDS,
   TOWERS,
   clampToDeployZone,
   getAllCharacters,
@@ -226,6 +227,10 @@ export class ArenaRenderer {
   private seenProjectileIds = new Set<string>();
   private seenPendingDeployIds = new Set<string>();
   private seenTelegraphHazardIds = new Set<string>();
+  private loadingSpritesheets = new Set<string>();
+  private spritesheetQueue: string[] = [];
+  private activeSpritesheetLoads = 0;
+  private readonly maxConcurrentSpritesheetLoads = 2;
   private previewActive = false;
   private previewCardId: string | null = null;
   private previewPos: { x: number; y: number } | null = null;
@@ -256,6 +261,76 @@ export class ArenaRenderer {
 
   triggerInvalidPlacementFeedback(x: number, y: number): void {
     this.vfxLayer.spawnInvalidDrop(x, y);
+  }
+
+  private enqueueSpritesheet(url: string | undefined): void {
+    if (!url) return;
+    if (this.destroyed) return;
+    if (PIXI.Assets.get<PIXI.Spritesheet>(url)) return;
+    if (this.loadingSpritesheets.has(url)) return;
+    if (this.spritesheetQueue.includes(url)) return;
+    this.spritesheetQueue.push(url);
+    this.pumpSpritesheetQueue();
+  }
+
+  private pumpSpritesheetQueue(): void {
+    while (
+      !this.destroyed &&
+      this.activeSpritesheetLoads < this.maxConcurrentSpritesheetLoads &&
+      this.spritesheetQueue.length > 0
+    ) {
+      const url = this.spritesheetQueue.shift()!;
+      if (PIXI.Assets.get<PIXI.Spritesheet>(url) || this.loadingSpritesheets.has(url)) {
+        continue;
+      }
+      this.loadingSpritesheets.add(url);
+      this.activeSpritesheetLoads += 1;
+      void PIXI.Assets.load<PIXI.Spritesheet>(url)
+        .then((sheet) => {
+          if (this.destroyed || !sheet?.textureSource) return;
+          // Diffère la génération mipmap à la prochaine rAF pour éviter tout micro-stutter
+          requestAnimationFrame(() => {
+            if (this.destroyed || !sheet?.textureSource) return;
+            sheet.textureSource.autoGenerateMipmaps = true;
+            sheet.textureSource.scaleMode = 'linear';
+            sheet.textureSource.mipmapFilter = 'linear';
+            sheet.textureSource.maxAnisotropy = 8;
+            sheet.textureSource.updateMipmaps();
+          });
+        })
+        .catch(() => {
+          // Tolère l'échec individuel pour préserver le fallback 2D
+        })
+        .finally(() => {
+          this.loadingSpritesheets.delete(url);
+          this.activeSpritesheetLoads = Math.max(0, this.activeSpritesheetLoads - 1);
+          this.pumpSpritesheetQueue();
+        });
+    }
+  }
+
+  private enqueueActiveSpritesheets(state: GameState): void {
+    if (this.previewCardId) {
+      try {
+        this.enqueueSpritesheet(getCharacterDef(this.previewCardId).visuals.spritesheet);
+      } catch {
+        // Ignorer carte inconnue
+      }
+    }
+    for (const u of state.units) {
+      try {
+        this.enqueueSpritesheet(getCharacterDef(u.defId).visuals.spritesheet);
+      } catch {
+        // Ignorer ennemi sans fiche
+      }
+    }
+    for (const dep of state.pendingDeploys) {
+      try {
+        this.enqueueSpritesheet(getCharacterDef(dep.defId).visuals.spritesheet);
+      } catch {
+        // Ignorer carte inconnue
+      }
+    }
   }
 
   private async preloadAssets(): Promise<void> {
@@ -297,17 +372,9 @@ export class ArenaRenderer {
           ]
         : [];
 
-    const spritesheetUrls = Array.from(
-      new Set(
-        unitDefs
-          .map((c) => c.visuals.spritesheet)
-          .filter((u): u is string => Boolean(u))
-      )
-    );
-
     const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls, ...leviathanExtraUrls]));
-    await Promise.all([
-      ...allUrls.map(async (url) => {
+    await Promise.all(
+      allUrls.map(async (url) => {
         try {
           const tex = await PIXI.Assets.load<PIXI.Texture>({
             src: url,
@@ -328,22 +395,8 @@ export class ArenaRenderer {
         } catch {
           // Tolère l'échec individuel pour préserver le fallback
         }
-      }),
-      ...spritesheetUrls.map(async (url) => {
-        try {
-          const sheet = await PIXI.Assets.load<PIXI.Spritesheet>(url);
-          if (sheet?.textureSource) {
-            sheet.textureSource.autoGenerateMipmaps = true;
-            sheet.textureSource.scaleMode = 'linear';
-            sheet.textureSource.mipmapFilter = 'linear';
-            sheet.textureSource.maxAnisotropy = 8;
-            sheet.textureSource.updateMipmaps();
-          }
-        } catch {
-          // Tolère l'échec individuel pour préserver le fallback
-        }
-      }),
-    ]);
+      })
+    );
   }
 
   async mount(container: HTMLElement): Promise<void> {
@@ -377,6 +430,15 @@ export class ArenaRenderer {
 
     this.buildArenaLayers();
     app.stage.addChild(this.world);
+
+    // Pré-chargement non-bloquant des cartes de départ
+    for (const cardId of STARTER_CARD_IDS) {
+      try {
+        this.enqueueSpritesheet(getCharacterDef(cardId).visuals.spritesheet);
+      } catch {
+        // Ignore si absent
+      }
+    }
 
     const initW = container.clientWidth;
     const initH = container.clientHeight;
@@ -1167,6 +1229,7 @@ export class ArenaRenderer {
     }
 
     const def = getCharacterDef(cardId);
+    this.enqueueSpritesheet(def.visuals.spritesheet);
     const clamped = clampToDeployZone(0, cursorPos.x, cursorPos.y, this.arenaId);
     const wasClamped = Math.hypot(clamped.x - cursorPos.x, clamped.y - cursorPos.y) > 2;
     this.previewPos = clamped;
@@ -1999,6 +2062,7 @@ export class ArenaRenderer {
     }
 
     // Synchronisation des unités, afterimages & micro-ondulations au sol
+    this.enqueueActiveSpritesheets(state);
     const activeIds = new Set<string>();
     for (const unit of state.units) {
       activeIds.add(unit.id);
@@ -2032,7 +2096,8 @@ export class ArenaRenderer {
       if (!frozenByHitstop && !unitFrozen) {
         const isAfterimageActive =
           (unit.defId === 'leoy' && isUnitLeoyTimeStop(unit)) ||
-          (unit.defId === 'yso' && unit.pounceTimer > 0);
+          (unit.defId === 'yso' && unit.pounceTimer > 0) ||
+          (unit.defId === 'pauwl' && unit.dashTimer > 0);
         if (
           isAfterimageActive &&
           handle.afterimageCooldown <= 0 &&
@@ -2055,9 +2120,11 @@ export class ArenaRenderer {
           ghost.tint =
             unit.defId === 'leoy'
               ? 0xc084fc
-              : unit.defId === 'yso' && unit.skinId === 'yso_shadow_panther'
-                ? 0xa855f7
-                : 0xfacc15;
+              : unit.defId === 'pauwl'
+                ? 0xef4444
+                : unit.defId === 'yso' && unit.skinId === 'yso_shadow_panther'
+                  ? 0xa855f7
+                  : 0xfacc15;
           const maxAlpha = 0.45;
           ghost.alpha = maxAlpha;
           this.afterimageLayer.addChild(ghost);
@@ -2116,6 +2183,32 @@ export class ArenaRenderer {
           const h = this.unitHandles.get(bestUnit.id);
           if (h) {
             h.lastDirAngle = Math.atan2(ev.y - bestUnit.y, ev.x - bestUnit.x);
+            this.spriteFactory.triggerUltCast(h, 0.85);
+          }
+        }
+      } else if (
+        ev.type === 'ultimate_activate' &&
+        ev.sourceDefId &&
+        ev.sourceDefId !== 'tagi' &&
+        ev.sourceDefId !== 'saasha' &&
+        ev.sourceDefId !== 'pauwl' &&
+        ev.sourceDefId !== 'yso'
+      ) {
+        let bestUnit: (typeof state.units)[number] | null = null;
+        let bestDist = Number.POSITIVE_INFINITY;
+        for (const u of state.units) {
+          if (u.defId !== ev.sourceDefId || u.team !== ev.team || u.hp <= 0) continue;
+          // Préfère le lanceur déjà présent à l'écran (évite que le clone de Batys joue 'ult')
+          if (u.spawnAge <= 0.05) continue;
+          const d = Math.hypot(u.x - ev.x, u.y - ev.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestUnit = u;
+          }
+        }
+        if (bestUnit) {
+          const h = this.unitHandles.get(bestUnit.id);
+          if (h) {
             this.spriteFactory.triggerUltCast(h, 0.85);
           }
         }

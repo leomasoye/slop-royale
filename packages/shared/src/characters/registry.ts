@@ -110,6 +110,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       spriteFrontAttackUrl: '/assets/units/unit-leoy-front-attack.png?v=2',
       spriteBackWalkUrl: '/assets/units/unit-leoy-back-walk.png?v=2',
       spriteBackAttackUrl: '/assets/units/unit-leoy-back-attack.png?v=2',
+      spritesheet: '/assets/characters/leoy/sheet.json?v=1',
       scale: 1.12,
       placeholder: {
         color: '#1e293b',
@@ -226,6 +227,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-viktor.png',
       spriteFrontUrl: '/assets/units/unit-viktor-front.png',
       spriteBackUrl: '/assets/units/unit-viktor-back.png',
+      spritesheet: '/assets/characters/viktor/sheet.json?v=1',
       scale: 0.96,
       placeholder: {
         color: '#9333ea',
@@ -289,6 +291,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-drogon.png?v=2',
       spriteFrontUrl: '/assets/units/unit-drogon-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-drogon-back.png?v=2',
+      spritesheet: '/assets/characters/drogon/sheet.json?v=1',
       scale: 1.18,
       placeholder: {
         color: '#dc2626',
@@ -352,6 +355,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-saasha.png',
       spriteFrontUrl: '/assets/units/unit-saasha-front.png',
       spriteBackUrl: '/assets/units/unit-saasha-back.png',
+      spritesheet: '/assets/characters/saasha/sheet.json?v=1',
       scale: 0.88,
       placeholder: {
         color: '#10b981',
@@ -475,6 +479,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-al.png',
       spriteFrontUrl: '/assets/units/unit-al-front.png',
       spriteBackUrl: '/assets/units/unit-al-back.png',
+      spritesheet: '/assets/characters/al/sheet.json?v=1',
       scale: 1.28,
       placeholder: {
         color: '#475569',
@@ -542,6 +547,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-lantoin.png',
       spriteFrontUrl: '/assets/units/unit-lantoin-front.png',
       spriteBackUrl: '/assets/units/unit-lantoin-back.png',
+      spritesheet: '/assets/characters/lantoin/sheet.json?v=1',
       scale: 1.02,
       placeholder: {
         color: '#10b981',
@@ -606,6 +612,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-elza.png',
       spriteFrontUrl: '/assets/units/unit-elza-front.png',
       spriteBackUrl: '/assets/units/unit-elza-back.png',
+      spritesheet: '/assets/characters/elza/sheet.json?v=1',
       scale: 0.86,
       placeholder: {
         color: '#7dd3fc',
@@ -671,6 +678,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-yso.png?v=2',
       spriteFrontUrl: '/assets/units/unit-yso-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-yso-back.png?v=2',
+      spritesheet: '/assets/characters/yso/sheet.json?v=1',
       scale: 1.12,
       placeholder: {
         color: '#856d56',
@@ -738,6 +746,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-pauwl.png',
       spriteFrontUrl: '/assets/units/unit-pauwl-front.png',
       spriteBackUrl: '/assets/units/unit-pauwl-back.png',
+      spritesheet: '/assets/characters/pauwl/sheet.json?v=1',
       scale: 1.04,
       placeholder: {
         color: '#b91c1c',
@@ -822,6 +831,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-eeve.png',
       spriteFrontUrl: '/assets/units/unit-eeve-front.png',
       spriteBackUrl: '/assets/units/unit-eeve-back.png',
+      spritesheet: '/assets/characters/eeve/sheet.json?v=1',
       scale: 1.08,
       placeholder: {
         color: '#38bdf8',
@@ -884,6 +894,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-batys.png?v=2',
       spriteFrontUrl: '/assets/units/unit-batys-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-batys-back.png?v=2',
+      spritesheet: '/assets/characters/batys/sheet.json?v=1',
       scale: 0.96,
       placeholder: {
         color: '#475569',

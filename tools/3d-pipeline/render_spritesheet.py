@@ -115,8 +115,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--weapon",
         default="none",
-        choices=["none", "spear", "greatsword", "auto"],
-        help="Attach a rigid weapon to mixamorig:RightHand ('spear', 'greatsword', or 'auto' = weapon.glb)",
+        choices=["none", "spear", "greatsword", "sword", "kunai", "bow", "daggers", "dual_axes", "auto"],
+        help="Attach stylized rigid weapon(s) to hand bone(s) (or 'auto' = weapon.glb)",
     )
     return parser.parse_args(argv)
 
@@ -491,8 +491,8 @@ def classify_action_name(name: str) -> Optional[str]:
     return None
 
 
-def ensure_base_color_textures(objects: List[bpy.types.Object], search_dir: Path) -> None:
-    """If an FBX loses its base color image texture, re-bind from a sibling .glb/.gltf if present."""
+def ensure_base_color_textures(objects: List[bpy.types.Object], search_dir: Path, char_id: str = "") -> None:
+    """Ensure every mesh material has a valid TEX_IMAGE linked to Base Color; re-bind from sibling .glb if missing/disconnected."""
     missing = []
     for obj in objects:
         if obj.type != "MESH" or not obj.data:
@@ -500,17 +500,33 @@ def ensure_base_color_textures(objects: List[bpy.types.Object], search_dir: Path
         for mat in obj.data.materials:
             if not mat or not mat.node_tree:
                 continue
-            has_valid_tex = any(
-                n.type == "TEX_IMAGE" and n.image is not None and n.image.size[0] > 0
-                for n in mat.node_tree.nodes
-            )
-            if not has_valid_tex:
-                missing.append(mat)
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if not bsdf:
+                continue
+            # Harden Alpha & Metallic on imported body meshes so FBX exports never look translucent or chrome-black
+            alpha_inp = bsdf.inputs.get("Alpha")
+            if alpha_inp and not alpha_inp.is_linked:
+                alpha_inp.default_value = 1.0
+            metal_inp = bsdf.inputs.get("Metallic")
+            if metal_inp and not metal_inp.is_linked:
+                metal_inp.default_value = 0.0
+            base_inp = bsdf.inputs.get("Base Color")
+            has_linked_tex = False
+            if base_inp and base_inp.is_linked:
+                src = base_inp.links[0].from_node
+                if src.type == "TEX_IMAGE" and src.image is not None and src.image.size[0] > 0:
+                    has_linked_tex = True
+            if not has_linked_tex:
+                missing.append((mat, bsdf))
 
     if not missing or not search_dir.is_dir():
         return
 
-    glb_files = sorted([p for p in search_dir.iterdir() if p.is_file() and p.suffix.lower() in (".glb", ".gltf")])
+    preferred = search_dir / f"{char_id}.glb" if char_id else None
+    if preferred and preferred.exists():
+        glb_files = [preferred]
+    else:
+        glb_files = sorted([p for p in search_dir.iterdir() if p.is_file() and p.suffix.lower() in (".glb", ".gltf")])
     if not glb_files:
         return
 
@@ -527,13 +543,19 @@ def ensure_base_color_textures(objects: List[bpy.types.Object], search_dir: Path
     if not fallback_img:
         return
 
-    for mat in missing:
-        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
-        if not bsdf:
-            continue
-        tex_node = mat.node_tree.nodes.new("ShaderNodeTexImage")
-        tex_node.image = fallback_img
-        mat.node_tree.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+    for mat, bsdf in missing:
+        existing_tex = next(
+            (n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image is not None and n.image.size[0] > 0),
+            None,
+        )
+        if existing_tex is None:
+            existing_tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+            existing_tex.image = fallback_img
+        base_inp = bsdf.inputs.get("Base Color")
+        if base_inp:
+            for link in list(base_inp.links):
+                mat.node_tree.links.remove(link)
+            mat.node_tree.links.new(existing_tex.outputs["Color"], base_inp)
 
 
 def sample_frame_numbers(start: float, end: float, count: int, loop: bool, anim_name: str = "") -> List[float]:
@@ -754,17 +776,334 @@ def build_aleix_greatsword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, Li
     return weapon_root, parts
 
 
+def build_leoy_sword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Leoy's chunky Clash Royale steel-and-gold knight sword aligned along local +Z."""
+    import bmesh
+
+    weapon_root = bpy.data.objects.new("WEAPON_SWORD", None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    steel_mat = make_stylized_material("LeoySteel", (0.58, 0.66, 0.76, 1.0), metallic=0.45, roughness=0.38)
+    edge_mat = make_stylized_material("LeoyEdge", (0.82, 0.88, 0.94, 1.0), metallic=0.45, roughness=0.28)
+    gold_mat = make_stylized_material("LeoyGold", (0.86, 0.60, 0.14, 1.0), metallic=0.42, roughness=0.36)
+    grip_mat = make_stylized_material("LeoyGrip", (0.16, 0.24, 0.44, 1.0), metallic=0.0, roughness=0.72)
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.036, depth=0.30, location=(0.0, 0.0, -0.02))
+    add_part(bpy.context.active_object, grip_mat)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.058, location=(0.0, 0.0, -0.20))
+    add_part(bpy.context.active_object, gold_mat)
+
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.15))
+    guard = bpy.context.active_object
+    guard.scale = (0.34, 0.11, 0.085)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    bev = guard.modifiers.new("Bevel", "BEVEL")
+    bev.width = 0.016
+    bev.segments = 2
+    add_part(guard, gold_mat)
+
+    mesh = bpy.data.meshes.new("LeoyBladeMesh")
+    bm = bmesh.new()
+    sections = [(0.19, 0.105, 0.036), (0.48, 0.098, 0.034), (0.86, 0.085, 0.028)]
+    rings = []
+    for z, hw, ht in sections:
+        rings.append((
+            bm.verts.new((-hw, 0.0, z)),
+            bm.verts.new((0.0, ht, z)),
+            bm.verts.new((hw, 0.0, z)),
+            bm.verts.new((0.0, -ht, z)),
+        ))
+    for i in range(len(rings) - 1):
+        a, b = rings[i], rings[i + 1]
+        for k in range(4):
+            kn = (k + 1) % 4
+            bm.faces.new((a[k], a[kn], b[kn], b[k]))
+    bm.faces.new(rings[0][::-1])
+    tip = bm.verts.new((0.0, 0.0, 1.12))
+    for k in range(4):
+        kn = (k + 1) % 4
+        bm.faces.new((rings[-1][k], rings[-1][kn], tip))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    blade = bpy.data.objects.new("LeoyBlade", mesh)
+    scene.collection.objects.link(blade)
+    add_part(blade, steel_mat)
+
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.56))
+    ridge = bpy.context.active_object
+    ridge.scale = (0.032, 0.068, 0.68)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    add_part(ridge, edge_mat)
+
+    return weapon_root, parts
+
+
+def build_batys_kunai(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Batys's oversized readable ninja kunai aligned along local +Z."""
+    weapon_root = bpy.data.objects.new("WEAPON_KUNAI", None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    blade_mat = make_stylized_material("KunaiSteel", (0.24, 0.28, 0.36, 1.0), metallic=0.45, roughness=0.35)
+    wrap_mat = make_stylized_material("KunaiWrap", (0.72, 0.14, 0.14, 1.0), metallic=0.0, roughness=0.72)
+    gold_mat = make_stylized_material("KunaiRing", (0.88, 0.66, 0.18, 1.0), metallic=0.5, roughness=0.35)
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.030, depth=0.28, location=(0.0, 0.0, 0.0))
+    add_part(bpy.context.active_object, wrap_mat)
+
+    bpy.ops.mesh.primitive_torus_add(major_segments=14, minor_segments=6, major_radius=0.070, minor_radius=0.016, location=(0.0, 0.0, -0.20), rotation=(math.pi / 2, 0.0, 0.0))
+    add_part(bpy.context.active_object, gold_mat)
+
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.145, radius2=0.0, depth=0.42, location=(0.0, 0.0, 0.34), rotation=(0.0, 0.0, math.pi / 4))
+    head = bpy.context.active_object
+    head.scale = (1.0, 0.34, 1.0)
+    add_part(head, blade_mat)
+
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.145, radius2=0.03, depth=0.14, location=(0.0, 0.0, 0.13), rotation=(math.pi, 0.0, math.pi / 4))
+    base = bpy.context.active_object
+    base.scale = (1.0, 0.34, 1.0)
+    add_part(base, blade_mat)
+
+    return weapon_root, parts
+
+
+def build_saasha_bow(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Saasha's curved royal hunter bow held in LeftHand (vertical arch along local Z, facing +X/-Y)."""
+    weapon_root = bpy.data.objects.new("WEAPON_BOW", None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    wood_mat = make_stylized_material("BowWood", (0.42, 0.23, 0.10, 1.0), metallic=0.0, roughness=0.66)
+    gold_mat = make_stylized_material("BowGold", (0.88, 0.64, 0.18, 1.0), metallic=0.48, roughness=0.34)
+    string_mat = make_stylized_material("BowString", (0.94, 0.96, 1.0, 1.0), metallic=0.0, roughness=0.45, emission_color=(0.75, 0.92, 1.0, 1.0), emission_strength=0.45)
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    # Curved bow limbs built as a smooth segmented curve along Z, arching out toward +Y
+    curve_data = bpy.data.curves.new("BowCurve", type="CURVE")
+    curve_data.dimensions = "3D"
+    curve_data.bevel_depth = 0.032
+    curve_data.bevel_resolution = 4
+    spline = curve_data.splines.new("POLY")
+    pts = [
+        (0.0, -0.18, -0.68),
+        (0.0, 0.05, -0.46),
+        (0.0, 0.12, -0.20),
+        (0.0, 0.08, 0.0),
+        (0.0, 0.12, 0.20),
+        (0.0, 0.05, 0.46),
+        (0.0, -0.18, 0.68),
+    ]
+    spline.points.add(len(pts) - 1)
+    for idx, (x, y, z) in enumerate(pts):
+        spline.points[idx].co = (x, y, z, 1.0)
+    bow_obj = bpy.data.objects.new("BowLimbs", curve_data)
+    scene.collection.objects.link(bow_obj)
+    bpy.context.view_layer.objects.active = bow_obj
+    bow_obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    bow_obj = bpy.context.active_object
+    bow_obj.select_set(False)
+    add_part(bow_obj, wood_mat)
+
+    # Gold riser grip at center (0, 0.08, 0) shifted so hand grips (0,0,0)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.044, depth=0.22, location=(0.0, 0.08, 0.0))
+    add_part(bpy.context.active_object, gold_mat)
+
+    # Gold tip caps
+    for sz in (-0.68, 0.68):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=0.044, location=(0.0, -0.18, sz))
+        add_part(bpy.context.active_object, gold_mat)
+
+    # Taut bowstring connecting top and bottom tips
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.008, depth=1.36, location=(0.0, -0.18, 0.0))
+    add_part(bpy.context.active_object, string_mat)
+
+    # Offset slightly so grip rests at local origin
+    for p in parts:
+        p.location.y -= 0.08
+
+    return weapon_root, parts
+
+
+def build_shadow_dagger(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Viktor's dark shadow-steel assassin dagger aligned along local +Z."""
+    import bmesh
+
+    weapon_root = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    blade_mat = make_stylized_material(f"{name}_Steel", (0.18, 0.22, 0.28, 1.0), metallic=0.5, roughness=0.34)
+    edge_mat = make_stylized_material(f"{name}_Edge", (0.34, 0.88, 0.48, 1.0), metallic=0.2, roughness=0.30, emission_color=(0.20, 0.85, 0.42, 1.0), emission_strength=0.45)
+    gold_mat = make_stylized_material(f"{name}_Gold", (0.76, 0.56, 0.18, 1.0), metallic=0.45, roughness=0.40)
+    grip_mat = make_stylized_material(f"{name}_Grip", (0.16, 0.12, 0.18, 1.0), metallic=0.0, roughness=0.76)
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.030, depth=0.24, location=(0.0, 0.0, 0.0))
+    add_part(bpy.context.active_object, grip_mat)
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.13))
+    guard = bpy.context.active_object
+    guard.scale = (0.20, 0.08, 0.055)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    add_part(guard, gold_mat)
+
+    mesh = bpy.data.meshes.new(f"{name}_BladeMesh")
+    bm = bmesh.new()
+    rings = [
+        (0.15, 0.075, 0.028),
+        (0.36, 0.068, 0.024),
+        (0.55, 0.044, 0.018),
+    ]
+    bm_rings = []
+    for z, hw, ht in rings:
+        bm_rings.append((
+            bm.verts.new((-hw, 0.0, z)),
+            bm.verts.new((0.0, ht, z)),
+            bm.verts.new((hw, 0.0, z)),
+            bm.verts.new((0.0, -ht, z)),
+        ))
+    for i in range(len(bm_rings) - 1):
+        a, b = bm_rings[i], bm_rings[i + 1]
+        for k in range(4):
+            kn = (k + 1) % 4
+            bm.faces.new((a[k], a[kn], b[kn], b[k]))
+    bm.faces.new(bm_rings[0][::-1])
+    tip = bm.verts.new((0.04, 0.0, 0.72))
+    for k in range(4):
+        kn = (k + 1) % 4
+        bm.faces.new((bm_rings[-1][k], bm_rings[-1][kn], tip))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    blade = bpy.data.objects.new(f"{name}_Blade", mesh)
+    scene.collection.objects.link(blade)
+    add_part(blade, blade_mat)
+
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.36))
+    ridge = bpy.context.active_object
+    ridge.scale = (0.022, 0.052, 0.38)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    add_part(ridge, edge_mat)
+
+    return weapon_root, parts
+
+
+def build_berserker_axe(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Pauwl's chunky berserker battle-axe aligned along local +Z."""
+    weapon_root = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    wood_mat = make_stylized_material(f"{name}_Wood", (0.34, 0.18, 0.09, 1.0), metallic=0.0, roughness=0.76)
+    steel_mat = make_stylized_material(f"{name}_Steel", (0.44, 0.48, 0.56, 1.0), metallic=0.42, roughness=0.42)
+    red_mat = make_stylized_material(f"{name}_Trim", (0.76, 0.16, 0.14, 1.0), metallic=0.1, roughness=0.58)
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    # Thick wooden haft
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.036, depth=0.92, location=(0.0, 0.0, 0.22))
+    add_part(bpy.context.active_object, wood_mat)
+
+    # Red binding rings
+    for rz in (-0.18, 0.18, 0.46):
+        bpy.ops.mesh.primitive_torus_add(major_segments=10, minor_segments=6, major_radius=0.042, minor_radius=0.011, location=(0.0, 0.0, rz))
+        add_part(bpy.context.active_object, red_mat)
+
+    # Heavy axe collar
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.54))
+    collar = bpy.context.active_object
+    collar.scale = (0.14, 0.10, 0.14)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    add_part(collar, steel_mat)
+
+    # Chunky flared axe blade head
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.22, radius2=0.08, depth=0.28, location=(0.18, 0.0, 0.54), rotation=(0.0, -math.pi / 2, math.pi / 4))
+    blade = bpy.context.active_object
+    blade.scale = (1.0, 0.24, 1.0)
+    add_part(blade, steel_mat)
+
+    # Back spike counterweight
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.075, radius2=0.0, depth=0.18, location=(-0.14, 0.0, 0.54), rotation=(0.0, math.pi / 2, math.pi / 4))
+    spike = bpy.context.active_object
+    spike.scale = (1.0, 0.35, 1.0)
+    add_part(spike, red_mat)
+
+    return weapon_root, parts
+
+
 def build_or_load_weapon(
     scene: bpy.types.Scene,
     weapon_mode: str,
     search_dir: Path,
-) -> Tuple[Optional[bpy.types.Object], List[bpy.types.Object]]:
+) -> Tuple[List[Tuple[bpy.types.Object, str]], List[bpy.types.Object]]:
     if weapon_mode == "none":
-        return None, []
+        return [], []
     if weapon_mode == "spear":
-        return build_olympus_spear(scene)
+        r, p = build_olympus_spear(scene)
+        return [(r, "RightHand")], p
     if weapon_mode == "greatsword":
-        return build_aleix_greatsword(scene)
+        r, p = build_aleix_greatsword(scene)
+        return [(r, "RightHand")], p
+    if weapon_mode == "sword":
+        r, p = build_leoy_sword(scene)
+        return [(r, "RightHand")], p
+    if weapon_mode == "kunai":
+        r, p = build_batys_kunai(scene)
+        return [(r, "RightHand")], p
+    if weapon_mode == "bow":
+        r, p = build_saasha_bow(scene)
+        return [(r, "LeftHand")], p
+    if weapon_mode == "daggers":
+        r1, p1 = build_shadow_dagger(scene, "WEAPON_DAGGER_R")
+        r2, p2 = build_shadow_dagger(scene, "WEAPON_DAGGER_L")
+        return [(r1, "RightHand"), (r2, "LeftHand")], p1 + p2
+    if weapon_mode == "dual_axes":
+        r1, p1 = build_berserker_axe(scene, "WEAPON_AXE_R")
+        r2, p2 = build_berserker_axe(scene, "WEAPON_AXE_L")
+        return [(r1, "RightHand"), (r2, "LeftHand")], p1 + p2
     if weapon_mode == "auto" and search_dir.is_dir():
         glb = search_dir / "weapon.glb"
         if glb.exists():
@@ -775,8 +1114,29 @@ def build_or_load_weapon(
             for obj in imported:
                 if obj.parent is None or obj.parent not in imported_set:
                     obj.parent = root
-            return root, imported
-    return None, []
+            return [(root, "RightHand")], imported
+    return [], []
+
+
+def update_weapons_transforms(
+    weapon_mounts: List[Tuple[bpy.types.Object, str]],
+    armatures: List[bpy.types.Object],
+) -> None:
+    for weapon_root, bone_suffix in weapon_mounts:
+        update_weapon_transform(weapon_root, armatures, bone_suffix=bone_suffix)
+
+
+def delete_weapon_mounts(
+    weapon_objs: List[bpy.types.Object],
+    weapon_mounts: List[Tuple[bpy.types.Object, str]],
+) -> None:
+    to_remove = list(weapon_objs)
+    for root, _ in weapon_mounts:
+        if root and root not in to_remove:
+            to_remove.append(root)
+    for obj in to_remove:
+        if obj.name in bpy.data.objects:
+            bpy.data.objects.remove(obj, do_unlink=True)
 
 
 def update_weapon_transform(
@@ -794,15 +1154,24 @@ def update_weapon_transform(
 
     world_head = arm.matrix_world @ hand.head
     world_tail = arm.matrix_world @ hand.tail
-    mid_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{bone_suffix[:-4]}HandMiddle1")), None)
+    side = bone_suffix[:-4]
+    forearm = hand.parent if hand.parent else next((b for b in arm.pose.bones if b.name.endswith(f"{side}ForeArm")), None)
+    forearm_head = (arm.matrix_world @ forearm.head) if forearm is not None else (world_head + Vector((0.0, 0.20, 0.0)))
+    forearm_len = max(0.05, (world_head - forearm_head).length)
+
+    mid_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandMiddle1")), None)
     if mid_bone is not None:
         grip_pos = (world_head + (arm.matrix_world @ mid_bone.head)) * 0.5
-    else:
+    elif (world_tail - world_head).length <= forearm_len * 0.85:
         grip_pos = world_head.lerp(world_tail, 0.5)
+    else:
+        # glTF 2.0 does not store leaf bone tails; Blender assigns ~3m dummy tails on import.
+        arm_dir = (world_head - forearm_head).normalized()
+        grip_pos = world_head + arm_dir * (forearm_len * 0.16)
 
     # Extract real anatomical fist grip axis: from ring/pinky knuckle toward index knuckle (thumb side = tip)
-    idx_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{bone_suffix[:-4]}HandIndex1")), None)
-    ring_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{bone_suffix[:-4]}HandRing1")), None)
+    idx_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandIndex1")), None)
+    ring_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandRing1")), None)
     if idx_bone is not None and ring_bone is not None:
         spear_z = ((arm.matrix_world @ idx_bone.head) - (arm.matrix_world @ ring_bone.head)).normalized()
         bone_mat = arm.matrix_world @ hand.matrix
@@ -821,7 +1190,8 @@ def update_weapon_transform(
     else:
         bone_mat = arm.matrix_world @ hand.matrix
         rot_mat = bone_mat.to_3x3().normalized()
-        local_tilt = Euler((0.0, math.radians(90.0), 0.0), "XYZ").to_matrix()
+        tilt_deg = -90.0 if bone_suffix.startswith("Left") else 90.0
+        local_tilt = Euler((0.0, math.radians(tilt_deg), 0.0), "XYZ").to_matrix()
         final_mat = (rot_mat @ local_tilt).to_4x4()
 
     final_mat.translation = grip_pos
@@ -1034,7 +1404,7 @@ def main() -> None:
         root: bpy.types.Object,
         imported_objs: List[bpy.types.Object],
         armatures: List[bpy.types.Object],
-        weapon_root: Optional[bpy.types.Object],
+        weapon_mounts: List[Tuple[bpy.types.Object, str]],
         weapon_objs: List[bpy.types.Object],
         start_f: float,
         end_f: float,
@@ -1071,7 +1441,7 @@ def main() -> None:
                     hips0_world,
                     recenter_walk,
                 )
-                update_weapon_transform(weapon_root, armatures)
+                update_weapons_transforms(weapon_mounts, armatures)
                 bpy.context.view_layer.update()
                 needed = max(
                     needed,
@@ -1086,23 +1456,24 @@ def main() -> None:
             ordered_anims = [a for a in ANIM_ORDER if a in sources]
             for anim_name in ordered_anims:
                 imported = import_model_file(sources[anim_name])
-                ensure_base_color_textures(imported, tex_search_dir)
+                ensure_base_color_textures(imported, tex_search_dir, args.id)
                 armatures = get_armatures(imported)
                 start_f, end_f = get_action_frame_range(scene, armatures)
                 scene.frame_set(int(start_f))
                 root, scale = normalize_root(scene, imported, get_anim_yaw_offset(args, anim_name), fixed_scale=pass1_scale)
                 if pass1_scale is None:
                     pass1_scale = scale
-                weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
-                d = measure_anim_cam_dist(anim_name, root, imported, armatures, weapon_root, weapon_objs, start_f, end_f)
+                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+                d = measure_anim_cam_dist(anim_name, root, imported, armatures, weapon_mounts, weapon_objs, start_f, end_f)
                 computed_dist = max(computed_dist, d)
-                delete_objects_tree(weapon_objs, weapon_root)
+                delete_weapon_mounts(weapon_objs, weapon_mounts)
                 delete_objects_tree(imported, root)
         else:
             imported = import_model_file(sources["single"])
+            ensure_base_color_textures(imported, tex_search_dir, args.id)
             armatures = get_armatures(imported)
             root, pass1_scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=None)
-            weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
             matched_actions: Dict[str, bpy.types.Action] = {}
             for act in bpy.data.actions:
                 kind = classify_action_name(act.name)
@@ -1118,12 +1489,12 @@ def main() -> None:
                             arm.animation_data_create()
                         arm.animation_data.action = act
                     start_f, end_f = get_action_frame_range(scene, armatures, act)
-                    d = measure_anim_cam_dist(anim_name, root, imported, armatures, weapon_root, weapon_objs, start_f, end_f)
+                    d = measure_anim_cam_dist(anim_name, root, imported, armatures, weapon_mounts, weapon_objs, start_f, end_f)
                     computed_dist = max(computed_dist, d)
             else:
                 start_f, end_f = get_action_frame_range(scene, armatures)
-                computed_dist = max(computed_dist, measure_anim_cam_dist("idle", root, imported, armatures, weapon_root, weapon_objs, start_f, end_f))
-            delete_objects_tree(weapon_objs, weapon_root)
+                computed_dist = max(computed_dist, measure_anim_cam_dist("idle", root, imported, armatures, weapon_mounts, weapon_objs, start_f, end_f))
+            delete_weapon_mounts(weapon_objs, weapon_mounts)
             delete_objects_tree(imported, root)
 
         chosen_cam_dist = round(max(5.8, min(10.8, computed_dist)), 3)
@@ -1141,7 +1512,7 @@ def main() -> None:
             root: bpy.types.Object,
             imported_objs: List[bpy.types.Object],
             armatures: List[bpy.types.Object],
-            weapon_root: Optional[bpy.types.Object],
+            weapon_mounts: List[Tuple[bpy.types.Object, str]],
             start_f: float,
             end_f: float,
         ) -> None:
@@ -1189,7 +1560,7 @@ def main() -> None:
                         hips0_world,
                         recenter_walk_hips,
                     )
-                    update_weapon_transform(weapon_root, armatures)
+                    update_weapons_transforms(weapon_mounts, armatures)
                     bpy.context.view_layer.update()
                     png_file = tmp_path / f"{anim_name}_{angle_label}_{idx}.png"
                     scene.render.filepath = str(png_file)
@@ -1206,7 +1577,7 @@ def main() -> None:
             ordered_anims = [a for a in ANIM_ORDER if a in sources]
             for anim_name in ordered_anims:
                 imported = import_model_file(sources[anim_name])
-                ensure_base_color_textures(imported, tex_search_dir)
+                ensure_base_color_textures(imported, tex_search_dir, args.id)
                 apply_matte_clamp(imported, args.matte_clamp)
                 armatures = get_armatures(imported)
                 start_f, end_f = get_action_frame_range(scene, armatures)
@@ -1214,17 +1585,17 @@ def main() -> None:
                 root, scale = normalize_root(scene, imported, get_anim_yaw_offset(args, anim_name), fixed_scale=base_scale)
                 if base_scale is None:
                     base_scale = scale
-                weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
-                render_anim_for_angles(anim_name, root, imported, armatures, weapon_root, start_f, end_f)
-                delete_objects_tree(weapon_objs, weapon_root)
+                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+                render_anim_for_angles(anim_name, root, imported, armatures, weapon_mounts, start_f, end_f)
+                delete_weapon_mounts(weapon_objs, weapon_mounts)
                 delete_objects_tree(imported, root)
         else:
             imported = import_model_file(sources["single"])
-            ensure_base_color_textures(imported, tex_search_dir)
+            ensure_base_color_textures(imported, tex_search_dir, args.id)
             apply_matte_clamp(imported, args.matte_clamp)
             armatures = get_armatures(imported)
             root, base_scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=None)
-            weapon_root, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
 
             matched_actions: Dict[str, bpy.types.Action] = {}
             for act in bpy.data.actions:
@@ -1242,12 +1613,12 @@ def main() -> None:
                             arm.animation_data_create()
                         arm.animation_data.action = act
                     start_f, end_f = get_action_frame_range(scene, armatures, act)
-                    render_anim_for_angles(anim_name, root, imported, armatures, weapon_root, start_f, end_f)
+                    render_anim_for_angles(anim_name, root, imported, armatures, weapon_mounts, start_f, end_f)
             else:
                 start_f, end_f = get_action_frame_range(scene, armatures)
-                render_anim_for_angles("idle", root, imported, armatures, weapon_root, start_f, end_f)
+                render_anim_for_angles("idle", root, imported, armatures, weapon_mounts, start_f, end_f)
 
-            delete_objects_tree(weapon_objs, weapon_root)
+            delete_weapon_mounts(weapon_objs, weapon_mounts)
             delete_objects_tree(imported, root)
 
     if not rendered_rows:

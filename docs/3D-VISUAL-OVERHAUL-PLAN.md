@@ -51,20 +51,20 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 
 | ID | Nom | Morphologie / Rôle | Difficulté rig | Stratégie d'animation & armes | Ref A-pose | 3D + Rig | Spritesheet | En jeu |
 | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| `tagi` | Tagi | Humanoïde (robe) | Moyenne | Lévitation/petits pas + Orbe Solaire PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
-| `leoy` | Léoy | Humanoïde (combattant) | **Facile** | Mixamo bipède + épée attachée en main/VFX | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `viktor` | Viktor | Humanoïde (assassin) | **Facile** | Mixamo bipède + dagues + camouflage PixiJS | ✅ | 🔄 (FBX prêt, Trellis) | ⬜ | ⬜ |
-| `antonn` | Antonn | Humanoïde (lancier) | **Facile** | Mixamo bipède + lance foudre 3D (`--weapon spear`) | ✅ | ✅ | ✅ (224px WebP) | ✅ |
-| `pauwl` | Pauwl | Humanoïde (dueliste) | **Facile** | Mixamo bipède + haches / dash | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `saasha` | Saasha | Humanoïde (archère) | **Facile** | Mixamo archer + flèches/poison PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `batys` | Batys | Humanoïde (ninja/kunai) | **Facile** | Mixamo bipède + lancer kunai + clone | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `aleix` | Aleix | Colosse musclé | Moyenne | Mixamo lourd + grande épée 3D (`--weapon greatsword`) + bouclier PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
-| `al` | AL | Colosse blindé | Moyenne | Mixamo lourd + slam sismique | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `lantoin` | Lantoin | Humanoïde (robe/cape) | Moyenne | Mixamo petits pas + vortex PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `elza` | Elza | Humanoïde (robe givre) | Moyenne | Mixamo petits pas + blizzard PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `eeve` | Eeve | Humanoïde ailée (ange) | Moyenne | Mixamo + ailes statiques/battement procédural | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
-| `yso` | Yso | Quadrupède (chat tigré) | **Difficile** | Rig quadrupède Blender / anim procédurale bond | ✅ | 🔄 (GLB/FBX prêt, rig Blender) | ⬜ | ⬜ |
-| `drogon` | Drogon | Dragon ailé (aérien) | **Difficile** | Rig dragon ailé + battement ailes Blender | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `tagi` | Tagi | Humanoïde (robe) | Moyenne | Lévitation/petits pas + Orbe Solaire PixiJS | ✅ | ✅ | ✅ (256px WebP) | ✅ |
+| `leoy` | Léoy | Humanoïde (combattant) | **Facile** | Mixamo bipède + épée 3D (`--weapon sword`) + `ult` retargeté (`batys/ultPray.fbx`) | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `viktor` | Viktor | Humanoïde (assassin) | **Facile** | Auto-rig Voxel-Proxy + anti-bleed + doubles dagues 3D (`--weapon daggers`) | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `antonn` | Antonn | Humanoïde (lancier) | **Facile** | Mixamo bipède + lance foudre 3D (`--weapon spear`) | ✅ | ✅ | ✅ (256px WebP) | ✅ |
+| `pauwl` | Pauwl | Humanoïde (dueliste) | **Facile** | Auto-rig Voxel-Proxy + doubles haches 3D (`--weapon dual_axes`) + dash rouge | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `saasha` | Saasha | Humanoïde (archère) | **Facile** | Mixamo archer + arc 3D (`--weapon bow`, `LeftHand`) + retargets | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `batys` | Batys | Humanoïde (ninja/kunai) | **Facile** | Mixamo 5/5 + kunai 3D (`--weapon kunai`) + clone | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `aleix` | Aleix | Colosse musclé | Moyenne | Mixamo lourd + grande épée 3D (`--weapon greatsword`) + bouclier PixiJS | ✅ | ✅ | ✅ (256px WebP) | ✅ |
+| `al` | AL | Colosse blindé | Moyenne | Mixamo 4/5 + `death` retargeté (`aleix/death.fbx`) + slam sismique | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `lantoin` | Lantoin | Humanoïde (robe/cape) | Moyenne | Auto-rig Voxel-Proxy + anti-bleed robe + vortex PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `elza` | Elza | Humanoïde (robe givre) | Moyenne | Auto-rig Voxel-Proxy + anti-bleed robe + blizzard PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `eeve` | Eeve | Humanoïde ailée (ange) | Moyenne | Mixamo `Magic Heal` + ailes `WingL`/`WingR` procédurales + retargets | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `yso` | Yso | Quadrupède (chat tigré) | **Difficile** | Rig quadrupède Blender + trot/griffure/bond/mort procéduraux | ✅ | ✅ | ✅ (224px WebP) | ✅ |
+| `drogon` | Drogon | Dragon ailé (aérien) | **Difficile** | Rig dragon ailé + isolation ailes + anim procédurale Blender | ✅ | ✅ | ✅ (224px WebP) | ✅ |
 
 ---
 
@@ -100,7 +100,7 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 
 1. **Poids & Chargement Progressif (critique dès > 5 persos 3D) :**
    - Aujourd'hui `sheet.webp` fait ~0,8–1,2 Mo par personnage (excellent pour un POC).
-   - Dès que le roster dépassera ~12–15 Mo de spritesheets au total, **retirer `assets/characters/**` du pré-cache obligatoire PWA** et charger à la demande les spritesheets des **8 cartes du deck actif + cartes adverses** (avec cache runtime `StaleWhileRevalidate`).
+   - ✅ **Implémenté** : `globIgnores: ['**/assets/characters/**']` dans `packages/client/vite.config.ts` + cache runtime `StaleWhileRevalidate` (`character-spritesheets-v1`, 40 entrées, 30 jours) + streaming non-bloquant (max 2 chargements concurrents) dans `ArenaRenderer.ts` et hot-swap transparent dans `UnitSpriteFactory.ts`.
    - Les portraits `card-*.png` / `card-*-160.png` restent pré-cachés instantanément pour des menus ultra-rapides.
 2. **Harmonie HUD & Cartes :**
    - Conserver la charte **Obsidienne & Or Forgé Hextech** (`Cinzel` / `Plus Jakarta Sans`, sceaux en Pièces de Bronze).

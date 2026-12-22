@@ -1197,6 +1197,46 @@ export class UnitSpriteFactory {
   }
 
   refreshUnitTexturesIfReady(handle: UnitVisualHandle): void {
+    // Hot-swap transparent vers la spritesheet 3D une fois chargée en arrière-plan
+    if (!handle.spritesheet && !handle.skinId && handle.def.visuals.spritesheet && handle.mainSprite) {
+      const loadedSheet = PIXI.Assets.get<PIXI.Spritesheet>(handle.def.visuals.spritesheet) ?? null;
+      if (loadedSheet && loadedSheet.animations && Object.keys(loadedSheet.animations).length > 0) {
+        const meta = (loadedSheet.data as { meta?: SheetMeta })?.meta;
+        const contentHeightRatio = meta?.contentHeightRatio ?? 0.76;
+        const sheetAnchorY = meta?.footAnchorY ?? 0.88;
+        if (typeof meta?.attackReleaseRatio === 'number') {
+          handle.attackReleaseRatio = meta.attackReleaseRatio;
+        }
+        if (typeof meta?.ultReleaseRatio === 'number') {
+          handle.ultReleaseRatio = meta.ultReleaseRatio;
+        }
+        if (typeof meta?.animDurations?.idle === 'number' && meta.animDurations.idle > 0.4) {
+          handle.idleCycleDuration = meta.animDurations.idle;
+        }
+        const initialFrames =
+          loadedSheet.animations[`idle_${handle.lastAngleKey}`] ??
+          loadedSheet.animations['idle_S'] ??
+          Object.values(loadedSheet.animations)[0];
+        const sampleTex = initialFrames?.[0] ?? null;
+        if (sampleTex) {
+          const frameH = sampleTex.height > 0 ? sampleTex.height : (meta?.frameSize ?? 256);
+          handle.spritesheet = loadedSheet;
+          handle.sheetAnchorY = sheetAnchorY;
+          handle.sheetScale = handle.targetVisualSize / Math.max(1, frameH * contentHeightRatio);
+          handle.mainSprite.anchor.set(0.5, sheetAnchorY);
+          handle.mainSprite.texture = sampleTex;
+          handle.mainSprite.scale.set(handle.sheetScale);
+          if (handle.flashSprite) {
+            handle.flashSprite.anchor.set(0.5, sheetAnchorY);
+            handle.flashSprite.texture = sampleTex;
+            handle.flashSprite.scale.set(handle.sheetScale);
+          }
+          handle.skinApplied = true;
+        }
+        return;
+      }
+    }
+
     if (handle.skinApplied || !handle.mainSprite || !handle.desiredFrontUrl) return;
     const getTex = (url: string | null): PIXI.Texture | null => {
       if (!url) return null;
@@ -1313,9 +1353,10 @@ export class UnitSpriteFactory {
       }
 
       if (unit.isWindingUp && !handle.wasWindingUp) {
-        // Seul Tagi remplace son attaque normale par l'animation 'ult' quand son Méga-Orbe est prêt
+        // Tagi (Méga-Orbe) et Saasha (Flèche Venimeuse) jouent l'animation 'ult' sur leur tir renforcé
         handle.attackAnimKind =
-          handle.def.id === 'tagi' && (unit.ultTagiReady || handle.wasUltReady)
+          (handle.def.id === 'tagi' && (unit.ultTagiReady || handle.wasUltReady)) ||
+          (handle.def.id === 'saasha' && unit.ultSaashaReady)
             ? 'ult'
             : 'attack';
       }
@@ -1422,6 +1463,18 @@ export class UnitSpriteFactory {
         targetFrames = pickAnimFrames('ult');
         if (targetFrames && targetFrames.length > 0) {
           frameIdx = Math.min(targetFrames.length - 1, Math.floor(castT * targetFrames.length));
+        }
+      } else if (unit.defId === 'pauwl' && unit.dashTimer > 0 && unit.dashDuration > 0) {
+        const dashT = 1 - Math.max(0, Math.min(1, unit.dashTimer / unit.dashDuration));
+        targetFrames = pickAnimFrames('ult');
+        if (targetFrames && targetFrames.length > 0) {
+          frameIdx = Math.min(targetFrames.length - 1, Math.floor(dashT * targetFrames.length));
+        }
+      } else if (unit.defId === 'yso' && unit.pounceTimer > 0 && unit.pounceDuration > 0) {
+        const pounceT = 1 - Math.max(0, Math.min(1, unit.pounceTimer / unit.pounceDuration));
+        targetFrames = pickAnimFrames('ult');
+        if (targetFrames && targetFrames.length > 0) {
+          frameIdx = Math.min(targetFrames.length - 1, Math.floor(pounceT * targetFrames.length));
         }
       } else if (unit.isWindingUp && handle.def.stats.attackWindup > 0) {
         const releaseRatio =
@@ -1865,7 +1918,8 @@ export class UnitSpriteFactory {
         const isHeroCastingUlt = handle.ultCastTimer > 0;
         const isHeroUltReady =
           (unit.defId === 'tagi' && unit.ultTagiReady) ||
-          (unit.defId === 'antonn' && unit.ultAntonnReady);
+          (unit.defId === 'antonn' && unit.ultAntonnReady) ||
+          (unit.defId === 'saasha' && unit.ultSaashaReady);
         const isHighWindup = unit.isWindingUp && windupRatioForLight > 0.45;
         if (isHeroCastingUlt || isHeroUltReady || isHighWindup) {
           const rimColor =
@@ -1873,7 +1927,7 @@ export class UnitSpriteFactory {
               ? 0x38bdf8
               : handle.def.id === 'aleix'
                 ? 0x4ade80
-                : 0xfacc15;
+                : handle.def.feedback?.accentColor ?? 0xfacc15;
           const pulseAmt = 0.5 + 0.5 * Math.sin(elapsed * (isHeroCastingUlt ? 18 : 7));
           handle.flashSprite.visible = true;
           handle.flashSprite.tint = rimColor;
