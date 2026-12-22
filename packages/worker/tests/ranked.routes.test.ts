@@ -10,6 +10,7 @@ import { handleAuthOrProfileRequest } from '../src/auth/routes.js';
 import type { Env } from '../src/env.js';
 import { finalizeMatch } from '../src/progression/service.js';
 import { handleRankedRequest } from '../src/ranked/routes.js';
+import { getPlayerRankedQueueInfo } from '../src/ranked/service.js';
 import { resetHttpRateLimitsForTests } from '../src/security.js';
 import { InMemoryD1 } from './helpers/inMemoryD1.js';
 
@@ -329,5 +330,35 @@ describe('ranked finalization, leaderboard & match history', () => {
     expect(finalized.alreadyFinalized).toBe(false);
     expect(finalized.rewards[1]?.outcome).toBe('victory');
     expect(db.matches.get('match:SEED01:1')?.season_id).toBe('season-1');
+  });
+
+  it('returns lastOpponentId only when the previous ranked match is recent', async () => {
+    const matchFinishedAt = 1_700_000_000_000;
+    await finalizeMatch(db as unknown as D1Database, {
+      roomCode: 'TTL001',
+      matchSeq: 1,
+      mode: 'ranked',
+      arenaId: 'royal_courtyard',
+      p0UserId: p0.userId,
+      p1UserId: p1.userId,
+      winner: 0,
+      durationSec: 80,
+      levelCapApplied: 3,
+      now: matchFinishedAt,
+    });
+
+    const recent = await getPlayerRankedQueueInfo(
+      db as unknown as D1Database,
+      p0.userId,
+      matchFinishedAt + 5 * 60 * 1000
+    );
+    expect(recent.lastOpponentId).toBe(p1.userId);
+
+    const stale = await getPlayerRankedQueueInfo(
+      db as unknown as D1Database,
+      p0.userId,
+      matchFinishedAt + 11 * 60 * 1000
+    );
+    expect(stale.lastOpponentId).toBeNull();
   });
 });

@@ -110,10 +110,12 @@ export const LEAGUES: readonly LeagueDef[] = [
 export const RANKED_SEARCH_WINDOWS = [
   { maxWaitSec: 10, window: 100 },
   { maxWaitSec: 25, window: 250 },
-  { maxWaitSec: Infinity, window: 500 },
+  { maxWaitSec: 40, window: 500 },
+  { maxWaitSec: Infinity, window: Infinity },
 ] as const;
 
 export const RANKED_REMATCH_COOLDOWN_SEC = 30;
+export const RANKED_RECENT_OPPONENT_TTL_MS = 10 * 60 * 1000;
 export const QUICK_DAILY_REWARD_CAP = 10;
 export const RANKED_DAILY_CHEST_CAP = 5;
 
@@ -362,7 +364,8 @@ export function getRankedSearchWindow(waitSec: number): number {
   const safeWait = Number.isFinite(waitSec) ? Math.max(0, waitSec) : 0;
   if (safeWait < 10) return 100;
   if (safeWait < 25) return 250;
-  return 500;
+  if (safeWait < 40) return 500;
+  return Infinity;
 }
 
 export interface RankedQueueCandidate {

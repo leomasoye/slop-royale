@@ -561,11 +561,17 @@ export function LobbyOverlay({
 
                       <p className="text-[11px] text-[#f7e9ce]/90 leading-snug">
                         {matchmakingMode === 'ranked'
-                          ? `Écart ±${queueSearchWindow ?? 100} 🏆 — ${
-                              queueWaitingCount > 1
-                                ? `${queueWaitingCount} joueurs en file`
-                                : 'Appariement par trophées…'
-                            }`
+                          ? queueSearchWindow === null
+                            ? `Tous niveaux 🏆 — ${
+                                queueWaitingCount > 1
+                                  ? `${queueWaitingCount} joueurs en file`
+                                  : 'Appariement ouvert…'
+                              }`
+                            : `Écart ±${queueSearchWindow} 🏆 — ${
+                                queueWaitingCount > 1
+                                  ? `${queueWaitingCount} joueurs en file`
+                                  : 'Appariement par trophées…'
+                              }`
                           : queueWaitingCount > 1
                             ? `${queueWaitingCount} joueurs en file — création du duel…`
                             : 'Dès qu’un adversaire rejoint, le duel démarre.'}

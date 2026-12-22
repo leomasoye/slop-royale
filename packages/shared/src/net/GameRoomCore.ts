@@ -24,6 +24,7 @@ const TICK_MS = 50; // 20 Hz
 const COUNTDOWN_SECONDS = 3;
 const WAITING_DISCONNECT_GRACE_SEC = 15;
 const PLAYING_DISCONNECT_GRACE_SEC = 30;
+const MATCHMAKING_JOIN_TIMEOUT_SEC = 15;
 
 export interface RoomSocket {
   send(data: string): void;
@@ -131,6 +132,7 @@ export class GameRoomCore {
   private state: GameState | null = null;
   private tickInterval: ReturnType<typeof setInterval> | null = null;
   private countdownInterval: ReturnType<typeof setInterval> | null = null;
+  private matchmakingJoinTimer: ReturnType<typeof setTimeout> | null = null;
   private rematchVotes = new Set<TeamId>();
   private disposed = false;
   private hooks: GameRoomHooks;
@@ -505,6 +507,13 @@ export class GameRoomCore {
     });
 
     this.broadcastStatus();
+    if (this.mode === 'quick' || this.mode === 'ranked') {
+      if (this.getPlayerCount() === 1) {
+        this.startMatchmakingJoinTimer();
+      } else {
+        this.stopMatchmakingJoinTimer();
+      }
+    }
     this.checkStartCountdown();
     return seat;
   }
@@ -652,6 +661,41 @@ export class GameRoomCore {
     }
   }
 
+  private startMatchmakingJoinTimer(): void {
+    this.stopMatchmakingJoinTimer();
+    this.matchmakingJoinTimer = setTimeout(() => {
+      this.matchmakingJoinTimer = null;
+      if (this.disposed || this.phase !== 'waiting' || this.getPlayerCount() >= 2) {
+        return;
+      }
+      const waitingSeat = this.seats[0] ?? this.seats[1];
+      if (!waitingSeat) return;
+      if (waitingSeat.socket) {
+        this.sendError(
+          waitingSeat.socket,
+          'Ton adversaire n’a pas réussi à rejoindre le salon. Relance une recherche.'
+        );
+        try {
+          waitingSeat.socket.close(4003, 'Opponent join timeout');
+        } catch {
+          // ignore
+        }
+      }
+      if (waitingSeat.disconnectTimer) {
+        clearTimeout(waitingSeat.disconnectTimer);
+        waitingSeat.disconnectTimer = null;
+      }
+      this.seats[waitingSeat.team] = null;
+    }, MATCHMAKING_JOIN_TIMEOUT_SEC * 1000);
+  }
+
+  private stopMatchmakingJoinTimer(): void {
+    if (this.matchmakingJoinTimer) {
+      clearTimeout(this.matchmakingJoinTimer);
+      this.matchmakingJoinTimer = null;
+    }
+  }
+
   private cancelCountdown(): void {
     this.stopCountdownInterval();
     this.countdownSec = null;
@@ -668,6 +712,7 @@ export class GameRoomCore {
 
     this.matchSeq += 1;
     this.stopCountdownInterval();
+    this.stopMatchmakingJoinTimer();
     this.countdownSec = null;
     this.rematchVotes.clear();
     s0.ready = false;
@@ -819,6 +864,9 @@ export class GameRoomCore {
 
       if (intentional) {
         this.seats[team] = null;
+        if (!this.seats[0] && !this.seats[1]) {
+          this.stopMatchmakingJoinTimer();
+        }
         if (other?.connected) {
           this.sendTo(other, { type: 'OPPONENT_DISCONNECTED', graceSeconds: 0 });
           this.broadcastStatus();
@@ -894,6 +942,7 @@ export class GameRoomCore {
     this.disposed = true;
     this.stopTickLoop();
     this.stopCountdownInterval();
+    this.stopMatchmakingJoinTimer();
     for (const seat of this.seats) {
       if (!seat) continue;
       if (seat.disconnectTimer) {

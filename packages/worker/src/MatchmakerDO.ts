@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  RANKED_RECENT_OPPONENT_TTL_MS,
   canPairRankedPlayers,
   getRankedLevelCapForMatch,
   getRankedSearchWindow,
@@ -24,12 +25,13 @@ interface QueueAttachment {
   mode?: QueueMode;
   deck?: string[];
   joinedAt: number;
+  lastSeenAt?: number;
   userId?: string | null;
   trophies?: number;
   lastOpponentId?: string | null;
 }
 
-const RECENT_OPPONENT_TTL_MS = 10 * 60 * 1000;
+const QUEUE_STALE_TIMEOUT_MS = 25_000;
 
 export class MatchmakerDO extends DurableObject<Env> {
   private rateLimiter = new SocketRateLimiter();
@@ -57,7 +59,7 @@ export class MatchmakerDO extends DurableObject<Env> {
         .toArray();
       const row = rows[0];
       if (!row) return null;
-      if (Date.now() - row.matched_at > RECENT_OPPONENT_TTL_MS) return null;
+      if (Date.now() - row.matched_at > RANKED_RECENT_OPPONENT_TTL_MS) return null;
       return row.opponent_id;
     } catch {
       return null;
@@ -86,11 +88,22 @@ export class MatchmakerDO extends DurableObject<Env> {
   private getQueuedEntries(
     filterMode?: QueueMode
   ): Array<{ ws: WebSocket; attachment: QueueAttachment }> {
+    const now = Date.now();
     const entries: Array<{ ws: WebSocket; attachment: QueueAttachment }> = [];
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.readyState !== WebSocket.OPEN) continue;
       const att = ws.deserializeAttachment() as QueueAttachment | null;
       if (!att?.queued) continue;
+      const lastSeen = att.lastSeenAt ?? att.joinedAt;
+      if (now - lastSeen > QUEUE_STALE_TIMEOUT_MS) {
+        this.clearQueueAttachment(ws, att.userId ?? null);
+        try {
+          ws.close(4001, 'Queue heartbeat timeout');
+        } catch {
+          // ignore
+        }
+        continue;
+      }
       const entryMode: QueueMode = att.mode === 'ranked' ? 'ranked' : 'quick';
       if (filterMode && entryMode !== filterMode) continue;
       entries.push({ ws, attachment: { ...att, mode: entryMode } });
@@ -122,12 +135,13 @@ export class MatchmakerDO extends DurableObject<Env> {
     rankedEntries.forEach(({ ws, attachment }, index) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       const waitSec = Math.max(0, (now - attachment.joinedAt) / 1000);
+      const rawWindow = getRankedSearchWindow(waitSec);
       const msg: ServerMessage = {
         type: 'QUEUE_STATUS',
         mode: 'ranked',
         position: index + 1,
         waitingCount: rankedEntries.length,
-        searchWindow: getRankedSearchWindow(waitSec),
+        searchWindow: Number.isFinite(rawWindow) ? rawWindow : null,
       };
       try {
         ws.send(JSON.stringify(msg));
@@ -297,8 +311,11 @@ export class MatchmakerDO extends DurableObject<Env> {
     this.broadcastQueueStatus();
 
     const remainingRanked = this.getQueuedEntries('ranked');
+    const remainingQuick = this.getQueuedEntries('quick');
     if (remainingRanked.length >= 2) {
       await this.ctx.storage.setAlarm(Date.now() + 2000);
+    } else if (remainingRanked.length === 1 || remainingQuick.length >= 1) {
+      await this.ctx.storage.setAlarm(Date.now() + 5000);
     } else {
       await this.ctx.storage.deleteAlarm();
     }
@@ -375,6 +392,17 @@ export class MatchmakerDO extends DurableObject<Env> {
     const msg = parsed as ClientMessage;
 
     if (msg.type === 'PING') {
+      const prevPingAtt = ws.deserializeAttachment() as QueueAttachment | null;
+      if (prevPingAtt?.queued) {
+        try {
+          ws.serializeAttachment({
+            ...prevPingAtt,
+            lastSeenAt: Date.now(),
+          } satisfies QueueAttachment);
+        } catch {
+          // ignore
+        }
+      }
       if (
         ws.readyState === WebSocket.OPEN &&
         typeof msg.t === 'number' &&
@@ -433,11 +461,13 @@ export class MatchmakerDO extends DurableObject<Env> {
         const recentOpponentId =
           this.getRecentOpponentId(existingUserId) ?? rankedInfo.lastOpponentId;
 
+        const nowMs = Date.now();
         const att: QueueAttachment = {
           queued: true,
           mode: 'ranked',
           deck: sanitizeDeck(rawDeck, progression.ownedCardIds),
-          joinedAt: Date.now(),
+          joinedAt: nowMs,
+          lastSeenAt: nowMs,
           userId: existingUserId,
           trophies: rankedInfo.trophies,
           lastOpponentId: recentOpponentId,
@@ -447,11 +477,13 @@ export class MatchmakerDO extends DurableObject<Env> {
         return;
       }
 
+      const nowMs = Date.now();
       const att: QueueAttachment = {
         queued: true,
         mode: 'quick',
         deck: sanitizeDeck(Array.isArray(msg.deck) ? msg.deck : undefined),
-        joinedAt: Date.now(),
+        joinedAt: nowMs,
+        lastSeenAt: nowMs,
         userId: existingUserId,
       };
       ws.serializeAttachment(att);
@@ -463,7 +495,8 @@ export class MatchmakerDO extends DurableObject<Env> {
       this.clearQueueAttachment(ws, existingUserId);
       this.broadcastQueueStatus();
       const remainingRanked = this.getQueuedEntries('ranked');
-      if (remainingRanked.length < 2) {
+      const remainingQuick = this.getQueuedEntries('quick');
+      if (remainingRanked.length === 0 && remainingQuick.length === 0) {
         await this.ctx.storage.deleteAlarm();
       }
     }
@@ -473,7 +506,8 @@ export class MatchmakerDO extends DurableObject<Env> {
     this.clearQueueAttachment(ws, null);
     this.broadcastQueueStatus();
     const remainingRanked = this.getQueuedEntries('ranked');
-    if (remainingRanked.length < 2) {
+    const remainingQuick = this.getQueuedEntries('quick');
+    if (remainingRanked.length === 0 && remainingQuick.length === 0) {
       await this.ctx.storage.deleteAlarm();
     }
   }

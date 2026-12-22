@@ -1059,6 +1059,23 @@ export class InMemoryD1 {
       return { results: rows };
     }
 
+    if (sql.startsWith("SELECT p0_user_id, p1_user_id, finished_at FROM matches WHERE (p0_user_id = ? OR p1_user_id = ?) AND mode = 'ranked'")) {
+      if (!this.rankedTablesReady) {
+        throw new Error('D1_ERROR: no such table: matches');
+      }
+      const [u0, u1] = params as [string, string];
+      const rows = Array.from(this.matches.values())
+        .filter((m) => m.mode === 'ranked' && (m.p0_user_id === u0 || m.p1_user_id === u1))
+        .sort((a, b) => b.finished_at - a.finished_at)
+        .slice(0, 1)
+        .map((m) => ({
+          p0_user_id: m.p0_user_id,
+          p1_user_id: m.p1_user_id,
+          finished_at: m.finished_at,
+        }));
+      return { results: rows };
+    }
+
     if (sql.startsWith('SELECT id, display_name, avatar_id, league_id FROM users WHERE id IN (')) {
       const idSet = new Set(params as string[]);
       const rows = Array.from(this.users.values())

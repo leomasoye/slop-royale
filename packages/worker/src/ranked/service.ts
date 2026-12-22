@@ -1,6 +1,7 @@
 import {
   DEFAULT_AVATAR_ID,
   DEFAULT_SEASON,
+  RANKED_RECENT_OPPONENT_TTL_MS,
   getLeagueById,
   resolveVersusArenaId,
   type LeaderboardEntry,
@@ -344,7 +345,8 @@ export async function getMatchHistory(
 
 export async function getPlayerRankedQueueInfo(
   db: D1Database,
-  userId: string
+  userId: string,
+  nowMs = Date.now()
 ): Promise<{ trophies: number; lastOpponentId: string | null }> {
   const [userRow, lastMatch] = await Promise.all([
     db
@@ -353,22 +355,28 @@ export async function getPlayerRankedQueueInfo(
       .first<{ trophies: number }>(),
     db
       .prepare(
-        `SELECT p0_user_id, p1_user_id
+        `SELECT p0_user_id, p1_user_id, finished_at
          FROM matches
          WHERE (p0_user_id = ? OR p1_user_id = ?) AND mode = 'ranked'
          ORDER BY finished_at DESC
          LIMIT 1`
       )
       .bind(userId, userId)
-      .first<{ p0_user_id: string | null; p1_user_id: string | null }>()
+      .first<{ p0_user_id: string | null; p1_user_id: string | null; finished_at: number }>()
       .catch(() => null),
   ]);
 
-  const lastOpponentId = lastMatch
-    ? lastMatch.p0_user_id === userId
-      ? lastMatch.p1_user_id
-      : lastMatch.p0_user_id
-    : null;
+  const isRecent =
+    lastMatch !== null &&
+    typeof lastMatch.finished_at === 'number' &&
+    nowMs - lastMatch.finished_at < RANKED_RECENT_OPPONENT_TTL_MS;
+
+  const lastOpponentId =
+    isRecent && lastMatch
+      ? lastMatch.p0_user_id === userId
+        ? lastMatch.p1_user_id
+        : lastMatch.p0_user_id
+      : null;
 
   return {
     trophies: typeof userRow?.trophies === 'number' ? userRow.trophies : 0,

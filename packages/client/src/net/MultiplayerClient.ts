@@ -13,7 +13,7 @@ import type {
 import { resolveApiBase, resolveWsBase } from './apiBase';
 
 const SESSION_KEY = 'slop_royale_online_session';
-const CONNECT_TIMEOUT_MS = 6500;
+const CONNECT_TIMEOUT_MS = 8500;
 const PING_INTERVAL_MS = 5000;
 const HEARTBEAT_TIMEOUT_MS = 16000;
 
@@ -219,6 +219,7 @@ export class MultiplayerClient {
   private heartbeatTimer: number | null = null;
   private queueHeartbeatTimer: number | null = null;
   private lastServerMessageAt = 0;
+  private lastQueueMessageAt = 0;
   private pendingRequest = false;
   private opSeq = 0;
 
@@ -568,12 +569,21 @@ export class MultiplayerClient {
     qws.onopen = () => {
       if (this.queueWs !== qws) return;
       this.clearQueueConnectTimer();
+      this.lastQueueMessageAt = Date.now();
       this.callbacks.onStatusChange?.('connected');
       qws.send(JSON.stringify({ type: 'QUEUE_JOIN', mode, deck } satisfies ClientMessage));
 
       this.clearQueueHeartbeatTimer();
       const sendQueuePing = () => {
         if (this.queueWs !== qws || qws.readyState !== WebSocket.OPEN) return;
+        if (Date.now() - this.lastQueueMessageAt > HEARTBEAT_TIMEOUT_MS) {
+          try {
+            qws.close(4001, 'Queue heartbeat timeout');
+          } catch {
+            // ignore
+          }
+          return;
+        }
         qws.send(JSON.stringify({ type: 'PING', t: Date.now() } satisfies ClientMessage));
       };
       sendQueuePing();
@@ -582,6 +592,7 @@ export class MultiplayerClient {
 
     qws.onmessage = (event) => {
       if (this.queueWs !== qws) return;
+      this.lastQueueMessageAt = Date.now();
       let parsed: ServerMessage;
       try {
         parsed = JSON.parse(String(event.data)) as ServerMessage;

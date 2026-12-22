@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   GameRoomCore,
   LEAGUES,
@@ -110,6 +110,8 @@ describe('ranked progression & matchmaking', () => {
     expect(getRankedSearchWindow(10)).toBe(250);
     expect(getRankedSearchWindow(24.9)).toBe(250);
     expect(getRankedSearchWindow(25)).toBe(500);
+    expect(getRankedSearchWindow(39.9)).toBe(500);
+    expect(getRankedSearchWindow(40)).toBe(Infinity);
 
     const now = 1_000_000;
     // Same user cannot pair
@@ -152,6 +154,66 @@ describe('ranked progression & matchmaking', () => {
         now
       )
     ).toBe(true);
+
+    // Wide trophy gap (> 500) blocked under 40s, allowed at 40s+
+    expect(
+      canPairRankedPlayers(
+        { userId: 'u1', trophies: 100, joinedAt: now - 30_000 },
+        { userId: 'u2', trophies: 1100, joinedAt: now - 30_000 },
+        now
+      )
+    ).toBe(false);
+    expect(
+      canPairRankedPlayers(
+        { userId: 'u1', trophies: 100, joinedAt: now - 40_000 },
+        { userId: 'u2', trophies: 1100, joinedAt: now - 5_000 },
+        now
+      )
+    ).toBe(true);
+  });
+
+  it('times out a matchmaking room after 15s when the second player fails to join', () => {
+    vi.useFakeTimers();
+    try {
+      const closed: Array<{ code?: number; reason?: string }> = [];
+      const room = new GameRoomCore('MMTO01', 'ranked');
+      const s0 = createMockSocket();
+      s0.close = (code?: number, reason?: string) => {
+        closed.push({ code, reason });
+      };
+
+      room.join(s0, ['tagi', 'leoy', 'aleix', 'viktor'], undefined, true, 'user-0');
+      expect(room.getPlayerCount()).toBe(1);
+
+      vi.advanceTimersByTime(14_999);
+      expect(closed).toHaveLength(0);
+      expect(room.getPlayerCount()).toBe(1);
+
+      vi.advanceTimersByTime(1);
+      expect(closed).toHaveLength(1);
+      expect(closed[0]?.code).toBe(4003);
+      expect(room.getPlayerCount()).toBe(0);
+      expect(s0.messages.some((m) => m.type === 'ERROR')).toBe(true);
+
+      // Should NOT time out when the second player joins in time
+      const closed2: Array<{ code?: number; reason?: string }> = [];
+      const room2 = new GameRoomCore('MMTO02', 'ranked');
+      const p0 = createMockSocket();
+      p0.close = (code?: number, reason?: string) => {
+        closed2.push({ code, reason });
+      };
+      const p1 = createMockSocket();
+      room2.join(p0, ['tagi', 'leoy', 'aleix', 'viktor'], undefined, true, 'user-0');
+      vi.advanceTimersByTime(5_000);
+      room2.join(p1, ['tagi', 'leoy', 'aleix', 'viktor'], undefined, true, 'user-1');
+      vi.advanceTimersByTime(20_000);
+      expect(closed2).toHaveLength(0);
+
+      room.dispose();
+      room2.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('enforces ranked level caps and disables rematch voting in GameRoomCore', () => {
