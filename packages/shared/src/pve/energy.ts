@@ -1,6 +1,7 @@
 export const PVE_ENERGY_MAX = 10;
 export const PVE_ENERGY_REGEN_MS = 20 * 60 * 1000; // 3 per hour
 export const PVE_ENERGY_COST = 1;
+export const PVE_ENERGY_GOLD_COST = 100;
 
 export interface PveEnergyState {
   energy: number;

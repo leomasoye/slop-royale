@@ -11,6 +11,7 @@ import {
   withCorsHeaders,
 } from '../security.js';
 import {
+  buyPveEnergyWithGold,
   canUserStartPveStage,
   consumePveEnergy,
   getPlayerPveStages,
@@ -67,7 +68,11 @@ export async function handlePveRequest(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (path !== '/api/pve/stages' && path !== '/api/pve/start') {
+  if (
+    path !== '/api/pve/stages' &&
+    path !== '/api/pve/start' &&
+    path !== '/api/pve/energy/buy'
+  ) {
     return null;
   }
 
@@ -106,6 +111,60 @@ async function routePveRequest(
 
     const payload = await getPlayerPveStages(env.DB, session?.userId ?? null);
     return Response.json(payload, { headers: pveHeaders(request, env, isHttps) });
+  }
+
+  if (path === '/api/pve/energy/buy') {
+    if (method !== 'POST') {
+      return jsonError(request, env, isHttps, 405, 'Méthode non autorisée.');
+    }
+    if (!isValidMutationOrigin(request, env)) {
+      return jsonError(request, env, isHttps, 403, 'Origine non autorisée.');
+    }
+    const limited = enforceRateLimit(request, env, isHttps, `pve:energy:${ip}`, 30);
+    if (limited) return limited;
+
+    if (!session) {
+      return jsonError(
+        request,
+        env,
+        isHttps,
+        401,
+        'Un profil actif est requis pour recharger l’énergie.'
+      );
+    }
+
+    let body: { amount?: unknown; purchaseId?: unknown } | null = null;
+    try {
+      body = (await request.json()) as { amount?: unknown; purchaseId?: unknown } | null;
+    } catch {
+      return jsonError(request, env, isHttps, 400, 'Corps JSON invalide.');
+    }
+
+    const rawAmount =
+      body && typeof body === 'object' && body.amount !== undefined ? body.amount : 1;
+    const amount = typeof rawAmount === 'number' ? rawAmount : NaN;
+    const purchaseId =
+      body &&
+      typeof body === 'object' &&
+      typeof body.purchaseId === 'string' &&
+      body.purchaseId.trim().length > 0 &&
+      body.purchaseId.trim().length <= 64
+        ? body.purchaseId.trim()
+        : crypto.randomUUID();
+
+    const result = await buyPveEnergyWithGold(
+      env.DB,
+      session.userId,
+      amount,
+      purchaseId
+    );
+    if (!result.ok) {
+      return jsonError(request, env, isHttps, result.status, result.error);
+    }
+    return Response.json(result.data, {
+      status: 200,
+      headers: pveHeaders(request, env, isHttps),
+    });
   }
 
   // POST /api/pve/start

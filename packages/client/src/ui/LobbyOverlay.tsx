@@ -46,6 +46,7 @@ import { ShopTabView } from './ShopTabView';
 export type OnlineAction =
   | { kind: 'creating' }
   | { kind: 'joining'; code: string }
+  | { kind: 'pve'; code?: string }
   | { kind: 'reconnecting'; code: string }
   | { kind: 'matchmaking'; mode: QueueMode };
 
@@ -58,6 +59,14 @@ type LobbySheetKind =
   | 'friend'
   | null;
 
+export interface LobbyNavState {
+  activeTab: LobbyTabId;
+  battleMode: 'online' | 'ai';
+  soloSubTab: 'ai' | 'training';
+  pveChapterId: string | null;
+  pveFocusStageId: string | null;
+}
+
 interface LobbyOverlayProps {
   difficulty: BotDifficulty;
   onChangeDifficulty: (difficulty: BotDifficulty) => void;
@@ -66,6 +75,8 @@ interface LobbyOverlayProps {
   activeDeck: string[];
   activeDeckSlot: number;
   onDeckUpdated?: (nextActiveDeck: string[]) => void;
+  navState?: LobbyNavState;
+  onChangeNavState?: (updater: (prev: LobbyNavState) => LobbyNavState) => void;
   onStartSolo: () => void;
   onStartTraining: () => void;
   onStartQuickMatch: () => void;
@@ -114,6 +125,8 @@ export function LobbyOverlay({
   activeDeck,
   activeDeckSlot,
   onDeckUpdated,
+  navState,
+  onChangeNavState,
   onStartSolo,
   onStartTraining,
   onStartQuickMatch,
@@ -148,9 +161,37 @@ export function LobbyOverlay({
     equipSkin,
   } = useProfile();
 
-  const [activeTab, setActiveTab] = useState<LobbyTabId>('battle');
-  const [battleMode, setBattleMode] = useState<'online' | 'ai'>('online');
-  const [soloSubTab, setSoloSubTab] = useState<'ai' | 'training'>('ai');
+  const [activeTab, setActiveTabState] = useState<LobbyTabId>(
+    navState?.activeTab ?? 'battle'
+  );
+  const [battleMode, setBattleModeState] = useState<'online' | 'ai'>(
+    navState?.battleMode ?? 'online'
+  );
+  const [soloSubTab, setSoloSubTabState] = useState<'ai' | 'training'>(
+    navState?.soloSubTab ?? 'ai'
+  );
+
+  const setActiveTab = useCallback(
+    (nextTab: LobbyTabId) => {
+      setActiveTabState(nextTab);
+      onChangeNavState?.((prev) => ({ ...prev, activeTab: nextTab }));
+    },
+    [onChangeNavState]
+  );
+  const setBattleMode = useCallback(
+    (nextMode: 'online' | 'ai') => {
+      setBattleModeState(nextMode);
+      onChangeNavState?.((prev) => ({ ...prev, battleMode: nextMode }));
+    },
+    [onChangeNavState]
+  );
+  const setSoloSubTab = useCallback(
+    (nextSub: 'ai' | 'training') => {
+      setSoloSubTabState(nextSub);
+      onChangeNavState?.((prev) => ({ ...prev, soloSubTab: nextSub }));
+    },
+    [onChangeNavState]
+  );
   const [activeSheet, setActiveSheet] = useState<LobbySheetKind>(() =>
     initialJoinCode.trim() ? 'friend' : null
   );
@@ -190,17 +231,23 @@ export function LobbyOverlay({
     if (serverStatus === 'offline') {
       setBattleMode('ai');
     }
-  }, [serverStatus]);
+  }, [serverStatus, setBattleMode]);
 
   useEffect(() => {
+    if (onlineAction?.kind === 'pve') {
+      setActiveSheet(null);
+      return;
+    }
     if (onlineAction !== null || onlineError !== null) {
       setActiveSheet(null);
-      setActiveTab('battle');
+      if (onlineAction !== null || activeTab !== 'pve') {
+        setActiveTab('battle');
+      }
       if (onlineAction !== null) {
         setBattleMode('online');
       }
     }
-  }, [onlineAction, onlineError]);
+  }, [onlineAction, onlineError, activeTab, setActiveTab, setBattleMode]);
 
   const isBusy = onlineAction !== null;
   const isMatchmaking = onlineAction?.kind === 'matchmaking';
@@ -255,11 +302,13 @@ export function LobbyOverlay({
   const actionLabel = onlineAction
     ? onlineAction.kind === 'creating'
       ? 'Création du salon…'
-      : onlineAction.kind === 'reconnecting'
-        ? `Reconnexion au salon ${onlineAction.code}…`
-        : onlineAction.kind === 'joining'
-          ? `Connexion au salon ${onlineAction.code}…`
-          : null
+      : onlineAction.kind === 'pve'
+        ? 'Connexion à l’arène…'
+        : onlineAction.kind === 'reconnecting'
+          ? `Reconnexion au salon ${onlineAction.code}…`
+          : onlineAction.kind === 'joining'
+            ? `Connexion au salon ${onlineAction.code}…`
+            : null
     : null;
 
   const handleReplaceInActiveDeck = (slotIdx: number, newCardId: string) => {
@@ -832,6 +881,15 @@ export function LobbyOverlay({
             serverStatus={serverStatus}
             isBusy={isBusy}
             pveError={pveError ?? null}
+            initialChapterId={navState?.pveChapterId ?? null}
+            focusStageId={navState?.pveFocusStageId ?? null}
+            onSelectChapterId={(chapterId) => {
+              onChangeNavState?.((prev) => ({
+                ...prev,
+                pveChapterId: chapterId,
+                pveFocusStageId: null,
+              }));
+            }}
             onStartPveStage={onStartPveStage}
           />
         )}

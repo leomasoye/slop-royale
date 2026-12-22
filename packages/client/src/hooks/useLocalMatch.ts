@@ -67,17 +67,23 @@ export function useLocalMatch({
     [activeDeckRef, equippedSkinsRef, gameStateRef, rendererRef, onMatchReset]
   );
 
-  const resetTrainingMatch = useCallback(() => {
-    const nextState = createInitialGameState([activeDeckRef.current, undefined], {
-      arenaId: 'training_camp',
-      arenaMode: 'training',
-      towerMaxHp: [undefined, TRAINING_TOWER_MAX_HP],
-      equippedSkins: [equippedSkinsRef.current, undefined],
-    });
-    gameStateRef.current = nextState;
-    rendererRef.current?.resetVisuals();
-    onMatchReset(nextState);
-  }, [activeDeckRef, equippedSkinsRef, gameStateRef, rendererRef, onMatchReset]);
+  const resetTrainingMatch = useCallback(
+    (cardLevels?: Record<string, number>, playerLevel?: number) => {
+      const nextState = createInitialGameState([activeDeckRef.current, undefined], {
+        arenaId: 'training_camp',
+        arenaMode: 'training',
+        towerMaxHp: [undefined, TRAINING_TOWER_MAX_HP],
+        cardLevels: [cardLevels ?? {}, undefined],
+        playerLevels: [playerLevel ?? 1, 1],
+        equippedSkins: [equippedSkinsRef.current, undefined],
+        normalizeLevels: false,
+      });
+      gameStateRef.current = nextState;
+      rendererRef.current?.resetVisuals();
+      onMatchReset(nextState);
+    },
+    [activeDeckRef, equippedSkinsRef, gameStateRef, rendererRef, onMatchReset]
+  );
 
   const resetLocalPveMatch = useCallback(
     (

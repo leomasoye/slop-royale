@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BOT_TOWER_MAX_HP,
+  PVE_CHAPTERS,
   PVE_STAGES,
   createInitialGameState,
   generateBotDeck,
   getArenaDef,
+  getPveStageDef,
   type ArenaId,
   type BotDifficulty,
   type ChestOpenReward,
@@ -26,7 +28,7 @@ import { CashBar } from './ui/CashBar';
 import { ChestOpeningModal } from './ui/ChestOpeningModal';
 import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
-import { LobbyOverlay } from './ui/LobbyOverlay';
+import { LobbyOverlay, type LobbyNavState } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
 import { MatchPhaseOverlay, useMatchPhaseAlerts } from './ui/MatchPhaseOverlay';
 import { OnlineRoomModal } from './ui/OnlineRoomModal';
@@ -70,6 +72,13 @@ export default function App() {
     refreshProfile,
   } = useProfile();
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
+  const [lobbyNav, setLobbyNav] = useState<LobbyNavState>({
+    activeTab: 'battle',
+    battleMode: 'online',
+    soloSubTab: 'ai',
+    pveChapterId: null,
+    pveFocusStageId: null,
+  });
   const [openingChestPending, setOpeningChestPending] = useState<{
     chestId: string;
     reward: ChestOpenReward;
@@ -205,6 +214,38 @@ export default function App() {
     audioEngine.playUiClose();
     audioEngine.setTimeStop(false);
     clearInputState();
+    const currentPveStageId = gameStateRef.current.pveState?.stageId ?? null;
+    if (currentPveStageId) {
+      const stageDef = getPveStageDef(currentPveStageId);
+      if (stageDef) {
+        setLobbyNav((prev) => ({
+          ...prev,
+          activeTab: 'pve',
+          pveChapterId: stageDef.chapterId,
+          pveFocusStageId: stageDef.id,
+        }));
+      }
+    } else if (modeRef.current === 'training') {
+      setLobbyNav((prev) => ({
+        ...prev,
+        activeTab: 'battle',
+        battleMode: 'ai',
+        soloSubTab: 'training',
+      }));
+    } else if (modeRef.current === 'solo') {
+      setLobbyNav((prev) => ({
+        ...prev,
+        activeTab: 'battle',
+        battleMode: 'ai',
+        soloSubTab: 'ai',
+      }));
+    } else if (modeRef.current === 'online') {
+      setLobbyNav((prev) => ({
+        ...prev,
+        activeTab: 'battle',
+        battleMode: 'online',
+      }));
+    }
     const wasOnline = modeRef.current === 'online';
     leaveOnlineSession(wasOnline);
     setForfeitConfirmOpen(false);
@@ -237,8 +278,27 @@ export default function App() {
     onlineMatch.handleStartRankedMatch();
   }, [clearInputState, leaveOnlineSession, onlineMatch, refreshProfile]);
 
+  const startTrainingWithProfileLevels = useCallback(() => {
+    const cardLevels: Record<string, number> = {};
+    if (profile?.cards) {
+      for (const c of profile.cards) {
+        cardLevels[c.cardId] = c.level;
+      }
+    }
+    localMatch.resetTrainingMatch(cardLevels, profile?.level ?? 1);
+  }, [localMatch, profile]);
+
   const launchPveStage = useCallback(
     (stageId: string) => {
+      const stageDef = getPveStageDef(stageId);
+      if (stageDef) {
+        setLobbyNav((prev) => ({
+          ...prev,
+          activeTab: 'pve',
+          pveChapterId: stageDef.chapterId,
+          pveFocusStageId: stageDef.id,
+        }));
+      }
       if (onlineMatch.serverStatus !== 'online' || !profile) {
         const cardLevels: Record<string, number> = {};
         if (profile?.cards) {
@@ -530,8 +590,16 @@ export default function App() {
           activeDeck={activeDeck}
           activeDeckSlot={deckStore.activeIndex}
           onDeckUpdated={onlineMatch.updateOnlineDeck}
+          navState={lobbyNav}
+          onChangeNavState={setLobbyNav}
           onStartSolo={() => {
             audioEngine.playUiConfirm();
+            setLobbyNav((prev) => ({
+              ...prev,
+              activeTab: 'battle',
+              battleMode: 'ai',
+              soloSubTab: 'ai',
+            }));
             setMode('solo');
             modeRef.current = 'solo';
             localMatch.resetSoloMatch(localMatch.difficulty, localMatch.selectedArenaId);
@@ -539,9 +607,15 @@ export default function App() {
           }}
           onStartTraining={() => {
             audioEngine.playUiConfirm();
+            setLobbyNav((prev) => ({
+              ...prev,
+              activeTab: 'battle',
+              battleMode: 'ai',
+              soloSubTab: 'training',
+            }));
             setMode('training');
             modeRef.current = 'training';
-            localMatch.resetTrainingMatch();
+            startTrainingWithProfileLevels();
             setScreen('arena');
           }}
           onStartQuickMatch={onlineMatch.handleStartQuickMatch}
@@ -636,6 +710,21 @@ export default function App() {
         ? formatClock(hudState.overtimeRemaining)
         : formatClock(hudState.timeRemaining);
 
+  const returnLabel = (() => {
+    const pveStageId = hudState.pveState?.stageId;
+    if (pveStageId) {
+      const stageDef = getPveStageDef(pveStageId);
+      const chapter = stageDef
+        ? PVE_CHAPTERS.find((c) => c.id === stageDef.chapterId)
+        : undefined;
+      return `← ${chapter?.worldLabel ?? 'Campagne'}`;
+    }
+    if (mode === 'online' && onlineMatch.roomMode === 'ranked') return '← Classé';
+    if (mode === 'training') return '← Entraînement';
+    if (mode === 'solo') return '← Duel IA';
+    return '← Bataille';
+  })();
+
   const localTeam = onlineMatch.localTeamRef.current;
   const enemyTeam: TeamId = localTeam === 0 ? 1 : 0;
   const myRematchVoted = onlineMatch.rematchVotes.includes(localTeam);
@@ -681,9 +770,9 @@ export default function App() {
             <button
               type="button"
               onClick={exitToMenu}
-              className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer"
+              className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer whitespace-nowrap"
             >
-              ← Menu
+              {returnLabel}
             </button>
           )}
           <AudioToggleButton compact />
@@ -793,7 +882,7 @@ export default function App() {
             type="button"
             onClick={() => {
               audioEngine.playUiClick();
-              localMatch.resetTrainingMatch();
+              startTrainingWithProfileLevels();
             }}
             className="px-2.5 py-1 rounded-lg royal-gold-btn font-royal font-black text-[11px] uppercase cursor-pointer"
           >
@@ -977,12 +1066,13 @@ export default function App() {
             if (mode === 'online') {
               onlineMatch.voteOnlineRematch();
             } else if (mode === 'training') {
-              localMatch.resetTrainingMatch();
+              startTrainingWithProfileLevels();
             } else {
               localMatch.resetSoloMatch();
             }
           }}
           onMenu={exitToMenu}
+          returnLabel={returnLabel}
         />
       )}
 

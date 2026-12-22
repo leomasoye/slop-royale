@@ -4,6 +4,7 @@ import {
   PVE_CHAPTERS,
   PVE_DAILY_REPEAT_REWARD_CAP,
   PVE_ENERGY_COST,
+  PVE_ENERGY_GOLD_COST,
   PVE_ENERGY_MAX,
   PVE_ENERGY_REGEN_MS,
   PVE_STAGES,
@@ -20,7 +21,7 @@ import {
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
-import { fetchPveStagesApi } from '../net/pveApi';
+import { buyPveEnergyApi, fetchPveStagesApi } from '../net/pveApi';
 import { CardPortrait } from './CardPortrait';
 import {
   ChestIcon,
@@ -42,6 +43,9 @@ interface PveTabViewProps {
   serverStatus: 'checking' | 'online' | 'offline';
   isBusy: boolean;
   pveError: string | null;
+  initialChapterId?: string | null;
+  focusStageId?: string | null;
+  onSelectChapterId?: (chapterId: string) => void;
   onStartPveStage: (stageId: string) => void;
 }
 
@@ -206,6 +210,14 @@ function PveEnergyGauge({
           {countdown}
         </span>
       )}
+      {!isFull && (
+        <span
+          aria-hidden="true"
+          className="ml-0.5 inline-flex size-3.5 items-center justify-center rounded-sm bg-[#f7d18a]/25 text-[10px] font-black leading-none text-[#f7d18a]"
+        >
+          +
+        </span>
+      )}
     </button>
   );
 }
@@ -267,6 +279,9 @@ export function PveTabView({
   serverStatus,
   isBusy,
   pveError,
+  initialChapterId = null,
+  focusStageId = null,
+  onSelectChapterId,
   onStartPveStage,
 }: PveTabViewProps) {
   const { profile, equippedSkins, refreshProfile } = useProfile();
@@ -277,10 +292,15 @@ export function PveTabView({
   const [usingOfflineFallback, setUsingOfflineFallback] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selectedChapterId, setSelectedChapterId] = useState<string>('goblin_glade');
+  const [selectedChapterId, setSelectedChapterId] = useState<string>(
+    initialChapterId ?? 'goblin_glade'
+  );
   const [briefingStageId, setBriefingStageId] = useState<string | null>(null);
   const [atlasOpen, setAtlasOpen] = useState(false);
   const [energyInfoOpen, setEnergyInfoOpen] = useState(false);
+  const [buyingEnergy, setBuyingEnergy] = useState(false);
+  const [buyEnergyError, setBuyEnergyError] = useState<string | null>(null);
+  const [buyEnergySuccess, setBuyEnergySuccess] = useState<string | null>(null);
 
   const isOfflineMode = serverStatus === 'offline' || usingOfflineFallback;
 
@@ -322,12 +342,19 @@ export function PveTabView({
         if (hasUnreconciledSkin) {
           void refreshProfile();
         }
-        const nextTarget =
-          res.stages.find((s) => s.unlocked && !s.cleared) ??
-          [...res.stages].reverse().find((s) => s.unlocked) ??
-          res.stages[0];
-        if (nextTarget) {
-          setSelectedChapterId(nextTarget.chapterId);
+        const hasPreferredChapter =
+          initialChapterId &&
+          res.chapters.some((c) => c.id === initialChapterId);
+        if (hasPreferredChapter && initialChapterId) {
+          setSelectedChapterId(initialChapterId);
+        } else {
+          const nextTarget =
+            res.stages.find((s) => s.unlocked && !s.cleared) ??
+            [...res.stages].reverse().find((s) => s.unlocked) ??
+            res.stages[0];
+          if (nextTarget) {
+            setSelectedChapterId(nextTarget.chapterId);
+          }
         }
       })
       .catch(() => {
@@ -336,6 +363,12 @@ export function PveTabView({
         setData(offlineData);
         setEnergyState(offlineData.energy);
         setUsingOfflineFallback(true);
+        if (
+          initialChapterId &&
+          offlineData.chapters.some((c) => c.id === initialChapterId)
+        ) {
+          setSelectedChapterId(initialChapterId);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -343,7 +376,7 @@ export function PveTabView({
     return () => {
       active = false;
     };
-  }, [profile?.id, profile?.xp, refreshProfile, serverStatus]);
+  }, [initialChapterId, profile?.id, profile?.xp, refreshProfile, serverStatus]);
 
   const liveEnergy: PveEnergyState | null = (() => {
     if (!energyState) return null;
@@ -389,9 +422,45 @@ export function PveTabView({
     : false;
   const activeAccent = activeChapter?.accentHex ?? '#22C55E';
 
+  useEffect(() => {
+    if (!focusStageId || loading) return;
+    const id = window.requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-stage-id="${focusStageId}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [focusStageId, loading, selectedChapterId]);
+
+  const handleBuyEnergy = async (amount: number) => {
+    if (buyingEnergy || isOfflineMode) return;
+    setBuyingEnergy(true);
+    setBuyEnergyError(null);
+    setBuyEnergySuccess(null);
+    try {
+      const res = await buyPveEnergyApi(amount);
+      setEnergyState(res.energy);
+      setNowMs(Date.now());
+      setBuyEnergySuccess(
+        `+${res.amountBought} énergie rechargée (-${res.goldSpent} Or).`
+      );
+      await refreshProfile();
+    } catch (err) {
+      setBuyEnergyError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de recharger l’énergie pour le moment.'
+      );
+    } finally {
+      setBuyingEnergy(false);
+    }
+  };
+
   const handleSelectChapter = (chapterId: string) => {
     audioEngine.playUiClick();
     setSelectedChapterId(chapterId);
+    onSelectChapterId?.(chapterId);
     setAtlasOpen(false);
   };
 
@@ -583,6 +652,7 @@ export function PveTabView({
 
                     <button
                       type="button"
+                      data-stage-id={stage.id}
                       style={{
                         ['--stagger-delay' as string]: `${Math.min(idx, 10) * 32}ms`,
                       }}
@@ -959,6 +1029,40 @@ export function PveTabView({
                   </>
                 )}
               </button>
+
+              {!isOfflineMode && !hasEnoughEnergy && briefingStage.unlocked && (
+                <button
+                  type="button"
+                  disabled={
+                    buyingEnergy || (profile?.royalGold ?? 0) < PVE_ENERGY_GOLD_COST
+                  }
+                  onClick={() => {
+                    audioEngine.playUiConfirm();
+                    void handleBuyEnergy(1);
+                  }}
+                  className={[
+                    'w-full min-h-[40px] px-4 inline-flex items-center justify-center gap-2 rounded-lg font-royal text-xs font-black uppercase tracking-wider transition',
+                    !buyingEnergy && (profile?.royalGold ?? 0) >= PVE_ENERGY_GOLD_COST
+                      ? 'royal-gold-btn cursor-pointer'
+                      : 'bg-[#0f172a] border border-[#334155] text-[#64748b] cursor-not-allowed',
+                  ].join(' ')}
+                >
+                  <span>
+                    {buyingEnergy
+                      ? 'Recharge en cours…'
+                      : 'Recharger (+1 énergie)'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <RoyalGoldIcon className="w-3.5 h-3.5" />
+                    {PVE_ENERGY_GOLD_COST}
+                  </span>
+                </button>
+              )}
+              {buyEnergyError && !energyInfoOpen && (
+                <div className="text-center text-[11px] font-semibold text-[#fb7185]">
+                  {buyEnergyError}
+                </div>
+              )}
             </div>
           );
         })()}
@@ -966,9 +1070,18 @@ export function PveTabView({
 
       <CurrencyInfoModal
         kind={energyInfoOpen ? 'energy' : null}
-        onClose={() => setEnergyInfoOpen(false)}
+        onClose={() => {
+          setEnergyInfoOpen(false);
+          setBuyEnergyError(null);
+          setBuyEnergySuccess(null);
+        }}
+        royalGold={profile?.royalGold ?? 0}
         energyState={liveEnergy}
         nowMs={nowMs}
+        onBuyEnergy={isOfflineMode ? undefined : handleBuyEnergy}
+        buyingEnergy={buyingEnergy}
+        buyEnergyError={buyEnergyError}
+        buyEnergySuccess={buyEnergySuccess}
       />
     </>
   );

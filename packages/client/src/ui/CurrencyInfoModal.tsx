@@ -1,4 +1,7 @@
-import type { PveEnergyState } from '@slop-royale/shared';
+import {
+  PVE_ENERGY_GOLD_COST,
+  type PveEnergyState,
+} from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
 
@@ -11,6 +14,10 @@ interface CurrencyInfoModalProps {
   transcendentCrystals?: number;
   energyState?: PveEnergyState | null;
   nowMs?: number;
+  onBuyEnergy?: (amount: number) => void | Promise<void>;
+  buyingEnergy?: boolean;
+  buyEnergyError?: string | null;
+  buyEnergySuccess?: string | null;
 }
 
 function formatRegenCountdown(nextRegenAt: number | null, nowMs: number): string {
@@ -28,6 +35,10 @@ export function CurrencyInfoModal({
   transcendentCrystals = 0,
   energyState = null,
   nowMs = Date.now(),
+  onBuyEnergy,
+  buyingEnergy = false,
+  buyEnergyError = null,
+  buyEnergySuccess = null,
 }: CurrencyInfoModalProps) {
   if (!kind) return null;
 
@@ -72,6 +83,12 @@ export function CurrencyInfoModal({
     isEnergy && energyState && energyState.energy < energyState.max
       ? formatRegenCountdown(energyState.nextRegenAt, nowMs)
       : '';
+
+  const missingEnergy =
+    isEnergy && energyState ? Math.max(0, energyState.max - energyState.energy) : 0;
+  const fillAllCost = missingEnergy * PVE_ENERGY_GOLD_COST;
+  const canBuyOne = missingEnergy >= 1 && royalGold >= PVE_ENERGY_GOLD_COST && !buyingEnergy;
+  const canBuyAll = missingEnergy >= 2 && royalGold >= fillAllCost && !buyingEnergy;
 
   return (
     <div
@@ -148,6 +165,90 @@ export function CurrencyInfoModal({
                 />
               );
             })}
+          </div>
+        )}
+
+        {/* Recharge d'énergie avec de l'Or Royal */}
+        {isEnergy && energyState && onBuyEnergy && (
+          <div className="mobile-bevel-panel p-2.5 space-y-2 border border-[#d3a459]/45">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-royal font-black text-[10.5px] uppercase tracking-wider text-[#f7d18a]">
+                Recharger avec de l&apos;Or
+              </div>
+              <div className="inline-flex items-center gap-1 font-royal text-[11px] font-black text-[#fff5dd] tabular-nums">
+                <RoyalGoldIcon className="w-3.5 h-3.5" />
+                <span>{royalGold.toLocaleString('fr-FR')}</span>
+              </div>
+            </div>
+
+            {missingEnergy === 0 ? (
+              <div className="text-[11px] font-semibold text-[#76e8c6]">
+                Énergie déjà au maximum ({energyState.max}/{energyState.max}).
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  disabled={!canBuyOne}
+                  onClick={() => {
+                    audioEngine.playUiConfirm();
+                    void onBuyEnergy(1);
+                  }}
+                  className={[
+                    'w-full min-h-[38px] px-3 rounded-lg flex items-center justify-between gap-2 font-royal text-xs font-black uppercase tracking-wide transition',
+                    canBuyOne
+                      ? 'royal-gold-btn cursor-pointer'
+                      : 'bg-[#0f172a] border border-[#334155] text-[#64748b] cursor-not-allowed',
+                  ].join(' ')}
+                >
+                  <span>{buyingEnergy ? 'Achat en cours…' : '+1 Énergie'}</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <RoyalGoldIcon className="w-3.5 h-3.5" />
+                    {PVE_ENERGY_GOLD_COST}
+                  </span>
+                </button>
+
+                {missingEnergy >= 2 && (
+                  <button
+                    type="button"
+                    disabled={!canBuyAll}
+                    onClick={() => {
+                      audioEngine.playUiConfirm();
+                      void onBuyEnergy(missingEnergy);
+                    }}
+                    className={[
+                      'w-full min-h-[34px] px-3 rounded-lg flex items-center justify-between gap-2 font-royal text-[11px] font-black uppercase tracking-wide border transition',
+                      canBuyAll
+                        ? 'bg-[#17334c] border-[#f7d18a]/75 text-[#fff5dd] hover:border-[#facc15] cursor-pointer'
+                        : 'bg-[#0f172a] border-[#334155] text-[#64748b] cursor-not-allowed',
+                    ].join(' ')}
+                  >
+                    <span>Tout recharger (+{missingEnergy})</span>
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <RoyalGoldIcon className="w-3.5 h-3.5" />
+                      {fillAllCost.toLocaleString('fr-FR')}
+                    </span>
+                  </button>
+                )}
+
+                {royalGold < PVE_ENERGY_GOLD_COST && (
+                  <div className="text-[10.5px] font-semibold text-[#fb7185]">
+                    Or insuffisant ({PVE_ENERGY_GOLD_COST} Or requis par énergie).
+                  </div>
+                )}
+              </div>
+            )}
+
+            {buyEnergyError && (
+              <div className="text-[11px] font-semibold text-[#fb7185]">
+                {buyEnergyError}
+              </div>
+            )}
+            {buyEnergySuccess && (
+              <div className="text-[11px] font-semibold text-[#76e8c6]">
+                {buyEnergySuccess}
+              </div>
+            )}
           </div>
         )}
 

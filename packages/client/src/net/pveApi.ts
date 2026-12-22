@@ -1,4 +1,8 @@
-import type { PveStagesResponse, PveStartResponse } from '@slop-royale/shared';
+import type {
+  PveBuyEnergyResponse,
+  PveStagesResponse,
+  PveStartResponse,
+} from '@slop-royale/shared';
 import { resolveApiBase } from './apiBase';
 import { AuthApiError } from './authApi';
 
@@ -63,5 +67,17 @@ export async function startPveStageApi(stageId: string): Promise<PveStartRespons
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ stageId }),
+  });
+}
+
+export async function buyPveEnergyApi(amount: number): Promise<PveBuyEnergyResponse> {
+  const purchaseId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return requestPveJson<PveBuyEnergyResponse>('/api/pve/energy/buy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount, purchaseId }),
   });
 }

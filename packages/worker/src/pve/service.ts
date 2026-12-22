@@ -2,6 +2,7 @@ import {
   PVE_CHAPTERS,
   PVE_DAILY_REPEAT_REWARD_CAP,
   PVE_ENERGY_COST,
+  PVE_ENERGY_GOLD_COST,
   PVE_ENERGY_MAX,
   PVE_STAGES,
   computePveEnergy,
@@ -17,6 +18,7 @@ import {
   type GameState,
   type MatchRewardPayload,
   type PlayerChestState,
+  type PveBuyEnergyResponse,
   type PveChapterView,
   type PveEnergyState,
   type PveStageProgress,
@@ -279,6 +281,110 @@ export async function refundPveEnergy(
   const nextEnergy = Math.min(PVE_ENERGY_MAX, current.energy + PVE_ENERGY_COST);
   const nextUpdatedAt = nextEnergy >= PVE_ENERGY_MAX ? nowMs : current.updatedAt;
   await savePveEnergyRow(db, userId, nextEnergy, nextUpdatedAt);
+}
+
+export type BuyPveEnergyResult =
+  | { ok: true; data: PveBuyEnergyResponse }
+  | { ok: false; status: number; error: string };
+
+export async function buyPveEnergyWithGold(
+  db: D1Database,
+  userId: string,
+  requestedAmount: number,
+  purchaseId: string,
+  nowMs = Date.now()
+): Promise<BuyPveEnergyResult> {
+  if (!Number.isInteger(requestedAmount) || requestedAmount < 1 || requestedAmount > PVE_ENERGY_MAX) {
+    return { ok: false, status: 400, error: 'Quantité d’énergie invalide.' };
+  }
+
+  await ensurePveEnergyTable(db);
+
+  const [userRow, energyRow] = await Promise.all([
+    db
+      .prepare('SELECT id, royal_gold FROM users WHERE id = ?')
+      .bind(userId)
+      .first<{ id: string; royal_gold: number }>(),
+    loadPveEnergyRow(db, userId),
+  ]);
+
+  if (!userRow) {
+    return { ok: false, status: 404, error: 'Profil introuvable.' };
+  }
+
+  const current = energyRow
+    ? computePveEnergy(energyRow.energy, energyRow.updated_at, nowMs)
+    : { energy: PVE_ENERGY_MAX, updatedAt: nowMs };
+
+  const missing = PVE_ENERGY_MAX - current.energy;
+  if (missing <= 0) {
+    return { ok: false, status: 400, error: 'Ton énergie est déjà au maximum.' };
+  }
+
+  const amountBought = Math.min(requestedAmount, missing);
+  const goldSpent = amountBought * PVE_ENERGY_GOLD_COST;
+
+  if (userRow.royal_gold < goldSpent) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Il manque ${goldSpent - userRow.royal_gold} Or Royal.`,
+    };
+  }
+
+  const nextEnergy = current.energy + amountBought;
+  const nextUpdatedAt = nextEnergy >= PVE_ENERGY_MAX ? nowMs : current.updatedAt;
+  const nextGold = userRow.royal_gold - goldSpent;
+  const idempotencyKey = `pve-energy:${userId}:${purchaseId}`;
+
+  const results = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO reward_ledger (
+          idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+        ) VALUES (?, ?, 'pve_energy_purchase', ?, 0, 0, ?, ?)`
+      )
+      .bind(
+        idempotencyKey,
+        userId,
+        -goldSpent,
+        JSON.stringify({ amountBought, goldSpent, nextEnergy }),
+        nowMs
+      ),
+    db
+      .prepare(
+        `UPDATE users
+         SET royal_gold = royal_gold - ?, updated_at = ?
+         WHERE id = ? AND royal_gold >= ?`
+      )
+      .bind(goldSpent, nowMs, userId, goldSpent),
+    db
+      .prepare(
+        `INSERT INTO player_pve_energy (user_id, energy, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET energy = excluded.energy, updated_at = excluded.updated_at`
+      )
+      .bind(userId, nextEnergy, nextUpdatedAt),
+  ]);
+
+  const goldUpdateChanges = results[1]?.meta?.changes ?? 0;
+  if (goldUpdateChanges === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Or Royal insuffisant pour cette recharge.',
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      energy: toPveEnergyState(nextEnergy, nextUpdatedAt, nowMs),
+      royalGold: nextGold,
+      amountBought,
+      goldSpent,
+    },
+  };
 }
 
 export async function getPlayerPveStages(

@@ -585,3 +585,10 @@ export interface PveStartResponse {
   arenaId: ArenaId;
   energy: PveEnergyState;
 }
+
+export interface PveBuyEnergyResponse {
+  energy: PveEnergyState;
+  royalGold: number;
+  amountBought: number;
+  goldSpent: number;
+}

@@ -310,7 +310,7 @@ export function useOnlineMatch({
     async (stageId: string) => {
       setPveLaunchError(null);
       setOnlineError(null);
-      setOnlineAction({ kind: 'joining', code: 'PVE' });
+      setOnlineAction({ kind: 'pve' });
       try {
         const res = await startPveStageApi(stageId);
         setActivePveStageId(res.stageId);

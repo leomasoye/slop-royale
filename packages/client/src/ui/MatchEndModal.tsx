@@ -21,6 +21,7 @@ import {
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
 import { LeagueBadge } from './LeagueBadge';
+import { MenuIcon } from './MobileMenuPrimitives';
 
 function useCountUp(
   target: number,
@@ -107,6 +108,7 @@ interface MatchEndModalProps {
   opponentConnected?: boolean;
   onRematch: () => void;
   onMenu: () => void;
+  returnLabel?: string;
 }
 
 const VICTORY_SPARKS = [
@@ -155,6 +157,7 @@ export function MatchEndModal({
   opponentConnected = true,
   onRematch,
   onMenu,
+  returnLabel = '← Retour',
 }: MatchEndModalProps) {
   const isVictory = winner === 0;
   const isDraw = winner === 'draw';
@@ -164,6 +167,7 @@ export function MatchEndModal({
     isOnline && (roomMode === 'ranked' || roomMode === 'quick' || roomMode === 'pve');
   const [barsReady, setBarsReady] = useState(false);
   const [mvpRevealed, setMvpRevealed] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [unitMetric, setUnitMetric] = useState<'damage' | 'tanked' | 'heal'>('damage');
 
   useEffect(() => {
@@ -488,10 +492,10 @@ export function MatchEndModal({
           </svg>
         </div>
 
-        {/* Bannière titre avec reflet */}
+        {/* Bannière titre avec durée intégrée */}
         <div
           className={[
-            'relative overflow-hidden rounded-xl py-2 px-4 text-center',
+            'relative overflow-hidden rounded-xl py-2.5 px-4 text-center',
             isVictory
               ? 'royal-gold-btn'
               : isDraw
@@ -502,7 +506,19 @@ export function MatchEndModal({
           <h2 className="font-royal font-black text-xl uppercase tracking-[0.14em] leading-none">
             {title}
           </h2>
-          <p className="text-[11px] font-semibold opacity-90 mt-1">{subtitle}</p>
+          <div className="mt-1.5 flex items-center justify-center gap-2 text-[11px] font-semibold opacity-95">
+            <span className="truncate">{subtitle}</span>
+          </div>
+          <div className="mt-1.5 flex items-center justify-center gap-1.5">
+            <span className="px-2 py-0.5 rounded bg-black/25 font-royal font-bold text-[9.5px] uppercase tabular-nums">
+              {formatDuration(elapsedSec)}
+            </span>
+            {isOvertime && (
+              <span className="px-1.5 py-0.5 rounded bg-[#4C0519]/90 border border-[#FB7185]/60 font-royal font-bold text-[9px] uppercase text-[#FFE4E6]">
+                Mort Subite
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Zone scrollable des statistiques pour mobile */}
@@ -725,31 +741,98 @@ export function MatchEndModal({
             </div>
           )}
 
-          {/* Récapitulatif PV Donjons + Durée */}
-          <div className="royal-parchment rounded-xl p-2.5 space-y-2">
-            <div className="flex items-center justify-between text-[10px] font-royal font-bold uppercase text-[#C8AA6E]">
-              <span>Durée du combat</span>
-              <div className="flex items-center gap-1.5">
-                {isOvertime && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#4C0519] border border-[#FB7185]/60 text-[8.5px] text-[#FFE4E6]">
-                    Mort Subite
-                  </span>
-                )}
-                <span className="tabular-nums text-[#F0E6D2]">
-                  {formatDuration(elapsedSec)}
-                </span>
-              </div>
-            </div>
+          {/* Troupe MVP — point focal épuré */}
+          {mvpEntry && (() => {
+            const thirdStat =
+              mvpEntry.healingDone >= mvpEntry.damageTanked && mvpEntry.healingDone > 0
+                ? { label: 'Soins', value: Math.round(mvpEntry.healingDone), color: 'text-[#6EE7B7]' }
+                : mvpEntry.damageTanked > 0
+                  ? { label: 'Tanké', value: Math.round(mvpEntry.damageTanked), color: 'text-[#7DD3FC]' }
+                  : { label: 'Jouée', value: `${mvpEntry.cardsPlayed}×`, color: 'text-[#76e8c6]' };
+            return (
+              <div
+                className={[
+                  'mobile-bevel-panel relative overflow-hidden p-3 border border-[#d3a459]/80 transition-opacity',
+                  mvpRevealed ? 'hex-mvp-pop opacity-100' : 'opacity-0',
+                ].join(' ')}
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 18% 50%, rgba(211, 164, 89, 0.18), transparent 62%)',
+                  }}
+                />
+                <div className="relative flex items-center gap-3">
+                  <div className="w-16 h-16 shrink-0 rounded-t-[26%] rounded-b-lg overflow-hidden border-2 border-[#d3a459] bg-[#060D1A] shadow-[0_6px_16px_rgba(0,0,0,0.55)]">
+                    <CardPortrait
+                      cardArt={resolveCardPortraitArt(mvpEntry.defId, equippedSkins)}
+                      alt={mvpEntry.def.name}
+                      badge={mvpEntry.def.visuals.placeholder.badge}
+                      sizes="64px"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block font-royal font-black text-[9.5px] uppercase tracking-[0.18em] text-[#f7d18a]">
+                          MVP
+                        </span>
+                        <span className="block font-royal font-black text-base leading-tight text-[#fff5dd] truncate">
+                          {mvpEntry.def.name}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-royal font-bold text-[#b8c6d0] tabular-nums shrink-0">
+                        {mvpEntry.cardsPlayed}×
+                      </span>
+                    </div>
 
+                    <div className="grid grid-cols-3 divide-x divide-[#61543f]/45 pt-1 border-t border-[#61543f]/35">
+                      <div className="pr-1.5 text-center">
+                        <div className="font-royal font-black text-xs text-[#f7d18a] tabular-nums">
+                          {Math.round(mvpEntry.damageDealt).toLocaleString('fr-FR')}
+                        </div>
+                        <div className="text-[9px] font-royal font-bold uppercase text-[#b8c6d0]">
+                          Dégâts
+                        </div>
+                      </div>
+                      <div className="px-1.5 text-center">
+                        <div className={`font-royal font-black text-xs tabular-nums ${thirdStat.color}`}>
+                          {typeof thirdStat.value === 'number'
+                            ? thirdStat.value.toLocaleString('fr-FR')
+                            : thirdStat.value}
+                        </div>
+                        <div className="text-[9px] font-royal font-bold uppercase text-[#b8c6d0]">
+                          {thirdStat.label}
+                        </div>
+                      </div>
+                      <div className="pl-1.5 text-center">
+                        <div className="font-royal font-black text-xs text-[#fff5dd] tabular-nums">
+                          {mvpEntry.kills}
+                        </div>
+                        <div className="text-[9px] font-royal font-bold uppercase text-[#b8c6d0]">
+                          Élim.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* PV Donjons compacts */}
+          <div className="mobile-bevel-panel p-2.5 space-y-2">
             {!isTraining && (
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#0AC8B9]">
-                  <span>Ton Donjon</span>
+                <div className="flex justify-between text-[10.5px] font-royal font-bold uppercase text-[#0AC8B9]">
+                  <span>Toi</span>
                   <span className="tabular-nums text-[#F0E6D2]">
                     <CountUpStat value={Math.ceil(myHp)} delayMs={80} /> / {myMaxHp}
                   </span>
                 </div>
-                <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
+                <div className="h-2 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[1px]">
                   <div
                     className="h-full bg-gradient-to-r from-[#0891B2] via-[#0AC8B9] to-[#A5F3FC] rounded-sm transition-[width] duration-700 ease-out"
                     style={{ width: `${barsReady ? myPct : 0}%` }}
@@ -759,19 +842,15 @@ export function MatchEndModal({
             )}
 
             <div className="space-y-1">
-              <div className="flex justify-between text-[11px] font-royal font-bold uppercase text-[#FB7185]">
+              <div className="flex justify-between text-[10.5px] font-royal font-bold uppercase text-[#FB7185]">
                 <span>
-                  {isTraining
-                    ? "Tour d'Entraînement"
-                    : isOnline
-                      ? 'Donjon Adversaire'
-                      : 'Donjon Ennemi'}
+                  {isTraining ? "Tour d'entraînement" : 'Adversaire'}
                 </span>
                 <span className="tabular-nums text-[#F0E6D2]">
                   <CountUpStat value={Math.ceil(enemyHp)} delayMs={80} /> / {enemyMaxHp.toLocaleString('fr-FR')}
                 </span>
               </div>
-              <div className="h-2.5 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[2px]">
+              <div className="h-2 bg-[#050B16] rounded border border-[#785A28]/70 overflow-hidden p-[1px]">
                 <div
                   className="h-full bg-gradient-to-r from-[#9F1239] via-[#E11D48] to-[#FDA4AF] rounded-sm transition-[width] duration-700 ease-out"
                   style={{ width: `${barsReady ? enemyPct : 0}%` }}
@@ -780,206 +859,159 @@ export function MatchEndModal({
             </div>
           </div>
 
-          {/* Troupe MVP (score pondéré : dégâts + 0.8× tankés + 0.6× soins) */}
-          {mvpEntry && (
-            <div
-              className={[
-                'royal-parchment rounded-xl p-2.5 flex items-center gap-2.5 border-[#C8AA6E]/60 transition-opacity',
-                mvpRevealed ? 'hex-mvp-pop opacity-100' : 'opacity-0',
-              ].join(' ')}
-            >
-              <div className="w-14 h-14 shrink-0 rounded-lg overflow-hidden border border-[#C8AA6E] bg-[#060D1A]">
-                <CardPortrait
-                  cardArt={resolveCardPortraitArt(mvpEntry.defId, equippedSkins)}
-                  alt={mvpEntry.def.name}
-                  badge={mvpEntry.def.visuals.placeholder.badge}
-                  sizes="60px"
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-royal font-black text-[10px] uppercase tracking-wider text-[#FACC15]">
-                    Troupe MVP
-                  </span>
-                  <span className="font-royal font-bold text-[10px] text-[#0AC8B9] tabular-nums">
-                    {mvpEntry.cardsPlayed}× jouée
-                  </span>
-                </div>
-                <div className="font-royal font-black text-sm text-[#F0E6D2] truncate">
-                  {mvpEntry.def.name}
-                </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-[#C8AA6E] tabular-nums">
-                  <span>{Math.round(mvpEntry.damageDealt)} dégâts</span>
-                  {mvpEntry.damageTanked > 0 && (
-                    <>
-                      <span>·</span>
-                      <span className="text-[#7DD3FC]">
-                        {Math.round(mvpEntry.damageTanked)} encaissés
-                      </span>
-                    </>
-                  )}
-                  {mvpEntry.healingDone > 0 && (
-                    <>
-                      <span>·</span>
-                      <span className="text-[#6EE7B7]">
-                        {Math.round(mvpEntry.healingDone)} soins
-                      </span>
-                    </>
-                  )}
-                  <span>·</span>
-                  <span>{mvpEntry.kills} élim.</span>
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Accordéon pliable Détails du combat (fermé par défaut) */}
+          <button
+            type="button"
+            aria-expanded={detailsOpen}
+            onClick={() => {
+              audioEngine.playUiClick();
+              setDetailsOpen((v) => !v);
+            }}
+            className="w-full mobile-bevel-panel px-3 py-2 flex items-center justify-between gap-2 font-royal text-[11px] font-black uppercase tracking-wider text-[#f7d18a] cursor-pointer"
+          >
+            <span>Détails du combat</span>
+            <MenuIcon
+              name="right"
+              size={14}
+              className={`text-[#b8c6d0] transition-transform duration-200 ${detailsOpen ? 'rotate-90' : ''}`}
+            />
+          </button>
 
-          {/* Comparatif Toi vs Adversaire (ou résumé Toi en entraînement) */}
-          <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
-            {isTraining ? (
-              <>
-                <div className="grid grid-cols-[1fr_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
-                  <span>Statistiques</span>
-                  <span className="text-[#0AC8B9] text-right min-w-[54px]">Toi</span>
-                </div>
-                <div className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]">
-                  <span className="text-[#E2D9C5] font-medium truncate">DPS moyen</span>
-                  <span className="font-royal font-black text-[#FACC15] text-right tabular-nums min-w-[54px]">
-                    <CountUpStat value={avgDps} delayMs={160} playTick /> /s
-                  </span>
-                </div>
-                {comparisonRows.map((row, idx) => (
-                  <div
-                    key={row.label}
-                    className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]"
-                  >
-                    <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
-                    <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[54px]">
-                      <CountUpStat value={row.mine} delayMs={180 + idx * 35} />
-                    </span>
-                  </div>
-                ))}
-              </>
-            ) : (
-              <>
-                <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
-                  <span>Statistiques</span>
-                  <span className="text-[#0AC8B9] text-right min-w-[44px]">Toi</span>
-                  <span className="text-[#FB7185] text-right min-w-[44px]">Adv.</span>
-                </div>
-                {comparisonRows.map((row, idx) => (
-                  <div
-                    key={row.label}
-                    className="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center text-[11px]"
-                  >
-                    <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
-                    <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[44px]">
-                      <CountUpStat value={row.mine} delayMs={160 + idx * 35} playTick={idx === 1} />
-                    </span>
-                    <span className="font-royal font-bold text-[#A09B8C] text-right tabular-nums min-w-[44px]">
-                      <CountUpStat value={row.theirs} delayMs={160 + idx * 35} />
-                    </span>
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
-
-          {/* Détail des dégâts / tank / soins par troupe */}
-          {sortedUnitEntries.length > 0 && (
-            <div className="royal-parchment rounded-xl p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-royal font-black text-[9.5px] uppercase tracking-wider text-[#C8AA6E]">
-                  Répartition par troupe
-                </span>
-                <div className="flex items-center gap-1">
-                  {(
-                    [
-                      { key: 'damage', label: 'Dégâts', activeCls: 'border-[#C8AA6E] bg-[#163448] text-[#F5E6C4]' },
-                      { key: 'tanked', label: 'Encaissés', activeCls: 'border-[#38BDF8] bg-[#0C2B45] text-[#BAE6FD]' },
-                      { key: 'heal', label: 'Soins', activeCls: 'border-[#34D399] bg-[#0B332A] text-[#A7F3D0]' },
-                    ] as const
-                  ).map((tab) => {
-                    const active = unitMetric === tab.key;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        onClick={() => {
-                          audioEngine.playUiClick();
-                          setUnitMetric(tab.key);
-                        }}
-                        className={[
-                          'px-1.5 py-0.5 rounded font-royal font-bold text-[8.5px] uppercase border transition-colors cursor-pointer',
-                          active
-                            ? tab.activeCls
-                            : 'border-[#785A28]/45 bg-[#071122]/85 text-[#A09B8C] hover:text-[#F0E6D2]',
-                        ].join(' ')}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                {sortedUnitEntries.map((entry) => {
-                  const metricValue = getMetricValue(entry);
-                  const widthPct =
-                    metricValue > 0
-                      ? Math.max(4, Math.min(100, (metricValue / maxMetricValue) * 100))
-                      : 0;
-                  const barGradient =
-                    unitMetric === 'tanked'
-                      ? 'from-[#2563EB] to-[#38BDF8]'
-                      : unitMetric === 'heal'
-                        ? 'from-[#059669] to-[#34D399]'
-                        : 'from-[#0AC8B9] to-[#C8AA6E]';
-                  const valueColor =
-                    unitMetric === 'tanked'
-                      ? 'text-[#38BDF8]'
-                      : unitMetric === 'heal'
-                        ? 'text-[#34D399]'
-                        : 'text-[#C8AA6E]';
-
-                  return (
-                    <div key={entry.defId} className="space-y-0.5">
-                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                        <span className="font-royal font-bold text-[#F0E6D2] truncate">
-                          {entry.def.name}{' '}
-                          <span className="text-[#A09B8C] font-sans font-normal">
-                            ({entry.cardsPlayed}× · {entry.kills} elim.
-                            {unitMetric !== 'damage' && entry.damageDealt > 0 && (
-                              <span className="text-[#C8AA6E]">
-                                {' '}· Dég {Math.round(entry.damageDealt)}
-                              </span>
-                            )}
-                            {unitMetric !== 'tanked' && entry.damageTanked > 0 && (
-                              <span className="text-[#7DD3FC]">
-                                {' '}· Enc. {Math.round(entry.damageTanked)}
-                              </span>
-                            )}
-                            {unitMetric !== 'heal' && entry.healingDone > 0 && (
-                              <span className="text-[#6EE7B7]">
-                                {' '}· Soin {Math.round(entry.healingDone)}
-                              </span>
-                            )}
-                            )
-                          </span>
-                        </span>
-                        <span className={['font-royal font-black tabular-nums shrink-0', valueColor].join(' ')}>
-                          {Math.round(metricValue)}
-                        </span>
-                      </div>
-                      <div className="h-1.5 rounded-sm bg-[#050B16] overflow-hidden border border-[#785A28]/50">
-                        <div
-                          className={['h-full bg-gradient-to-r transition-[width] duration-700 ease-out', barGradient].join(' ')}
-                          style={{ width: `${barsReady ? widthPct : 0}%` }}
-                        />
-                      </div>
+          {detailsOpen && (
+            <div className="space-y-2.5">
+              {/* Comparatif Toi vs Adversaire (ou résumé Toi en entraînement) */}
+              <div className="royal-parchment rounded-xl p-2.5 space-y-1.5">
+                {isTraining ? (
+                  <>
+                    <div className="grid grid-cols-[1fr_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
+                      <span>Statistiques</span>
+                      <span className="text-[#0AC8B9] text-right min-w-[54px]">Toi</span>
                     </div>
-                  );
-                })}
+                    <div className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]">
+                      <span className="text-[#E2D9C5] font-medium truncate">DPS moyen</span>
+                      <span className="font-royal font-black text-[#FACC15] text-right tabular-nums min-w-[54px]">
+                        <CountUpStat value={avgDps} delayMs={60} playTick /> /s
+                      </span>
+                    </div>
+                    {comparisonRows.map((row, idx) => (
+                      <div
+                        key={row.label}
+                        className="grid grid-cols-[1fr_auto] gap-x-3 items-center text-[11px]"
+                      >
+                        <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
+                        <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[54px]">
+                          <CountUpStat value={row.mine} delayMs={80 + idx * 25} />
+                        </span>
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 text-[9.5px] font-royal font-black uppercase tracking-wider text-[#C8AA6E] border-b border-[#785A28]/40 pb-1">
+                      <span>Statistiques</span>
+                      <span className="text-[#0AC8B9] text-right min-w-[44px]">Toi</span>
+                      <span className="text-[#FB7185] text-right min-w-[44px]">Adv.</span>
+                    </div>
+                    {comparisonRows.map((row, idx) => (
+                      <div
+                        key={row.label}
+                        className="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center text-[11px]"
+                      >
+                        <span className="text-[#E2D9C5] font-medium truncate">{row.label}</span>
+                        <span className="font-royal font-black text-[#F0E6D2] text-right tabular-nums min-w-[44px]">
+                          <CountUpStat value={row.mine} delayMs={60 + idx * 25} playTick={idx === 1} />
+                        </span>
+                        <span className="font-royal font-bold text-[#A09B8C] text-right tabular-nums min-w-[44px]">
+                          <CountUpStat value={row.theirs} delayMs={60 + idx * 25} />
+                        </span>
+                      </div>
+                    ))}
+                  </>
+                )}
               </div>
+
+              {/* Détail des dégâts / tank / soins par troupe */}
+              {sortedUnitEntries.length > 0 && (
+                <div className="royal-parchment rounded-xl p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-royal font-black text-[9.5px] uppercase tracking-wider text-[#C8AA6E]">
+                      Par troupe
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { key: 'damage', label: 'Dégâts', activeCls: 'border-[#C8AA6E] bg-[#163448] text-[#F5E6C4]' },
+                          { key: 'tanked', label: 'Tanké', activeCls: 'border-[#38BDF8] bg-[#0C2B45] text-[#BAE6FD]' },
+                          { key: 'heal', label: 'Soins', activeCls: 'border-[#34D399] bg-[#0B332A] text-[#A7F3D0]' },
+                        ] as const
+                      ).map((tab) => {
+                        const active = unitMetric === tab.key;
+                        return (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            onClick={() => {
+                              audioEngine.playUiClick();
+                              setUnitMetric(tab.key);
+                            }}
+                            className={[
+                              'px-1.5 py-0.5 rounded font-royal font-bold text-[8.5px] uppercase border transition-colors cursor-pointer',
+                              active
+                                ? tab.activeCls
+                                : 'border-[#785A28]/45 bg-[#071122]/85 text-[#A09B8C] hover:text-[#F0E6D2]',
+                            ].join(' ')}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    {sortedUnitEntries.map((entry) => {
+                      const metricValue = getMetricValue(entry);
+                      const widthPct =
+                        metricValue > 0
+                          ? Math.max(4, Math.min(100, (metricValue / maxMetricValue) * 100))
+                          : 0;
+                      const barGradient =
+                        unitMetric === 'tanked'
+                          ? 'from-[#2563EB] to-[#38BDF8]'
+                          : unitMetric === 'heal'
+                            ? 'from-[#059669] to-[#34D399]'
+                            : 'from-[#0AC8B9] to-[#C8AA6E]';
+                      const valueColor =
+                        unitMetric === 'tanked'
+                          ? 'text-[#38BDF8]'
+                          : unitMetric === 'heal'
+                            ? 'text-[#34D399]'
+                            : 'text-[#C8AA6E]';
+
+                      return (
+                        <div key={entry.defId} className="space-y-0.5">
+                          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                            <span className="font-royal font-bold text-[#F0E6D2] truncate">
+                              {entry.def.name}{' '}
+                              <span className="text-[#A09B8C] font-sans font-normal">
+                                ({entry.cardsPlayed}× · {entry.kills} elim.)
+                              </span>
+                            </span>
+                            <span className={['font-royal font-black tabular-nums shrink-0', valueColor].join(' ')}>
+                              {Math.round(metricValue)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-sm bg-[#050B16] overflow-hidden border border-[#785A28]/50">
+                            <div
+                              className={['h-full bg-gradient-to-r transition-[width] duration-700 ease-out', barGradient].join(' ')}
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1003,9 +1035,9 @@ export function MatchEndModal({
               audioEngine.playUiClose();
               onMenu();
             }}
-            className="py-2.5 px-3 rounded-xl royal-stone-bar font-royal font-bold text-xs uppercase cursor-pointer"
+            className="mobile-bevel-panel py-2.5 px-3 font-royal font-bold text-xs uppercase text-[#fff5dd] cursor-pointer truncate"
           >
-            Menu
+            {returnLabel}
           </button>
           <button
             type="button"
@@ -1030,7 +1062,7 @@ export function MatchEndModal({
                 onRematch();
               }
             }}
-            className="py-2.5 px-3 rounded-xl royal-gold-btn font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="mobile-crown-btn py-2.5 px-3 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {rematchLabel}
           </button>
