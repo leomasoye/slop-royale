@@ -16,13 +16,26 @@ Ou télécharger directement sur https://www.blender.org/download/ (Blender 4.2+
 
 ---
 
-## 2. Générer le modèle 3D de Tagi (Tripo3D ou Meshy)
+## 2. Générer un modèle 3D localement (Hunyuan3D-2 sur GPU NVIDIA 6 Go+)
 
-1. Ouvre **Tripo3D** (https://studio.tripo3d.ai) ou **Meshy** (https://www.meshy.ai).
-2. Choisis **Image-to-3D** (ou **Multi-View** si disponible) et importe :
-   - Face : `tools/3d-pipeline/refs/tagi-apose-front.png`
-   - Dos (optionnel en Multi-View) : `tools/3d-pipeline/refs/tagi-apose-back.png`
-3. Génère le modèle, puis lance l'**Auto-Rigging** (intégré à Tripo3D/Meshy, ou gratuitement via **Mixamo** https://www.mixamo.com en exportant en `.fbx` ou `.glb`).
+Le pipeline local automatisé utilise **Tencent Hunyuan3D-2** (`hunyuan3d-dit-v2-mini-turbo` + `hunyuan3d-paint-v2-0-turbo`) optimisé pour 6 Go de VRAM / 16 Go de RAM, avec shims PyTorch/CUDA (zéro compilateur C++ requis) et normalisation Blender 5.3 :
+
+```powershell
+# Générer un personnage spécifique
+python tools/3d-pipeline/generate_character_3d.py --ids leoy
+
+# Générer tous les personnages manquants
+python tools/3d-pipeline/generate_character_3d.py --all-missing
+```
+
+### Fichiers produits par personnage
+- `tools/3d-pipeline/models/<id>/<id>.glb` — modèle 3D normalisé (`18 000` triangles, hauteur `1.0`, face `-Y`, texture `1024×1024` embarquée)
+- `tools/3d-pipeline/models/<id>/<id>-for-mixamo.fbx` — FBX prêt à glisser-déposer sur https://www.mixamo.com (texture embarquée)
+- `tools/3d-pipeline/output/<id>/model_turnaround.png` — aperçu 4 angles (`S / SE / E / N`) pour contrôle qualité
+
+> **Note :** `yso` (chat quadrupède) ne peut pas être auto-riggé par Mixamo (bipèdes uniquement) ; `drogon` est en A-pose bipède et peut être riggé sur le corps (les ailes demandent un rig Blender dédié si animées).
+
+*(Alternative cloud manuelle : **Tripo3D** https://studio.tripo3d.ai ou **Meshy** https://www.meshy.ai à partir des références `tools/3d-pipeline/refs/<id>-apose-front.png`.)*
 
 ---
 

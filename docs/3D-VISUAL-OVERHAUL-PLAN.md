@@ -52,19 +52,19 @@ Ce document récapitule le plan complet de passage de **Slop Royale** à un rend
 | ID | Nom | Morphologie / Rôle | Difficulté rig | Stratégie d'animation & armes | Ref A-pose | 3D + Rig | Spritesheet | En jeu |
 | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
 | `tagi` | Tagi | Humanoïde (robe) | Moyenne | Lévitation/petits pas + Orbe Solaire PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
-| `leoy` | Léoy | Humanoïde (combattant) | **Facile** | Mixamo bipède + épée attachée en main/VFX | ✅ | ⬜ | ⬜ | ⬜ |
-| `viktor` | Viktor | Humanoïde (assassin) | **Facile** | Mixamo bipède + dagues + camouflage PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `leoy` | Léoy | Humanoïde (combattant) | **Facile** | Mixamo bipède + épée attachée en main/VFX | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `viktor` | Viktor | Humanoïde (assassin) | **Facile** | Mixamo bipède + dagues + camouflage PixiJS | ✅ | 🔄 (FBX prêt, Trellis) | ⬜ | ⬜ |
 | `antonn` | Antonn | Humanoïde (lancier) | **Facile** | Mixamo bipède + lance foudre 3D (`--weapon spear`) | ✅ | ✅ | ✅ (224px WebP) | ✅ |
-| `pauwl` | Pauwl | Humanoïde (dueliste) | **Facile** | Mixamo bipède + haches / dash | ✅ | ⬜ | ⬜ | ⬜ |
-| `saasha` | Saasha | Humanoïde (archère) | **Facile** | Mixamo archer + flèches/poison PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
-| `batys` | Batys | Humanoïde (ninja/kunai) | **Facile** | Mixamo bipède + lancer kunai + clone | ✅ | ⬜ | ⬜ | ⬜ |
+| `pauwl` | Pauwl | Humanoïde (dueliste) | **Facile** | Mixamo bipède + haches / dash | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `saasha` | Saasha | Humanoïde (archère) | **Facile** | Mixamo archer + flèches/poison PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `batys` | Batys | Humanoïde (ninja/kunai) | **Facile** | Mixamo bipède + lancer kunai + clone | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
 | `aleix` | Aleix | Colosse musclé | Moyenne | Mixamo lourd + grande épée 3D (`--weapon greatsword`) + bouclier PixiJS | ✅ | ✅ | ✅ (224px WebP) | ✅ |
-| `al` | AL | Colosse blindé | Moyenne | Mixamo lourd + slam sismique | ✅ | ⬜ | ⬜ | ⬜ |
-| `lantoin` | Lantoin | Humanoïde (robe/cape) | Moyenne | Mixamo petits pas + vortex PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
-| `elza` | Elza | Humanoïde (robe givre) | Moyenne | Mixamo petits pas + blizzard PixiJS | ✅ | ⬜ | ⬜ | ⬜ |
-| `eeve` | Eeve | Humanoïde ailée (ange) | Moyenne | Mixamo + ailes statiques/battement procédural | ✅ | ⬜ | ⬜ | ⬜ |
-| `yso` | Yso | Quadrupède (chat tigré) | **Difficile** | Rig quadrupède Blender / anim procédurale bond | ✅ | ⬜ | ⬜ | ⬜ |
-| `drogon` | Drogon | Dragon ailé (aérien) | **Difficile** | Rig dragon ailé + battement ailes Blender | ✅ | ⬜ | ⬜ | ⬜ |
+| `al` | AL | Colosse blindé | Moyenne | Mixamo lourd + slam sismique | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `lantoin` | Lantoin | Humanoïde (robe/cape) | Moyenne | Mixamo petits pas + vortex PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `elza` | Elza | Humanoïde (robe givre) | Moyenne | Mixamo petits pas + blizzard PixiJS | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `eeve` | Eeve | Humanoïde ailée (ange) | Moyenne | Mixamo + ailes statiques/battement procédural | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
+| `yso` | Yso | Quadrupède (chat tigré) | **Difficile** | Rig quadrupède Blender / anim procédurale bond | ✅ | 🔄 (GLB/FBX prêt, rig Blender) | ⬜ | ⬜ |
+| `drogon` | Drogon | Dragon ailé (aérien) | **Difficile** | Rig dragon ailé + battement ailes Blender | ✅ | 🔄 (FBX prêt) | ⬜ | ⬜ |
 
 ---
 

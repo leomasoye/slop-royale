@@ -9,4 +9,7 @@ tools/3d-pipeline/models/**/*.gltf
 tools/3d-pipeline/models/**/*.fbx
 tools/3d-pipeline/models/**/*.blend
 tools/3d-pipeline/models/**/*.blend1
+tools/3d-pipeline/models/**/*.bak
 tools/3d-pipeline/output/
+tools/3d-pipeline/.engine/
+tools/3d-pipeline/**/__pycache__/
