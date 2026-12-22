@@ -106,7 +106,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
         bandHeight: 380,
         bandSideXs: [145, 270, 395],
         impactDamage: 0,
-        dps: 52,
+        dps: 42,
         tickInterval: 0.5,
         targetLayer: 'ground',
       },
@@ -164,7 +164,7 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
     riverYMin: 390,
     riverYMax: 450,
     riverKind: 'ice',
-    globalSlowFactor: 0.6,
+    globalSlowFactor: 0.8,
     bridges: [
       { id: 'left', x: 96, width: 68, yMin: 382, yMax: 458 },
       { id: 'center', x: 270, width: 72, yMin: 382, yMax: 458 },

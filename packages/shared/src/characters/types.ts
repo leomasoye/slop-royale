@@ -179,6 +179,8 @@ export interface CharacterBehaviors {
   allyAuraAttackSpeed?: {
     multiplierPerAlly: number;
     radius?: number;
+    maxStacks?: number;
+    maxMultiplier?: number;
   };
 }
 

@@ -956,8 +956,8 @@ export function computeStaticBreakpoints(options?: {
     let attacksRequiredForUlt: number | null = null;
     if (def.ultimate && def.ultimate.chargePerDamage > 0) {
       damageRequiredForUlt = Math.ceil(def.ultimate.maxCharge / def.ultimate.chargePerDamage);
-      if (canAttack && scaled.damage > 0) {
-        attacksRequiredForUlt = Math.ceil(damageRequiredForUlt / scaled.damage);
+      if (canAttack && def.stats.damage > 0) {
+        attacksRequiredForUlt = Math.ceil(damageRequiredForUlt / def.stats.damage);
       }
     }
 

@@ -306,13 +306,13 @@ describe('simulation engine', () => {
     }
     expect(state.zones).toHaveLength(1);
     const zone = state.zones[0]!;
-    expect(zone.pullDelayRemaining).toBeGreaterThan(1.0);
+    expect(zone.pullDelayRemaining).toBeGreaterThan(0.75);
 
-    // Position enemy on the right edge of the vortex and step 1.0s (still charging)
+    // Position enemy on the right edge of the vortex and step 0.6s (still charging)
     enemy.x = zone.x + 110;
     enemy.y = zone.y;
     const xBeforeDelay = enemy.x;
-    stepMany(state, 20, 0.05);
+    stepMany(state, 12, 0.05);
     expect(zone.pullDelayRemaining).toBeGreaterThan(0);
     // Should not be pulled toward center during delay (only normal walking movement)
     expect(Math.abs(enemy.x - zone.x)).toBeGreaterThan(85);
@@ -377,7 +377,7 @@ describe('simulation engine', () => {
     expect(leoy.shieldHp).toBe(0);
   });
 
-  it('protects the most endangered ally at 1 HP for 4s with Eeve ultimate and boosts their stats', () => {
+  it('protects the most endangered ally at 1 HP for 3.25s with Eeve ultimate and boosts their stats', () => {
     const state = createInitialGameState([
       ['eeve', 'leoy', 'aleix', 'tagi'],
       ['aleix', 'tagi', 'leoy', 'viktor'],
@@ -410,7 +410,7 @@ describe('simulation engine', () => {
     state.players[0].ultimateCharges.eeve = 100;
     expect(activateUltimate(state, 0, 'eeve')).toBe(true);
 
-    expect(leoy.undyingTimer).toBeCloseTo(4, 2);
+    expect(leoy.undyingTimer).toBeCloseTo(3.25, 2);
     expect(leoy.damageBuffMultiplier).toBeGreaterThan(1);
     expect(leoy.attackSpeedBuffMultiplier).toBeGreaterThan(1);
     expect(aleix.undyingTimer).toBe(0);
@@ -422,10 +422,10 @@ describe('simulation engine', () => {
     leoy.hp = 25;
     stepMany(state, 10, 0.05);
     expect(leoy.hp).toBeGreaterThanOrEqual(1);
-    expect(leoy.undyingTimer).toBeGreaterThan(3);
+    expect(leoy.undyingTimer).toBeGreaterThan(2.5);
 
-    // Advance past the 4s blessing duration
-    stepMany(state, 80, 0.05);
+    // Advance past the 3.25s blessing duration
+    stepMany(state, 70, 0.05);
     expect(leoy.undyingTimer).toBe(0);
   });
 
@@ -544,12 +544,15 @@ describe('simulation engine', () => {
     expect(eeve.shieldHp).toBeGreaterThan(0);
   });
 
-  it('Batys scales attack speed by 1.25x per nearby ally within attack range and ignores distant allies', () => {
+  it('Batys scales attack speed by 1.15x per nearby ally within aura radius, ignores distant allies, and caps stacks at 4', () => {
     const batysDef = getCharacterDef('batys');
     expect(batysDef.cost).toBe(2);
-    expect(batysDef.stats.hp).toBe(165);
-    expect(batysDef.stats.range).toBe(82);
-    expect(batysDef.behaviors?.allyAuraAttackSpeed?.multiplierPerAlly).toBe(1.25);
+    expect(batysDef.stats.hp).toBe(195);
+    expect(batysDef.stats.range).toBe(102);
+    expect(batysDef.behaviors?.allyAuraAttackSpeed?.multiplierPerAlly).toBe(1.15);
+    expect(batysDef.behaviors?.allyAuraAttackSpeed?.radius).toBe(120);
+    expect(batysDef.behaviors?.allyAuraAttackSpeed?.maxStacks).toBe(4);
+    expect(batysDef.behaviors?.allyAuraAttackSpeed?.maxMultiplier).toBe(1.75);
     expect(batysDef.ultimate?.kind).toBe('batys_clone');
 
     // Solo Batys vs stationary enemy Aleix
@@ -619,6 +622,20 @@ describe('simulation engine', () => {
     expect(squadBatys.nearbyAlliesCount).toBe(2);
     const squadBatysDamage = squadState.players[0].stats.byUnit.batys?.damageDealt ?? 0;
     expect(squadBatysDamage).toBeGreaterThan(soloDamage);
+
+    // Adding 4 more nearby allies (6 total) must cap Batys's aura stack count at 4
+    for (let i = 0; i < 4; i++) {
+      squadState.units.push({
+        ...allyLeoy,
+        id: `extra_ally_${i}`,
+        x: 265 + i * 5,
+        y: 560,
+        hp: allyLeoy.maxHp,
+        attackCooldown: 99,
+      });
+    }
+    stepSimulation(squadState, 0.05);
+    expect(squadBatys.nearbyAlliesCount).toBe(4);
   });
 
   it('Batys ultimate clones the healthiest Batys identically and both clones buff each other', () => {

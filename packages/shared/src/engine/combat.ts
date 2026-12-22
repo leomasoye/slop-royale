@@ -6,7 +6,10 @@ import {
 import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import type { TargetFilter, TargetLayer } from '../characters/types.js';
-import { getScaledCharacterStats } from '../progression/scaling.js';
+import {
+  getCardStatMultiplier,
+  getScaledCharacterStats,
+} from '../progression/scaling.js';
 import { getPveStageDef } from '../pve/stages.js';
 import {
   applySlow,
@@ -541,8 +544,11 @@ export function addUltimateCharge(
   const def = getCharacterDef(sourceDefId);
   if (!def.ultimate) return;
 
+  const cardLevel = player.cardLevels[sourceDefId] ?? 1;
+  const normalizedDamage =
+    actualDamage / Math.max(1, getCardStatMultiplier(cardLevel));
   const gain =
-    actualDamage * def.ultimate.chargePerDamage +
+    normalizedDamage * def.ultimate.chargePerDamage +
     (killed ? def.ultimate.chargePerKill : 0);
   if (gain <= 0) return;
 
@@ -777,9 +783,11 @@ export function dealDamageToUnit(
       const targetPlayer = state.players[targetUnit.team];
       if (targetPlayer.deck.includes(targetUnit.defId)) {
         const prevCharge = targetPlayer.ultimateCharges[targetUnit.defId] ?? 0;
+        const normalizedDamage =
+          actualDamage / Math.max(1, getCardStatMultiplier(targetUnit.level));
         targetPlayer.ultimateCharges[targetUnit.defId] = Math.min(
           targetDef.ultimate.maxCharge,
-          prevCharge + actualDamage * takenRate
+          prevCharge + normalizedDamage * takenRate
         );
       }
     }

@@ -418,7 +418,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     const frostDist = Math.hypot(frostUnit.x - 270, frostUnit.y - 560);
 
     expect(frostDist).toBeGreaterThan(0);
-    expect(frostDist / normalDist).toBeCloseTo(0.6, 2);
+    expect(frostDist / normalDist).toBeCloseTo(0.8, 2);
   });
 
   it('configures volcano_caldera with a wide stone bridge, central lava surges, and boosted meteor damage', () => {

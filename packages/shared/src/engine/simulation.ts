@@ -241,9 +241,17 @@ export function stepSimulation(state: GameState, dt: number): void {
           nearbyAllies += 1;
         }
       }
-      unit.nearbyAlliesCount = nearbyAllies;
-      if (nearbyAllies > 0) {
-        allyAuraAtkSpeedMult = Math.pow(auraCfg.multiplierPerAlly, nearbyAllies);
+      const cappedAllies =
+        auraCfg.maxStacks !== undefined
+          ? Math.min(nearbyAllies, auraCfg.maxStacks)
+          : nearbyAllies;
+      unit.nearbyAlliesCount = cappedAllies;
+      if (cappedAllies > 0) {
+        const rawMult = Math.pow(auraCfg.multiplierPerAlly, cappedAllies);
+        allyAuraAtkSpeedMult =
+          auraCfg.maxMultiplier !== undefined
+            ? Math.min(rawMult, auraCfg.maxMultiplier)
+            : rawMult;
       }
     }
     const atkSpeedMult =
