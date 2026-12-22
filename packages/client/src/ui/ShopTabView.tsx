@@ -320,6 +320,7 @@ export function ShopTabView() {
 
                 <div className="grid grid-cols-2 gap-2.5">
                   {shop.chestOffers.map((offer, idx) => {
+                    const soldOut = offer.remainingToday <= 0;
                     const canAfford = goldBalance >= offer.priceGold;
                     const isBuying = busyKey === `chest:${offer.tier}`;
 
@@ -329,8 +330,22 @@ export function ShopTabView() {
                         style={{
                           ['--stagger-delay' as string]: `${Math.min(idx + 4, 8) * 35}ms`,
                         }}
-                        className="mobile-bevel-panel p-2.5 flex flex-col items-center gap-2 ui-stagger-item"
+                        className={[
+                          'relative mobile-bevel-panel p-2.5 flex flex-col items-center gap-2 ui-stagger-item',
+                          soldOut ? 'opacity-75' : '',
+                        ].join(' ')}
                       >
+                        <span
+                          className={[
+                            'absolute top-1.5 right-2 px-1.5 py-0.5 rounded font-royal text-[9px] font-black tabular-nums border',
+                            soldOut
+                              ? 'bg-[#091522]/90 border-[#61543f] text-[#b8c6d0]'
+                              : 'bg-[#091522]/90 border-[#a88652]/70 text-[#f7d18a]',
+                          ].join(' ')}
+                        >
+                          {offer.remainingToday}/{offer.dailyLimit}
+                        </span>
+
                         <div className="relative flex flex-col items-center justify-center gap-1 pt-0.5">
                           <ChestIcon
                             tier={offer.tier}
@@ -341,24 +356,31 @@ export function ShopTabView() {
                           </h4>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={!canAfford || busyKey !== null}
-                          onClick={() => void handleBuyChest(offer.tier)}
-                          className={[
-                            'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
-                            canAfford
-                              ? 'mobile-crown-btn'
-                              : 'mobile-bevel-panel text-[#b8c6d0]',
-                          ].join(' ')}
-                        >
-                          <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
-                          <span className="tabular-nums">
-                            {isBuying
-                              ? 'Achat…'
-                              : new Intl.NumberFormat('fr-FR').format(offer.priceGold)}
-                          </span>
-                        </button>
+                        {soldOut ? (
+                          <div className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 font-royal font-black text-[11px] uppercase text-[#b8c6d0]">
+                            <MenuIcon name="check" size={14} />
+                            <span>Épuisé</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canAfford || busyKey !== null}
+                            onClick={() => void handleBuyChest(offer.tier)}
+                            className={[
+                              'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                              canAfford
+                                ? 'mobile-crown-btn'
+                                : 'mobile-bevel-panel text-[#b8c6d0]',
+                            ].join(' ')}
+                          >
+                            <RoyalGoldIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="tabular-nums">
+                              {isBuying
+                                ? 'Achat…'
+                                : new Intl.NumberFormat('fr-FR').format(offer.priceGold)}
+                            </span>
+                          </button>
+                        )}
                       </article>
                     );
                   })}

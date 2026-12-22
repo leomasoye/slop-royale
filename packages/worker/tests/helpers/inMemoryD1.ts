@@ -711,6 +711,27 @@ export class InMemoryD1 {
     }
 
     // Progression queries: player_chests
+    if (sql.startsWith('SELECT tier, COUNT(*) AS count FROM player_chests WHERE user_id = ?')) {
+      const [userId, dayStartMs, nextResetAt] = params as [string, number, number];
+      const counts = new Map<string, number>();
+      for (const ch of this.playerChests.values()) {
+        if (
+          ch.user_id === userId &&
+          ch.source === 'shop_purchase' &&
+          ch.created_at >= dayStartMs &&
+          ch.created_at < nextResetAt
+        ) {
+          counts.set(ch.tier, (counts.get(ch.tier) ?? 0) + 1);
+        }
+      }
+      return {
+        results: Array.from(counts.entries()).map(([tier, count]) => ({
+          tier,
+          count,
+        })),
+      };
+    }
+
     if (sql.startsWith('SELECT id, user_id, tier, source, created_at, opened_at FROM player_chests WHERE user_id = ? AND opened_at IS NULL')) {
       const userId = params[0] as string;
       const rows = Array.from(this.playerChests.values())

@@ -458,4 +458,103 @@ describe('shop & skins routes', () => {
     );
     expect(replay?.status).toBe(409);
   });
+
+  it('enforces daily chest limits: 3 per wooden/silver/gold and 1 obsidian', async () => {
+    const u = db.users.get(userId)!;
+    u.royal_gold = 50_000;
+
+    // Initial snapshot shows 3/3 for wooden, silver, gold and 1/1 for obsidian
+    const initialRes = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${userToken}` },
+      }),
+      env
+    );
+    expect(initialRes?.status).toBe(200);
+    const initialShop = (await initialRes!.json()) as ShopSnapshotResponse;
+    expect(
+      Object.fromEntries(
+        initialShop.chestOffers.map((o) => [o.tier, { limit: o.dailyLimit, rem: o.remainingToday }])
+      )
+    ).toEqual({
+      wooden: { limit: 3, rem: 3 },
+      silver: { limit: 3, rem: 3 },
+      gold: { limit: 3, rem: 3 },
+      obsidian: { limit: 1, rem: 1 },
+    });
+
+    // Buy 3 silver chests -> allowed; 4th -> 409
+    for (let i = 1; i <= 3; i++) {
+      const res = await handleShopRequest(
+        new Request('https://sloproyale.gg/api/shop/chests/silver/buy', {
+          method: 'POST',
+          headers: {
+            Origin: 'https://sloproyale.gg',
+            'Content-Type': 'application/json',
+            Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+          },
+          body: JSON.stringify({ purchaseId: `silver_limit_000${i}` }),
+        }),
+        env
+      );
+      expect(res?.status).toBe(200);
+      const body = (await res!.json()) as BuyShopChestResponse;
+      const silverOffer = body.shop.chestOffers.find((o) => o.tier === 'silver')!;
+      expect(silverOffer.purchasedToday).toBe(i);
+      expect(silverOffer.remainingToday).toBe(3 - i);
+    }
+
+    const silver4th = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/chests/silver/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ purchaseId: 'silver_limit_0004' }),
+      }),
+      env
+    );
+    expect(silver4th?.status).toBe(409);
+
+    // Buy 1 obsidian chest -> allowed; 2nd -> 409
+    const obsidian1st = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/chests/obsidian/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ purchaseId: 'obsidian_limit_0001' }),
+      }),
+      env
+    );
+    expect(obsidian1st?.status).toBe(200);
+    const obsidianBody = (await obsidian1st!.json()) as BuyShopChestResponse;
+    const obsidianOffer = obsidianBody.shop.chestOffers.find((o) => o.tier === 'obsidian')!;
+    expect(obsidianOffer.purchasedToday).toBe(1);
+    expect(obsidianOffer.remainingToday).toBe(0);
+
+    const obsidian2nd = await handleShopRequest(
+      new Request('https://sloproyale.gg/api/shop/chests/obsidian/buy', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          'Content-Type': 'application/json',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ purchaseId: 'obsidian_limit_0002' }),
+      }),
+      env
+    );
+    expect(obsidian2nd?.status).toBe(409);
+
+    // Wooden and gold are unaffected (still 3 remaining)
+    const woodenOffer = obsidianBody.shop.chestOffers.find((o) => o.tier === 'wooden')!;
+    const goldOffer = obsidianBody.shop.chestOffers.find((o) => o.tier === 'gold')!;
+    expect(woodenOffer.remainingToday).toBe(3);
+    expect(goldOffer.remainingToday).toBe(3);
+  });
 });

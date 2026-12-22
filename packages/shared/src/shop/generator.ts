@@ -13,17 +13,17 @@ export const DAILY_SHOP_SLOT_COUNT = 4;
 
 /**
  * Classic shop chest offers priced well above each tier's maximum gold roll
- * so chest gold never reimburses the purchase:
- * - wooden max roll: 65   -> 180 Or Royal
- * - silver max roll: 150  -> 400 Or Royal
- * - gold max roll: 340    -> 850 Or Royal
- * - obsidian max roll: 720 -> 1800 Or Royal
+ * so chest gold never reimburses the purchase, with daily purchase limits:
+ * - wooden max roll: 65   -> 180 Or Royal (3/day)
+ * - silver max roll: 150  -> 400 Or Royal (3/day)
+ * - gold max roll: 340    -> 850 Or Royal (3/day)
+ * - obsidian max roll: 720 -> 1800 Or Royal (1/day)
  */
 export const SHOP_CHEST_OFFERS: readonly ShopChestOfferDef[] = [
-  { tier: 'wooden', priceGold: 180 },
-  { tier: 'silver', priceGold: 400 },
-  { tier: 'gold', priceGold: 850 },
-  { tier: 'obsidian', priceGold: 1800 },
+  { tier: 'wooden', priceGold: 180, dailyLimit: 3 },
+  { tier: 'silver', priceGold: 400, dailyLimit: 3 },
+  { tier: 'gold', priceGold: 850, dailyLimit: 3 },
+  { tier: 'obsidian', priceGold: 1800, dailyLimit: 1 },
 ] as const;
 
 export function getShopChestOffer(tier: string): ShopChestOfferDef | undefined {

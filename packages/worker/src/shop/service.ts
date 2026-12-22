@@ -9,6 +9,7 @@ import {
   sanitizeEquippedSkins,
   type DailyShopOfferView,
   type PlayerChestState,
+  type ShopChestOfferView,
   type ShopSnapshotResponse,
   type SkinDef,
 } from '@slop-royale/shared';
@@ -179,6 +180,36 @@ export async function loadPlayerEquippedSkins(
   return sanitizeEquippedSkins(raw, owned);
 }
 
+interface DailyChestCountRow {
+  tier: string;
+  count: number;
+}
+
+const MS_PER_DAY = 86_400_000;
+
+async function loadDailyChestPurchaseCounts(
+  db: D1Database,
+  userId: string,
+  dayStartMs: number,
+  nextResetAt: number
+): Promise<Map<string, number>> {
+  const res = await db
+    .prepare(
+      `SELECT tier, COUNT(*) AS count
+       FROM player_chests
+       WHERE user_id = ? AND source = 'shop_purchase' AND created_at >= ? AND created_at < ?
+       GROUP BY tier`
+    )
+    .bind(userId, dayStartMs, nextResetAt)
+    .all<DailyChestCountRow>();
+
+  const counts = new Map<string, number>();
+  for (const row of res.results ?? []) {
+    counts.set(row.tier, Number(row.count) || 0);
+  }
+  return counts;
+}
+
 async function loadDailyPurchases(
   db: D1Database,
   userId: string,
@@ -293,10 +324,12 @@ export async function getPlayerShop(
 
   const dayKey = getUtcDateString(nowMs);
   const nextResetAt = getNextUtcMidnightMs(nowMs);
+  const dayStartMs = nextResetAt - MS_PER_DAY;
 
-  const [cards, purchases, ownedSkinIds] = await Promise.all([
+  const [cards, purchases, chestCounts, ownedSkinIds] = await Promise.all([
     loadPlayerCards(db, userId),
     loadDailyPurchases(db, userId, dayKey),
+    loadDailyChestPurchaseCounts(db, userId, dayStartMs, nextResetAt),
     loadPlayerOwnedSkinIds(db, userId),
   ]);
 
@@ -319,13 +352,22 @@ export async function getPlayerShop(
     };
   });
 
+  const chestOffers: ShopChestOfferView[] = SHOP_CHEST_OFFERS.map((offer) => {
+    const purchasedToday = chestCounts.get(offer.tier) ?? 0;
+    return {
+      ...offer,
+      purchasedToday,
+      remainingToday: Math.max(0, offer.dailyLimit - purchasedToday),
+    };
+  });
+
   const skins = resolveShopSkinCatalog(ownedSkinSet, equippedSkins);
 
   return {
     dayKey,
     nextResetAt,
     dailyOffers,
-    chestOffers: [...SHOP_CHEST_OFFERS],
+    chestOffers,
     skins,
   };
 }
@@ -342,13 +384,29 @@ export async function buyShopChest(
   }
 
   const nowMs = options?.now ?? Date.now();
-  const userRow = await db
-    .prepare('SELECT id, royal_gold, transcendent_crystals FROM users WHERE id = ?')
-    .bind(userId)
-    .first<UserCurrencyRow>();
+  const dayKey = getUtcDateString(nowMs);
+  const nextResetAt = getNextUtcMidnightMs(nowMs);
+  const dayStartMs = nextResetAt - MS_PER_DAY;
+
+  const [userRow, chestCounts] = await Promise.all([
+    db
+      .prepare('SELECT id, royal_gold, transcendent_crystals FROM users WHERE id = ?')
+      .bind(userId)
+      .first<UserCurrencyRow>(),
+    loadDailyChestPurchaseCounts(db, userId, dayStartMs, nextResetAt),
+  ]);
 
   if (!userRow) {
     return { ok: false, status: 404, error: 'Profil introuvable.' };
+  }
+
+  const purchasedToday = chestCounts.get(offer.tier) ?? 0;
+  if (purchasedToday >= offer.dailyLimit) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Limite quotidienne atteinte (${offer.dailyLimit}/${offer.dailyLimit}) pour ce coffre.`,
+    };
   }
 
   if (userRow.royal_gold < offer.priceGold) {
@@ -365,12 +423,15 @@ export async function buyShopChest(
       ? `shop_${rawPurchaseId}`
       : `shop_${crypto.randomUUID()}`;
 
+  const slotNumber = purchasedToday + 1;
   const nextGold = userRow.royal_gold - offer.priceGold;
-  const idempotencyKey = `shop-chest:${userId}:${chestId}`;
+  const idempotencyKey = `shop-chest:${userId}:${dayKey}:${offer.tier}:${slotNumber}`;
   const payloadJson = JSON.stringify({
     chestId,
     tier: offer.tier,
     priceGold: offer.priceGold,
+    dayKey,
+    slotNumber,
   });
 
   const batch: D1PreparedStatement[] = [

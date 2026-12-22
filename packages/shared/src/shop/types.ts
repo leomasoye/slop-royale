@@ -7,6 +7,12 @@ export type PurchasableChestTier = Extract<ChestTier, 'wooden' | 'silver' | 'gol
 export interface ShopChestOfferDef {
   tier: PurchasableChestTier;
   priceGold: number;
+  dailyLimit: number;
+}
+
+export interface ShopChestOfferView extends ShopChestOfferDef {
+  purchasedToday: number;
+  remainingToday: number;
 }
 
 export interface DailyShopOfferDef {
@@ -36,7 +42,7 @@ export interface ShopSnapshotResponse {
   dayKey: string;
   nextResetAt: number;
   dailyOffers: DailyShopOfferView[];
-  chestOffers: ShopChestOfferDef[];
+  chestOffers: ShopChestOfferView[];
   skins: ShopSkinCatalogItem[];
 }
 
