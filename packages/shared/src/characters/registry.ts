@@ -111,9 +111,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       spriteFrontAttackUrl: '/assets/units/unit-leoy-front-attack.png?v=2',
       spriteBackWalkUrl: '/assets/units/unit-leoy-back-walk.png?v=2',
       spriteBackAttackUrl: '/assets/units/unit-leoy-back-attack.png?v=2',
-      spritesheet: '/assets/characters/leoy/sheet.json?v=3',
+      spritesheet: '/assets/characters/leoy/sheet.json?v=4',
       scale: 1.12,
-      visualHeightPx: 62,
+      visualHeightPx: 64,
       placeholder: {
         color: '#1e293b',
         accent: '#38bdf8',

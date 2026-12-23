@@ -123,6 +123,12 @@ def parse_args() -> argparse.Namespace:
         default="",
         help="Optional 3D skin ID to apply procedural texture/shader/weapon recoloring",
     )
+    parser.add_argument(
+        "--style",
+        default="standard",
+        choices=["standard", "clash"],
+        help="Rendering style: 'standard' PBR or 'clash' (Clash Royale chibi proportions + 3-tone cel shader)",
+    )
     return parser.parse_args(argv)
 
 
@@ -833,18 +839,38 @@ def build_aleix_greatsword(scene: bpy.types.Scene, skin_id: str = "") -> Tuple[b
     return weapon_root, parts
 
 
-def build_leoy_sword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
-    """Build Leoy's chunky Clash Royale steel-and-gold knight sword aligned along local +Z."""
+def build_leoy_sword(scene: bpy.types.Scene, clash_style: bool = False) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Leoy's chunky Clash Royale steel-and-gold (or Hextech cyan runesword) aligned along local +Z."""
     import bmesh
 
     weapon_root = bpy.data.objects.new("WEAPON_SWORD", None)
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    steel_mat = make_stylized_material("LeoySteel", (0.34, 0.42, 0.54, 1.0), metallic=0.35, roughness=0.42)
-    edge_mat = make_stylized_material("LeoyEdge", (0.58, 0.72, 0.88, 1.0), metallic=0.35, roughness=0.36)
-    gold_mat = make_stylized_material("LeoyGold", (0.82, 0.56, 0.12, 1.0), metallic=0.40, roughness=0.38)
-    grip_mat = make_stylized_material("LeoyGrip", (0.14, 0.22, 0.42, 1.0), metallic=0.0, roughness=0.72)
+    if clash_style:
+        steel_mat = make_stylized_material(
+            "LeoyHextechBlade",
+            (0.08, 0.56, 0.94, 1.0),
+            metallic=0.2,
+            roughness=0.28,
+            emission_color=(0.12, 0.68, 1.0, 1.0),
+            emission_strength=1.15,
+        )
+        edge_mat = make_stylized_material(
+            "LeoyHextechCore",
+            (0.55, 0.96, 1.0, 1.0),
+            metallic=0.1,
+            roughness=0.20,
+            emission_color=(0.55, 0.96, 1.0, 1.0),
+            emission_strength=2.2,
+        )
+        gold_mat = make_stylized_material("LeoyGold", (0.86, 0.60, 0.14, 1.0), metallic=0.40, roughness=0.36)
+        grip_mat = make_stylized_material("LeoyObsidianGrip", (0.09, 0.10, 0.14, 1.0), metallic=0.05, roughness=0.72)
+    else:
+        steel_mat = make_stylized_material("LeoySteel", (0.34, 0.42, 0.54, 1.0), metallic=0.35, roughness=0.42)
+        edge_mat = make_stylized_material("LeoyEdge", (0.58, 0.72, 0.88, 1.0), metallic=0.35, roughness=0.36)
+        gold_mat = make_stylized_material("LeoyGold", (0.82, 0.56, 0.12, 1.0), metallic=0.40, roughness=0.38)
+        grip_mat = make_stylized_material("LeoyGrip", (0.14, 0.22, 0.42, 1.0), metallic=0.0, roughness=0.72)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -855,23 +881,50 @@ def build_leoy_sword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy
         parts.append(obj)
         return obj
 
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.036, depth=0.30, location=(0.0, 0.0, -0.02))
-    add_part(bpy.context.active_object, grip_mat)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.058, location=(0.0, 0.0, -0.20))
-    add_part(bpy.context.active_object, gold_mat)
+    if clash_style:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.042, depth=0.32, location=(0.0, 0.0, -0.02))
+        add_part(bpy.context.active_object, grip_mat)
+        for rz in (-0.11, -0.02, 0.07):
+            bpy.ops.mesh.primitive_torus_add(major_segments=12, minor_segments=6, major_radius=0.044, minor_radius=0.009, location=(0.0, 0.0, rz))
+            add_part(bpy.context.active_object, gold_mat)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.064, location=(0.0, 0.0, -0.21))
+        add_part(bpy.context.active_object, gold_mat)
 
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.15))
-    guard = bpy.context.active_object
-    guard.scale = (0.34, 0.11, 0.085)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    bev = guard.modifiers.new("Bevel", "BEVEL")
-    bev.width = 0.016
-    bev.segments = 2
-    add_part(guard, gold_mat)
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.15))
+        guard = bpy.context.active_object
+        guard.scale = (0.42, 0.13, 0.095)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        bev = guard.modifiers.new("Bevel", "BEVEL")
+        bev.width = 0.018
+        bev.segments = 2
+        add_part(guard, gold_mat)
+
+        sections = [(0.19, 0.135, 0.044), (0.48, 0.142, 0.042), (0.82, 0.125, 0.036)]
+        tip_z = 1.04
+        ridge_loc_z = 0.54
+        ridge_scale = (0.044, 0.088, 0.66)
+    else:
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.036, depth=0.30, location=(0.0, 0.0, -0.02))
+        add_part(bpy.context.active_object, grip_mat)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.058, location=(0.0, 0.0, -0.20))
+        add_part(bpy.context.active_object, gold_mat)
+
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.15))
+        guard = bpy.context.active_object
+        guard.scale = (0.34, 0.11, 0.085)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        bev = guard.modifiers.new("Bevel", "BEVEL")
+        bev.width = 0.016
+        bev.segments = 2
+        add_part(guard, gold_mat)
+
+        sections = [(0.19, 0.105, 0.036), (0.48, 0.098, 0.034), (0.86, 0.085, 0.028)]
+        tip_z = 1.12
+        ridge_loc_z = 0.56
+        ridge_scale = (0.032, 0.068, 0.68)
 
     mesh = bpy.data.meshes.new("LeoyBladeMesh")
     bm = bmesh.new()
-    sections = [(0.19, 0.105, 0.036), (0.48, 0.098, 0.034), (0.86, 0.085, 0.028)]
     rings = []
     for z, hw, ht in sections:
         rings.append((
@@ -886,7 +939,7 @@ def build_leoy_sword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy
             kn = (k + 1) % 4
             bm.faces.new((a[k], a[kn], b[kn], b[k]))
     bm.faces.new(rings[0][::-1])
-    tip = bm.verts.new((0.0, 0.0, 1.12))
+    tip = bm.verts.new((0.0, 0.0, tip_z))
     for k in range(4):
         kn = (k + 1) % 4
         bm.faces.new((rings[-1][k], rings[-1][kn], tip))
@@ -897,9 +950,9 @@ def build_leoy_sword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy
     scene.collection.objects.link(blade)
     add_part(blade, steel_mat)
 
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.56))
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, ridge_loc_z))
     ridge = bpy.context.active_object
-    ridge.scale = (0.032, 0.068, 0.68)
+    ridge.scale = ridge_scale
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     add_part(ridge, edge_mat)
 
@@ -1177,6 +1230,7 @@ def build_or_load_weapon(
     weapon_mode: str,
     search_dir: Path,
     skin_id: str = "",
+    clash_style: bool = False,
 ) -> Tuple[List[Tuple[bpy.types.Object, str]], List[bpy.types.Object]]:
     if weapon_mode == "none":
         return [], []
@@ -1187,7 +1241,7 @@ def build_or_load_weapon(
         r, p = build_aleix_greatsword(scene, skin_id=skin_id)
         return [(r, "RightHand")], p
     if weapon_mode == "sword":
-        r, p = build_leoy_sword(scene)
+        r, p = build_leoy_sword(scene, clash_style=clash_style)
         return [(r, "RightHand")], p
     if weapon_mode == "kunai":
         r, p = build_batys_kunai(scene)
@@ -1287,9 +1341,9 @@ def update_weapon_transform(
     from mathutils import Matrix
 
     # Extract real anatomical fist grip axis: from ring/pinky knuckle toward index knuckle (thumb side = tip)
-    # Bypass unstable finger knuckle vectors on dual_axes (Pauwl) so axes never clip through shoulders/torso
+    # Bypass unstable finger knuckle vectors on dual_axes (Pauwl) and sword (Leoy) so weapons never clip torso
     ring_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandRing1")), None)
-    if weapon_mode != "dual_axes" and idx_bone is not None and ring_bone is not None:
+    if weapon_mode not in ("dual_axes", "sword") and idx_bone is not None and ring_bone is not None:
         spear_z = ((arm.matrix_world @ idx_bone.head) - (arm.matrix_world @ ring_bone.head)).normalized()
         bone_mat = arm.matrix_world @ hand.matrix
         up_ref = bone_mat.to_3x3().normalized().col[2].copy()
@@ -1346,7 +1400,7 @@ def update_weapon_transform(
                 blade_z = (forearm_dir * 0.45 + forward_dir * 0.65 + out_xy * 0.50).normalized()
                 grip_pos = grip_pos + out_xy * 0.025
             elif anim_name == "ult":
-                blade_z = (forearm_dir * 0.72 + Vector((0.0, 0.0, 0.68))).normalized()
+                blade_z = (forearm_dir * 0.45 + forward_dir * 0.50 + out_xy * 0.25 + Vector((0.0, 0.0, 0.48))).normalized()
             elif anim_name == "death":
                 blade_z = forearm_dir.copy()
             else:
@@ -1579,6 +1633,23 @@ def main() -> None:
     base_scale: Optional[float] = None
     margin = 0.035 + (args.outline_px + 2) / max(1, fs)
 
+    use_clash = args.style == "clash"
+    if use_clash:
+        script_dir = str(Path(__file__).resolve().parent)
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        from clash_style import (
+            apply_clash_chibi_proportions,
+            apply_clash_toon_materials,
+            apply_clash_walk_bounce,
+            sample_clash_frames,
+        )
+
+    def _sample_frames(start_f: float, end_f: float, count: int, loop: bool, anim_name: str) -> List[float]:
+        if use_clash:
+            return sample_clash_frames(start_f, end_f, count, loop, anim_name=anim_name)
+        return sample_frame_numbers(start_f, end_f, count, loop, anim_name=anim_name)
+
     def measure_anim_cam_dist(
         anim_name: str,
         root: bpy.types.Object,
@@ -1590,7 +1661,7 @@ def main() -> None:
         end_f: float,
     ) -> float:
         loop = anim_name in LOOPING_ANIMS
-        fnums = sample_frame_numbers(start_f, end_f, frame_counts[anim_name], loop, anim_name=anim_name)
+        fnums = _sample_frames(start_f, end_f, frame_counts[anim_name], loop, anim_name=anim_name)
         base_yaw = math.radians(get_anim_yaw_offset(args, anim_name))
         base_loc = root.location.copy()
         recenter_walk = anim_name == "walk" and detect_walk_hips_recenter(scene, root, armatures, fnums, base_loc, base_yaw)
@@ -1638,12 +1709,14 @@ def main() -> None:
                 imported = import_model_file(sources[anim_name])
                 ensure_base_color_textures(imported, tex_search_dir, args.id)
                 armatures = get_armatures(imported)
+                if use_clash:
+                    apply_clash_chibi_proportions(armatures)
                 start_f, end_f = get_action_frame_range(scene, armatures)
                 scene.frame_set(int(start_f))
                 root, scale = normalize_root(scene, imported, get_anim_yaw_offset(args, anim_name), fixed_scale=pass1_scale)
                 if pass1_scale is None:
                     pass1_scale = scale
-                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, clash_style=use_clash)
                 d = measure_anim_cam_dist(anim_name, root, imported, armatures, weapon_mounts, weapon_objs, start_f, end_f)
                 computed_dist = max(computed_dist, d)
                 delete_weapon_mounts(weapon_objs, weapon_mounts)
@@ -1652,8 +1725,10 @@ def main() -> None:
             imported = import_model_file(sources["single"])
             ensure_base_color_textures(imported, tex_search_dir, args.id)
             armatures = get_armatures(imported)
+            if use_clash:
+                apply_clash_chibi_proportions(armatures)
             root, pass1_scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=None)
-            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, clash_style=use_clash)
             matched_actions: Dict[str, bpy.types.Action] = {}
             for act in bpy.data.actions:
                 kind = classify_action_name(act.name)
@@ -1697,7 +1772,7 @@ def main() -> None:
             end_f: float,
         ) -> None:
             loop = anim_name in LOOPING_ANIMS
-            fnums = sample_frame_numbers(start_f, end_f, frame_counts[anim_name], loop, anim_name=anim_name)
+            fnums = _sample_frames(start_f, end_f, frame_counts[anim_name], loop, anim_name=anim_name)
             fps = max(1.0, float(scene.render.fps) / max(1.0, float(scene.render.fps_base)))
             if anim_name == "idle" and (end_f - start_f) > 90.0:
                 anim_durations[anim_name] = round(min(2.6, max(1.8, (54.0 / fps) * 1.4)), 3)
@@ -1729,6 +1804,8 @@ def main() -> None:
                 for idx, f in enumerate(fnums):
                     fi = int(math.floor(f))
                     scene.frame_set(fi, subframe=f - fi)
+                    if use_clash:
+                        apply_clash_walk_bounce(root, base_scale or 1.0, idx, len(fnums), anim_name)
                     apply_anim_recenter(
                         scene,
                         anim_name,
@@ -1747,7 +1824,8 @@ def main() -> None:
                     bpy.ops.render.render(write_still=True)
 
                     arr = load_png_as_numpy(png_file)
-                    arr = enhance_supercell_look(arr)
+                    if not use_clash:
+                        arr = enhance_supercell_look(arr)
                     arr = apply_ink_outline(arr, args.outline_px, outline_rgb)
                     frames_np.append(arr)
 
@@ -1765,13 +1843,17 @@ def main() -> None:
                         sys.path.insert(0, script_dir)
                     from skin_materials import apply_skin_materials
                     apply_skin_materials(imported, args.skin)
+                if use_clash:
+                    apply_clash_toon_materials(imported)
                 armatures = get_armatures(imported)
+                if use_clash:
+                    apply_clash_chibi_proportions(armatures)
                 start_f, end_f = get_action_frame_range(scene, armatures)
                 scene.frame_set(int(start_f))
                 root, scale = normalize_root(scene, imported, get_anim_yaw_offset(args, anim_name), fixed_scale=base_scale)
                 if base_scale is None:
                     base_scale = scale
-                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, skin_id=args.skin)
+                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, skin_id=args.skin, clash_style=use_clash)
                 render_anim_for_angles(anim_name, root, imported, armatures, weapon_mounts, start_f, end_f)
                 delete_weapon_mounts(weapon_objs, weapon_mounts)
                 delete_objects_tree(imported, root)
@@ -1785,9 +1867,13 @@ def main() -> None:
                     sys.path.insert(0, script_dir)
                 from skin_materials import apply_skin_materials
                 apply_skin_materials(imported, args.skin)
+            if use_clash:
+                apply_clash_toon_materials(imported)
             armatures = get_armatures(imported)
+            if use_clash:
+                apply_clash_chibi_proportions(armatures)
             root, base_scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=None)
-            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, skin_id=args.skin)
+            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, skin_id=args.skin, clash_style=use_clash)
 
             matched_actions: Dict[str, bpy.types.Action] = {}
             for act in bpy.data.actions:
