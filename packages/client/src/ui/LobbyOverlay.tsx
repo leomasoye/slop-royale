@@ -831,6 +831,19 @@ export function LobbyOverlay({
                     <BronzeCoinIcon className="w-3 h-3" />
                     {avgCost.toFixed(1)}
                   </span>
+                  {(() => {
+                    const deckUpCount = profile
+                      ? activeDeck.filter((id) =>
+                          canUpgradeCard(cardStateMap.get(id), profile.royalGold)
+                        ).length
+                      : 0;
+                    if (deckUpCount <= 0) return null;
+                    return (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-b from-[#4ADE80] to-[#15803D] border border-[#FEF08A] px-1.5 py-[1px] font-royal text-[9.5px] font-black text-[#052E16] leading-tight shrink-0 shadow">
+                        ▲ {deckUpCount}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 <button
@@ -851,12 +864,16 @@ export function LobbyOverlay({
                 {activeDeck.map((cardId, idx) => {
                   const def = getCharacterDef(cardId);
                   const cardState = cardStateMap.get(cardId);
+                  const isUpgradable =
+                    Boolean(profile) &&
+                    canUpgradeCard(cardState, profile!.royalGold);
                   return (
                     <ArchChampCard
                       key={cardId}
                       def={def}
                       portraitArt={resolveCardPortraitArt(def.id, equippedSkins)}
                       level={cardState?.level ?? 1}
+                      upgradable={isUpgradable}
                       compact
                       staggerIndex={idx}
                       onClick={() => setInspectedCardId(cardId)}

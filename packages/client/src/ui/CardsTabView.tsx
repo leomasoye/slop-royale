@@ -14,6 +14,7 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
+import { CardPortrait } from './CardPortrait';
 import { ChampionSheetModal } from './ChampionSheetModal';
 import {
   ArchChampCard,
@@ -21,6 +22,27 @@ import {
   MenuIcon,
   ScreenHeading,
 } from './MobileMenuPrimitives';
+
+interface ActiveDragState {
+  cardId: string;
+  source: 'deck' | 'collection';
+  deckSlotIdx?: number;
+  x: number;
+  y: number;
+  hoverDeckSlot: number | null;
+  hoverCollectionCardId: string | null;
+}
+
+interface PendingPointerState {
+  cardId: string;
+  source: 'deck' | 'collection';
+  deckSlotIdx?: number;
+  pointerId: number;
+  pointerType: string;
+  startX: number;
+  startY: number;
+  holdTimer: number | null;
+}
 
 type CardSortKey = 'cost' | 'level' | 'role' | 'name' | 'upgradable';
 type SortDirection = 'asc' | 'desc';
@@ -138,6 +160,12 @@ export function CardsTabView({
   const [sortPref, setSortPref] = useState<{ key: CardSortKey; dir: SortDirection }>(() =>
     loadCardSortPref()
   );
+  const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null);
+  const activeDragRef = useRef<ActiveDragState | null>(null);
+  const pendingPointerRef = useRef<PendingPointerState | null>(null);
+  const didDragRef = useRef(false);
+  const deckSlotRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const collectionCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const lastSavedKeyRef = useRef<string>(
     JSON.stringify({ decks: deckStore.decks, activeIndex: deckStore.activeIndex })
@@ -241,11 +269,212 @@ export function CardsTabView({
     onNotify?.(`${getCharacterDef(newCardId).name} ajouté au Deck ${slotIndex + 1}.`);
   };
 
+  const handleSwapDeckSlots = (slotA: number, slotB: number) => {
+    if (slotA === slotB) return;
+    updateCurrentDeck((prev) => {
+      if (slotA >= prev.length || slotB >= prev.length) return prev;
+      const next = [...prev];
+      const tmp = next[slotA]!;
+      next[slotA] = next[slotB]!;
+      next[slotB] = tmp;
+      return next;
+    });
+  };
+
   const handleRemoveFromDeck = (cardId: string) => {
     setReplacingSlotIdx(null);
     setPendingCardToPlace(null);
     updateCurrentDeck((prev) => prev.filter((id) => id !== cardId));
   };
+
+  const findDropTargets = (clientX: number, clientY: number) => {
+    let hoverDeckSlot: number | null = null;
+    for (let i = 0; i < DECK_SIZE; i++) {
+      const el = deckSlotRefs.current[i];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (
+        clientX >= rect.left - 6 &&
+        clientX <= rect.right + 6 &&
+        clientY >= rect.top - 6 &&
+        clientY <= rect.bottom + 6
+      ) {
+        hoverDeckSlot = i;
+        break;
+      }
+    }
+
+    let hoverCollectionCardId: string | null = null;
+    if (hoverDeckSlot === null) {
+      for (const [cId, el] of collectionCardRefs.current.entries()) {
+        const rect = el.getBoundingClientRect();
+        if (
+          clientX >= rect.left - 4 &&
+          clientX <= rect.right + 4 &&
+          clientY >= rect.top - 4 &&
+          clientY <= rect.bottom + 4
+        ) {
+          hoverCollectionCardId = cId;
+          break;
+        }
+      }
+    }
+
+    return { hoverDeckSlot, hoverCollectionCardId };
+  };
+
+  const startDrag = (pending: PendingPointerState, x: number, y: number) => {
+    if (pending.holdTimer !== null) {
+      window.clearTimeout(pending.holdTimer);
+      pending.holdTimer = null;
+    }
+    didDragRef.current = true;
+    setPendingCardToPlace(null);
+    setReplacingSlotIdx(null);
+    audioEngine.playCardPick();
+    const targets = findDropTargets(x, y);
+    const drag: ActiveDragState = {
+      cardId: pending.cardId,
+      source: pending.source,
+      deckSlotIdx: pending.deckSlotIdx,
+      x,
+      y,
+      hoverDeckSlot: targets.hoverDeckSlot,
+      hoverCollectionCardId: targets.hoverCollectionCardId,
+    };
+    activeDragRef.current = drag;
+    setActiveDrag(drag);
+  };
+
+  const beginCardPointerDown = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    cardId: string,
+    source: 'deck' | 'collection',
+    deckSlotIdx?: number
+  ) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (ownedSet && !ownedSet.has(cardId)) return;
+    didDragRef.current = false;
+
+    const pending: PendingPointerState = {
+      cardId,
+      source,
+      deckSlotIdx,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      startX: e.clientX,
+      startY: e.clientY,
+      holdTimer: null,
+    };
+
+    // On touch inside the scrollable collection, use a short hold to avoid hijacking scroll
+    if (source === 'collection' && e.pointerType === 'touch') {
+      pending.holdTimer = window.setTimeout(() => {
+        if (pendingPointerRef.current === pending && !activeDragRef.current) {
+          startDrag(pending, pending.startX, pending.startY);
+        }
+      }, 170);
+    }
+
+    pendingPointerRef.current = pending;
+  };
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const pending = pendingPointerRef.current;
+      const current = activeDragRef.current;
+
+      if (current) {
+        if (pending && e.pointerId !== pending.pointerId) return;
+        e.preventDefault();
+        const targets = findDropTargets(e.clientX, e.clientY);
+        const next: ActiveDragState = {
+          ...current,
+          x: e.clientX,
+          y: e.clientY,
+          hoverDeckSlot: targets.hoverDeckSlot,
+          hoverCollectionCardId: targets.hoverCollectionCardId,
+        };
+        activeDragRef.current = next;
+        setActiveDrag(next);
+        return;
+      }
+
+      if (!pending || e.pointerId !== pending.pointerId) return;
+      const dx = e.clientX - pending.startX;
+      const dy = e.clientY - pending.startY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 9) {
+        // On touch in collection, moving before holdTimer fires means the user wants to scroll
+        if (pending.source === 'collection' && pending.pointerType === 'touch') {
+          if (pending.holdTimer !== null) {
+            window.clearTimeout(pending.holdTimer);
+            pending.holdTimer = null;
+          }
+          pendingPointerRef.current = null;
+          return;
+        }
+        startDrag(pending, e.clientX, e.clientY);
+      }
+    };
+
+    const finishPointer = (e: PointerEvent) => {
+      const pending = pendingPointerRef.current;
+      if (pending && e.pointerId !== pending.pointerId) return;
+      if (pending && pending.holdTimer !== null) {
+        window.clearTimeout(pending.holdTimer);
+        pending.holdTimer = null;
+      }
+      pendingPointerRef.current = null;
+
+      const current = activeDragRef.current;
+      if (!current) return;
+      activeDragRef.current = null;
+      setActiveDrag(null);
+
+      const { hoverDeckSlot, hoverCollectionCardId } = findDropTargets(
+        e.clientX,
+        e.clientY
+      );
+
+      if (current.source === 'collection') {
+        if (hoverDeckSlot !== null) {
+          audioEngine.playUiConfirm();
+          if (hoverDeckSlot < currentDeck.length) {
+            handleReplaceSlotWithCard(hoverDeckSlot, current.cardId);
+          } else {
+            handleAddToDeck(current.cardId);
+          }
+        }
+      } else if (current.source === 'deck' && current.deckSlotIdx !== undefined) {
+        if (hoverDeckSlot !== null && hoverDeckSlot !== current.deckSlotIdx) {
+          audioEngine.playUiConfirm();
+          handleSwapDeckSlots(current.deckSlotIdx, hoverDeckSlot);
+        } else if (hoverCollectionCardId !== null) {
+          audioEngine.playUiConfirm();
+          handleReplaceSlotWithCard(current.deckSlotIdx, hoverCollectionCardId);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', finishPointer);
+    window.addEventListener('pointercancel', finishPointer);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finishPointer);
+      window.removeEventListener('pointercancel', finishPointer);
+    };
+  });
+
+  useEffect(() => {
+    return () => {
+      if (pendingPointerRef.current?.holdTimer != null) {
+        window.clearTimeout(pendingPointerRef.current.holdTimer);
+      }
+    };
+  }, []);
 
   const sortCharacters = useMemo(() => {
     return (list: CharacterDef[]) => {
@@ -388,6 +617,19 @@ export function CardsTabView({
               <BronzeCoinIcon className="w-3 h-3" />
               {avgCost.toFixed(1)}
             </span>
+            {(() => {
+              const deckUpCount = profile
+                ? currentDeck.filter((id) =>
+                    canUpgradeCard(cardStateMap.get(id), royalGold)
+                  ).length
+                : 0;
+              if (deckUpCount <= 0) return null;
+              return (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-b from-[#4ADE80] to-[#15803D] border border-[#FEF08A] px-1.5 py-[1px] font-royal text-[9.5px] font-black text-[#052E16] leading-tight shrink-0 shadow">
+                  ▲ {deckUpCount}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -400,6 +642,10 @@ export function CardsTabView({
             </button>
           </div>
         </div>
+
+        <p className="text-[10.5px] text-[#b8c6d0]/90 leading-none">
+          Glisse une carte sur un emplacement pour échanger · Touche pour voir ou améliorer
+        </p>
 
         {/* Bannière guidée d'échange (dans les 2 sens) */}
         {(pendingCardToPlace !== null || replacingSlotIdx !== null) && (() => {
@@ -433,11 +679,24 @@ export function CardsTabView({
         <div className="grid grid-cols-4 gap-2">
           {Array.from({ length: DECK_SIZE }).map((_, idx) => {
             const cardId = currentDeck[idx];
+            const isDropHover = activeDrag?.hoverDeckSlot === idx;
+            const isDraggingFromHere =
+              activeDrag?.source === 'deck' && activeDrag.deckSlotIdx === idx;
+            const isDragTargetHint =
+              Boolean(activeDrag) &&
+              !(activeDrag?.source === 'deck' && activeDrag.deckSlotIdx === idx);
+
             if (!cardId) {
               return (
                 <div
                   key={`empty-${idx}`}
-                  className="min-h-[92px] rounded-t-[20%] rounded-b-md royal-slot-empty flex flex-col items-center justify-center text-center px-1"
+                  ref={(el) => {
+                    deckSlotRefs.current[idx] = el;
+                  }}
+                  className={[
+                    'min-h-[92px] rounded-t-[20%] rounded-b-md royal-slot-empty flex flex-col items-center justify-center text-center px-1 transition-all',
+                    isDropHover ? 'deck-drop-active' : '',
+                  ].join(' ')}
                 >
                   <span className="font-royal font-black text-base text-[#0AC8B9] leading-none">
                     +
@@ -454,36 +713,49 @@ export function CardsTabView({
             const lv = cardState?.level ?? 1;
             const upgradable =
               Boolean(profile) && canUpgradeCard(cardState, royalGold);
-            const isSwapTarget = pendingCardToPlace !== null;
+            const isSwapTarget = pendingCardToPlace !== null || isDragTargetHint;
             const isReplacingThis = replacingSlotIdx === idx;
 
             return (
-              <ArchChampCard
+              <div
                 key={cardId}
-                def={def}
-                portraitArt={resolveCardPortraitArt(def.id, equippedSkins)}
-                level={lv}
-                upgradable={upgradable}
-                swapTarget={isSwapTarget}
-                selected={isReplacingThis}
-                compact
-                onClick={() => {
-                  if (pendingCardToPlace !== null) {
-                    audioEngine.playUiConfirm();
-                    handleReplaceSlotWithCard(idx, pendingCardToPlace);
-                    return;
-                  }
-                  setInspectedCardId(cardId);
+                ref={(el) => {
+                  deckSlotRefs.current[idx] = el;
                 }}
-                onRemove={() => handleRemoveFromDeck(cardId)}
-              />
+              >
+                <ArchChampCard
+                  def={def}
+                  portraitArt={resolveCardPortraitArt(def.id, equippedSkins)}
+                  level={lv}
+                  upgradable={upgradable}
+                  swapTarget={isSwapTarget}
+                  dropActive={isDropHover}
+                  isDragging={isDraggingFromHere}
+                  dragTouchNone
+                  selected={isReplacingThis}
+                  compact
+                  onPointerDown={(e) => beginCardPointerDown(e, cardId, 'deck', idx)}
+                  onClick={() => {
+                    if (didDragRef.current) {
+                      didDragRef.current = false;
+                      return;
+                    }
+                    if (pendingCardToPlace !== null) {
+                      audioEngine.playUiConfirm();
+                      handleReplaceSlotWithCard(idx, pendingCardToPlace);
+                      return;
+                    }
+                    setInspectedCardId(cardId);
+                  }}
+                />
+              </div>
             );
           })}
         </div>
 
         {missingCount > 0 && (
           <div className="royal-crimson-banner rounded-lg px-2.5 py-1 text-center text-[11px] font-bold">
-            Touche {missingCount} champion{missingCount > 1 ? 's' : ''} ci-dessous pour compléter le deck.
+            Glisse ou touche {missingCount} champion{missingCount > 1 ? 's' : ''} ci-dessous pour compléter le deck.
           </div>
         )}
       </section>
@@ -533,36 +805,53 @@ export function CardsTabView({
             const upgradable =
               Boolean(profile) && canUpgradeCard(cardState, royalGold);
             const isTargetForSwap = replacingSlotIdx !== null || currentDeck.length < DECK_SIZE;
+            const isDraggingThis =
+              activeDrag?.source === 'collection' && activeDrag.cardId === char.id;
+            const isDropHover = activeDrag?.hoverCollectionCardId === char.id;
 
             return (
-              <ArchChampCard
+              <div
                 key={char.id}
-                def={char}
-                portraitArt={resolveCardPortraitArt(char.id, equippedSkins)}
-                level={lv}
-                upgradable={upgradable}
-                swapTarget={replacingSlotIdx !== null}
-                selected={pendingCardToPlace === char.id}
-                copies={
-                  hasProgression && cardState
-                    ? { current: cardState.copies, required: upgradeCost?.copies ?? null }
-                    : undefined
-                }
-                staggerIndex={idx}
-                onClick={() => {
-                  if (replacingSlotIdx !== null) {
-                    audioEngine.playUiConfirm();
-                    handleReplaceSlotWithCard(replacingSlotIdx, char.id);
-                    return;
-                  }
-                  if (currentDeck.length < DECK_SIZE && isTargetForSwap) {
-                    audioEngine.playUiConfirm();
-                    handleAddToDeck(char.id);
-                    return;
-                  }
-                  setInspectedCardId(char.id);
+                ref={(el) => {
+                  if (el) collectionCardRefs.current.set(char.id, el);
+                  else collectionCardRefs.current.delete(char.id);
                 }}
-              />
+              >
+                <ArchChampCard
+                  def={char}
+                  portraitArt={resolveCardPortraitArt(char.id, equippedSkins)}
+                  level={lv}
+                  upgradable={upgradable}
+                  swapTarget={replacingSlotIdx !== null || activeDrag?.source === 'deck'}
+                  dropActive={isDropHover}
+                  isDragging={isDraggingThis}
+                  selected={pendingCardToPlace === char.id}
+                  copies={
+                    hasProgression && cardState
+                      ? { current: cardState.copies, required: upgradeCost?.copies ?? null }
+                      : undefined
+                  }
+                  staggerIndex={idx}
+                  onPointerDown={(e) => beginCardPointerDown(e, char.id, 'collection')}
+                  onClick={() => {
+                    if (didDragRef.current) {
+                      didDragRef.current = false;
+                      return;
+                    }
+                    if (replacingSlotIdx !== null) {
+                      audioEngine.playUiConfirm();
+                      handleReplaceSlotWithCard(replacingSlotIdx, char.id);
+                      return;
+                    }
+                    if (currentDeck.length < DECK_SIZE && isTargetForSwap) {
+                      audioEngine.playUiConfirm();
+                      handleAddToDeck(char.id);
+                      return;
+                    }
+                    setInspectedCardId(char.id);
+                  }}
+                />
+              </div>
             );
           })}
         </div>
@@ -590,6 +879,43 @@ export function CardsTabView({
         )}
       </div>
 
+      {/* Floating drag ghost */}
+      {activeDrag && (() => {
+        const def = getCharacterDef(activeDrag.cardId);
+        const lv = cardStateMap.get(activeDrag.cardId)?.level ?? 1;
+        return (
+          <div
+            aria-hidden="true"
+            style={{
+              left: activeDrag.x,
+              top: activeDrag.y,
+            }}
+            className="pointer-events-none fixed z-[95] w-[82px] -translate-x-1/2 -translate-y-1/2 scale-105 rotate-[-2deg] opacity-95 drop-shadow-[0_14px_24px_rgba(0,0,0,0.85)]"
+          >
+            <div className="mobile-arch-card-selected overflow-hidden p-0.5 text-center">
+              <span className="absolute right-1 top-1 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
+                <span>{def.cost}</span>
+                <BronzeCoinIcon className="w-2.5 h-2.5" />
+              </span>
+              <div className="relative w-full aspect-[1.2] overflow-hidden rounded-t-[20%] rounded-b-[2px] bg-[#091522]">
+                <CardPortrait
+                  cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
+                  alt={def.name}
+                  badge={def.visuals.placeholder.badge}
+                  sizes="82px"
+                />
+                <span className="absolute bottom-1 left-1 rounded-[4px] border border-[#c8aa6e]/85 bg-[#091522]/95 px-1.5 py-[2px] font-royal text-[10px] font-black text-[#fff5dd] leading-none tabular-nums">
+                  N.{lv}
+                </span>
+              </div>
+              <div className="w-full truncate border-t border-[#806444] mobile-steel-bar px-1 py-1 font-royal text-[10px] font-extrabold text-[#fff5dd] leading-none">
+                {def.name}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       <ChampionSheetModal
         cardId={inspectedCardId}
         onClose={() => setInspectedCardId(null)}
@@ -609,10 +935,6 @@ export function CardsTabView({
           setPendingCardToPlace(cardId);
         }}
         onReplaceInDeck={handleReplaceSlotWithCard}
-        onChooseReplacementFromCollection={(slotIdx) => {
-          setPendingCardToPlace(null);
-          setReplacingSlotIdx(slotIdx);
-        }}
         onOpenShop={onOpenShop}
       />
     </>

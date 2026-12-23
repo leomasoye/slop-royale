@@ -87,7 +87,6 @@ export function ChampionSheetModal({
   onAddToDeck,
   onUseInDeck,
   onReplaceInDeck,
-  onChooseReplacementFromCollection,
   onOpenShop,
 }: ChampionSheetModalProps) {
   const { triggerCelebrationBurst } = useRewardFeedback();
@@ -131,7 +130,6 @@ export function ChampionSheetModal({
       : 1;
 
   const equippedInCurrentDeck = currentDeck.includes(def.id);
-  const deckSlotIndex = currentDeck.indexOf(def.id);
   const equippedSkinId = equippedSkins[def.id] ?? null;
 
   const handleUpgrade = async () => {
@@ -536,24 +534,9 @@ export function ChampionSheetModal({
           </div>
         )}
 
-        {isOwned && (
+        {isOwned && !equippedInCurrentDeck && (
           <div className="grid grid-cols-1 gap-2">
-            {equippedInCurrentDeck ? (
-              onChooseReplacementFromCollection &&
-              deckSlotIndex >= 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    audioEngine.playUiClick();
-                    onClose();
-                    onChooseReplacementFromCollection(deckSlotIndex);
-                  }}
-                  className="mobile-bevel-panel w-full py-2.5 px-3 font-royal font-black text-xs uppercase text-[#abe0f7] cursor-pointer"
-                >
-                  Remplacer cette carte
-                </button>
-              )
-            ) : currentDeck.length < DECK_SIZE && onAddToDeck ? (
+            {currentDeck.length < DECK_SIZE && onAddToDeck ? (
               <button
                 type="button"
                 onClick={() => {

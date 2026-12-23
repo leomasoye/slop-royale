@@ -343,19 +343,56 @@ class SlopAudioEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.bindLifecycleHandlers();
-    if (ctx.state === 'suspended') {
+    this.sampleBank.preloadGroup(ctx, 'core');
+
+    const state = ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      try {
+        // Silent 1-sample kick improves hardware unlock reliability on iOS Safari
+        const kick = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = kick;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {
+        // Ignore unlock kick errors
+      }
       void ctx.resume()
         .then(() => {
-          this.sampleBank.preloadGroup(ctx, 'core');
+          this.applyBusGains();
           this.syncAmbience();
           this.syncMusic();
         })
         .catch(() => {});
-    } else {
-      this.sampleBank.preloadGroup(ctx, 'core');
+    } else if (state === 'running') {
+      this.applyBusGains();
       this.syncAmbience();
       this.syncMusic();
     }
+  }
+
+  tryAutoStart(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.bindLifecycleHandlers();
+    this.sampleBank.preloadGroup(ctx, 'core');
+    if (ctx.state === 'running') {
+      this.applyBusGains();
+      this.syncAmbience();
+      this.syncMusic();
+      return;
+    }
+    void ctx.resume()
+      .then(() => {
+        if (ctx.state === 'running') {
+          this.applyBusGains();
+          this.syncAmbience();
+          this.syncMusic();
+        }
+      })
+      .catch(() => {
+        // Autoplay blocked until first user gesture; global listeners will handle it.
+      });
   }
 
   preloadBattleAssets(isBoss = false): void {
@@ -489,6 +526,15 @@ class SlopAudioEngine {
       ambienceGain.gain.value = 0.4;
       ambienceGain.connect(timeStopFilter);
       this.ambienceGain = ambienceGain;
+
+      ctx.addEventListener('statechange', () => {
+        if (ctx.state === 'running') {
+          this.applyBusGains();
+          this.sampleBank.preloadGroup(ctx, 'core');
+          this.syncAmbience();
+          this.syncMusic();
+        }
+      });
 
       this.createNoiseBuffers(ctx);
       return ctx;

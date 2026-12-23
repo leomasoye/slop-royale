@@ -1097,7 +1097,53 @@ a.mobile-bevel-panel:active:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .royal-notif-seal {
+  .royal-notif-seal,
+  .slop-loading-sweep,
+  .deck-upgradable-pulse {
     animation: none;
   }
+}
+
+@keyframes slop-loading-sweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.slop-loading-sweep {
+  animation: slop-loading-sweep 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes deck-upgradable-pulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 186, 0.35),
+      0 0 0 1px rgba(74, 222, 128, 0.55),
+      0 3px 0 #050c14,
+      0 0 12px rgba(74, 222, 128, 0.25);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 186, 0.55),
+      0 0 0 1.5px rgba(250, 204, 21, 0.85),
+      0 3px 0 #050c14,
+      0 0 18px rgba(74, 222, 128, 0.5);
+  }
+}
+
+.deck-upgradable-pulse {
+  border-color: #4ade80 !important;
+  animation: deck-upgradable-pulse 2.2s ease-in-out infinite;
+}
+
+.deck-drop-active {
+  border-color: #0ac8b9 !important;
+  transform: scale(1.05) translateY(-2px);
+  box-shadow:
+    0 0 0 2px #f7d18a,
+    0 0 22px rgba(10, 200, 185, 0.65) !important;
 }

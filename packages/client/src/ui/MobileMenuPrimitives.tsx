@@ -272,11 +272,15 @@ interface ArchChampCardProps {
   equippedInDeck?: boolean;
   selected?: boolean;
   swapTarget?: boolean;
+  dropActive?: boolean;
+  isDragging?: boolean;
+  dragTouchNone?: boolean;
   upgradable?: boolean;
   copies?: { current: number; required: number | null };
   compact?: boolean;
   staggerIndex?: number;
   onClick: () => void;
+  onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
   onRemove?: () => void;
 }
 
@@ -289,11 +293,15 @@ export function ArchChampCard({
   equippedInDeck = false,
   selected = false,
   swapTarget = false,
+  dropActive = false,
+  isDragging = false,
+  dragTouchNone = false,
   upgradable = false,
   copies,
   compact = false,
   staggerIndex,
   onClick,
+  onPointerDown,
   onRemove,
 }: ArchChampCardProps) {
   const copyPct =
@@ -315,22 +323,28 @@ export function ArchChampCard({
     >
       <button
         type="button"
-        aria-label={`Fiche de ${def.name}, niveau ${level}`}
+        aria-label={`Fiche de ${def.name}, niveau ${level}${upgradable ? ', améliorable' : ''}`}
+        onPointerDown={onPointerDown}
         onClick={() => {
           audioEngine.playUiClick();
           onClick();
         }}
         className={[
-          'relative flex w-full min-w-0 flex-col overflow-hidden p-0.5 text-center cursor-pointer',
-          swapTarget
-            ? 'mobile-arch-card royal-slot-swap-target'
-            : selected
-              ? 'mobile-arch-card-selected'
-              : 'mobile-arch-card',
+          'relative flex w-full min-w-0 flex-col overflow-hidden p-0.5 text-center cursor-pointer select-none',
+          dragTouchNone ? 'touch-none' : '',
+          dropActive
+            ? 'mobile-arch-card deck-drop-active'
+            : swapTarget
+              ? 'mobile-arch-card royal-slot-swap-target'
+              : selected
+                ? 'mobile-arch-card-selected'
+                : 'mobile-arch-card',
+          upgradable && !locked && !dropActive && !swapTarget ? 'deck-upgradable-pulse' : '',
+          isDragging ? 'opacity-35 scale-95' : '',
           locked ? 'opacity-70' : '',
         ].join(' ')}
       >
-        {/* Top-left status pill (Equipped / Upgradable / Locked) */}
+        {/* Top-left status pill (Equipped / Upgradable) */}
         {!onRemove && equippedInDeck && !locked && (
           <span
             title="Dans le deck actif"
@@ -339,12 +353,12 @@ export function ArchChampCard({
             ✓
           </span>
         )}
-        {!onRemove && upgradable && !locked && (
+        {upgradable && !locked && (
           <span
             title="Amélioration disponible"
             className={[
-              'absolute top-1 z-20 px-1 h-4 rounded bg-[#091522]/90 border border-[#f7d18a]/65 font-royal font-black text-[8.5px] text-[#f7d18a] flex items-center justify-center',
-              equippedInDeck ? 'left-6' : 'left-1',
+              'absolute top-1 z-20 px-1.5 h-[18px] rounded-full bg-gradient-to-b from-[#4ADE80] to-[#15803D] border border-[#FEF08A] font-royal font-black text-[9px] text-[#052E16] flex items-center justify-center shadow-[0_2px_6px_rgba(0,0,0,0.65)]',
+              !onRemove && equippedInDeck ? 'left-6' : 'left-1',
             ].join(' ')}
           >
             ▲
@@ -381,7 +395,14 @@ export function ArchChampCard({
               <MenuIcon name="lock" size={11} />
             </span>
           ) : (
-            <span className="absolute bottom-1 left-1 rounded-[3px] bg-[#091522]/95 border border-[#a08251]/70 px-1 py-[1px] font-royal text-[9.5px] font-black text-[#fff5dd] leading-none tabular-nums">
+            <span
+              className={[
+                'absolute bottom-1 left-1 rounded-[4px] border px-1.5 py-[2px] font-royal text-[10px] font-black leading-none tabular-nums shadow-[0_1px_4px_rgba(0,0,0,0.85)]',
+                upgradable
+                  ? 'bg-[#052e16]/95 border-[#4ADE80] text-[#BBF7D0]'
+                  : 'bg-[#091522]/95 border-[#c8aa6e]/85 text-[#fff5dd]',
+              ].join(' ')}
+            >
               N.{level}
             </span>
           )}

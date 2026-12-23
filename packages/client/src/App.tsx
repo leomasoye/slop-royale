@@ -28,6 +28,7 @@ import { CashBar } from './ui/CashBar';
 import { ChestOpeningModal } from './ui/ChestOpeningModal';
 import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
+import { LoadingScreen } from './ui/LoadingScreen';
 import { LobbyOverlay, type LobbyNavState } from './ui/LobbyOverlay';
 import { MatchEndModal } from './ui/MatchEndModal';
 import { MatchPhaseOverlay, useMatchPhaseAlerts } from './ui/MatchPhaseOverlay';
@@ -60,6 +61,7 @@ export default function App() {
   const [screen, setScreen] = useState<'lobby' | 'arena'>('lobby');
   const [mode, setMode] = useState<MatchMode>('solo');
   const {
+    status: profileStatus,
     profile,
     deckStore,
     ownedSkinIds,
@@ -71,6 +73,7 @@ export default function App() {
     openChest,
     refreshProfile,
   } = useProfile();
+  const [arenaMounting, setArenaMounting] = useState(false);
   const [deckBuilderOpen, setDeckBuilderOpen] = useState(false);
   const [lobbyNav, setLobbyNav] = useState<LobbyNavState>({
     activeTab: 'battle',
@@ -118,14 +121,24 @@ export default function App() {
   const [matchKey, setMatchKey] = useState(0);
   const reportedSoloMatchKeyRef = useRef<number>(-1);
 
-  // Déverrouillage AudioContext dès la première interaction utilisateur
+  // Tentative d'activation immédiate + déverrouillage AudioContext dès la toute première interaction (capture phase)
   useEffect(() => {
+    audioEngine.tryAutoStart();
     const unlock = () => audioEngine.unlock();
-    window.addEventListener('pointerdown', unlock, { passive: true });
-    window.addEventListener('keydown', unlock, { passive: true });
+    const events: (keyof WindowEventMap)[] = [
+      'pointerdown',
+      'pointerup',
+      'touchend',
+      'click',
+      'keydown',
+    ];
+    for (const ev of events) {
+      window.addEventListener(ev, unlock, { capture: true, passive: true });
+    }
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      for (const ev of events) {
+        window.removeEventListener(ev, unlock, { capture: true });
+      }
     };
   }, []);
 
@@ -378,8 +391,13 @@ export default function App() {
     const renderer = new ArenaRenderer(arenaId);
     rendererRef.current = renderer;
     let mounted = true;
+    setArenaMounting(true);
 
-    void renderer.mount(arenaContainerRef.current);
+    void renderer.mount(arenaContainerRef.current).finally(() => {
+      if (mounted) {
+        setArenaMounting(false);
+      }
+    });
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -417,6 +435,7 @@ export default function App() {
 
     return () => {
       mounted = false;
+      setArenaMounting(false);
       cancelAnimationFrame(rafId);
       clearTransientFeedback();
       renderer.destroy();
@@ -1143,6 +1162,15 @@ export default function App() {
           onClose={() => setOpeningChestPending(null)}
         />
       )}
+
+      <LoadingScreen
+        active={profileStatus === 'loading' || arenaMounting}
+        message={
+          arenaMounting
+            ? 'Chargement de l’arène…'
+            : 'Préparation de la cour royale…'
+        }
+      />
     </div>
   );
 }
