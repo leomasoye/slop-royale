@@ -373,7 +373,7 @@ export function CardsTabView({
         if (pendingPointerRef.current === pending && !activeDragRef.current) {
           startDrag(pending, pending.startX, pending.startY);
         }
-      }, 170);
+      }, 140);
     }
 
     pendingPointerRef.current = pending;
@@ -458,11 +458,27 @@ export function CardsTabView({
       }
     };
 
+    const onTouchMove = (e: TouchEvent) => {
+      if (activeDragRef.current) {
+        e.preventDefault();
+      }
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if (activeDragRef.current || pendingPointerRef.current) {
+        e.preventDefault();
+      }
+    };
+
     window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('pointerup', finishPointer);
     window.addEventListener('pointercancel', finishPointer);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointerup', finishPointer);
       window.removeEventListener('pointercancel', finishPointer);
     };

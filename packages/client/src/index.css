@@ -1147,3 +1147,111 @@ a.mobile-bevel-panel:active:not(:disabled) {
     0 0 0 2px #f7d18a,
     0 0 22px rgba(10, 200, 185, 0.65) !important;
 }
+
+.no-touch-callout {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* ============================================================================
+   Tagi Guide & Announcement Speech Bubble Animations
+   ============================================================================ */
+
+@keyframes tagi-enter {
+  0% {
+    opacity: 0;
+    transform: translate(-26px, 44px) scale(0.84) rotate(-5deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(2px, -6px) scale(1.04) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes tagi-idle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1deg);
+  }
+}
+
+@keyframes tagi-talk-hop {
+  0% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-10px) scale(1.05, 0.97) rotate(-2deg);
+  }
+  62% {
+    transform: translateY(2px) scale(0.98, 1.03) rotate(1.2deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes tagi-bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.9);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tagi-halo-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.06);
+  }
+}
+
+.tagi-enter {
+  animation: tagi-enter 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tagi-idle {
+  animation: tagi-idle 3.1s ease-in-out infinite;
+}
+
+.tagi-talk-hop {
+  animation: tagi-talk-hop 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tagi-bubble-pop {
+  animation: tagi-bubble-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tagi-halo-pulse {
+  animation: tagi-halo-pulse 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tagi-enter,
+  .tagi-idle,
+  .tagi-talk-hop,
+  .tagi-bubble-pop,
+  .tagi-halo-pulse {
+    animation: none !important;
+  }
+}

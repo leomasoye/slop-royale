@@ -42,6 +42,7 @@ import { QuestsTabView } from './QuestsTabView';
 import { RankedTabView } from './RankedTabView';
 import { SettingsModal } from './SettingsModal';
 import { ShopTabView } from './ShopTabView';
+import { TagiGuideOverlay } from './TagiGuideOverlay';
 
 export type OnlineAction =
   | { kind: 'creating' }
@@ -1071,6 +1072,11 @@ export function LobbyOverlay({
           onClose={() => setAccountModalMode(null)}
         />
       )}
+
+      <TagiGuideOverlay
+        suppressed={Boolean(activeSheet || inspectedCardId || accountModalMode)}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+      />
     </>
   );
 }

@@ -325,12 +325,13 @@ export function ArchChampCard({
         type="button"
         aria-label={`Fiche de ${def.name}, niveau ${level}${upgradable ? ', améliorable' : ''}`}
         onPointerDown={onPointerDown}
+        onContextMenu={(e) => e.preventDefault()}
         onClick={() => {
           audioEngine.playUiClick();
           onClick();
         }}
         className={[
-          'relative flex w-full min-w-0 flex-col overflow-hidden p-0.5 text-center cursor-pointer select-none',
+          'relative flex w-full min-w-0 flex-col overflow-hidden p-0.5 text-center cursor-pointer select-none no-touch-callout',
           dragTouchNone ? 'touch-none' : '',
           dropActive
             ? 'mobile-arch-card deck-drop-active'

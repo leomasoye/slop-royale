@@ -48,8 +48,14 @@ export function CardPortrait({
       alt={alt}
       draggable={false}
       decoding="async"
-      style={{ imageRendering: 'auto' }}
-      className={`w-full h-full object-cover object-[50%_18%] ${className}`.trim()}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{
+        imageRendering: 'auto',
+        WebkitTouchCallout: 'none',
+        WebkitUserSelect: 'none',
+        userSelect: 'none',
+      }}
+      className={`pointer-events-none select-none w-full h-full object-cover object-[50%_18%] ${className}`.trim()}
     />
   );
 }
