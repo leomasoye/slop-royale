@@ -8,9 +8,11 @@ import {
   isUnitShielded,
   isUnitStealthed,
   resolveUnitSpriteUrls,
+  resolveUnitSpritesheetUrl,
   type CharacterDef,
   type UnitState,
 } from '@slop-royale/shared';
+import { is3DModeEnabled } from '../storage/graphicsStorage';
 import {
   getRuneRingTexture,
   getSoftGlowTexture,
@@ -149,6 +151,7 @@ export interface UnitVisualHandle {
   desiredFrontAttackUrl: string | null;
   desiredBackWalkUrl: string | null;
   desiredBackAttackUrl: string | null;
+  desiredSheetUrl: string | null;
   skinApplied: boolean;
   targetVisualSize: number;
   fallbackFlash: PIXI.Graphics | null;
@@ -840,7 +843,10 @@ export class UnitSpriteFactory {
     const teamTrimColor = unit.team === 0 ? 0xfacc15 : 0xfb923c;
 
     // Ombre au sol douce & naturelle (directionnelle pour spritesheet 3D, accordée au soleil heure dorée)
-    const hasSheetConfig = Boolean(!unit.skinId && def.visuals.spritesheet);
+    const desiredSheetUrl = is3DModeEnabled()
+      ? (resolveUnitSpritesheetUrl(def.id, unit.skinId) ?? null)
+      : null;
+    const hasSheetConfig = Boolean(desiredSheetUrl);
     const targetVisualSize = def.visuals.visualHeightPx ?? radius * 3.15;
     const shadowRefR = hasSheetConfig ? Math.max(radius, targetVisualSize * 0.28) : radius;
     if (hasSheetConfig) {
@@ -989,10 +995,9 @@ export class UnitSpriteFactory {
     const scaleForTex = (tex: PIXI.Texture | null, fallback: number): number =>
       tex && tex.width > 0 ? targetVisualSize / Math.max(tex.width, tex.height) : fallback;
 
-    const loadedSheet =
-      !unit.skinId && def.visuals.spritesheet
-        ? PIXI.Assets.get<PIXI.Spritesheet>(def.visuals.spritesheet) ?? null
-        : null;
+    const loadedSheet = desiredSheetUrl
+      ? PIXI.Assets.get<PIXI.Spritesheet>(desiredSheetUrl) ?? null
+      : null;
     const activeSpritesheet =
       loadedSheet && loadedSheet.animations && Object.keys(loadedSheet.animations).length > 0
         ? loadedSheet
@@ -1157,6 +1162,7 @@ export class UnitSpriteFactory {
       desiredFrontAttackUrl,
       desiredBackWalkUrl,
       desiredBackAttackUrl,
+      desiredSheetUrl,
       skinApplied,
       targetVisualSize,
       fallbackFlash,
@@ -1211,8 +1217,8 @@ export class UnitSpriteFactory {
 
   refreshUnitTexturesIfReady(handle: UnitVisualHandle): void {
     // Hot-swap transparent vers la spritesheet 3D une fois chargée en arrière-plan
-    if (!handle.spritesheet && !handle.skinId && handle.def.visuals.spritesheet && handle.mainSprite) {
-      const loadedSheet = PIXI.Assets.get<PIXI.Spritesheet>(handle.def.visuals.spritesheet) ?? null;
+    if (!handle.spritesheet && handle.desiredSheetUrl && handle.mainSprite) {
+      const loadedSheet = PIXI.Assets.get<PIXI.Spritesheet>(handle.desiredSheetUrl) ?? null;
       if (loadedSheet && loadedSheet.animations && Object.keys(loadedSheet.animations).length > 0) {
         const meta = (loadedSheet.data as { meta?: SheetMeta })?.meta;
         const contentHeightRatio = meta?.contentHeightRatio ?? 0.76;

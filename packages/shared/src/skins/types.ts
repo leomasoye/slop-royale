@@ -34,6 +34,8 @@ export interface SkinDef {
   spriteFrontAttackUrl?: string;
   spriteBackWalkUrl?: string;
   spriteBackAttackUrl?: string;
+  /** Optional 3D spritesheet atlas URL (PixiJS JSON + WebP). */
+  spritesheet?: string;
   acquisition: SkinAcquisition;
   price?: SkinPrice;
   questId?: string;

@@ -19,11 +19,13 @@ import {
   isUnitLeoyTimeStop,
   isUnitStealthed,
   resolveUnitSpriteUrls,
+  resolveUnitSpritesheetUrl,
   type ArenaDef,
   type ArenaHazardState,
   type ArenaId,
   type GameState,
 } from '@slop-royale/shared';
+import { is3DModeEnabled } from '../storage/graphicsStorage';
 import { audioEngine } from '../audio/AudioEngine';
 import { ArebolaRenderer } from './ArebolaRenderer';
 import { KrakenRenderer } from './KrakenRenderer';
@@ -184,6 +186,7 @@ const MAX_RIPPLES = 28;
 export class ArenaRenderer {
   private readonly arenaId: ArenaId;
   private readonly arenaDef: ArenaDef;
+  private readonly use3DMode: boolean;
   private app: PIXI.Application | null = null;
   private world = new PIXI.Container();
   private waterTiling: PIXI.TilingSprite | null = null;
@@ -271,6 +274,26 @@ export class ArenaRenderer {
   constructor(arenaId: ArenaId = 'royal_courtyard') {
     this.arenaId = arenaId;
     this.arenaDef = getArenaDef(arenaId);
+    this.use3DMode = is3DModeEnabled();
+  }
+
+  private resolveArenaAssetUrl(url: string | undefined): string | undefined {
+    if (!url || this.use3DMode) return url;
+    const base = url.split('?')[0] ?? url;
+    switch (base) {
+      case '/assets/arena/arena-ground.png':
+        return '/assets/arena/arena-ground-2d.png';
+      case '/assets/arena/bridge.png':
+        return '/assets/arena/bridge-2d.png';
+      case '/assets/arena/tower-blue.png':
+        return '/assets/arena/tower-blue-2d.png';
+      case '/assets/arena/tower-red.png':
+        return '/assets/arena/tower-red-2d.png';
+      case '/assets/arena/tower-training.png':
+        return '/assets/arena/tower-training-2d.png';
+      default:
+        return url;
+    }
   }
 
   getArenaId(): ArenaId {
@@ -328,6 +351,7 @@ export class ArenaRenderer {
   }
 
   private enqueueActiveSpritesheets(state: GameState): void {
+    if (!this.use3DMode) return;
     if (this.previewCardId) {
       try {
         this.enqueueSpritesheet(getCharacterDef(this.previewCardId).visuals.spritesheet);
@@ -335,16 +359,25 @@ export class ArenaRenderer {
         // Ignorer carte inconnue
       }
     }
+    for (const player of state.players) {
+      for (const [cardId, skinId] of Object.entries(player.equippedSkins ?? {})) {
+        const sheetUrl = resolveUnitSpritesheetUrl(cardId, skinId);
+        if (sheetUrl) this.enqueueSpritesheet(sheetUrl);
+      }
+    }
     for (const u of state.units) {
       try {
-        this.enqueueSpritesheet(getCharacterDef(u.defId).visuals.spritesheet);
+        const sheetUrl = resolveUnitSpritesheetUrl(u.defId, u.skinId);
+        this.enqueueSpritesheet(sheetUrl);
       } catch {
         // Ignorer ennemi sans fiche
       }
     }
     for (const dep of state.pendingDeploys) {
       try {
-        this.enqueueSpritesheet(getCharacterDef(dep.defId).visuals.spritesheet);
+        const depSkinId = state.players[dep.team]?.equippedSkins?.[dep.defId];
+        const sheetUrl = resolveUnitSpritesheetUrl(dep.defId, depSkinId);
+        this.enqueueSpritesheet(sheetUrl);
       } catch {
         // Ignorer carte inconnue
       }
@@ -358,11 +391,11 @@ export class ArenaRenderer {
 
     const theme = this.arenaDef.visualTheme;
     const arenaUrls = [
-      theme.groundUrl,
-      theme.bridgeUrl,
+      this.resolveArenaAssetUrl(theme.groundUrl),
+      this.resolveArenaAssetUrl(theme.bridgeUrl),
       theme.riverTileUrl,
-      theme.towerBlueUrl,
-      theme.towerRedUrl,
+      this.resolveArenaAssetUrl(theme.towerBlueUrl),
+      this.resolveArenaAssetUrl(theme.towerRedUrl),
     ].filter((u): u is string => Boolean(u));
 
     const unitDefs =
@@ -449,12 +482,14 @@ export class ArenaRenderer {
     this.buildArenaLayers();
     app.stage.addChild(this.world);
 
-    // Pré-chargement non-bloquant des cartes de départ
-    for (const cardId of STARTER_CARD_IDS) {
-      try {
-        this.enqueueSpritesheet(getCharacterDef(cardId).visuals.spritesheet);
-      } catch {
-        // Ignore si absent
+    // Pré-chargement non-bloquant des cartes de départ (uniquement en Mode 3D)
+    if (this.use3DMode) {
+      for (const cardId of STARTER_CARD_IDS) {
+        try {
+          this.enqueueSpritesheet(getCharacterDef(cardId).visuals.spritesheet);
+        } catch {
+          // Ignore si absent
+        }
       }
     }
 
@@ -484,8 +519,9 @@ export class ArenaRenderer {
     const riverYMax = arena.riverYMax;
 
     // 1. Sol peint thématique de l'arène
-    const groundTex = theme.groundUrl
-      ? PIXI.Assets.get<PIXI.Texture>(theme.groundUrl)
+    const groundUrl = this.resolveArenaAssetUrl(theme.groundUrl);
+    const groundTex = groundUrl
+      ? PIXI.Assets.get<PIXI.Texture>(groundUrl)
       : undefined;
     if (groundTex && groundTex.width > 0) {
       const groundSprite = new PIXI.Sprite(groundTex);
@@ -602,7 +638,7 @@ export class ArenaRenderer {
       }
 
       // Berge nord 2.5D + bordure sud (allégée sur Cour Royale 3D pour laisser briller les quais Blender)
-      const is3DCourtyard = arena.id === 'royal_courtyard';
+      const is3DCourtyard = this.use3DMode && arena.id === 'royal_courtyard';
       const banks = new PIXI.Graphics();
       if (!is3DCourtyard) {
         banks
@@ -633,8 +669,9 @@ export class ArenaRenderer {
 
     // 3. Ponts dynamiques (1, 2 ou 3+)
     const bridges = arena.bridges;
-    const bridgeTex = theme.bridgeUrl
-      ? PIXI.Assets.get<PIXI.Texture>(theme.bridgeUrl)
+    const bridgeUrl = this.resolveArenaAssetUrl(theme.bridgeUrl);
+    const bridgeTex = bridgeUrl
+      ? PIXI.Assets.get<PIXI.Texture>(bridgeUrl)
       : undefined;
     for (const bridge of bridges) {
       const bw = bridge.width + 14;
@@ -898,27 +935,29 @@ export class ArenaRenderer {
 
     const texPath =
       team === 0
-        ? (theme.towerBlueUrl ?? '/assets/arena/tower-blue.png?v=2')
-        : (theme.towerRedUrl ?? '/assets/arena/tower-red.png?v=2');
+        ? this.resolveArenaAssetUrl(theme.towerBlueUrl ?? '/assets/arena/tower-blue.png?v=2')!
+        : this.resolveArenaAssetUrl(theme.towerRedUrl ?? '/assets/arena/tower-red.png?v=2')!;
     let tex = PIXI.Assets.get<PIXI.Texture>(texPath);
     if ((!tex || tex.width <= 0) && isTrainingTower) {
-      tex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/tower-red.png?v=2');
+      const fallbackTowerUrl = this.resolveArenaAssetUrl('/assets/arena/tower-red.png?v=2')!;
+      tex = PIXI.Assets.get<PIXI.Texture>(fallbackTowerUrl);
     }
 
     let flashSprite: PIXI.Sprite | null = null;
     let baseScale = 1;
 
     if (tex && tex.width > 0) {
-      const targetSize = r * 3.05;
+      const targetSize = this.use3DMode ? r * 3.05 : r * 2.85;
+      const anchorY = this.use3DMode ? 0.62 : 0.58;
       baseScale = targetSize / Math.max(tex.width, tex.height);
 
       const sprite = new PIXI.Sprite(tex);
-      sprite.anchor.set(0.5, 0.62);
+      sprite.anchor.set(0.5, anchorY);
       sprite.scale.set(baseScale);
       intactGroup.addChild(sprite);
 
       flashSprite = new PIXI.Sprite(tex);
-      flashSprite.anchor.set(0.5, 0.62);
+      flashSprite.anchor.set(0.5, anchorY);
       flashSprite.scale.set(baseScale);
       flashSprite.blendMode = 'add';
       flashSprite.alpha = 0.75;
@@ -1255,7 +1294,12 @@ export class ArenaRenderer {
     }
 
     const def = getCharacterDef(cardId);
-    this.enqueueSpritesheet(def.visuals.spritesheet);
+    const previewSheetUrl = this.use3DMode
+      ? (resolveUnitSpritesheetUrl(cardId, skinId) ?? null)
+      : null;
+    if (previewSheetUrl) {
+      this.enqueueSpritesheet(previewSheetUrl);
+    }
     const clamped = clampToDeployZone(0, cursorPos.x, cursorPos.y, this.arenaId);
     const wasClamped = Math.hypot(clamped.x - cursorPos.x, clamped.y - cursorPos.y) > 2;
     this.previewPos = clamped;
@@ -1308,7 +1352,7 @@ export class ArenaRenderer {
       .stroke({ color: goldColor, width: 2 });
 
     // Prévisualisation réelle de la troupe (spritesheet 3D animé si dispo, sinon sprite raster, sinon rig procédural)
-    const sheetUrl = !skinId && def.visuals.spritesheet ? def.visuals.spritesheet : null;
+    const sheetUrl = previewSheetUrl;
     const loadedSheet = sheetUrl ? PIXI.Assets.get<PIXI.Spritesheet>(sheetUrl) ?? null : null;
     const activeSheet =
       loadedSheet && loadedSheet.animations && Object.keys(loadedSheet.animations).length > 0

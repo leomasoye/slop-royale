@@ -360,7 +360,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-saasha.png',
       spriteFrontUrl: '/assets/units/unit-saasha-front.png',
       spriteBackUrl: '/assets/units/unit-saasha-back.png',
-      spritesheet: '/assets/characters/saasha/sheet.json?v=4',
+      spritesheet: '/assets/characters/saasha/sheet.json?v=5',
       scale: 0.88,
       visualHeightPx: 52,
       placeholder: {
@@ -757,7 +757,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-pauwl.png',
       spriteFrontUrl: '/assets/units/unit-pauwl-front.png',
       spriteBackUrl: '/assets/units/unit-pauwl-back.png',
-      spritesheet: '/assets/characters/pauwl/sheet.json?v=4',
+      spritesheet: '/assets/characters/pauwl/sheet.json?v=5',
       scale: 1.04,
       visualHeightPx: 58,
       placeholder: {

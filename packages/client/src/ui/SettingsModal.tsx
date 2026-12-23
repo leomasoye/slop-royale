@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_AVATAR_ID, resolveAvatarVisual } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
+import {
+  is3DModeEnabled,
+  subscribe3DMode,
+  toggle3DMode,
+} from '../storage/graphicsStorage';
 import { useProfile } from '../context/ProfileContext';
 import type { AccountModalMode } from './AccountAuthModal';
 import { CardPortrait } from './CardPortrait';
@@ -27,6 +32,7 @@ export function SettingsModal({
   const [hapticsEnabled, setHapticsEnabled] = useState(() =>
     audioEngine.isHapticsEnabled()
   );
+  const [threeDMode, setThreeDMode] = useState(() => is3DModeEnabled());
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -34,6 +40,12 @@ export function SettingsModal({
       setMuted(audioEngine.isMuted());
       setVolume(audioEngine.getVolume());
       setHapticsEnabled(audioEngine.isHapticsEnabled());
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribe3DMode((enabled) => {
+      setThreeDMode(enabled);
     });
   }, []);
 
@@ -133,6 +145,42 @@ export function SettingsModal({
             className="w-full h-2 rounded-full appearance-none bg-[#07121e] border border-[#61543f] accent-[#0AC8B9] cursor-pointer"
           />
         </div>
+      </section>
+
+      {/* Affichage */}
+      <section className="mobile-bevel-panel p-3.5 space-y-2.5">
+        <span className="block font-royal font-black text-xs uppercase tracking-wider text-[#f7d18a]">
+          Affichage
+        </span>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = toggle3DMode();
+            if (next) {
+              audioEngine.playUiConfirm();
+            } else {
+              audioEngine.playUiClose();
+            }
+          }}
+          aria-pressed={threeDMode}
+          className={[
+            'w-full py-2.5 px-3 rounded-lg border font-royal font-black text-xs uppercase cursor-pointer flex items-center justify-between gap-2 transition',
+            threeDMode
+              ? 'border-[#0AC8B9] bg-[#0A323C] text-[#CDFAFA]'
+              : 'border-[#61543f] bg-[#091522] text-[#b8c6d0]',
+          ].join(' ')}
+        >
+          <span>Mode 3D (Personnages &amp; Arène)</span>
+          <span className="text-[10.5px]">
+            {threeDMode ? 'Activé' : '2D Classique'}
+          </span>
+        </button>
+
+        <p className="text-[10.5px] leading-snug text-[#b8c6d0]/90">
+          Désactiver le mode 3D revient aux illustrations 2D classiques (personnages,
+          skins, tours et Cour Royale) et allège la mémoire sur les appareils modestes.
+        </p>
       </section>
 
       {/* Sensations */}

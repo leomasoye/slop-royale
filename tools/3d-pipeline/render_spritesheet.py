@@ -118,6 +118,11 @@ def parse_args() -> argparse.Namespace:
         choices=["none", "spear", "greatsword", "sword", "kunai", "bow", "daggers", "dual_axes", "auto"],
         help="Attach stylized rigid weapon(s) to hand bone(s) (or 'auto' = weapon.glb)",
     )
+    parser.add_argument(
+        "--skin",
+        default="",
+        help="Optional 3D skin ID to apply procedural texture/shader/weapon recoloring",
+    )
     return parser.parse_args(argv)
 
 
@@ -717,7 +722,7 @@ def build_olympus_spear(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[
     return weapon_root, parts
 
 
-def build_aleix_greatsword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+def build_aleix_greatsword(scene: bpy.types.Scene, skin_id: str = "") -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
     """Build Aleix's chunky Clash Royale steel-and-gold greatsword aligned along local +Z."""
     import bmesh
 
@@ -725,10 +730,23 @@ def build_aleix_greatsword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, Li
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    steel_mat = make_stylized_material("SwordSteel", (0.20, 0.27, 0.37, 1.0), metallic=0.32, roughness=0.48)
-    edge_mat = make_stylized_material("SwordEdge", (0.45, 0.54, 0.65, 1.0), metallic=0.35, roughness=0.36)
-    gold_mat = make_stylized_material("SwordGold", (0.80, 0.52, 0.10, 1.0), metallic=0.32, roughness=0.42)
-    grip_mat = make_stylized_material("SwordGrip", (0.28, 0.14, 0.06, 1.0), metallic=0.0, roughness=0.78)
+    if skin_id == "aleix_dark_arc":
+        steel_mat = make_stylized_material("SwordObsidian", (0.07, 0.07, 0.09, 1.0), metallic=0.45, roughness=0.42)
+        edge_mat = make_stylized_material(
+            "SwordCrimsonEdge",
+            (0.95, 0.10, 0.22, 1.0),
+            metallic=0.25,
+            roughness=0.26,
+            emission_color=(0.95, 0.10, 0.22, 1.0),
+            emission_strength=2.2,
+        )
+        gold_mat = make_stylized_material("SwordDarkIron", (0.28, 0.07, 0.09, 1.0), metallic=0.42, roughness=0.38)
+        grip_mat = make_stylized_material("SwordDarkGrip", (0.12, 0.06, 0.07, 1.0), metallic=0.0, roughness=0.76)
+    else:
+        steel_mat = make_stylized_material("SwordSteel", (0.20, 0.27, 0.37, 1.0), metallic=0.32, roughness=0.48)
+        edge_mat = make_stylized_material("SwordEdge", (0.45, 0.54, 0.65, 1.0), metallic=0.35, roughness=0.36)
+        gold_mat = make_stylized_material("SwordGold", (0.80, 0.52, 0.10, 1.0), metallic=0.32, roughness=0.42)
+        grip_mat = make_stylized_material("SwordGrip", (0.28, 0.14, 0.06, 1.0), metallic=0.0, roughness=0.78)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -926,15 +944,27 @@ def build_batys_kunai(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bp
     return weapon_root, parts
 
 
-def build_saasha_bow(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+def build_saasha_bow(scene: bpy.types.Scene, skin_id: str = "") -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
     """Build Saasha's curved royal hunter bow held in LeftHand (vertical arch along local Z, facing +X/-Y)."""
     weapon_root = bpy.data.objects.new("WEAPON_BOW", None)
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    wood_mat = make_stylized_material("BowWood", (0.42, 0.23, 0.10, 1.0), metallic=0.0, roughness=0.66)
-    gold_mat = make_stylized_material("BowGold", (0.88, 0.64, 0.18, 1.0), metallic=0.48, roughness=0.34)
-    string_mat = make_stylized_material("BowString", (0.94, 0.96, 1.0, 1.0), metallic=0.0, roughness=0.45, emission_color=(0.75, 0.92, 1.0, 1.0), emission_strength=0.45)
+    if skin_id == "saasha_scarlet":
+        wood_mat = make_stylized_material("BowObsidian", (0.10, 0.08, 0.10, 1.0), metallic=0.18, roughness=0.52)
+        gold_mat = make_stylized_material("BowRuby", (0.78, 0.10, 0.14, 1.0), metallic=0.42, roughness=0.34)
+        string_mat = make_stylized_material(
+            "BowCrimsonString",
+            (1.0, 0.18, 0.24, 1.0),
+            metallic=0.0,
+            roughness=0.35,
+            emission_color=(1.0, 0.18, 0.24, 1.0),
+            emission_strength=1.8,
+        )
+    else:
+        wood_mat = make_stylized_material("BowWood", (0.42, 0.23, 0.10, 1.0), metallic=0.0, roughness=0.66)
+        gold_mat = make_stylized_material("BowGold", (0.88, 0.64, 0.18, 1.0), metallic=0.48, roughness=0.34)
+        string_mat = make_stylized_material("BowString", (0.94, 0.96, 1.0, 1.0), metallic=0.0, roughness=0.45, emission_color=(0.75, 0.92, 1.0, 1.0), emission_strength=0.45)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -992,7 +1022,7 @@ def build_saasha_bow(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy
     return weapon_root, parts
 
 
-def build_shadow_dagger(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+def build_shadow_dagger(scene: bpy.types.Scene, name: str, skin_id: str = "") -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
     """Build Viktor's dark shadow-steel assassin dagger aligned along local +Z."""
     import bmesh
 
@@ -1000,10 +1030,23 @@ def build_shadow_dagger(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Ob
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    blade_mat = make_stylized_material(f"{name}_Steel", (0.14, 0.18, 0.26, 1.0), metallic=0.45, roughness=0.38)
-    edge_mat = make_stylized_material(f"{name}_Edge", (0.34, 0.88, 0.48, 1.0), metallic=0.2, roughness=0.30, emission_color=(0.20, 0.85, 0.42, 1.0), emission_strength=0.45)
-    gold_mat = make_stylized_material(f"{name}_Gold", (0.76, 0.56, 0.18, 1.0), metallic=0.45, roughness=0.40)
-    grip_mat = make_stylized_material(f"{name}_Grip", (0.16, 0.12, 0.18, 1.0), metallic=0.0, roughness=0.76)
+    if skin_id == "viktor_unhooded":
+        blade_mat = make_stylized_material(f"{name}_LilacSteel", (0.52, 0.48, 0.68, 1.0), metallic=0.45, roughness=0.34)
+        edge_mat = make_stylized_material(
+            f"{name}_AmethystEdge",
+            (0.72, 0.30, 0.98, 1.0),
+            metallic=0.2,
+            roughness=0.26,
+            emission_color=(0.72, 0.30, 0.98, 1.0),
+            emission_strength=1.4,
+        )
+        gold_mat = make_stylized_material(f"{name}_SilverGuard", (0.64, 0.62, 0.78, 1.0), metallic=0.45, roughness=0.36)
+        grip_mat = make_stylized_material(f"{name}_Grip", (0.18, 0.14, 0.24, 1.0), metallic=0.0, roughness=0.72)
+    else:
+        blade_mat = make_stylized_material(f"{name}_Steel", (0.14, 0.18, 0.26, 1.0), metallic=0.45, roughness=0.38)
+        edge_mat = make_stylized_material(f"{name}_Edge", (0.34, 0.88, 0.48, 1.0), metallic=0.2, roughness=0.30, emission_color=(0.20, 0.85, 0.42, 1.0), emission_strength=0.45)
+        gold_mat = make_stylized_material(f"{name}_Gold", (0.76, 0.56, 0.18, 1.0), metallic=0.45, roughness=0.40)
+        grip_mat = make_stylized_material(f"{name}_Grip", (0.16, 0.12, 0.18, 1.0), metallic=0.0, roughness=0.76)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -1063,15 +1106,27 @@ def build_shadow_dagger(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Ob
     return weapon_root, parts
 
 
-def build_berserker_axe(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+def build_berserker_axe(scene: bpy.types.Scene, name: str, skin_id: str = "") -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
     """Build Pauwl's chunky berserker battle-axe aligned along local +Z."""
     weapon_root = bpy.data.objects.new(name, None)
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    wood_mat = make_stylized_material(f"{name}_Wood", (0.32, 0.17, 0.08, 1.0), metallic=0.0, roughness=0.76)
-    steel_mat = make_stylized_material(f"{name}_Steel", (0.26, 0.30, 0.38, 1.0), metallic=0.36, roughness=0.44)
-    red_mat = make_stylized_material(f"{name}_Trim", (0.72, 0.14, 0.12, 1.0), metallic=0.1, roughness=0.58)
+    if skin_id == "pauwl_abyssal_pirate":
+        wood_mat = make_stylized_material(f"{name}_Mahogany", (0.22, 0.12, 0.06, 1.0), metallic=0.0, roughness=0.70)
+        steel_mat = make_stylized_material(
+            f"{name}_CyanRune",
+            (0.28, 0.78, 0.98, 1.0),
+            metallic=0.28,
+            roughness=0.26,
+            emission_color=(0.15, 0.78, 1.0, 1.0),
+            emission_strength=1.8,
+        )
+        red_mat = make_stylized_material(f"{name}_GoldTrim", (0.82, 0.60, 0.16, 1.0), metallic=0.48, roughness=0.36)
+    else:
+        wood_mat = make_stylized_material(f"{name}_Wood", (0.32, 0.17, 0.08, 1.0), metallic=0.0, roughness=0.76)
+        steel_mat = make_stylized_material(f"{name}_Steel", (0.26, 0.30, 0.38, 1.0), metallic=0.36, roughness=0.44)
+        red_mat = make_stylized_material(f"{name}_Trim", (0.72, 0.14, 0.12, 1.0), metallic=0.1, roughness=0.58)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -1082,30 +1137,30 @@ def build_berserker_axe(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Ob
         parts.append(obj)
         return obj
 
-    # Thick wooden haft
-    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.036, depth=0.92, location=(0.0, 0.0, 0.22))
+    # Thick wooden haft (compact lower stub below fist at z=0 so it never pokes through forearm)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.036, depth=0.76, location=(0.0, 0.0, 0.24))
     add_part(bpy.context.active_object, wood_mat)
 
     # Red binding rings
-    for rz in (-0.18, 0.18, 0.46):
+    for rz in (-0.10, 0.14, 0.40):
         bpy.ops.mesh.primitive_torus_add(major_segments=10, minor_segments=6, major_radius=0.042, minor_radius=0.011, location=(0.0, 0.0, rz))
         add_part(bpy.context.active_object, red_mat)
 
     # Heavy axe collar
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.54))
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.50))
     collar = bpy.context.active_object
     collar.scale = (0.14, 0.10, 0.14)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     add_part(collar, steel_mat)
 
     # Chunky flared axe blade head
-    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.22, radius2=0.08, depth=0.28, location=(0.18, 0.0, 0.54), rotation=(0.0, -math.pi / 2, math.pi / 4))
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.22, radius2=0.08, depth=0.28, location=(0.18, 0.0, 0.50), rotation=(0.0, -math.pi / 2, math.pi / 4))
     blade = bpy.context.active_object
     blade.scale = (1.0, 0.24, 1.0)
     add_part(blade, steel_mat)
 
     # Back spike counterweight
-    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.075, radius2=0.0, depth=0.18, location=(-0.14, 0.0, 0.54), rotation=(0.0, math.pi / 2, math.pi / 4))
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.075, radius2=0.0, depth=0.18, location=(-0.14, 0.0, 0.50), rotation=(0.0, math.pi / 2, math.pi / 4))
     spike = bpy.context.active_object
     spike.scale = (1.0, 0.35, 1.0)
     add_part(spike, red_mat)
@@ -1121,6 +1176,7 @@ def build_or_load_weapon(
     scene: bpy.types.Scene,
     weapon_mode: str,
     search_dir: Path,
+    skin_id: str = "",
 ) -> Tuple[List[Tuple[bpy.types.Object, str]], List[bpy.types.Object]]:
     if weapon_mode == "none":
         return [], []
@@ -1128,7 +1184,7 @@ def build_or_load_weapon(
         r, p = build_olympus_spear(scene)
         return [(r, "RightHand")], p
     if weapon_mode == "greatsword":
-        r, p = build_aleix_greatsword(scene)
+        r, p = build_aleix_greatsword(scene, skin_id=skin_id)
         return [(r, "RightHand")], p
     if weapon_mode == "sword":
         r, p = build_leoy_sword(scene)
@@ -1137,15 +1193,15 @@ def build_or_load_weapon(
         r, p = build_batys_kunai(scene)
         return [(r, "RightHand")], p
     if weapon_mode == "bow":
-        r, p = build_saasha_bow(scene)
+        r, p = build_saasha_bow(scene, skin_id=skin_id)
         return [(r, "LeftHand")], p
     if weapon_mode == "daggers":
-        r1, p1 = build_shadow_dagger(scene, "WEAPON_DAGGER_R")
-        r2, p2 = build_shadow_dagger(scene, "WEAPON_DAGGER_L")
+        r1, p1 = build_shadow_dagger(scene, "WEAPON_DAGGER_R", skin_id=skin_id)
+        r2, p2 = build_shadow_dagger(scene, "WEAPON_DAGGER_L", skin_id=skin_id)
         return [(r1, "RightHand"), (r2, "LeftHand")], p1 + p2
     if weapon_mode == "dual_axes":
-        r1, p1 = build_berserker_axe(scene, "WEAPON_AXE_R")
-        r2, p2 = build_berserker_axe(scene, "WEAPON_AXE_L")
+        r1, p1 = build_berserker_axe(scene, "WEAPON_AXE_R", skin_id=skin_id)
+        r2, p2 = build_berserker_axe(scene, "WEAPON_AXE_L", skin_id=skin_id)
         return [(r1, "RightHand"), (r2, "LeftHand")], p1 + p2
     if weapon_mode == "auto" and search_dir.is_dir():
         glb = search_dir / "weapon.glb"
@@ -1217,19 +1273,21 @@ def update_weapon_transform(
     forearm_dir = (world_head - forearm_head).normalized()
 
     mid_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandMiddle1")), None)
-    if mid_bone is not None:
+    idx_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandIndex1")), None)
+    if weapon_mode == "dual_axes" and idx_bone is not None:
+        grip_pos = world_head.lerp(arm.matrix_world @ idx_bone.head, 0.45)
+    elif mid_bone is not None:
         grip_pos = (world_head + (arm.matrix_world @ mid_bone.head)) * 0.5
     elif (world_tail - world_head).length <= forearm_len * 0.85:
         grip_pos = world_head.lerp(world_tail, 0.5)
     else:
         # glTF 2.0 does not store leaf bone tails; Blender assigns ~3m dummy tails on import.
-        grip_pos = world_head + forearm_dir * (forearm_len * 0.16)
+        grip_pos = world_head + forearm_dir * (forearm_len * (0.14 if weapon_mode == "dual_axes" else 0.16))
 
     from mathutils import Matrix
 
     # Extract real anatomical fist grip axis: from ring/pinky knuckle toward index knuckle (thumb side = tip)
     # Bypass unstable finger knuckle vectors on dual_axes (Pauwl) so axes never clip through shoulders/torso
-    idx_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandIndex1")), None)
     ring_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandRing1")), None)
     if weapon_mode != "dual_axes" and idx_bone is not None and ring_bone is not None:
         spear_z = ((arm.matrix_world @ idx_bone.head) - (arm.matrix_world @ ring_bone.head)).normalized()
@@ -1259,18 +1317,28 @@ def update_weapon_transform(
         forward_dir = (Euler((0.0, 0.0, yaw), "XYZ").to_matrix() @ Vector((0.0, -1.0, 0.0))).normalized()
 
         if weapon_mode == "dual_axes":
-            if anim_name in ("idle", "walk"):
-                blade_z = (out_xy * 0.62 + forward_dir * 0.60 + Vector((0.0, 0.0, -0.35))).normalized()
-                grip_pos = grip_pos + out_xy * 0.035
-            elif anim_name == "death":
-                blade_z = forearm_dir.copy()
+            up_ref = Vector((0.0, 0.0, 1.0))
+            up_perp = up_ref - forearm_dir * up_ref.dot(forearm_dir)
+            if up_perp.length < 1e-4:
+                up_perp = out_xy.copy()
             else:
-                blade_z = (forearm_dir * 0.60 + forward_dir * 0.35 + out_xy * 0.35).normalized()
-                if blade_z.dot(to_body_xy) > 0.08:
-                    blade_z = (blade_z - to_body_xy * (blade_z.dot(to_body_xy) + 0.30) + out_xy * 0.40).normalized()
-                grip_pos = grip_pos + out_xy * 0.02
-            # Point axe blade face outward/forward cleanly
-            blade_x = out_xy if abs(out_xy.dot(blade_z)) < 0.90 else forward_dir
+                up_perp.normalize()
+            if anim_name in ("idle", "walk"):
+                # Upright & angled naturally forward from fist; rotates smoothly with arm swing
+                blade_z = (up_perp * 0.78 + forearm_dir * 0.48 + out_xy * 0.22).normalized()
+            elif anim_name == "death":
+                blade_z = (up_perp * 0.45 + forearm_dir * 0.88).normalized()
+            else:
+                # Attack / ult slash: coupled to forearm swing with anti-torso clearance
+                blade_z = (up_perp * 0.58 + forearm_dir * 0.68 + out_xy * 0.24).normalized()
+                if blade_z.dot(to_body_xy) > 0.05:
+                    blade_z = (blade_z - to_body_xy * (blade_z.dot(to_body_xy) + 0.25) + out_xy * 0.35).normalized()
+            # Orient cutting edge (+X of build_berserker_axe) forward along forearm swing direction
+            edge_pref = (forearm_dir * 0.80 + out_xy * 0.35).normalized()
+            edge_ortho = edge_pref - blade_z * edge_pref.dot(blade_z)
+            if edge_ortho.length < 1e-4:
+                edge_ortho = out_xy - blade_z * out_xy.dot(blade_z)
+            blade_x = edge_ortho.normalized()
             blade_y = blade_z.cross(blade_x).normalized()
             blade_x = blade_y.cross(blade_z).normalized()
         else:
@@ -1369,7 +1437,7 @@ def detect_walk_hips_recenter(
         hw = hips_arm.matrix_world @ hips_bone.head
         pts.append(Vector((hw.x, hw.y, 0.0)))
     max_drift = max((p - pts[0]).length for p in pts[1:])
-    return max_drift > 0.08
+    return max_drift > 0.01
 
 
 def required_cam_dist_for_vertices(
@@ -1691,13 +1759,19 @@ def main() -> None:
                 imported = import_model_file(sources[anim_name])
                 ensure_base_color_textures(imported, tex_search_dir, args.id)
                 apply_matte_clamp(imported, args.matte_clamp)
+                if args.skin:
+                    script_dir = str(Path(__file__).resolve().parent)
+                    if script_dir not in sys.path:
+                        sys.path.insert(0, script_dir)
+                    from skin_materials import apply_skin_materials
+                    apply_skin_materials(imported, args.skin)
                 armatures = get_armatures(imported)
                 start_f, end_f = get_action_frame_range(scene, armatures)
                 scene.frame_set(int(start_f))
                 root, scale = normalize_root(scene, imported, get_anim_yaw_offset(args, anim_name), fixed_scale=base_scale)
                 if base_scale is None:
                     base_scale = scale
-                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+                weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, skin_id=args.skin)
                 render_anim_for_angles(anim_name, root, imported, armatures, weapon_mounts, start_f, end_f)
                 delete_weapon_mounts(weapon_objs, weapon_mounts)
                 delete_objects_tree(imported, root)
@@ -1705,9 +1779,15 @@ def main() -> None:
             imported = import_model_file(sources["single"])
             ensure_base_color_textures(imported, tex_search_dir, args.id)
             apply_matte_clamp(imported, args.matte_clamp)
+            if args.skin:
+                script_dir = str(Path(__file__).resolve().parent)
+                if script_dir not in sys.path:
+                    sys.path.insert(0, script_dir)
+                from skin_materials import apply_skin_materials
+                apply_skin_materials(imported, args.skin)
             armatures = get_armatures(imported)
             root, base_scale = normalize_root(scene, imported, args.yaw_offset, fixed_scale=None)
-            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir)
+            weapon_mounts, weapon_objs = build_or_load_weapon(scene, args.weapon, tex_search_dir, skin_id=args.skin)
 
             matched_actions: Dict[str, bpy.types.Action] = {}
             for act in bpy.data.actions:

@@ -287,7 +287,7 @@ def retarget_animation(
                 if strip_hips_xy:
                     delta_hips_w.x = 0.0
                     delta_hips_w.y = 0.0
-                    max_bounce = 0.04 * tgt_h
+                    max_bounce = 0.018 * tgt_h
                     delta_hips_w.z = max(-max_bounce, min(max_bounce, delta_hips_w.z))
                 # Convert world translation delta into Hips bone local basis space
                 tgt_hips_rest_mat = tgt_rot_arm @ tgt_rest_local_3[bname]
@@ -314,6 +314,15 @@ def retarget_animation(
     for o in src_objs:
         if o.name in bpy.data.objects:
             bpy.data.objects.remove(o, do_unlink=True)
+
+    # Purge stale source/target actions and NLA tracks so exported GLB has ONLY the retargeted action
+    if tgt_arm.animation_data:
+        for tr in list(tgt_arm.animation_data.nla_tracks):
+            tgt_arm.animation_data.nla_tracks.remove(tr)
+        tgt_arm.animation_data.action = act
+    for old_act in list(bpy.data.actions):
+        if old_act != act:
+            bpy.data.actions.remove(old_act)
 
     # Select only target objects and export GLB
     bpy.ops.object.select_all(action="DESELECT")
