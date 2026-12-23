@@ -6,6 +6,12 @@ let softGlowTex: PIXI.Texture | null = null;
 let starFlareTex: PIXI.Texture | null = null;
 let runeRingTex: PIXI.Texture | null = null;
 let softShadowTex: PIXI.Texture | null = null;
+let firePlumeTex: PIXI.Texture | null = null;
+let smokePuffTex: PIXI.Texture | null = null;
+let shockwaveRingTex: PIXI.Texture | null = null;
+let emberGlowTex: PIXI.Texture | null = null;
+let vortexSwirlTex: PIXI.Texture | null = null;
+let blizzardMistTex: PIXI.Texture | null = null;
 
 function createCanvas(size = TEX_SIZE): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
@@ -165,4 +171,222 @@ export function getSoftShadowTexture(): PIXI.Texture {
   ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
   softShadowTex = finalizeTexture(canvas);
   return softShadowTex;
+}
+
+/**
+ * Organic multi-lobe volumetric fire plume (white-yellow hot core -> vivid orange -> deep red edge).
+ * Tint dynamically over lifetime and render with `blendMode = 'add'` for realistic flames & explosions.
+ */
+export function getFirePlumeTexture(): PIXI.Texture {
+  if (firePlumeTex) return firePlumeTex;
+  const { canvas, ctx } = createCanvas();
+  const half = TEX_SIZE / 2;
+
+  const drawLobe = (cx: number, cy: number, r: number, alpha: number) => {
+    const grad = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+    grad.addColorStop(0.0, `rgba(255, 255, 240, ${alpha})`);
+    grad.addColorStop(0.28, `rgba(255, 224, 120, ${alpha * 0.92})`);
+    grad.addColorStop(0.58, `rgba(255, 132, 32, ${alpha * 0.62})`);
+    grad.addColorStop(0.84, `rgba(200, 42, 12, ${alpha * 0.22})`);
+    grad.addColorStop(1.0, 'rgba(120, 12, 0, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  ctx.globalCompositeOperation = 'lighter';
+  drawLobe(half, half, half * 0.72, 0.78);
+  drawLobe(half - 14, half + 8, half * 0.52, 0.62);
+  drawLobe(half + 15, half + 6, half * 0.50, 0.60);
+  drawLobe(half - 6, half - 14, half * 0.44, 0.55);
+  drawLobe(half + 10, half - 12, half * 0.42, 0.50);
+  drawLobe(half, half + 2, half * 0.34, 0.85);
+  ctx.globalCompositeOperation = 'source-over';
+
+  firePlumeTex = finalizeTexture(canvas);
+  return firePlumeTex;
+}
+
+/**
+ * Volumetric multi-lobe smoke puff with warm top-left lighting and cool bottom-right shading.
+ */
+export function getSmokePuffTexture(): PIXI.Texture {
+  if (smokePuffTex) return smokePuffTex;
+  const { canvas, ctx } = createCanvas();
+  const half = TEX_SIZE / 2;
+
+  const drawCloud = (cx: number, cy: number, r: number, lightAlpha: number) => {
+    const grad = ctx.createRadialGradient(
+      cx - r * 0.22,
+      cy - r * 0.26,
+      r * 0.08,
+      cx,
+      cy,
+      r
+    );
+    grad.addColorStop(0.0, `rgba(235, 228, 220, ${lightAlpha})`);
+    grad.addColorStop(0.45, `rgba(170, 162, 154, ${lightAlpha * 0.82})`);
+    grad.addColorStop(0.78, `rgba(98, 92, 88, ${lightAlpha * 0.42})`);
+    grad.addColorStop(1.0, 'rgba(60, 56, 54, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  drawCloud(half - 16, half + 10, half * 0.52, 0.62);
+  drawCloud(half + 18, half + 12, half * 0.50, 0.58);
+  drawCloud(half + 2, half - 14, half * 0.54, 0.72);
+  drawCloud(half - 14, half - 10, half * 0.44, 0.66);
+  drawCloud(half, half + 4, half * 0.60, 0.70);
+
+  smokePuffTex = finalizeTexture(canvas);
+  return smokePuffTex;
+}
+
+/**
+ * Luminous shockwave ring with crisp inner edge and soft outer bloom.
+ */
+export function getShockwaveRingTexture(): PIXI.Texture {
+  if (shockwaveRingTex) return shockwaveRingTex;
+  const { canvas, ctx } = createCanvas();
+  const half = TEX_SIZE / 2;
+  const grad = ctx.createRadialGradient(half, half, half * 0.56, half, half, half * 0.98);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+  grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.14)');
+  grad.addColorStop(0.56, 'rgba(255, 255, 255, 0.96)');
+  grad.addColorStop(0.74, 'rgba(255, 255, 255, 0.36)');
+  grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(half, half, half * 0.98, 0, Math.PI * 2);
+  ctx.fill();
+
+  shockwaveRingTex = finalizeTexture(canvas);
+  return shockwaveRingTex;
+}
+
+/**
+ * Elongated glowing spark/ember streak with soft hot halo.
+ */
+export function getEmberGlowTexture(): PIXI.Texture {
+  if (emberGlowTex) return emberGlowTex;
+  const { canvas, ctx } = createCanvas();
+  const half = TEX_SIZE / 2;
+
+  ctx.save();
+  ctx.translate(half, half);
+  ctx.scale(1.0, 0.42);
+  const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, half * 0.92);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.25, 'rgba(255, 232, 150, 0.9)');
+  grad.addColorStop(0.6, 'rgba(255, 130, 30, 0.35)');
+  grad.addColorStop(1.0, 'rgba(255, 80, 0, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, half * 0.92, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  emberGlowTex = finalizeTexture(canvas);
+  return emberGlowTex;
+}
+
+/**
+ * Soft magical spiral nebula (256x256) with layered curved gradient arms and NO hard vector strokes.
+ */
+export function getVortexSwirlTexture(): PIXI.Texture {
+  if (vortexSwirlTex) return vortexSwirlTex;
+  const size = 256;
+  const { canvas, ctx } = createCanvas(size);
+  const half = size / 2;
+
+  // Soft base ambient pool
+  const baseGrad = ctx.createRadialGradient(half, half, half * 0.05, half, half, half * 0.96);
+  baseGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.72)');
+  baseGrad.addColorStop(0.28, 'rgba(255, 255, 255, 0.28)');
+  baseGrad.addColorStop(0.68, 'rgba(255, 255, 255, 0.10)');
+  baseGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // 5 organic blurred spiral arms composed of overlapping soft radial puffs
+  ctx.globalCompositeOperation = 'lighter';
+  const arms = 5;
+  const steps = 18;
+  for (let arm = 0; arm < arms; arm++) {
+    const startAngle = (Math.PI * 2 * arm) / arms;
+    for (let s = 0; s < steps; s++) {
+      const t = s / (steps - 1);
+      const r = half * (0.14 + t * 0.76);
+      const theta = startAngle + t * 2.15;
+      const px = half + Math.cos(theta) * r;
+      const py = half + Math.sin(theta) * r;
+      const puffR = half * (0.075 + Math.sin(t * Math.PI) * 0.12);
+      const alpha = (1.0 - t * 0.55) * Math.sin(t * Math.PI) * 0.28;
+      if (alpha <= 0.005) continue;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, puffR);
+      g.addColorStop(0.0, `rgba(255, 255, 255, ${alpha})`);
+      g.addColorStop(0.5, `rgba(255, 255, 255, ${alpha * 0.45})`);
+      g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, puffR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  vortexSwirlTex = finalizeTexture(canvas);
+  return vortexSwirlTex;
+}
+
+/**
+ * Swirling frost mist & soft snowflake ring (256x256) with NO dashed vector lines.
+ */
+export function getBlizzardMistTexture(): PIXI.Texture {
+  if (blizzardMistTex) return blizzardMistTex;
+  const size = 256;
+  const { canvas, ctx } = createCanvas(size);
+  const half = size / 2;
+
+  // Layered misty wisps along a soft ring
+  for (let i = 0; i < 20; i++) {
+    const a = (Math.PI * 2 * i) / 20;
+    const dist = half * (0.42 + ((i * 37) % 100) / 100 * 0.36);
+    const px = half + Math.cos(a) * dist;
+    const py = half + Math.sin(a) * dist;
+    const puffR = half * (0.18 + (i % 3) * 0.07);
+    const g = ctx.createRadialGradient(px, py, 0, px, py, puffR);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 0.24)');
+    g.addColorStop(0.55, 'rgba(230, 245, 255, 0.12)');
+    g.addColorStop(1.0, 'rgba(200, 230, 255, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, puffR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft sparkling snow motes
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.39996;
+    const dist = half * (0.14 + Math.sqrt((i + 1) / 27) * 0.74);
+    const px = half + Math.cos(a) * dist;
+    const py = half + Math.sin(a) * dist;
+    const sr = 2.6 + (i % 4) * 1.4;
+    const g = ctx.createRadialGradient(px, py, 0, px, py, sr * 2.0);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+    g.addColorStop(0.4, 'rgba(220, 245, 255, 0.45)');
+    g.addColorStop(1.0, 'rgba(200, 230, 255, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, sr * 2.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  blizzardMistTex = finalizeTexture(canvas);
+  return blizzardMistTex;
 }

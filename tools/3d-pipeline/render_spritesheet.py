@@ -156,17 +156,27 @@ def configure_render(scene: bpy.types.Scene, frame_size: int) -> None:
 
     if engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
         if hasattr(scene.eevee, "taa_render_samples"):
-            scene.eevee.taa_render_samples = 48
+            scene.eevee.taa_render_samples = 24
     elif engine == "CYCLES":
-        scene.cycles.samples = 48
+        scene.cycles.samples = 32
         scene.cycles.use_denoising = True
 
-    try:
-        scene.view_settings.view_transform = "Standard"
-        scene.view_settings.look = "None"
-        scene.view_settings.exposure = 0.42
-    except Exception:
-        pass
+    for vt in ("AgX", "Filmic", "Standard"):
+        try:
+            scene.view_settings.view_transform = vt
+            if vt == "AgX":
+                for lk in ("AgX - Punchy", "AgX - Medium High Contrast", "None"):
+                    try:
+                        scene.view_settings.look = lk
+                        break
+                    except Exception:
+                        continue
+            else:
+                scene.view_settings.look = "None"
+            scene.view_settings.exposure = 0.55
+            break
+        except Exception:
+            continue
 
 
 def setup_world_and_lights(scene: bpy.types.Scene) -> None:
@@ -177,8 +187,8 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
     nodes = world.node_tree.nodes
     bg = nodes.get("Background")
     if bg:
-        bg.inputs["Color"].default_value = (0.86, 0.92, 1.0, 1.0)
-        bg.inputs["Strength"].default_value = 1.05
+        bg.inputs["Color"].default_value = (0.80, 0.88, 0.98, 1.0)
+        bg.inputs["Strength"].default_value = 0.48
 
     def add_light(name: str, ltype: str, loc: Tuple[float, float, float], rot_deg: Tuple[float, float, float], color, energy: float, size: float = 3.0):
         data = bpy.data.lights.new(name=name, type=ltype)
@@ -187,21 +197,21 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
         if ltype == "AREA" and hasattr(data, "size"):
             data.size = size
         elif ltype == "SUN" and hasattr(data, "angle"):
-            data.angle = math.radians(10.0)
+            data.angle = math.radians(8.0)
         obj = bpy.data.objects.new(name=name, object_data=data)
         obj.location = loc
         obj.rotation_euler = Euler(tuple(math.radians(a) for a in rot_deg), "XYZ")
         scene.collection.objects.link(obj)
         return obj
 
-    # Warm golden-hour key sun from top-left-front (matches sunlit arena walls & shadows)
-    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.945, 0.80), 4.6)
-    # Bright cool sky fill from front-right for Supercell warm/cool separation
-    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.88, 0.93, 1.0), 155.0, size=5.2)
-    # Soft front bounce fill so torsos, chests & faces stay warm and readable (no dark shadows)
-    add_light("FrontBounce", "AREA", (-1.0, -5.0, 2.2), (76.0, 0.0, -10.0), (1.0, 0.96, 0.90), 85.0, size=5.0)
-    # Crisp golden rim from back-top to pop silhouette off green grass
-    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.90, 0.60), 185.0, size=3.2)
+    # Warm golden-hour key sun from top-left-front (balanced to preserve albedo saturation)
+    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.93, 0.78), 3.2)
+    # Cool sky fill from front-right for warm/cool separation without washing out colors
+    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.82, 0.90, 1.0), 60.0, size=5.2)
+    # Soft front bounce fill so faces & torsos stay warm and readable without chalky washout
+    add_light("FrontBounce", "AREA", (-1.0, -5.0, 2.2), (76.0, 0.0, -10.0), (1.0, 0.94, 0.86), 36.0, size=5.0)
+    # Golden rim from back-top to pop silhouette off green grass
+    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.88, 0.56), 88.0, size=3.0)
 
 
 def setup_camera(scene: bpy.types.Scene, pitch_deg: float, dist: float = 5.8) -> bpy.types.Object:
@@ -228,6 +238,20 @@ def setup_camera(scene: bpy.types.Scene, pitch_deg: float, dist: float = 5.8) ->
     return cam_obj
 
 
+def is_renderable_mesh(obj: bpy.types.Object) -> bool:
+    """Return True only for visible, scene-linked mesh objects (excludes glTF_not_exported Icosphere)."""
+    if obj.type != "MESH" or not obj.data:
+        return False
+    if obj.hide_render or obj.hide_viewport:
+        return False
+    cols = list(obj.users_collection)
+    if not cols:
+        return False
+    if all(c.name == "glTF_not_exported" for c in cols):
+        return False
+    return True
+
+
 def import_model_file(filepath: Path) -> List[bpy.types.Object]:
     before = set(bpy.data.objects)
     ext = filepath.suffix.lower()
@@ -238,13 +262,23 @@ def import_model_file(filepath: Path) -> List[bpy.types.Object]:
     else:
         raise ValueError(f"Unsupported 3D format: {filepath}")
     after = set(bpy.data.objects)
-    return [obj for obj in (after - before) if obj.name in bpy.context.scene.objects]
+    new_objs = list(after - before)
+    kept: List[bpy.types.Object] = []
+    for obj in new_objs:
+        cols = list(obj.users_collection)
+        if cols and all(c.name == "glTF_not_exported" for c in cols):
+            if obj.name in bpy.data.objects:
+                bpy.data.objects.remove(obj, do_unlink=True)
+            continue
+        if obj.name in bpy.context.scene.objects:
+            kept.append(obj)
+    return kept
 
 
 def apply_matte_clamp(objects: List[bpy.types.Object], min_roughness: float) -> None:
     seen_mats = set()
     for obj in objects:
-        if obj.type != "MESH" or not obj.data:
+        if not is_renderable_mesh(obj):
             continue
         for mat in obj.data.materials:
             if not mat or mat.name in seen_mats or not mat.node_tree:
@@ -254,10 +288,10 @@ def apply_matte_clamp(objects: List[bpy.types.Object], min_roughness: float) -> 
                 if node.type == "BSDF_PRINCIPLED":
                     rough_inp = node.inputs.get("Roughness")
                     if rough_inp and not rough_inp.is_linked:
-                        rough_inp.default_value = max(float(rough_inp.default_value), min_roughness)
+                        rough_inp.default_value = max(float(rough_inp.default_value), min(min_roughness, 0.58))
                     spec_inp = node.inputs.get("Specular IOR Level") or node.inputs.get("Specular")
                     if spec_inp and not spec_inp.is_linked:
-                        spec_inp.default_value = min(float(spec_inp.default_value), 0.35)
+                        spec_inp.default_value = min(float(spec_inp.default_value), 0.32)
 
 
 def compute_world_bounds(scene: bpy.types.Scene, objects: List[bpy.types.Object]) -> Tuple[Vector, Vector]:
@@ -267,7 +301,7 @@ def compute_world_bounds(scene: bpy.types.Scene, objects: List[bpy.types.Object]
     found = False
 
     for obj in objects:
-        if obj.type != "MESH":
+        if not is_renderable_mesh(obj):
             continue
         eval_obj = obj.evaluated_get(depsgraph)
         mesh = eval_obj.to_mesh()
@@ -364,33 +398,34 @@ def save_numpy_as_png(rgba: np.ndarray, path: Path) -> None:
 
 
 def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
-    """Subtle warm vibrance, highlight rolloff, contrast punch, and 3x3 unsharp mask to match painted 2D arenas."""
+    """Balanced contrast, smart vibrance, subtle warm tint, and 3x3 unsharp mask to match painted arenas."""
     out = rgba.copy()
     rgb = out[:, :, :3]
     alpha = out[:, :, 3]
     mask = alpha > 0.05
 
-    # Gentle midtone lift (keeps chests/faces vibrant) + mild contrast S-curve
-    rgb = np.power(np.clip(rgb, 0.0, 1.0), 0.90)
-    rgb = np.clip((rgb - 0.5) * 1.08 + 0.52, 0.0, 1.0)
-    # Soft highlight rolloff to prevent blown-out white blades/robes
-    rgb = np.clip(rgb / (1.0 + 0.14 * np.maximum(0.0, rgb - 0.75)), 0.0, 1.0)
-    # Mild vibrance boost (saturation pushed more on less-saturated tones)
+    # Clean centered contrast curve (no gamma washout or white lift)
+    rgb = np.clip((rgb - 0.5) * 1.12 + 0.50, 0.0, 1.0)
+    # Soft highlight rolloff above 0.78 to keep steel blades & bright robes rich
+    rgb = np.where(rgb > 0.78, 0.78 + (rgb - 0.78) * 0.62, rgb)
+    # Smart vibrance boost (pushes desaturated tones more without clipping vibrant colors)
     lum = (0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2])[:, :, None]
-    sat_diff = rgb - lum
-    rgb = np.clip(lum + sat_diff * 1.24, 0.0, 1.0)
-    # Gentle golden-hour warmth
-    rgb[:, :, 0] = np.clip(rgb[:, :, 0] * 1.03, 0.0, 1.0)
-    rgb[:, :, 1] = np.clip(rgb[:, :, 1] * 1.01, 0.0, 1.0)
+    sat_est = np.max(rgb, axis=2, keepdims=True) - np.min(rgb, axis=2, keepdims=True)
+    vib_factor = 1.26 + 0.28 * (1.0 - sat_est)
+    rgb = np.clip(lum + (rgb - lum) * vib_factor, 0.0, 1.0)
+    # Subtle golden-hour warmth
+    rgb[:, :, 0] = np.clip(rgb[:, :, 0] * 1.02, 0.0, 1.0)
+    rgb[:, :, 1] = np.clip(rgb[:, :, 1] * 1.005, 0.0, 1.0)
+    rgb[:, :, 2] = np.clip(rgb[:, :, 2] * 0.985, 0.0, 1.0)
 
-    # Lightweight 3x3 unsharp mask (only inside opaque sprite region to prevent edge halos)
+    # Crisp 3x3 unsharp mask (only inside opaque sprite region to prevent edge halos)
     padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
     blur = (
         padded[:-2, :-2] + padded[:-2, 1:-1] + padded[:-2, 2:]
         + padded[1:-1, :-2] + padded[1:-1, 1:-1] * 2.0 + padded[1:-1, 2:]
         + padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
     ) / 10.0
-    sharpened = np.clip(rgb + (rgb - blur) * 0.65, 0.0, 1.0)
+    sharpened = np.clip(rgb + (rgb - blur) * 0.72, 0.0, 1.0)
 
     # Only sharpen strictly interior pixels so alpha edges stay clean
     a_pad = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
@@ -495,7 +530,7 @@ def ensure_base_color_textures(objects: List[bpy.types.Object], search_dir: Path
     """Ensure every mesh material has a valid TEX_IMAGE linked to Base Color; re-bind from sibling .glb if missing/disconnected."""
     missing = []
     for obj in objects:
-        if obj.type != "MESH" or not obj.data:
+        if not is_renderable_mesh(obj):
             continue
         for mat in obj.data.materials:
             if not mat or not mat.node_tree:
@@ -515,6 +550,10 @@ def ensure_base_color_textures(objects: List[bpy.types.Object], search_dir: Path
             if base_inp and base_inp.is_linked:
                 src = base_inp.links[0].from_node
                 if src.type == "TEX_IMAGE" and src.image is not None and src.image.size[0] > 0:
+                    try:
+                        src.image.colorspace_settings.name = "sRGB"
+                    except Exception:
+                        pass
                     has_linked_tex = True
             if not has_linked_tex:
                 missing.append((mat, bsdf))
@@ -784,10 +823,10 @@ def build_leoy_sword(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    steel_mat = make_stylized_material("LeoySteel", (0.58, 0.66, 0.76, 1.0), metallic=0.45, roughness=0.38)
-    edge_mat = make_stylized_material("LeoyEdge", (0.82, 0.88, 0.94, 1.0), metallic=0.45, roughness=0.28)
-    gold_mat = make_stylized_material("LeoyGold", (0.86, 0.60, 0.14, 1.0), metallic=0.42, roughness=0.36)
-    grip_mat = make_stylized_material("LeoyGrip", (0.16, 0.24, 0.44, 1.0), metallic=0.0, roughness=0.72)
+    steel_mat = make_stylized_material("LeoySteel", (0.34, 0.42, 0.54, 1.0), metallic=0.35, roughness=0.42)
+    edge_mat = make_stylized_material("LeoyEdge", (0.58, 0.72, 0.88, 1.0), metallic=0.35, roughness=0.36)
+    gold_mat = make_stylized_material("LeoyGold", (0.82, 0.56, 0.12, 1.0), metallic=0.40, roughness=0.38)
+    grip_mat = make_stylized_material("LeoyGrip", (0.14, 0.22, 0.42, 1.0), metallic=0.0, roughness=0.72)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -961,7 +1000,7 @@ def build_shadow_dagger(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Ob
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    blade_mat = make_stylized_material(f"{name}_Steel", (0.18, 0.22, 0.28, 1.0), metallic=0.5, roughness=0.34)
+    blade_mat = make_stylized_material(f"{name}_Steel", (0.14, 0.18, 0.26, 1.0), metallic=0.45, roughness=0.38)
     edge_mat = make_stylized_material(f"{name}_Edge", (0.34, 0.88, 0.48, 1.0), metallic=0.2, roughness=0.30, emission_color=(0.20, 0.85, 0.42, 1.0), emission_strength=0.45)
     gold_mat = make_stylized_material(f"{name}_Gold", (0.76, 0.56, 0.18, 1.0), metallic=0.45, roughness=0.40)
     grip_mat = make_stylized_material(f"{name}_Grip", (0.16, 0.12, 0.18, 1.0), metallic=0.0, roughness=0.76)
@@ -1030,9 +1069,9 @@ def build_berserker_axe(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Ob
     scene.collection.objects.link(weapon_root)
     parts: List[bpy.types.Object] = []
 
-    wood_mat = make_stylized_material(f"{name}_Wood", (0.34, 0.18, 0.09, 1.0), metallic=0.0, roughness=0.76)
-    steel_mat = make_stylized_material(f"{name}_Steel", (0.44, 0.48, 0.56, 1.0), metallic=0.42, roughness=0.42)
-    red_mat = make_stylized_material(f"{name}_Trim", (0.76, 0.16, 0.14, 1.0), metallic=0.1, roughness=0.58)
+    wood_mat = make_stylized_material(f"{name}_Wood", (0.32, 0.17, 0.08, 1.0), metallic=0.0, roughness=0.76)
+    steel_mat = make_stylized_material(f"{name}_Steel", (0.26, 0.30, 0.38, 1.0), metallic=0.36, roughness=0.44)
+    red_mat = make_stylized_material(f"{name}_Trim", (0.72, 0.14, 0.12, 1.0), metallic=0.1, roughness=0.58)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -1070,6 +1109,10 @@ def build_berserker_axe(scene: bpy.types.Scene, name: str) -> Tuple[bpy.types.Ob
     spike = bpy.context.active_object
     spike.scale = (1.0, 0.35, 1.0)
     add_part(spike, red_mat)
+
+    for p in parts:
+        p.location *= 0.84
+        p.scale *= 0.84
 
     return weapon_root, parts
 
@@ -1121,9 +1164,19 @@ def build_or_load_weapon(
 def update_weapons_transforms(
     weapon_mounts: List[Tuple[bpy.types.Object, str]],
     armatures: List[bpy.types.Object],
+    anim_name: str = "idle",
+    weapon_mode: str = "none",
+    root: Optional[bpy.types.Object] = None,
 ) -> None:
     for weapon_root, bone_suffix in weapon_mounts:
-        update_weapon_transform(weapon_root, armatures, bone_suffix=bone_suffix)
+        update_weapon_transform(
+            weapon_root,
+            armatures,
+            bone_suffix=bone_suffix,
+            anim_name=anim_name,
+            weapon_mode=weapon_mode,
+            root=root,
+        )
 
 
 def delete_weapon_mounts(
@@ -1143,6 +1196,9 @@ def update_weapon_transform(
     weapon_root: Optional[bpy.types.Object],
     armatures: List[bpy.types.Object],
     bone_suffix: str = "RightHand",
+    anim_name: str = "idle",
+    weapon_mode: str = "none",
+    root: Optional[bpy.types.Object] = None,
 ) -> None:
     """Place weapon cleanly inside the hand bone with normalized unit scale (immune to Mixamo 0.01 scale)."""
     if weapon_root is None or not armatures:
@@ -1158,6 +1214,7 @@ def update_weapon_transform(
     forearm = hand.parent if hand.parent else next((b for b in arm.pose.bones if b.name.endswith(f"{side}ForeArm")), None)
     forearm_head = (arm.matrix_world @ forearm.head) if forearm is not None else (world_head + Vector((0.0, 0.20, 0.0)))
     forearm_len = max(0.05, (world_head - forearm_head).length)
+    forearm_dir = (world_head - forearm_head).normalized()
 
     mid_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandMiddle1")), None)
     if mid_bone is not None:
@@ -1166,13 +1223,15 @@ def update_weapon_transform(
         grip_pos = world_head.lerp(world_tail, 0.5)
     else:
         # glTF 2.0 does not store leaf bone tails; Blender assigns ~3m dummy tails on import.
-        arm_dir = (world_head - forearm_head).normalized()
-        grip_pos = world_head + arm_dir * (forearm_len * 0.16)
+        grip_pos = world_head + forearm_dir * (forearm_len * 0.16)
+
+    from mathutils import Matrix
 
     # Extract real anatomical fist grip axis: from ring/pinky knuckle toward index knuckle (thumb side = tip)
+    # Bypass unstable finger knuckle vectors on dual_axes (Pauwl) so axes never clip through shoulders/torso
     idx_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandIndex1")), None)
     ring_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandRing1")), None)
-    if idx_bone is not None and ring_bone is not None:
+    if weapon_mode != "dual_axes" and idx_bone is not None and ring_bone is not None:
         spear_z = ((arm.matrix_world @ idx_bone.head) - (arm.matrix_world @ ring_bone.head)).normalized()
         bone_mat = arm.matrix_world @ hand.matrix
         up_ref = bone_mat.to_3x3().normalized().col[2].copy()
@@ -1180,11 +1239,60 @@ def update_weapon_transform(
             up_ref = Vector((0.0, 0.0, 1.0)) if abs(spear_z.z) < 0.9 else Vector((1.0, 0.0, 0.0))
         spear_x = up_ref.cross(spear_z).normalized()
         spear_y = spear_z.cross(spear_x).normalized()
-        from mathutils import Matrix
         rot_mat = Matrix((
             (spear_x.x, spear_y.x, spear_z.x),
             (spear_x.y, spear_y.y, spear_z.y),
             (spear_x.z, spear_y.z, spear_z.z),
+        ))
+        final_mat = rot_mat.to_4x4()
+    elif weapon_mode in ("sword", "dual_axes", "daggers"):
+        # Anatomically safe weapon orientation with anti-penetration guard away from torso/shoulders
+        chest_bone = next((b for b in arm.pose.bones if b.name.endswith("Spine2")), None) or next((b for b in arm.pose.bones if b.name.endswith("Spine1")), None) or next((b for b in arm.pose.bones if b.name.endswith("Hips")), None)
+        chest_pos = (arm.matrix_world @ chest_bone.head) if chest_bone is not None else Vector((0.0, 0.0, world_head.z))
+        to_body_xy = Vector((chest_pos.x - world_head.x, chest_pos.y - world_head.y, 0.0))
+        if to_body_xy.length < 1e-4:
+            to_body_xy = Vector((1.0, 0.0, 0.0)) if bone_suffix.startswith("Right") else Vector((-1.0, 0.0, 0.0))
+        to_body_xy.normalize()
+        out_xy = -to_body_xy
+
+        yaw = root.rotation_euler.z if root is not None else 0.0
+        forward_dir = (Euler((0.0, 0.0, yaw), "XYZ").to_matrix() @ Vector((0.0, -1.0, 0.0))).normalized()
+
+        if weapon_mode == "dual_axes":
+            if anim_name in ("idle", "walk"):
+                blade_z = (out_xy * 0.62 + forward_dir * 0.60 + Vector((0.0, 0.0, -0.35))).normalized()
+                grip_pos = grip_pos + out_xy * 0.035
+            elif anim_name == "death":
+                blade_z = forearm_dir.copy()
+            else:
+                blade_z = (forearm_dir * 0.60 + forward_dir * 0.35 + out_xy * 0.35).normalized()
+                if blade_z.dot(to_body_xy) > 0.08:
+                    blade_z = (blade_z - to_body_xy * (blade_z.dot(to_body_xy) + 0.30) + out_xy * 0.40).normalized()
+                grip_pos = grip_pos + out_xy * 0.02
+            # Point axe blade face outward/forward cleanly
+            blade_x = out_xy if abs(out_xy.dot(blade_z)) < 0.90 else forward_dir
+            blade_y = blade_z.cross(blade_x).normalized()
+            blade_x = blade_y.cross(blade_z).normalized()
+        else:
+            if anim_name in ("idle", "walk"):
+                blade_z = (forearm_dir * 0.45 + forward_dir * 0.65 + out_xy * 0.50).normalized()
+                grip_pos = grip_pos + out_xy * 0.025
+            elif anim_name == "ult":
+                blade_z = (forearm_dir * 0.72 + Vector((0.0, 0.0, 0.68))).normalized()
+            elif anim_name == "death":
+                blade_z = forearm_dir.copy()
+            else:
+                blade_z = (forearm_dir * 0.62 + forward_dir * 0.35 + out_xy * 0.25).normalized()
+                if blade_z.dot(to_body_xy) > 0.12:
+                    blade_z = (blade_z - to_body_xy * (blade_z.dot(to_body_xy) + 0.25) + out_xy * 0.35).normalized()
+            up_ref = Vector((0.0, 0.0, 1.0)) if abs(blade_z.z) < 0.92 else Vector((1.0, 0.0, 0.0))
+            blade_x = up_ref.cross(blade_z).normalized()
+            blade_y = blade_z.cross(blade_x).normalized()
+
+        rot_mat = Matrix((
+            (blade_x.x, blade_y.x, blade_z.x),
+            (blade_x.y, blade_y.y, blade_z.y),
+            (blade_x.z, blade_y.z, blade_z.z),
         ))
         final_mat = rot_mat.to_4x4()
     else:
@@ -1283,9 +1391,9 @@ def required_cam_dist_for_vertices(
     half_span = max(0.05, 0.5 - margin)
 
     all_objs = body_objs + weapon_objs if weapon_objs else body_objs
-    needed = 5.8
+    needed = 4.6
     for obj in all_objs:
-        if obj.type != "MESH":
+        if not is_renderable_mesh(obj):
             continue
         eval_obj = obj.evaluated_get(depsgraph)
         mesh = eval_obj.to_mesh()
@@ -1327,7 +1435,7 @@ def apply_anim_recenter(
         ))
     elif anim_name in ("attack", "ult") and hips_arm is not None and hips_bone is not None and hips0_world is not None:
         hw = hips_arm.matrix_world @ hips_bone.head
-        damp = 0.65
+        damp = 0.85
         root.location = Vector((
             base_loc.x - (hw.x - hips0_world.x) * damp,
             base_loc.y - (hw.y - hips0_world.y) * damp,
@@ -1338,7 +1446,11 @@ def apply_anim_recenter(
         cx = (min_d.x + max_d.x) * 0.5
         cy = (min_d.y + max_d.y) * 0.5
         dz = -min_d.z if min_d.z < 0.0 else 0.0
-        root.location = Vector((base_loc.x - cx, base_loc.y - cy, base_loc.z + dz))
+        root.location = Vector((
+            root.location.x - cx,
+            root.location.y - cy,
+            root.location.z + dz,
+        ))
     bpy.context.view_layer.update()
 
 
@@ -1397,7 +1509,7 @@ def main() -> None:
     rendered_rows: List[Tuple[str, str, List[np.ndarray]]] = []
     anim_durations: Dict[str, float] = {}
     base_scale: Optional[float] = None
-    margin = 0.03 + (args.outline_px + 2) / max(1, fs)
+    margin = 0.035 + (args.outline_px + 2) / max(1, fs)
 
     def measure_anim_cam_dist(
         anim_name: str,
@@ -1416,7 +1528,7 @@ def main() -> None:
         recenter_walk = anim_name == "walk" and detect_walk_hips_recenter(scene, root, armatures, fnums, base_loc, base_yaw)
         hips_arm, hips_bone = find_hips_bone(armatures)
 
-        needed = 5.8
+        needed = 4.6
         for _, angle_deg in angles:
             root.rotation_euler = Euler((0.0, 0.0, base_yaw + math.radians(angle_deg)), "XYZ")
             root.location = base_loc
@@ -1441,7 +1553,7 @@ def main() -> None:
                     hips0_world,
                     recenter_walk,
                 )
-                update_weapons_transforms(weapon_mounts, armatures)
+                update_weapons_transforms(weapon_mounts, armatures, anim_name=anim_name, weapon_mode=args.weapon, root=root)
                 bpy.context.view_layer.update()
                 needed = max(
                     needed,
@@ -1450,7 +1562,7 @@ def main() -> None:
         return needed
 
     if auto_cam_dist:
-        computed_dist = 5.8
+        computed_dist = 4.6
         pass1_scale: Optional[float] = None
         if mode == "multi_file":
             ordered_anims = [a for a in ANIM_ORDER if a in sources]
@@ -1497,7 +1609,7 @@ def main() -> None:
             delete_weapon_mounts(weapon_objs, weapon_mounts)
             delete_objects_tree(imported, root)
 
-        chosen_cam_dist = round(max(5.8, min(10.8, computed_dist)), 3)
+        chosen_cam_dist = round(max(4.6, min(12.5, computed_dist)), 3)
         print(f"[INFO] Auto-fit camera distance: {chosen_cam_dist} (raw needed: {computed_dist:.3f})")
     else:
         chosen_cam_dist = fixed_cam_dist
@@ -1560,7 +1672,7 @@ def main() -> None:
                         hips0_world,
                         recenter_walk_hips,
                     )
-                    update_weapons_transforms(weapon_mounts, armatures)
+                    update_weapons_transforms(weapon_mounts, armatures, anim_name=anim_name, weapon_mode=args.weapon, root=root)
                     bpy.context.view_layer.update()
                     png_file = tmp_path / f"{anim_name}_{angle_label}_{idx}.png"
                     scene.render.filepath = str(png_file)
@@ -1624,13 +1736,30 @@ def main() -> None:
     if not rendered_rows:
         raise RuntimeError("No frames were rendered.")
 
-    # Measure exact ground footAnchorY and body-only contentHeightRatio via camera projection
-    # (immune to tall spears/greatswords so every character keeps consistent scale in arena!)
-    bpy.context.view_layer.update()
-    uv_foot = world_to_camera_view(scene, cam_obj, Vector((0.0, 0.0, 0.0)))
-    uv_top = world_to_camera_view(scene, cam_obj, Vector((0.0, 0.0, TARGET_HEIGHT)))
-    foot_anchor_y = round(1.0 - float(uv_foot.y), 4)
-    content_height_ratio = round(max(0.1, abs(float(uv_top.y) - float(uv_foot.y))), 4)
+    # Measure actual rendered pixel height & foot anchor from idle_S frames (median across frames)
+    idle_s_frames = next(
+        (frames_np for anim_name, angle_label, frames_np in rendered_rows if anim_name == "idle" and angle_label == "S"),
+        rendered_rows[0][2],
+    )
+    measured_heights: List[int] = []
+    measured_bottoms: List[int] = []
+    for frame_arr in idle_s_frames:
+        ys = np.where(frame_arr[:, :, 3] > 0.2)[0]
+        if len(ys) > 0:
+            raw_h = int(ys.max() - ys.min() + 1)
+            body_h = max(1, raw_h - 2 * args.outline_px)
+            bottom_y = max(0, int(ys.max()) - args.outline_px)
+            measured_heights.append(body_h)
+            measured_bottoms.append(bottom_y)
+    if measured_heights:
+        content_height_ratio = round(max(0.1, float(np.median(measured_heights)) / fs), 4)
+        foot_anchor_y = round(min(0.95, max(0.55, float(np.median(measured_bottoms)) / fs)), 4)
+    else:
+        bpy.context.view_layer.update()
+        uv_foot = world_to_camera_view(scene, cam_obj, Vector((0.0, 0.0, 0.0)))
+        uv_top = world_to_camera_view(scene, cam_obj, Vector((0.0, 0.0, TARGET_HEIGHT)))
+        foot_anchor_y = round(1.0 - float(uv_foot.y), 4)
+        content_height_ratio = round(max(0.1, abs(float(uv_top.y) - float(uv_foot.y))), 4)
 
     # 1) Build compact square grid atlas for WebGL mobile compatibility (<= 4096x4096)
     all_frames_flat: List[Tuple[str, str, int, np.ndarray]] = []

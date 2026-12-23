@@ -9,11 +9,37 @@ import {
   type TeamId,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
-import { getSoftGlowTexture, getStarFlareTexture } from './GlowTextures';
+import {
+  getEmberGlowTexture,
+  getFirePlumeTexture,
+  getShockwaveRingTexture,
+  getSmokePuffTexture,
+  getSoftGlowTexture,
+  getStarFlareTexture,
+} from './GlowTextures';
 
 const INK = 0x1a0f07;
 const MAX_DECALS = 16;
-const MAX_GLOW_FLASHES = 24;
+const MAX_GLOW_FLASHES = 36;
+const MAX_BURSTS = 64;
+const MAX_SMOKES = 48;
+const MAX_PARTICLES = 140;
+const MAX_SHOCKWAVES = 28;
+
+function lerpRgb(c1: number, c2: number, t: number): number {
+  const k = Math.max(0, Math.min(1, t));
+  const r1 = (c1 >> 16) & 0xff;
+  const g1 = (c1 >> 8) & 0xff;
+  const b1 = c1 & 0xff;
+  const r2 = (c2 >> 16) & 0xff;
+  const g2 = (c2 >> 8) & 0xff;
+  const b2 = c2 & 0xff;
+  return (
+    (Math.round(r1 + (r2 - r1) * k) << 16) |
+    (Math.round(g1 + (g2 - g1) * k) << 8) |
+    Math.round(b1 + (b2 - b1) * k)
+  );
+}
 
 function easeOutCubic(t: number): number {
   const inv = 1 - Math.max(0, Math.min(1, t));
@@ -30,7 +56,8 @@ interface Particle {
 }
 
 interface Shockwave {
-  gfx: PIXI.Graphics;
+  gfx: PIXI.Graphics | null;
+  sprite: PIXI.Sprite | null;
   x: number;
   y: number;
   maxRadius: number;
@@ -66,21 +93,29 @@ interface DebrisPiece {
 }
 
 interface FireBurst {
-  gfx: PIXI.Graphics;
+  sprite: PIXI.Sprite | null;
+  gfx: PIXI.Graphics | null;
   vx: number;
   vy: number;
+  baseSize: number;
   startScale: number;
   endScale: number;
+  spin: number;
+  hotColor: number;
+  midColor: number;
+  coolColor: number;
   age: number;
   ttl: number;
 }
 
 interface SmokePuff {
-  gfx: PIXI.Graphics;
+  sprite: PIXI.Sprite;
   vx: number;
   vy: number;
+  baseSize: number;
   startScale: number;
   endScale: number;
+  spin: number;
   maxAlpha: number;
   age: number;
   ttl: number;
@@ -164,6 +199,7 @@ export class VfxLayer {
   private zoomPunch = 0;
   private pendingHitstop = 0;
   private skyFlashAlpha = 0;
+  private trailCooldown = 0;
 
   constructor() {
     this.container.addChild(
@@ -181,16 +217,23 @@ export class VfxLayer {
     this.zoomPunch = 0;
     this.pendingHitstop = 0;
     this.skyFlashAlpha = 0;
+    this.trailCooldown = 0;
     this.tauntTethersGfx.clear();
     this.projectilesGfx.clear();
 
     for (const p of this.particles) p.gfx.destroy();
-    for (const s of this.shockwaves) s.gfx.destroy();
+    for (const s of this.shockwaves) {
+      s.gfx?.destroy();
+      s.sprite?.destroy();
+    }
     for (const sl of this.slashes) sl.gfx.destroy();
     for (const f of this.floatingNumbers) f.text.destroy();
     for (const d of this.debris) d.gfx.destroy();
-    for (const b of this.bursts) b.gfx.destroy();
-    for (const sm of this.smokes) sm.gfx.destroy();
+    for (const b of this.bursts) {
+      b.sprite?.destroy();
+      b.gfx?.destroy();
+    }
+    for (const sm of this.smokes) sm.sprite.destroy();
     for (const lb of this.lightningBolts) lb.gfx.destroy();
     for (const dc of this.decals) dc.gfx.destroy();
     for (const il of this.impactLines) il.gfx.destroy();
@@ -249,38 +292,40 @@ export class VfxLayer {
   }
 
   spawnComicImpactLines(x: number, y: number, radius = 44, accent = 0xfef08a): void {
-    const gfx = new PIXI.Graphics();
-    gfx.position.set(x, y);
-    const count = 8;
-    const baseRot = Math.random() * Math.PI * 2;
-    for (let i = 0; i < count; i++) {
-      const a = baseRot + (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
-      const r0 = radius * (0.28 + (i % 2) * 0.08);
-      const r1 = radius * (0.95 + (i % 3) * 0.14);
-      const spread = 0.085;
-      const cos = Math.cos(a);
-      const sin = Math.sin(a);
-      const nx = -sin;
-      const ny = cos;
-      const halfW = r1 * spread;
-
-      gfx
-        .poly([
-          cos * r0,
-          sin * r0,
-          cos * r1 + nx * halfW,
-          sin * r1 + ny * halfW,
-          cos * (r1 * 1.15),
-          sin * (r1 * 1.15),
-          cos * r1 - nx * halfW,
-          sin * r1 - ny * halfW,
-        ])
-        .fill({ color: i % 2 === 0 ? 0xffffff : accent })
-        .stroke({ color: INK, width: 1.5 });
+    // Replace hard black comic spikes with a soft volumetric star-flare + luminous shockwave + embers
+    this.spawnGlowFlash(x, y, accent, radius * 0.6, radius * 2.1, 0.24, 0.72, 'glow');
+    this.spawnGlowFlash(x, y, 0xffffff, radius * 0.45, radius * 1.55, 0.18, 0.95, 'flare', 2.4);
+    this.spawnShockwave(x, y, radius * 1.12, accent, 0.26);
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+      const spd = radius * (1.8 + Math.random() * 1.4);
+      const sp = new PIXI.Sprite(getEmberGlowTexture());
+      sp.anchor.set(0.5);
+      sp.position.set(x, y);
+      sp.rotation = a;
+      sp.tint = i % 2 === 0 ? 0xffffff : accent;
+      sp.blendMode = 'add';
+      const sz = 9 + Math.random() * 6;
+      sp.width = sz;
+      sp.height = sz * 0.42;
+      sp.alpha = 0.92;
+      this.effectsContainer.addChild(sp);
+      this.bursts.push({
+        sprite: sp,
+        gfx: null,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        baseSize: sz,
+        startScale: 1.0,
+        endScale: 0.2,
+        spin: 0,
+        hotColor: 0xffffff,
+        midColor: accent,
+        coolColor: accent,
+        age: 0,
+        ttl: 0.22 + Math.random() * 0.1,
+      });
     }
-    gfx.scale.set(0.45);
-    this.effectsContainer.addChild(gfx);
-    this.impactLines.push({ gfx, age: 0, ttl: 0.095 });
   }
 
   spawnShieldShatter(x: number, y: number, radius = 28): void {
@@ -417,6 +462,10 @@ export class VfxLayer {
     ttl: number
   ): void {
     for (let i = 0; i < count; i++) {
+      while (this.particles.length >= MAX_PARTICLES) {
+        const oldest = this.particles.shift();
+        oldest?.gfx.destroy();
+      }
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.55;
       const speed = speedRange[0] + Math.random() * (speedRange[1] - speedRange[0]);
       const gfx = new PIXI.Graphics();
@@ -458,9 +507,27 @@ export class VfxLayer {
     color: number,
     ttl: number
   ): void {
-    const gfx = new PIXI.Graphics();
-    this.effectsContainer.addChild(gfx);
-    this.shockwaves.push({ gfx, x, y, maxRadius, color, age: 0, ttl });
+    while (this.shockwaves.length >= MAX_SHOCKWAVES) {
+      const oldest = this.shockwaves.shift();
+      oldest?.gfx?.destroy();
+      oldest?.sprite?.destroy();
+    }
+    if (maxRadius >= 48) {
+      const sprite = new PIXI.Sprite(getShockwaveRingTexture());
+      sprite.anchor.set(0.5);
+      sprite.position.set(x, y);
+      sprite.tint = color;
+      sprite.blendMode = 'add';
+      sprite.width = 12;
+      sprite.height = 12;
+      sprite.alpha = 0.92;
+      this.effectsContainer.addChild(sprite);
+      this.shockwaves.push({ gfx: null, sprite, x, y, maxRadius, color, age: 0, ttl });
+    } else {
+      const gfx = new PIXI.Graphics();
+      this.effectsContainer.addChild(gfx);
+      this.shockwaves.push({ gfx, sprite: null, x, y, maxRadius, color, age: 0, ttl });
+    }
   }
 
   private spawnDecal(
@@ -940,14 +1007,41 @@ export class VfxLayer {
     startScale: number,
     endScale: number,
     ttl: number,
-    strokeColor = INK
+    _strokeColor = INK,
+    hotColor = 0xfffbeb,
+    coolColor = 0x991b1b
   ): void {
-    const gfx = new PIXI.Graphics();
-    gfx.circle(0, 0, radius).fill({ color }).stroke({ color: strokeColor, width: 2 });
-    gfx.position.set(x, y);
-    gfx.scale.set(startScale);
-    this.effectsContainer.addChild(gfx);
-    this.bursts.push({ gfx, vx, vy, startScale, endScale, age: 0, ttl });
+    while (this.bursts.length >= MAX_BURSTS) {
+      const oldest = this.bursts.shift();
+      oldest?.sprite?.destroy();
+      oldest?.gfx?.destroy();
+    }
+    const baseSize = radius * 2.6;
+    const sprite = new PIXI.Sprite(getFirePlumeTexture());
+    sprite.anchor.set(0.5);
+    sprite.position.set(x, y);
+    sprite.rotation = Math.random() * Math.PI * 2;
+    sprite.width = baseSize * startScale;
+    sprite.height = baseSize * startScale;
+    sprite.tint = hotColor;
+    sprite.blendMode = 'add';
+    sprite.alpha = 0.96;
+    this.effectsContainer.addChild(sprite);
+    this.bursts.push({
+      sprite,
+      gfx: null,
+      vx,
+      vy,
+      baseSize,
+      startScale,
+      endScale,
+      spin: (Math.random() - 0.5) * 3.8,
+      hotColor,
+      midColor: color,
+      coolColor,
+      age: 0,
+      ttl,
+    });
   }
 
   private spawnSmoke(
@@ -962,22 +1056,148 @@ export class VfxLayer {
     maxAlpha: number,
     ttl: number
   ): void {
-    const gfx = new PIXI.Graphics();
-    gfx.circle(0, 0, radius).fill({ color }).stroke({ color: INK, width: 1.5, alpha: 0.55 });
-    gfx.position.set(x, y);
-    gfx.scale.set(startScale);
-    gfx.alpha = maxAlpha;
-    this.effectsContainer.addChild(gfx);
-    this.smokes.push({ gfx, vx, vy, startScale, endScale, maxAlpha, age: 0, ttl });
+    while (this.smokes.length >= MAX_SMOKES) {
+      const oldest = this.smokes.shift();
+      oldest?.sprite.destroy();
+    }
+    const baseSize = radius * 2.55;
+    const sprite = new PIXI.Sprite(getSmokePuffTexture());
+    sprite.anchor.set(0.5);
+    sprite.position.set(x, y);
+    sprite.rotation = Math.random() * Math.PI * 2;
+    sprite.width = baseSize * startScale;
+    sprite.height = baseSize * startScale;
+    sprite.tint = color;
+    sprite.alpha = maxAlpha;
+    this.effectsContainer.addChild(sprite);
+    this.smokes.push({
+      sprite,
+      vx,
+      vy,
+      baseSize,
+      startScale,
+      endScale,
+      spin: (Math.random() - 0.5) * 1.4,
+      maxAlpha,
+      age: 0,
+      ttl,
+    });
+  }
+
+  private spawnVolumetricExplosion(
+    x: number,
+    y: number,
+    radius: number,
+    opts?: {
+      fireCount?: number;
+      smokeCount?: number;
+      emberCount?: number;
+      hotColor?: number;
+      midColor?: number;
+      coolColor?: number;
+      smokeColor?: number;
+      decal?: GroundDecalKind;
+      team?: TeamId;
+      flare?: boolean;
+    }
+  ): void {
+    const fireCount = opts?.fireCount ?? 6;
+    const smokeCount = opts?.smokeCount ?? 4;
+    const emberCount = opts?.emberCount ?? 8;
+    const hotColor = opts?.hotColor ?? 0xfffbeb;
+    const midColor = opts?.midColor ?? 0xf97316;
+    const coolColor = opts?.coolColor ?? 0x991b1b;
+    const smokeColor = opts?.smokeColor ?? 0x6b655f;
+
+    this.spawnGlowFlash(x, y, midColor, radius * 0.7, radius * 2.7, 0.36, 0.85, 'glow');
+    if (opts?.flare !== false) {
+      this.spawnGlowFlash(x, y, hotColor, radius * 0.55, radius * 1.9, 0.24, 0.98, 'flare', 2.2);
+    }
+    this.spawnShockwave(x, y, radius * 1.32, hotColor, 0.34);
+    this.spawnShockwave(x, y, radius * 1.0, midColor, 0.28);
+
+    // Expanding smoke shell behind/around the fireball
+    for (let i = 0; i < smokeCount; i++) {
+      const a = (Math.PI * 2 * i) / Math.max(1, smokeCount) + Math.random() * 0.5;
+      const spd = radius * (0.28 + Math.random() * 0.45);
+      this.spawnSmoke(
+        x + Math.cos(a) * radius * 0.22,
+        y - 4 + Math.sin(a) * radius * 0.16,
+        Math.max(10, radius * (0.28 + Math.random() * 0.14)),
+        smokeColor,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd * 0.6 - 24 - Math.random() * 18,
+        0.55,
+        1.75,
+        0.68,
+        0.65 + Math.random() * 0.35
+      );
+    }
+
+    // Core volumetric fire plumes cooling white -> gold -> orange -> deep red
+    for (let i = 0; i < fireCount; i++) {
+      const a = (Math.PI * 2 * i) / Math.max(1, fireCount) + (Math.random() - 0.5) * 0.4;
+      const spd = radius * (0.35 + Math.random() * 0.72);
+      this.spawnFireBurst(
+        x + Math.cos(a) * radius * 0.18,
+        y - 2 + Math.sin(a) * radius * 0.14,
+        Math.max(9, radius * (0.26 + Math.random() * 0.18)),
+        i % 2 === 0 ? midColor : 0xfacc15,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd * 0.75 - 18 - Math.random() * 16,
+        0.42,
+        1.55 + Math.random() * 0.35,
+        0.32 + Math.random() * 0.16,
+        INK,
+        hotColor,
+        coolColor
+      );
+    }
+
+    // Luminous ember streaks bursting outward
+    for (let i = 0; i < emberCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = radius * (1.2 + Math.random() * 1.4);
+      const sp = new PIXI.Sprite(getEmberGlowTexture());
+      sp.anchor.set(0.5);
+      sp.position.set(x, y);
+      sp.rotation = a;
+      sp.tint = i % 3 === 0 ? hotColor : midColor;
+      sp.blendMode = 'add';
+      const sz = 10 + Math.random() * 9;
+      sp.width = sz;
+      sp.height = sz * 0.42;
+      sp.alpha = 0.96;
+      this.effectsContainer.addChild(sp);
+      this.bursts.push({
+        sprite: sp,
+        gfx: null,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 20,
+        baseSize: sz,
+        startScale: 1.0,
+        endScale: 0.25,
+        spin: 0,
+        hotColor,
+        midColor,
+        coolColor,
+        age: 0,
+        ttl: 0.28 + Math.random() * 0.22,
+      });
+    }
+
+    if (opts?.decal && opts.decal !== 'none') {
+      this.spawnDecal(x, y + 4, opts.decal, Math.min(64, radius * 0.8), opts.team ?? 0);
+    }
   }
 
   spawnTowerPreBlast(x: number, y: number, team: TeamId, step = 1): void {
-    this.spawnFireBurst(x - 6, y - 4, 14, 0xf97316, -24, -18, 0.4, 1.35, 0.24);
-    this.spawnFireBurst(x + 6, y + 3, 11, 0xfef08a, 22, -16, 0.35, 1.2, 0.2);
-    if (Math.random() < 0.7) {
-      this.spawnFireBurst(x, y - 10, 9, 0xfacc15, 0, -28, 0.3, 1.15, 0.22);
-    }
-    this.spawnShapedParticles(x, y, 6, 'ember_tongue', 0xfef08a, 0xf97316, [55, 130], 4.8, 0.28);
+    this.spawnVolumetricExplosion(x, y - 4, 34, {
+      fireCount: 4,
+      smokeCount: 2,
+      emberCount: 5,
+      team,
+    });
     this.spawnDebris(x, y, 3, team, 0.65, 0.72);
     this.shakeIntensity = Math.max(this.shakeIntensity, 4.5);
     audioEngine.playTowerPreBlast(x, step);
@@ -986,72 +1206,18 @@ export class VfxLayer {
   spawnTowerMainExplosion(x: number, y: number, team: TeamId): void {
     const teamColor = team === 0 ? 0x0ac8b9 : 0xf43f5e;
 
-    const starPts: number[] = [];
-    const points = 10;
-    for (let i = 0; i < points * 2; i++) {
-      const a = (i * Math.PI) / points;
-      const r = i % 2 === 0 ? 46 : 19;
-      starPts.push(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    const starGfx = new PIXI.Graphics();
-    starGfx.poly(starPts).fill({ color: 0xfef9c3 }).stroke({ color: 0xf59e0b, width: 3 });
-    starGfx.position.set(x, y - 6);
-    starGfx.scale.set(0.35);
-    this.effectsContainer.addChild(starGfx);
-    this.bursts.push({
-      gfx: starGfx,
-      vx: 0,
-      vy: 0,
-      startScale: 0.35,
-      endScale: 1.85,
-      age: 0,
-      ttl: 0.34,
+    this.spawnVolumetricExplosion(x, y - 6, 98, {
+      fireCount: 11,
+      smokeCount: 7,
+      emberCount: 14,
+      decal: 'crater',
+      team,
+      flare: true,
     });
-
-    this.spawnShockwave(x, y, 122, 0xfef08a, 0.56);
-    this.spawnShockwave(x, y, 94, 0xf97316, 0.42);
-    this.spawnShockwave(x, y, 144, teamColor, 0.66);
-    this.spawnGlowFlash(x, y - 6, 0xf97316, 68, 260, 0.46, 0.78, 'glow');
-    this.spawnGlowFlash(x, y - 6, 0xfef08a, 54, 175, 0.32, 0.95, 'flare', 1.8);
-
-    const firePalette = [0xfef08a, 0xfacc15, 0xf97316, 0xea580c];
-    for (let i = 0; i < 9; i++) {
-      const angle = (Math.PI * 2 * i) / 9 + (Math.random() - 0.5) * 0.35;
-      const speed = 35 + Math.random() * 55;
-      this.spawnFireBurst(
-        x + Math.cos(angle) * 10,
-        y - 6 + Math.sin(angle) * 8,
-        15 + Math.random() * 9,
-        firePalette[i % firePalette.length]!,
-        Math.cos(angle) * speed,
-        Math.sin(angle) * speed - 18,
-        0.45,
-        1.55,
-        0.38 + Math.random() * 0.14
-      );
-    }
-
+    this.spawnShockwave(x, y, 148, teamColor, 0.64);
     this.spawnDebris(x, y, 16, team, 1.0, 1.0);
-    this.spawnShapedParticles(x, y, 14, 'ember_tongue', 0xfef08a, 0xf97316, [95, 250], 7.8, 0.58);
-    this.spawnShapedParticles(x, y, 8, 'spark_diamond', teamColor, 0xfef08a, [75, 210], 7.2, 0.52);
-
-    const smokePalette = [0x44403c, 0x57534e, 0x78716c];
-    for (let i = 0; i < 7; i++) {
-      this.spawnSmoke(
-        x + (Math.random() - 0.5) * 34,
-        y - 4 + (Math.random() - 0.5) * 20,
-        14 + Math.random() * 8,
-        smokePalette[i % smokePalette.length]!,
-        (Math.random() - 0.5) * 26,
-        -26 - Math.random() * 20,
-        0.55,
-        1.65,
-        0.82,
-        0.85 + Math.random() * 0.35
-      );
-    }
-
-    this.spawnDecal(x, y + 6, 'crater', 68, team);
+    this.spawnShapedParticles(x, y, 10, 'ember_tongue', 0xfef08a, 0xf97316, [95, 250], 7.4, 0.56);
+    this.spawnShapedParticles(x, y, 6, 'spark_diamond', teamColor, 0xfef08a, [75, 210], 6.8, 0.5);
     this.spawnDecal(x, y + 6, 'scorch', 54, team);
     this.spawnComicImpactLines(x, y - 6, 86, 0xfef08a);
     this.shakeIntensity = Math.max(this.shakeIntensity, 13);
@@ -1062,11 +1228,13 @@ export class VfxLayer {
   }
 
   spawnTowerAfterPop(x: number, y: number, team: TeamId): void {
-    this.spawnShockwave(x, y, 52, 0xf97316, 0.34);
-    this.spawnFireBurst(x - 7, y, 12, 0xf97316, -16, -22, 0.4, 1.25, 0.26);
-    this.spawnFireBurst(x + 7, y - 4, 10, 0xfef08a, 18, -20, 0.35, 1.15, 0.24);
-    this.spawnFireBurst(x, y - 8, 9, 0xea580c, 0, -26, 0.35, 1.1, 0.25);
-    this.spawnShapedParticles(x, y, 6, 'ember_tongue', 0xfef08a, 0xf97316, [55, 145], 5.2, 0.32);
+    this.spawnVolumetricExplosion(x, y - 4, 42, {
+      fireCount: 4,
+      smokeCount: 3,
+      emberCount: 5,
+      team,
+      flare: false,
+    });
     this.spawnDebris(x, y, 3, team, 0.65, 0.7);
     this.shakeIntensity = Math.max(this.shakeIntensity, 4);
     audioEngine.playTowerAfterPop(x);
@@ -1137,27 +1305,21 @@ export class VfxLayer {
         this.shakeIntensity = Math.max(this.shakeIntensity, 3.8);
         this.triggerZoomPunch(0.016);
       } else if (ev.sourceDefId === 'drogon') {
-        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 38) * 1.9, 0xf97316, 0.42);
-        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 38) * 1.35, 0xfacc15, 0.32);
-        for (let i = 0; i < 6; i++) {
-          const a = (Math.PI * 2 * i) / 6;
-          this.spawnFireBurst(
-            ev.x + Math.cos(a) * 14,
-            ev.y + Math.sin(a) * 14,
-            12,
-            i % 2 === 0 ? 0xf97316 : 0xfacc15,
-            Math.cos(a) * 58,
-            Math.sin(a) * 58,
-            0.45,
-            1.35,
-            0.34
-          );
-        }
-        this.spawnShapedParticles(ev.x, ev.y, 14, motif, accent, secondary, [70, 165], 5.8, 0.38);
+        // Center volumetric fire directly on Drogon's airborne body (y - 34) + subtle heat glow on ground
+        this.spawnGlowFlash(ev.x, ev.y + 4, 0xf97316, 36, 118, 0.42, 0.42, 'glow');
+        this.spawnVolumetricExplosion(ev.x, ev.y - 34, (ev.radius ?? 38) * 1.4, {
+          fireCount: 7,
+          smokeCount: 4,
+          emberCount: 10,
+          team: ev.team,
+        });
+        this.spawnShapedParticles(ev.x, ev.y - 34, 12, motif, accent, secondary, [70, 165], 5.8, 0.38);
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
         this.triggerZoomPunch(0.018);
         if (fb?.hitstopSec) this.triggerHitstop(fb.hitstopSec);
       } else if (ev.sourceDefId === 'leoy') {
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0xa855f7, 64, 240, 0.46, 0.72, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfef08a, 44, 150, 0.32, 0.9, 'flare', 2.2);
         this.spawnShockwave(ev.x, ev.y, 420, 0xa855f7, 0.58);
         this.spawnShockwave(ev.x, ev.y, 320, 0xe0e7ff, 0.46);
         this.spawnShockwave(ev.x, ev.y, 210, 0xfacc15, 0.36);
@@ -1184,9 +1346,12 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 10, motif, accent, secondary, [45, 115], 4.8, 0.32);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'eeve') {
-        this.spawnShockwave(ev.x, ev.y, 48, 0x38bdf8, 0.36);
-        this.spawnShockwave(ev.x, ev.y, 32, 0xe0f2fe, 0.28);
-        this.spawnShapedParticles(ev.x, ev.y, 12, 'spark_diamond', 0x38bdf8, 0xfef08a, [50, 125], 5.0, 0.34);
+        // Angelic golden-cyan burst centered on Eeve's airborne body (y - 32)
+        this.spawnGlowFlash(ev.x, ev.y - 32, 0x38bdf8, 44, 155, 0.45, 0.72, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 32, 0xfef08a, 34, 120, 0.38, 0.94, 'flare', 2.2);
+        this.spawnShockwave(ev.x, ev.y - 32, 56, 0x38bdf8, 0.38);
+        this.spawnShockwave(ev.x, ev.y - 32, 38, 0xfef08a, 0.3);
+        this.spawnShapedParticles(ev.x, ev.y - 32, 12, 'sanctuary_petal', 0xe0f2fe, 0xfef08a, [50, 125], 5.0, 0.4);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'elza') {
         const isSilver = ev.sourceSkinId === 'elza_silver_frost';
@@ -1431,10 +1596,31 @@ export class VfxLayer {
 
     if (ev.type === 'eeve_blessing') {
       const r = ev.radius ?? 44;
-      this.spawnShockwave(ev.x, ev.y, r, 0x38bdf8, 0.42);
-      this.spawnShockwave(ev.x, ev.y, r * 0.68, 0xfef08a, 0.32);
-      this.spawnShapedParticles(ev.x, ev.y, 14, 'spark_diamond', 0x38bdf8, 0xfef08a, [65, 165], 5.2, 0.38);
-      this.spawnComicImpactLines(ev.x, ev.y, 46, 0x38bdf8);
+      // Celestial beam linking airborne Eeve to the blessed ally
+      if (ev.fromX !== undefined && ev.fromY !== undefined) {
+        this.spawnDefensiveBeam(ev.fromX, ev.fromY - 32, ev.x, ev.y - 22, 0x38bdf8, 0xfef08a);
+      }
+      // Ascending heavenly light pillar on the blessed ally
+      const pillar = new PIXI.Graphics();
+      pillar.position.set(ev.x, ev.y);
+      pillar
+        .rect(-r * 0.42, -260, r * 0.84, 268)
+        .fill({ color: 0x38bdf8, alpha: 0.22 })
+        .rect(-r * 0.22, -260, r * 0.44, 266)
+        .fill({ color: 0xfef08a, alpha: 0.34 })
+        .rect(-r * 0.08, -260, r * 0.16, 264)
+        .fill({ color: 0xffffff, alpha: 0.58 });
+      pillar.blendMode = 'add';
+      this.effectsContainer.addChild(pillar);
+      this.slashes.push({ gfx: pillar, age: 0, ttl: 0.58 });
+
+      this.spawnGlowFlash(ev.x, ev.y - 16, 0x38bdf8, r * 0.9, r * 2.6, 0.48, 0.72, 'glow');
+      this.spawnGlowFlash(ev.x, ev.y - 52, 0xfef08a, 34, 118, 0.44, 0.96, 'flare', 2.0);
+      this.spawnShockwave(ev.x, ev.y, r * 1.45, 0xfef08a, 0.48);
+      this.spawnShockwave(ev.x, ev.y, r * 1.05, 0x38bdf8, 0.38);
+      this.spawnShapedParticles(ev.x, ev.y - 14, 14, 'sanctuary_petal', 0xfef08a, 0xe0f2fe, [55, 145], 5.4, 0.48);
+      this.spawnShapedParticles(ev.x, ev.y - 14, 10, 'spark_diamond', 0x38bdf8, 0xfef08a, [65, 165], 5.0, 0.42);
+      this.spawnComicImpactLines(ev.x, ev.y - 18, 52, 0xfef08a);
       this.triggerZoomPunch(0.016);
       this.triggerHitstop(0.035);
       return;
@@ -1500,25 +1686,14 @@ export class VfxLayer {
       audioEngine.playHazardImpact(ev.x, kind);
 
       if (kind === 'meteor_strike') {
-        this.spawnShockwave(ev.x, ev.y, r * 1.25, 0xf97316, 0.44);
-        this.spawnShockwave(ev.x, ev.y, r * 0.85, 0xfef08a, 0.32);
-        for (let i = 0; i < 6; i++) {
-          const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.35;
-          this.spawnFireBurst(
-            ev.x + Math.cos(a) * 12,
-            ev.y + Math.sin(a) * 12,
-            13 + Math.random() * 5,
-            i % 2 === 0 ? 0xf97316 : 0xfacc15,
-            Math.cos(a) * 52,
-            Math.sin(a) * 52 - 14,
-            0.42,
-            1.4,
-            0.34
-          );
-        }
-        this.spawnShapedParticles(ev.x, ev.y, 12, 'ember_tongue', 0xfef08a, 0xf97316, [75, 195], 6.0, 0.42);
+        this.spawnVolumetricExplosion(ev.x, ev.y, r * 0.96, {
+          fireCount: 7,
+          smokeCount: 5,
+          emberCount: 10,
+          decal: 'crater',
+          team: ev.team,
+        });
         this.spawnShapedParticles(ev.x, ev.y, 8, 'stone_chunk', 0x78716c, 0x44403c, [65, 170], 5.6, 0.38);
-        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.min(54, r * 0.78), ev.team);
         this.spawnDecal(ev.x, ev.y + 4, 'scorch', Math.min(44, r * 0.65), ev.team);
         this.spawnComicImpactLines(ev.x, ev.y, Math.min(64, r * 0.9), 0xf97316);
         this.shakeIntensity = Math.max(this.shakeIntensity, 8.5);
@@ -1596,10 +1771,13 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 12, 'stone_chunk', 0xd97706, 0xfde68a, [55, 145], 4.8, 0.4);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (kind === 'cannon_barrage') {
-        this.spawnShockwave(ev.x, ev.y, r * 1.1, 0xef4444, 0.4);
-        this.spawnShockwave(ev.x, ev.y, r * 0.7, 0xfacc15, 0.28);
-        this.spawnShapedParticles(ev.x, ev.y, 14, 'ember_tongue', 0xfef08a, 0xef4444, [75, 195], 5.8, 0.38);
-        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.min(52, r * 0.72), ev.team);
+        this.spawnVolumetricExplosion(ev.x, ev.y, r * 0.85, {
+          fireCount: 6,
+          smokeCount: 4,
+          emberCount: 8,
+          decal: 'crater',
+          team: ev.team,
+        });
         this.spawnComicImpactLines(ev.x, ev.y, Math.min(58, r * 0.85), 0xfacc15);
         this.shakeIntensity = Math.max(this.shakeIntensity, 7.2);
         this.addDirectionalKick(0, 1, 5.0);
@@ -1703,27 +1881,16 @@ export class VfxLayer {
         return;
       }
       if (ev.sourceDefId === 'magma_golem') {
-        this.spawnShockwave(ev.x, ev.y, r * 1.15, 0xef4444, 0.42);
-        this.spawnShockwave(ev.x, ev.y, r * 0.78, 0xfacc15, 0.32);
-        for (let i = 0; i < 8; i++) {
-          const a = (Math.PI * 2 * i) / 8 + Math.random() * 0.35;
-          const dist = r * (0.35 + Math.random() * 0.35);
-          this.spawnFireBurst(
-            ev.x + Math.cos(a) * dist * 0.5,
-            ev.y + Math.sin(a) * dist * 0.5,
-            13 + Math.random() * 5,
-            i % 2 === 0 ? 0xef4444 : 0xf97316,
-            Math.cos(a) * 58,
-            Math.sin(a) * 58 - 18,
-            0.44,
-            1.45,
-            0.36
-          );
-        }
-        this.spawnShapedParticles(ev.x, ev.y, 12, 'ember_tongue', 0xfef08a, 0xef4444, [65, 175], 5.6, 0.38);
+        this.spawnVolumetricExplosion(ev.x, ev.y, r * 0.9, {
+          fireCount: 7,
+          smokeCount: 4,
+          emberCount: 9,
+          midColor: 0xef4444,
+          decal: 'scorch',
+          team: ev.team,
+        });
         this.spawnShapedParticles(ev.x, ev.y, 8, 'stone_chunk', 0x7f1d1d, 0x44403c, [55, 155], 5.2, 0.36);
         this.spawnComicImpactLines(ev.x, ev.y, Math.min(64, r * 0.85), 0xef4444);
-        this.spawnDecal(ev.x, ev.y + 4, 'scorch', Math.min(54, r * 0.72), ev.team);
         this.shakeIntensity = Math.max(this.shakeIntensity, 7.5);
         this.triggerZoomPunch(0.018);
         this.triggerHitstop(0.03);
@@ -1743,27 +1910,18 @@ export class VfxLayer {
         audioEngine.playImpact(ev.x, 'heavy_crush', { heavy: true });
         return;
       }
-      this.spawnShockwave(ev.x, ev.y, r, 0xf97316, 0.38);
-      this.spawnShockwave(ev.x, ev.y, r * 0.72, 0xfef08a, 0.28);
-      for (let i = 0; i < 6; i++) {
-        const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
-        const dist = r * (0.42 + Math.random() * 0.32);
-        this.spawnFireBurst(
-          ev.x + Math.cos(a) * dist * 0.55,
-          ev.y + Math.sin(a) * dist * 0.55,
-          11 + Math.random() * 4,
-          i % 2 === 0 ? 0xf97316 : 0xef4444,
-          Math.cos(a) * 32,
-          Math.sin(a) * 32 - 22,
-          0.4,
-          1.3,
-          0.32
-        );
+      const fireY = ev.sourceDefId === 'drogon' ? ev.y - 34 : ev.y;
+      if (ev.sourceDefId === 'drogon') {
+        this.spawnGlowFlash(ev.x, ev.y + 4, 0xf97316, 26, 86, 0.34, 0.32, 'glow');
       }
-      this.spawnShapedParticles(ev.x, ev.y, 8, 'ember_tongue', 0xfef08a, 0xf97316, [45, 120], 4.8, 0.34);
-      if (Math.random() < 0.45) {
-        this.spawnDecal(ev.x, ev.y, 'scorch', 32, ev.team);
-      }
+      this.spawnVolumetricExplosion(ev.x, fireY, r * 0.78, {
+        fireCount: 5,
+        smokeCount: 3,
+        emberCount: 6,
+        decal: Math.random() < 0.45 ? 'scorch' : 'none',
+        team: ev.team,
+        flare: false,
+      });
       return;
     }
 
@@ -1958,10 +2116,18 @@ export class VfxLayer {
         ev.sourceDefId === 'lantoin' ? 0.38 : 0.28
       );
       if (ev.sourceDefId === 'lantoin') {
+        this.spawnGlowFlash(ev.x, ev.y, 0x10b981, 44, (ev.radius ?? 36) * 2.2, 0.4, 0.65, 'glow');
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
         this.triggerZoomPunch(0.015);
-      } else if (ev.sourceDefId === 'drogon' && Math.random() < 0.3) {
-        this.spawnDecal(ev.x, ev.y, 'scorch', 24, ev.team);
+      } else if (ev.sourceDefId === 'drogon') {
+        this.spawnVolumetricExplosion(ev.x, ev.y, Math.max(26, ev.radius ?? 30), {
+          fireCount: 4,
+          smokeCount: 2,
+          emberCount: 5,
+          decal: Math.random() < 0.35 ? 'scorch' : 'none',
+          team: ev.team,
+          flare: false,
+        });
       }
       return;
     }
@@ -2018,22 +2184,102 @@ export class VfxLayer {
       const mx = (x1 + x2) * 0.5;
       const my = (y1 + y2) * 0.5 - 10;
 
-      this.tauntTethersGfx
-        .moveTo(x1, y1)
-        .quadraticCurveTo(mx, my, x2, y2)
-        .stroke({ color: 0xf97316, width: 3.2, alpha: pulse * 0.55 })
-        .moveTo(x1, y1)
-        .quadraticCurveTo(mx, my, x2, y2)
-        .stroke({ color: 0xfef08a, width: 1.3, alpha: pulse * 0.85 });
+      // Soft pulsing energy beads flowing toward the taunting target (no harsh solid line)
+      const beads = 5;
+      for (let i = 1; i <= beads; i++) {
+        const rawT = (i / (beads + 1) + state.elapsed * 0.9) % 1;
+        const inv = 1 - rawT;
+        const bx = inv * inv * x1 + 2 * inv * rawT * mx + rawT * rawT * x2;
+        const by = inv * inv * y1 + 2 * inv * rawT * my + rawT * rawT * y2;
+        this.tauntTethersGfx
+          .circle(bx, by, 3.4)
+          .fill({ color: 0xf97316, alpha: pulse * 0.55 })
+          .circle(bx, by, 1.8)
+          .fill({ color: 0xfef08a, alpha: pulse * 0.9 });
+      }
     }
   }
 
   update(state: GameState, dt: number, frozenByHitstop = false): VfxUpdateResult {
     this.projectilesGfx.clear();
+    const emitTrail = !frozenByHitstop && this.trailCooldown <= 0;
+    if (!frozenByHitstop) {
+      if (this.trailCooldown <= 0) {
+        this.trailCooldown = 0.045;
+      } else {
+        this.trailCooldown -= dt;
+      }
+    }
     for (const proj of state.projectiles) {
       const angle = Math.atan2(proj.targetY - proj.y, proj.targetX - proj.x);
       const dx = Math.cos(angle);
       const dy = Math.sin(angle);
+
+      if (emitTrail) {
+        if (proj.style === 'drogon_fireball') {
+          this.spawnFireBurst(
+            proj.x - dx * 6,
+            proj.y - dy * 6,
+            6.5,
+            0xf97316,
+            -dx * 22 + (Math.random() - 0.5) * 18,
+            -dy * 22 - 14 + (Math.random() - 0.5) * 12,
+            0.55,
+            1.25,
+            0.22
+          );
+          if (Math.random() < 0.55) {
+            this.spawnSmoke(
+              proj.x - dx * 12,
+              proj.y - dy * 12,
+              5.5,
+              0x78716c,
+              -dx * 10,
+              -dy * 10 - 16,
+              0.45,
+              1.35,
+              0.38,
+              0.36
+            );
+          }
+        } else if (proj.style === 'drogon_flame_jet') {
+          this.spawnFireBurst(
+            proj.x - dx * 10,
+            proj.y - dy * 10,
+            9.5,
+            0xf97316,
+            -dx * 48 + (Math.random() - 0.5) * 32,
+            -dy * 48 + (Math.random() - 0.5) * 32,
+            0.52,
+            1.4,
+            0.24
+          );
+        } else if (proj.style === 'tagi_ult_orb') {
+          this.spawnGlowFlash(proj.x - dx * 8, proj.y - dy * 8, 0xfacc15, 22, 42, 0.2, 0.48, 'glow');
+          if (Math.random() < 0.5) {
+            this.spawnShapedParticles(proj.x - dx * 10, proj.y - dy * 10, 1, 'spark_diamond', 0xfef08a, 0x0ac8b9, [18, 46], 4.2, 0.24);
+          }
+        } else if (proj.style === 'antonn_spear') {
+          this.spawnShapedParticles(proj.x - dx * 10, proj.y - dy * 10, 1, 'lightning_arc', 0x38bdf8, 0xfef08a, [16, 42], 4.0, 0.18);
+        } else if (proj.style === 'elza_frost' && Math.random() < 0.45) {
+          this.spawnShapedParticles(proj.x - dx * 6, proj.y - dy * 6, 1, 'frost_crystal', 0xe0f2fe, 0x7dd3fc, [12, 34], 3.4, 0.22);
+        } else if (proj.style === 'lantoin_vortex_orb') {
+          this.spawnGlowFlash(proj.x - dx * 6, proj.y - dy * 6, 0x10b981, 16, 32, 0.22, 0.42, 'glow');
+        } else if ((proj.style === 'tower_shell' || proj.style === 'pirate_cannonball') && Math.random() < 0.65) {
+          this.spawnSmoke(
+            proj.x - dx * 10,
+            proj.y - dy * 10,
+            4.5,
+            0x78716c,
+            (Math.random() - 0.5) * 10,
+            -12,
+            0.4,
+            1.15,
+            0.34,
+            0.28
+          );
+        }
+      }
 
       if (proj.style === 'tower_shell') {
         this.projectilesGfx
@@ -2620,16 +2866,23 @@ export class VfxLayer {
       for (const s of this.shockwaves) {
         s.age += dt;
         if (s.age >= s.ttl) {
-          s.gfx.destroy();
+          s.gfx?.destroy();
+          s.sprite?.destroy();
           continue;
         }
         const t = s.age / s.ttl;
         const eased = easeOutCubic(t);
         const r = 6 + (s.maxRadius - 6) * eased;
-        s.gfx.clear();
-        s.gfx
-          .circle(s.x, s.y, r)
-          .stroke({ color: s.color, width: Math.max(1.4, 4.2 * (1 - t)), alpha: 1 - t });
+        if (s.sprite) {
+          s.sprite.width = r * 2.15;
+          s.sprite.height = r * 2.15;
+          s.sprite.alpha = (1 - t) * 0.9;
+        } else if (s.gfx) {
+          s.gfx.clear();
+          s.gfx
+            .circle(s.x, s.y, r)
+            .stroke({ color: s.color, width: Math.max(1.4, 4.2 * (1 - t)), alpha: 1 - t });
+        }
         nextShockwaves.push(s);
       }
       this.shockwaves = nextShockwaves;
@@ -2699,15 +2952,40 @@ export class VfxLayer {
       for (const b of this.bursts) {
         b.age += dt;
         if (b.age >= b.ttl) {
-          b.gfx.destroy();
+          b.sprite?.destroy();
+          b.gfx?.destroy();
           continue;
         }
         const t = b.age / b.ttl;
         const easeOut = 1 - (1 - t) * (1 - t);
-        b.gfx.x += b.vx * dt;
-        b.gfx.y += b.vy * dt;
-        b.gfx.scale.set(b.startScale + (b.endScale - b.startScale) * easeOut);
-        b.gfx.alpha = t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65;
+        const sc = b.startScale + (b.endScale - b.startScale) * easeOut;
+        const alpha = t < 0.28 ? 0.96 : Math.max(0, (1 - (t - 0.28) / 0.72) * 0.96);
+        b.vx *= Math.max(0, 1 - dt * 2.2);
+        b.vy *= Math.max(0, 1 - dt * 2.2);
+        if (b.sprite) {
+          b.sprite.x += b.vx * dt;
+          b.sprite.y += b.vy * dt;
+          b.sprite.rotation += b.spin * dt;
+          if (b.spin === 0) {
+            // Elongated ember streak
+            b.sprite.width = b.baseSize * sc;
+            b.sprite.height = b.baseSize * 0.42 * sc;
+          } else {
+            b.sprite.width = b.baseSize * sc;
+            b.sprite.height = b.baseSize * sc;
+          }
+          // Thermal cooling curve: hot white/gold -> mid orange -> deep red
+          b.sprite.tint =
+            t < 0.42
+              ? lerpRgb(b.hotColor, b.midColor, t / 0.42)
+              : lerpRgb(b.midColor, b.coolColor, (t - 0.42) / 0.58);
+          b.sprite.alpha = alpha;
+        } else if (b.gfx) {
+          b.gfx.x += b.vx * dt;
+          b.gfx.y += b.vy * dt;
+          b.gfx.scale.set(sc);
+          b.gfx.alpha = alpha;
+        }
         nextBursts.push(b);
       }
       this.bursts = nextBursts;
@@ -2716,15 +2994,20 @@ export class VfxLayer {
       for (const sm of this.smokes) {
         sm.age += dt;
         if (sm.age >= sm.ttl) {
-          sm.gfx.destroy();
+          sm.sprite.destroy();
           continue;
         }
         const t = sm.age / sm.ttl;
         const easeOut = 1 - (1 - t) * (1 - t);
-        sm.gfx.x += sm.vx * dt;
-        sm.gfx.y += sm.vy * dt;
-        sm.gfx.scale.set(sm.startScale + (sm.endScale - sm.startScale) * easeOut);
-        sm.gfx.alpha = sm.maxAlpha * (1 - t);
+        sm.vx *= Math.max(0, 1 - dt * 1.8);
+        sm.vy *= Math.max(0, 1 - dt * 1.2);
+        sm.sprite.x += sm.vx * dt;
+        sm.sprite.y += sm.vy * dt;
+        sm.sprite.rotation += sm.spin * dt;
+        const sz = sm.baseSize * (sm.startScale + (sm.endScale - sm.startScale) * easeOut);
+        sm.sprite.width = sz;
+        sm.sprite.height = sz;
+        sm.sprite.alpha = sm.maxAlpha * (t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8);
         nextSmokes.push(sm);
       }
       this.smokes = nextSmokes;

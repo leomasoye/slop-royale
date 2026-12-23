@@ -108,14 +108,19 @@ export default function App() {
   const [matchKey, setMatchKey] = useState(0);
   const reportedSoloMatchKeyRef = useRef<number>(-1);
 
-  // Déverrouillage AudioContext dès la première interaction utilisateur
+  // Déverrouillage AudioContext dès la première interaction utilisateur (en capture pour devancer les onClick UI)
   useEffect(() => {
     const unlock = () => audioEngine.unlock();
-    window.addEventListener('pointerdown', unlock, { passive: true });
-    window.addEventListener('keydown', unlock, { passive: true });
+    const opts: AddEventListenerOptions = { capture: true, passive: true };
+    window.addEventListener('pointerdown', unlock, opts);
+    window.addEventListener('touchend', unlock, opts);
+    window.addEventListener('click', unlock, opts);
+    window.addEventListener('keydown', unlock, opts);
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('pointerdown', unlock, opts);
+      window.removeEventListener('touchend', unlock, opts);
+      window.removeEventListener('click', unlock, opts);
+      window.removeEventListener('keydown', unlock, opts);
     };
   }, []);
 

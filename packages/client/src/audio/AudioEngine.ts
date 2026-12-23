@@ -10,10 +10,16 @@ import {
 
 const STORAGE_KEY = 'slop-royale-audio-v1';
 
+export const DEFAULT_MASTER_VOLUME = 0.85;
+export const DEFAULT_SFX_VOLUME = 0.65;
+export const DEFAULT_MUSIC_VOLUME = 0.85;
+
 interface StoredAudioPrefs {
   muted: boolean;
   hapticsEnabled?: boolean;
   volume?: number;
+  sfxVolume?: number;
+  musicVolume?: number;
 }
 
 export interface ImpactAudioOptions {
@@ -46,7 +52,9 @@ class SlopAudioEngine {
 
   private muted = false;
   private hapticsEnabled = true;
-  private volume = 0.85;
+  private volume = DEFAULT_MASTER_VOLUME;
+  private sfxVolume = DEFAULT_SFX_VOLUME;
+  private musicVolume = DEFAULT_MUSIC_VOLUME;
   private uiRapidCount = 0;
   private uiRapidLastAt = 0;
   private timeStopActive = false;
@@ -67,27 +75,52 @@ class SlopAudioEngine {
     this.muted = prefs.muted;
     this.hapticsEnabled = prefs.hapticsEnabled;
     this.volume = prefs.volume;
+    this.sfxVolume = prefs.sfxVolume;
+    this.musicVolume = prefs.musicVolume;
   }
 
-  private loadPrefs(): { muted: boolean; hapticsEnabled: boolean; volume: number } {
+  private loadPrefs(): {
+    muted: boolean;
+    hapticsEnabled: boolean;
+    volume: number;
+    sfxVolume: number;
+    musicVolume: number;
+  } {
+    const defaults = {
+      muted: false,
+      hapticsEnabled: true,
+      volume: DEFAULT_MASTER_VOLUME,
+      sfxVolume: DEFAULT_SFX_VOLUME,
+      musicVolume: DEFAULT_MUSIC_VOLUME,
+    };
     try {
       if (typeof window === 'undefined' || !window.localStorage) {
-        return { muted: false, hapticsEnabled: true, volume: 0.85 };
+        return defaults;
       }
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { muted: false, hapticsEnabled: true, volume: 0.85 };
+      if (!raw) return defaults;
       const parsed = JSON.parse(raw) as Partial<StoredAudioPrefs>;
       const rawVol =
         typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
           ? clamp(parsed.volume, 0, 1)
-          : 0.85;
+          : DEFAULT_MASTER_VOLUME;
+      const rawSfxVol =
+        typeof parsed.sfxVolume === 'number' && Number.isFinite(parsed.sfxVolume)
+          ? clamp(parsed.sfxVolume, 0, 1)
+          : DEFAULT_SFX_VOLUME;
+      const rawMusicVol =
+        typeof parsed.musicVolume === 'number' && Number.isFinite(parsed.musicVolume)
+          ? clamp(parsed.musicVolume, 0, 1)
+          : DEFAULT_MUSIC_VOLUME;
       return {
         muted: Boolean(parsed.muted),
         hapticsEnabled: parsed.hapticsEnabled !== false,
         volume: rawVol,
+        sfxVolume: rawSfxVol,
+        musicVolume: rawMusicVol,
       };
     } catch {
-      return { muted: false, hapticsEnabled: true, volume: 0.85 };
+      return defaults;
     }
   }
 
@@ -98,6 +131,8 @@ class SlopAudioEngine {
         muted: this.muted,
         hapticsEnabled: this.hapticsEnabled,
         volume: this.volume,
+        sfxVolume: this.sfxVolume,
+        musicVolume: this.musicVolume,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -124,6 +159,36 @@ class SlopAudioEngine {
 
   getVolume(): number {
     return this.volume;
+  }
+
+  getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  setSfxVolume(next: number): void {
+    const clamped = clamp(next, 0, 1);
+    if (Math.abs(this.sfxVolume - clamped) < 0.001) return;
+    this.sfxVolume = clamped;
+    this.savePrefs();
+    if (this.ctx && this.sfxBus) {
+      const now = this.ctx.currentTime;
+      this.sfxBus.gain.cancelScheduledValues(now);
+      this.sfxBus.gain.setTargetAtTime(this.sfxVolume, now, 0.02);
+    }
+    this.notify();
+  }
+
+  setMusicVolume(next: number): void {
+    const clamped = clamp(next, 0, 1);
+    if (Math.abs(this.musicVolume - clamped) < 0.001) return;
+    this.musicVolume = clamped;
+    this.savePrefs();
+    this.syncAmbience();
+    this.notify();
   }
 
   setVolume(next: number): void {
@@ -214,7 +279,7 @@ class SlopAudioEngine {
       compressor.release.value = 0.16;
 
       const sfxBus = ctx.createGain();
-      sfxBus.gain.value = 0.92;
+      sfxBus.gain.value = this.sfxVolume;
 
       const timeStopFilter = ctx.createBiquadFilter();
       timeStopFilter.type = 'lowpass';
@@ -2304,7 +2369,8 @@ class SlopAudioEngine {
       }
     }
     if (this.ambienceGain) {
-      const targetBedGain = intensity === 0 ? 0.022 : intensity === 1 ? 0.028 : 0.032;
+      const baseBedGain = intensity === 0 ? 0.022 : intensity === 1 ? 0.028 : 0.032;
+      const targetBedGain = baseBedGain * this.musicVolume;
       this.ambienceGain.gain.setTargetAtTime(targetBedGain, this.ctx.currentTime, 0.35);
     }
 

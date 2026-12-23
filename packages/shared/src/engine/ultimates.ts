@@ -491,6 +491,8 @@ export function activateUltimate(
 
     pushFx(state, {
       type: 'eeve_blessing',
+      fromX: u.x,
+      fromY: u.y,
       x: ally.x,
       y: ally.y,
       team,

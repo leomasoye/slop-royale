@@ -11,6 +11,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import math
 import shutil
 import sys
@@ -127,9 +128,14 @@ def ensure_embedded_texture(target_objs: List[bpy.types.Object], char_dir: Path,
             mat.node_tree.links.new(tex.outputs["Color"], base_inp)
 
 
-def clear_action_on_armature(arm: bpy.types.Object) -> None:
+def clear_action_on_armature(arm: bpy.types.Object, clear_all_actions: bool = False) -> None:
     if arm.animation_data:
         arm.animation_data.action = None
+        for track in list(arm.animation_data.nla_tracks):
+            arm.animation_data.nla_tracks.remove(track)
+    if clear_all_actions:
+        for old_act in list(bpy.data.actions):
+            bpy.data.actions.remove(old_act)
     for pb in arm.pose.bones:
         pb.rotation_mode = "QUATERNION"
         pb.rotation_quaternion = Quaternion((1.0, 0.0, 0.0, 0.0))
@@ -145,6 +151,7 @@ def retarget_animation(
     frame_range_override: Optional[Tuple[int, int]] = None,
     add_wings: bool = False,
     wing_anim_kind: str = "idle",
+    strip_hips_xy: bool = False,
 ) -> None:
     """Retarget animation from src_fbx onto tgt_fbx's mesh+skeleton, saving as out_glb."""
     clear_scene()
@@ -277,11 +284,31 @@ def retarget_animation(
                 src_hips_pb = src_arm.pose.bones[src_hips_name]
                 src_hips_w = src_arm.matrix_world @ src_hips_pb.head
                 delta_hips_w = (src_hips_w - src_hips_rest_w) * height_ratio
+                if strip_hips_xy:
+                    delta_hips_w.x = 0.0
+                    delta_hips_w.y = 0.0
+                    max_bounce = 0.04 * tgt_h
+                    delta_hips_w.z = max(-max_bounce, min(max_bounce, delta_hips_w.z))
                 # Convert world translation delta into Hips bone local basis space
                 tgt_hips_rest_mat = tgt_rot_arm @ tgt_rest_local_3[bname]
                 local_delta = (tgt_hips_rest_mat.inverted() @ delta_hips_w) / tgt_arm_scale
                 pb.location = local_delta
                 pb.keyframe_insert(data_path="location", frame=out_idx)
+
+        if char_id == "eeve" and wing_anim_kind == "attack":
+            apply_eeve_world_pose_overlay(
+                tgt_arm,
+                bone_order,
+                tgt_rest_world,
+                tgt_rest_local_3,
+                tgt_rot_arm,
+                tgt_arm_scale,
+                tgt_h,
+                out_idx - 1,
+                max(1, len(out_frames) - 1),
+                wing_anim_kind,
+                out_idx,
+            )
 
     # Remove source objects before exporting target only
     for o in src_objs:
@@ -339,9 +366,12 @@ def add_eeve_wing_bones(tgt_objs: List[bpy.types.Object], tgt_arm: bpy.types.Obj
         spine2_name = next((b.name for b in tgt_arm.data.bones if b.name.endswith("Spine1")), None)
     if spine2_name is None:
         return
+    hips_name = next((b.name for b in tgt_arm.data.bones if b.name.endswith("Hips")), spine2_name)
 
     arm_mw = tgt_arm.matrix_world
     arm_mw_inv = arm_mw.inverted()
+    spine2_y = (arm_mw @ tgt_arm.data.bones[spine2_name].head_local).y
+    hips_z = (arm_mw @ tgt_arm.data.bones[hips_name].head_local).z
 
     bpy.ops.object.select_all(action="DESELECT")
     tgt_arm.select_set(True)
@@ -385,14 +415,13 @@ def add_eeve_wing_bones(tgt_objs: List[bpy.types.Object], tgt_arm: bpy.types.Obj
         for v in mesh_obj.data.vertices:
             pw = mw @ v.co
             nx = (pw.x - mid_x) / h
-            ny = pw.y / h
-            nz = (pw.z - mid_z) / h
-            # Wing region: behind torso (ny > 0.045), upper half (nz > 0.02), laterally outside spine
-            if ny > 0.045 and nz > 0.02 and abs(nx) > 0.09:
+            # Relative to actual Spine2 Y and Hips Z so 100% of wing feathers are captured cleanly
+            ny_rel = (pw.y - spine2_y) / h
+            nz_rel = (pw.z - hips_z) / h
+            if ny_rel > 0.035 and nz_rel > 0.04 and abs(nx) > 0.08:
                 # Snapshot existing group memberships BEFORE mutating (Blender reallocates v.groups in C++)
                 old_groups = [(g.group, g.weight) for g in v.groups]
-                # Smooth ramp along depth behind torso so wing roots blend cleanly
-                blend = min(1.0, max(0.0, (ny - 0.045) / 0.06))
+                blend = min(1.0, max(0.0, (ny_rel - 0.035) / 0.055))
                 if nx > 0:
                     vg_wl.add([v.index], blend, "REPLACE")
                     wl_count += 1
@@ -415,24 +444,212 @@ def add_eeve_wing_bones(tgt_objs: List[bpy.types.Object], tgt_arm: bpy.types.Obj
 def compute_wing_flap_quat(bone_name: str, frame_idx: int, max_idx: int, anim_kind: str) -> Quaternion:
     t = frame_idx / max(1, max_idx)
     sign = 1.0 if bone_name == "WingL" else -1.0
+    # Pure symmetric sweep around the vertical axis so BOTH wings stay broad & symmetrical from 42° top-down
     if anim_kind == "idle":
-        amp = math.radians(16.0)
-        angle = math.sin(t * math.pi * 2.0) * amp
-    elif anim_kind == "walk":
-        amp = math.radians(22.0)
-        angle = math.sin(t * math.pi * 2.0) * amp
-    elif anim_kind == "attack":
-        amp = math.radians(22.0)
-        angle = math.sin(t * math.pi * 2.0) * amp
-    elif anim_kind == "ult":
-        amp = math.radians(28.0)
-        angle = math.sin(t * math.pi * 4.0) * amp
-    elif anim_kind == "death":
-        # Gradually fold wings down and back
-        angle = -math.radians(38.0) * (t * t)
-    else:
-        angle = 0.0
-    return Euler((0.0, 0.0, sign * angle), "XYZ").to_quaternion()
+        sweep = math.sin(t * math.pi * 2.0) * math.radians(16.0)
+        return Euler((0.0, 0.0, sign * sweep), "XYZ").to_quaternion()
+    if anim_kind == "walk":
+        sweep = math.sin(t * math.pi * 2.0) * math.radians(24.0) - math.radians(8.0)
+        return Euler((0.0, 0.0, sign * sweep), "XYZ").to_quaternion()
+    if anim_kind == "attack":
+        sweep = math.sin(t * math.pi * 2.0) * math.radians(20.0) + math.radians(6.0)
+        return Euler((0.0, 0.0, sign * sweep), "XYZ").to_quaternion()
+    if anim_kind == "ult":
+        sweep = math.sin(t * math.pi) * math.radians(22.0) + math.sin(t * math.pi * 4.0) * math.radians(12.0)
+        return Euler((0.0, 0.0, sign * sweep), "XYZ").to_quaternion()
+    if anim_kind == "death":
+        yaw = -math.radians(34.0) * (t * t)
+        return Euler((0.0, 0.0, sign * yaw), "XYZ").to_quaternion()
+    return Quaternion((1.0, 0.0, 0.0, 0.0))
+
+
+def _eeve_flight_world_deltas(anim_kind: str, t: float) -> Tuple[float, Dict[str, Tuple[float, float, float]]]:
+    """Return (hips_dz_ratio, {bone_suffix: world_euler_xyz_deg}) for Eeve's angelic flight poses."""
+    p = t * math.pi * 2.0
+    if anim_kind == "idle":
+        dz = math.sin(p) * 0.032 + 0.025
+        return dz, {
+            "Hips": (0.0, 0.0, 0.0),
+            "LeftUpLeg": (12.0 + math.sin(p) * 3.5, 0.0, 4.0),
+            "LeftLeg": (-22.0 + math.cos(p) * 3.5, 0.0, 0.0),
+            "LeftFoot": (-34.0, 0.0, 0.0),
+            "RightUpLeg": (18.0 + math.cos(p) * 3.5, 0.0, -4.0),
+            "RightLeg": (-28.0 + math.sin(p) * 3.5, 0.0, 0.0),
+            "RightFoot": (-36.0, 0.0, 0.0),
+            "LeftArm": (0.0, 0.0, -16.0 + math.sin(p) * 4.0),
+            "LeftForeArm": (-14.0, 0.0, 0.0),
+            "RightArm": (0.0, 0.0, 16.0 - math.sin(p) * 4.0),
+            "RightForeArm": (-14.0, 0.0, 0.0),
+        }
+    if anim_kind == "walk":
+        # Pure forward glide flight (NO walking stride!): clean forward lean + trailing legs
+        flutter = math.sin(p) * 4.0
+        dz = math.sin(p) * 0.04 + 0.06
+        return dz, {
+            "Hips": (26.0 + math.sin(p) * 2.0, 0.0, 0.0),
+            "Spine1": (-10.0, 0.0, 0.0),
+            "Spine2": (-6.0, 0.0, 0.0),
+            "Neck": (-10.0, 0.0, 0.0),
+            "LeftUpLeg": (14.0 + flutter, 0.0, 3.0),
+            "LeftLeg": (-10.0 + flutter * 0.4, 0.0, 0.0),
+            "LeftFoot": (-38.0, 0.0, 0.0),
+            "RightUpLeg": (20.0 - flutter, 0.0, -3.0),
+            "RightLeg": (-16.0 - flutter * 0.4, 0.0, 0.0),
+            "RightFoot": (-38.0, 0.0, 0.0),
+            "LeftArm": (18.0, 0.0, -22.0 + flutter * 0.5),
+            "LeftForeArm": (-12.0, 0.0, 0.0),
+            "RightArm": (18.0, 0.0, 22.0 - flutter * 0.5),
+            "RightForeArm": (-12.0, 0.0, 0.0),
+        }
+    if anim_kind == "ult":
+        lift = math.sin(t * math.pi)
+        dz = lift * 0.09 + 0.03
+        return dz, {
+            "Hips": (6.0 * lift, 0.0, 0.0),
+            "Spine1": (-6.0 * lift, 0.0, 0.0),
+            "LeftUpLeg": (12.0 + 6.0 * lift, 0.0, 4.0),
+            "LeftLeg": (-18.0 - 6.0 * lift, 0.0, 0.0),
+            "LeftFoot": (-40.0, 0.0, 0.0),
+            "RightUpLeg": (20.0 + 6.0 * lift, 0.0, -4.0),
+            "RightLeg": (-26.0 - 6.0 * lift, 0.0, 0.0),
+            "RightFoot": (-40.0, 0.0, 0.0),
+            "LeftArm": (-10.0 * lift, 0.0, -26.0 - 44.0 * lift),
+            "LeftForeArm": (-16.0, 0.0, 0.0),
+            "RightArm": (-10.0 * lift, 0.0, 26.0 + 44.0 * lift),
+            "RightForeArm": (-16.0, 0.0, 0.0),
+        }
+    # attack leg suspension overlay only
+    return math.sin(p) * 0.028 + 0.035, {
+        "LeftUpLeg": (12.0, 0.0, 4.0),
+        "LeftLeg": (-20.0, 0.0, 0.0),
+        "LeftFoot": (-36.0, 0.0, 0.0),
+        "RightUpLeg": (18.0, 0.0, -4.0),
+        "RightLeg": (-26.0, 0.0, 0.0),
+        "RightFoot": (-38.0, 0.0, 0.0),
+    }
+
+
+def apply_eeve_world_pose_overlay(
+    arm: bpy.types.Object,
+    bone_order: List[str],
+    tgt_rest_world: Dict[str, Matrix],
+    tgt_rest_local_3: Dict[str, Matrix],
+    tgt_rot_arm: Matrix,
+    tgt_arm_scale: float,
+    tgt_h: float,
+    frame_idx: int,
+    max_idx: int,
+    anim_kind: str,
+    frame_num: int,
+) -> None:
+    """Apply exact world-space bone deltas converted cleanly to Mixamo local quaternions."""
+    t = frame_idx / max(1, max_idx)
+    dz_ratio, deltas = _eeve_flight_world_deltas(anim_kind, t)
+
+    hips_pb = next((b for b in arm.pose.bones if b.name.endswith("Hips")), None)
+    if hips_pb is not None:
+        hips_rest_mat = tgt_rot_arm @ tgt_rest_local_3[hips_pb.name]
+        dz_world = Vector((0.0, 0.0, dz_ratio * tgt_h))
+        hips_pb.location = (hips_rest_mat.inverted() @ dz_world) / tgt_arm_scale
+        hips_pb.keyframe_insert(data_path="location", frame=frame_num)
+
+    # Track accumulated world deltas purely from dictionary (never stale pb.matrix!)
+    accum_delta: Dict[str, Matrix] = {}
+    for bname in bone_order:
+        pb = arm.pose.bones[bname]
+        if bname in ("WingL", "WingR"):
+            continue
+        p_name = pb.parent.name if pb.parent is not None else None
+        p_delta = accum_delta.get(p_name, Matrix.Identity(3)) if p_name else Matrix.Identity(3)
+        suffix = bname.split(":")[-1]
+        if suffix in deltas:
+            local_delta_w = Euler(tuple(math.radians(a) for a in deltas[suffix]), "XYZ").to_matrix()
+            my_delta = (p_delta @ local_delta_w).normalized()
+            desired_w = (my_delta @ tgt_rest_world[bname]).normalized()
+            if p_name is not None:
+                p_pose_w = (p_delta @ tgt_rest_world[p_name]).normalized()
+                rest_rel = tgt_rest_world[bname].inverted() @ tgt_rest_world[p_name] @ p_pose_w.inverted()
+                basis_mat = (rest_rel @ desired_w).normalized()
+            else:
+                basis_mat = (tgt_rest_world[bname].inverted() @ desired_w).normalized()
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = basis_mat.to_quaternion().normalized()
+            pb.keyframe_insert(data_path="rotation_quaternion", frame=frame_num)
+            accum_delta[bname] = my_delta
+        else:
+            accum_delta[bname] = p_delta.copy()
+
+
+def generate_eeve_flight_glb(
+    tgt_fbx: Path,
+    out_glb: Path,
+    anim_kind: str,
+    frame_count: int = 36,
+) -> None:
+    """Build a 100% procedural world-space angelic flight GLB for Eeve (no ground-walk retarget)."""
+    clear_scene()
+    scene = bpy.context.scene
+    tgt_objs, tgt_arm = import_fbx(tgt_fbx)
+    ensure_embedded_texture(tgt_objs, tgt_fbx.parent, "eeve")
+    clear_action_on_armature(tgt_arm, clear_all_actions=True)
+    bpy.context.view_layer.update()
+    add_eeve_wing_bones(tgt_objs, tgt_arm)
+
+    tgt_h = compute_armature_world_height(tgt_arm)
+    tgt_rot_arm = tgt_arm.matrix_world.to_3x3().normalized()
+    tgt_rest_world = {b.name: (tgt_rot_arm @ b.matrix_local.to_3x3()).normalized() for b in tgt_arm.data.bones}
+    tgt_rest_local_3 = {b.name: b.matrix_local.to_3x3().normalized() for b in tgt_arm.data.bones}
+    tgt_arm_scale = max(1e-5, tgt_arm.matrix_world.to_scale().x)
+    bone_order = get_bone_hierarchy_order(tgt_arm)
+
+    act = bpy.data.actions.new(name=f"eeve_{anim_kind}")
+    if not tgt_arm.animation_data:
+        tgt_arm.animation_data_create()
+    tgt_arm.animation_data.action = act
+    scene.frame_start = 1
+    scene.frame_end = frame_count
+
+    for idx in range(frame_count):
+        fnum = idx + 1
+        scene.frame_set(fnum)
+        for wn in ("WingL", "WingR"):
+            if wn in tgt_arm.pose.bones:
+                wpb = tgt_arm.pose.bones[wn]
+                wpb.rotation_mode = "QUATERNION"
+                wpb.rotation_quaternion = compute_wing_flap_quat(wn, idx, max(1, frame_count - 1), anim_kind)
+                wpb.keyframe_insert(data_path="rotation_quaternion", frame=fnum)
+        apply_eeve_world_pose_overlay(
+            tgt_arm,
+            bone_order,
+            tgt_rest_world,
+            tgt_rest_local_3,
+            tgt_rot_arm,
+            tgt_arm_scale,
+            tgt_h,
+            idx,
+            max(1, frame_count - 1),
+            anim_kind,
+            fnum,
+        )
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in tgt_objs:
+        if o.name in bpy.data.objects:
+            o.select_set(True)
+    if tgt_arm.name in bpy.data.objects:
+        bpy.context.view_layer.objects.active = tgt_arm
+    out_glb.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=str(out_glb),
+        use_selection=True,
+        export_format="GLB",
+        export_animations=True,
+        export_yup=True,
+        export_apply=False,
+        export_force_sampling=True,
+        export_nla_strips=False,
+    )
+    print(f"[OK] Procedural flight {anim_kind} -> {out_glb.relative_to(REPO_ROOT)} ({frame_count} frames)")
 
 
 def copy_direct(src: Path, dst: Path) -> None:
@@ -443,48 +660,60 @@ def copy_direct(src: Path, dst: Path) -> None:
 
 
 def main() -> None:
-    # 1. batys (5/5 complete user Mixamo animations)
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser(description="Complete missing Mixamo animations.")
+    parser.add_argument("--only", default=None, help="Comma-separated IDs (e.g. leoy,eeve)")
+    args = parser.parse_args(argv)
+    only = {s.strip().lower() for s in args.only.split(",") if s.strip()} if args.only else None
+
     batys = MODELS_DIR / "batys"
-    copy_direct(batys / "Fight Idle.fbx", batys / "idle.fbx")
-    copy_direct(batys / "Run.fbx", batys / "walk.fbx")
-    copy_direct(batys / "Frisbee Throw.fbx", batys / "attack.fbx")
-    copy_direct(batys / "ultPray.fbx", batys / "ult.fbx")
-    copy_direct(batys / "Standing Death Left 01.fbx", batys / "death.fbx")
-
-    # 2. leoy (4/5 user + retarget antonn/ult.fbx)
     leoy = MODELS_DIR / "leoy"
-    copy_direct(leoy / "Idle (1).fbx", leoy / "idle.fbx")
-    copy_direct(leoy / "Walking.fbx", leoy / "walk.fbx")
-    copy_direct(leoy / "attackk.fbx", leoy / "attack.fbx")
-    copy_direct(leoy / "sworddeath.fbx", leoy / "death.fbx")
-    retarget_animation(MODELS_DIR / "batys" / "ultPray.fbx", leoy / "Idle (1).fbx", leoy / "ult.glb", "leoy")
-
-    # 3. al (4/5 user + retarget aleix/death.fbx)
     al = MODELS_DIR / "al"
-    copy_direct(al / "Happy Idle.fbx", al / "idle.fbx")
-    copy_direct(al / "Walking.fbx", al / "walk.fbx")
-    copy_direct(al / "Mutant Punch.fbx", al / "attack.fbx")
-    copy_direct(al / "Mutant Jumping.fbx", al / "ult.fbx")
-    retarget_animation(MODELS_DIR / "aleix" / "death.fbx", al / "Happy Idle.fbx", al / "death.glb", "al")
-
-    # 4. saasha (1/5 user Shooting Arrow.fbx + trim + retarget 3 others)
     saasha = MODELS_DIR / "saasha"
-    retarget_animation(leoy / "Idle (1).fbx", saasha / "Shooting Arrow.fbx", saasha / "idle.glb", "saasha", frame_range_override=(1, 90))
-    retarget_animation(batys / "Run.fbx", saasha / "Shooting Arrow.fbx", saasha / "walk.glb", "saasha")
-    trim_and_export_glb(saasha / "Shooting Arrow.fbx", saasha / "attack.glb", "saasha", 24, 136)
-    trim_and_export_glb(saasha / "Shooting Arrow.fbx", saasha / "ult.glb", "saasha", 18, 140)
-    retarget_animation(batys / "Standing Death Left 01.fbx", saasha / "Shooting Arrow.fbx", saasha / "death.glb", "saasha")
-
-    # 5. eeve (1/5 user Magic Heal.fbx + wing bones & procedural flap on all 5)
     eeve = MODELS_DIR / "eeve"
     tagi = MODELS_DIR / "tagi"
-    retarget_animation(tagi / "idle.fbx", eeve / "Magic Heal.fbx", eeve / "idle.glb", "eeve", frame_range_override=(1, 90), add_wings=True, wing_anim_kind="idle")
-    retarget_animation(tagi / "walk.fbx", eeve / "Magic Heal.fbx", eeve / "walk.glb", "eeve", add_wings=True, wing_anim_kind="walk")
-    retarget_animation(eeve / "Magic Heal.fbx", eeve / "Magic Heal.fbx", eeve / "attack.glb", "eeve", add_wings=True, wing_anim_kind="attack")
-    retarget_animation(tagi / "ult.fbx", eeve / "Magic Heal.fbx", eeve / "ult.glb", "eeve", add_wings=True, wing_anim_kind="ult")
-    retarget_animation(tagi / "death.fbx", eeve / "Magic Heal.fbx", eeve / "death.glb", "eeve", add_wings=True, wing_anim_kind="death")
 
-    print("\n[DONE] All 5 Mixamo-rigged characters completed (batys, leoy, al, saasha, eeve).")
+    # 1. batys (5/5 complete user Mixamo animations)
+    if only is None or "batys" in only:
+        copy_direct(batys / "Fight Idle.fbx", batys / "idle.fbx")
+        copy_direct(batys / "Run.fbx", batys / "walk.fbx")
+        copy_direct(batys / "Frisbee Throw.fbx", batys / "attack.fbx")
+        copy_direct(batys / "ultPray.fbx", batys / "ult.fbx")
+        copy_direct(batys / "Standing Death Left 01.fbx", batys / "death.fbx")
+
+    # 2. leoy (4/5 user + heroic sword-raise retarget from antonn/ult.fbx)
+    if only is None or "leoy" in only:
+        copy_direct(leoy / "Idle (1).fbx", leoy / "idle.fbx")
+        copy_direct(leoy / "Walking.fbx", leoy / "walk.fbx")
+        copy_direct(leoy / "attackk.fbx", leoy / "attack.fbx")
+        copy_direct(leoy / "sworddeath.fbx", leoy / "death.fbx")
+        retarget_animation(MODELS_DIR / "antonn" / "ult.fbx", leoy / "Idle (1).fbx", leoy / "ult.glb", "leoy")
+
+    # 3. al (4/5 user + retarget aleix/death.fbx)
+    if only is None or "al" in only:
+        copy_direct(al / "Happy Idle.fbx", al / "idle.fbx")
+        copy_direct(al / "Walking.fbx", al / "walk.fbx")
+        copy_direct(al / "Mutant Punch.fbx", al / "attack.fbx")
+        copy_direct(al / "Mutant Jumping.fbx", al / "ult.fbx")
+        retarget_animation(MODELS_DIR / "aleix" / "death.fbx", al / "Happy Idle.fbx", al / "death.glb", "al")
+
+    # 4. saasha (1/5 user Shooting Arrow.fbx + clean in-place walk from leoy/Walking.fbx)
+    if only is None or "saasha" in only:
+        retarget_animation(leoy / "Idle (1).fbx", saasha / "Shooting Arrow.fbx", saasha / "idle.glb", "saasha", frame_range_override=(1, 90), strip_hips_xy=True)
+        retarget_animation(leoy / "Walking.fbx", saasha / "Shooting Arrow.fbx", saasha / "walk.glb", "saasha", strip_hips_xy=True)
+        trim_and_export_glb(saasha / "Shooting Arrow.fbx", saasha / "attack.glb", "saasha", 24, 136)
+        trim_and_export_glb(saasha / "Shooting Arrow.fbx", saasha / "ult.glb", "saasha", 18, 140)
+        retarget_animation(batys / "Standing Death Left 01.fbx", saasha / "Shooting Arrow.fbx", saasha / "death.glb", "saasha")
+
+    # 5. eeve (pure world-space angelic flight for idle/walk/ult + Magic Heal attack with floating legs)
+    if only is None or "eeve" in only:
+        generate_eeve_flight_glb(eeve / "Magic Heal.fbx", eeve / "idle.glb", "idle", frame_count=36)
+        generate_eeve_flight_glb(eeve / "Magic Heal.fbx", eeve / "walk.glb", "walk", frame_count=36)
+        retarget_animation(eeve / "Magic Heal.fbx", eeve / "Magic Heal.fbx", eeve / "attack.glb", "eeve", add_wings=True, wing_anim_kind="attack")
+        generate_eeve_flight_glb(eeve / "Magic Heal.fbx", eeve / "ult.glb", "ult", frame_count=40)
+        retarget_animation(tagi / "death.fbx", eeve / "Magic Heal.fbx", eeve / "death.glb", "eeve", add_wings=True, wing_anim_kind="death")
+
+    print("\n[DONE] Selected Mixamo characters completed.")
 
 
 if __name__ == "__main__":
