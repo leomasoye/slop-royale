@@ -490,14 +490,20 @@ export function PveTabView({
         }
       />
 
-      {/* Bannière illustrée du Monde Actif */}
-      <section
-        className="relative flex min-h-[136px] sm:min-h-[152px] shrink-0 flex-col justify-between overflow-hidden rounded-tl-[26px] rounded-tr-[48px] rounded-br-[28px] rounded-bl-md border bg-[#193029] px-3.5 pt-2.5 pb-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+      {/* Bannière illustrée du Monde Actif (cliquable pour voir tous les mondes) */}
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playUiClick();
+          setAtlasOpen(true);
+        }}
+        aria-label="Choisir un monde"
+        className="group relative flex min-h-[120px] sm:min-h-[132px] w-full shrink-0 flex-col justify-between overflow-hidden rounded-tl-[26px] rounded-tr-[48px] rounded-br-[28px] rounded-bl-md border bg-[#193029] px-3.5 pt-2.5 pb-2.5 text-left shadow-[0_6px_18px_rgba(0,0,0,0.55)] cursor-pointer transition hover:brightness-110 active:scale-[0.99]"
         style={{ borderColor: `${activeAccent}aa` }}
       >
         <WorldArt
           chapterId={activeChapter?.id ?? selectedChapterId}
-          className="pointer-events-none absolute inset-0 h-full w-full"
+          className="pointer-events-none absolute inset-0 h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
         />
         <div
           aria-hidden="true"
@@ -509,25 +515,10 @@ export function PveTabView({
             {activeChapter?.worldLabel ?? 'Monde 1'}
             {activeChapter?.branchLabel ? ` — ${activeChapter.branchLabel}` : ''}
           </span>
-
-          <button
-            type="button"
-            onClick={() => {
-              audioEngine.playUiClick();
-              setAtlasOpen(true);
-            }}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#9ea57c] bg-[#132829]/95 px-2.5 font-royal text-xs font-extrabold text-[#fff1d4] hover:border-[#f7d18a] cursor-pointer"
-          >
-            <MenuIcon name="map" size={14} />
-            <span>Atlas</span>
-          </button>
         </div>
 
         <div className="relative mt-2">
-          <p className="font-lore text-[15px] leading-none text-[#f7e5bc] italic truncate [@media(max-height:665px)]:hidden">
-            {activeChapter?.subtitle ?? 'Repoussez les tribus vertes et terrassez leur roi'}
-          </p>
-          <div className="mt-1 flex items-end justify-between gap-2">
+          <div className="flex items-end justify-between gap-2">
             <h2 className="font-royal text-xl sm:text-[24px] leading-tight font-black text-[#fff5dd] truncate">
               {activeChapter ? shortChapterTitle(activeChapter.title) : 'Campagne'}
             </h2>
@@ -553,7 +544,7 @@ export function PveTabView({
             />
           )}
         </div>
-      </section>
+      </button>
 
       {/* Corps défilant : étapes du voyage ou panneau Monde à venir */}
       <div className="flex-1 min-h-0 overflow-y-auto mobile-scroll pr-1 space-y-2.5 pb-1">

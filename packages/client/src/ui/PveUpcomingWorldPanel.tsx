@@ -197,9 +197,6 @@ export function PveUpcomingWorldPanel({
             <h4 className="font-royal font-black text-base text-[#FAF0D7] uppercase tracking-wide">
               {shortTitle}
             </h4>
-            <p className="text-xs text-[#CBD5E1] leading-relaxed">
-              {chapter.subtitle}
-            </p>
           </div>
         </div>
       </div>

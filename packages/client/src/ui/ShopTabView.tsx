@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CHEST_TIER_LABELS,
   getCharacterDef,
@@ -7,6 +7,7 @@ import {
   type PurchasableChestTier,
   type ShopSkinCatalogItem,
   type ShopSnapshotResponse,
+  type SkinRarity,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
@@ -34,6 +35,13 @@ const CHEST_SHORT_LABELS: Record<PurchasableChestTier, string> = {
   silver: 'Argent',
   gold: 'Or Royal',
   obsidian: 'Obsidienne',
+};
+
+const SKIN_RARITY_ORDER: Record<SkinRarity, number> = {
+  rare: 0,
+  epic: 1,
+  legendary: 2,
+  mythic: 3,
 };
 
 function formatCountdown(targetMs: number, nowMs: number): string {
@@ -162,6 +170,20 @@ export function ShopTabView() {
 
   const goldBalance = profile?.royalGold ?? 0;
   const crystalBalance = profile?.transcendentCrystals ?? 0;
+
+  const sortedSkins = useMemo(() => {
+    if (!shop) return [];
+    return [...shop.skins].sort((a, b) => {
+      const rDiff =
+        (SKIN_RARITY_ORDER[a.skin.rarity] ?? 99) -
+        (SKIN_RARITY_ORDER[b.skin.rarity] ?? 99);
+      if (rDiff !== 0) return rDiff;
+      const pA = a.skin.price?.amount ?? 0;
+      const pB = b.skin.price?.amount ?? 0;
+      if (pA !== pB) return pA - pB;
+      return a.skin.shortLabel.localeCompare(b.skin.shortLabel, 'fr');
+    });
+  }, [shop]);
 
   return (
     <>
@@ -389,14 +411,14 @@ export function ShopTabView() {
             )}
           </>
         ) : shop && subTab === 'skins' ? (
-          <section className="space-y-2.5">
-            {shop.skins.length === 0 ? (
+          <section className="space-y-2">
+            {sortedSkins.length === 0 ? (
               <div className="mobile-bevel-panel p-4 text-center text-xs text-[#b8c6d0]">
                 Aucune apparence disponible pour le moment.
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5">
-                {shop.skins.map((item, idx) => {
+              <div className="grid grid-cols-2 gap-2">
+                {sortedSkins.map((item, idx) => {
                   const { skin, owned, canPurchase } = item;
                   const charDef = getCharacterDef(skin.characterId);
                   const rarityTheme = RARITY_CREST_THEMES[skin.rarity];
@@ -414,16 +436,16 @@ export function ShopTabView() {
                         ['--stagger-delay' as string]: `${Math.min(idx, 8) * 35}ms`,
                       }}
                       className={[
-                        'relative mobile-bevel-panel p-2.5 flex flex-col justify-between gap-2.5 ui-stagger-item',
+                        'relative mobile-bevel-panel p-2 flex flex-col justify-between gap-2 ui-stagger-item',
                         owned ? 'border-[#0AC8B9]/65' : rarityTheme.frameClass,
                       ].join(' ')}
                     >
-                      <div className="space-y-3.5">
+                      <div className="space-y-2.5">
                         {/* Outer non-clipped wrapper so the forged rarity crest cleanly straddles the arch seam */}
                         <div className="relative">
                           <div
                             className={[
-                              'relative aspect-[4/5] w-full rounded-t-[20%] rounded-b-lg overflow-hidden border-[1.5px] bg-[#091522]',
+                              'relative aspect-square w-full rounded-t-[20%] rounded-b-lg overflow-hidden border-[1.5px] bg-[#091522]',
                               rarityTheme.frameClass,
                             ].join(' ')}
                           >
@@ -431,7 +453,7 @@ export function ShopTabView() {
                               cardArt={skin.portraitAsset}
                               alt={skin.shortLabel}
                               badge={charDef.visuals.placeholder.badge}
-                              sizes="180px"
+                              sizes="150px"
                             />
                             {/* Subtle bottom vignette so the forged crest reads cleanly */}
                             <div
@@ -442,36 +464,36 @@ export function ShopTabView() {
                             {/* Medallion in-game sprite preview (safe top-right, zero crest collision) */}
                             <div
                               title="Aperçu en combat"
-                              className="absolute top-2 right-2 size-10 rounded-full bg-[radial-gradient(circle_at_35%_30%,#1e3a52_0%,#091522_72%,#050c17_100%)] border border-[#c8aa6e]/80 shadow-[inset_0_1px_0_rgba(245,234,210,0.35),0_3px_8px_rgba(0,0,0,0.85)] grid place-items-center"
+                              className="absolute top-1.5 right-1.5 size-8 rounded-full bg-[radial-gradient(circle_at_35%_30%,#1e3a52_0%,#091522_72%,#050c17_100%)] border border-[#c8aa6e]/80 shadow-[inset_0_1px_0_rgba(245,234,210,0.35),0_3px_8px_rgba(0,0,0,0.85)] grid place-items-center"
                             >
                               <img
                                 src={skin.spriteFrontUrl}
                                 alt={`${skin.shortLabel} en jeu`}
-                                className="w-8 h-8 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]"
+                                className="w-6 h-6 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]"
                                 draggable={false}
                               />
                             </div>
                           </div>
 
                           {/* Forged metallic rarity crest anchored cleanly on the bottom seam */}
-                          <div className="pointer-events-none absolute -bottom-2.5 inset-x-0 flex justify-center z-10">
-                            <RarityCrest rarity={skin.rarity} />
+                          <div className="pointer-events-none absolute -bottom-2 inset-x-0 flex justify-center z-10">
+                            <RarityCrest rarity={skin.rarity} size="xs" />
                           </div>
                         </div>
 
                         <div className="min-w-0 text-center space-y-0.5 pt-0.5">
-                          <h3 className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
+                          <h3 className="font-royal text-[11px] font-black uppercase text-[#fff5dd] truncate">
                             {skin.shortLabel}
                           </h3>
-                          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#b8c6d0] truncate">
+                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#b8c6d0] truncate">
                             {charDef.name}
                           </div>
                         </div>
                       </div>
 
                       {owned ? (
-                        <div className="w-full min-h-[36px] rounded-[5px] bg-[#0A323C]/70 border border-[#0AC8B9]/45 inline-flex items-center justify-center gap-1 font-royal font-black text-[10.5px] uppercase text-[#76e8c6]">
-                          <MenuIcon name="check" size={13} />
+                        <div className="w-full min-h-[32px] rounded-[5px] bg-[#0A323C]/70 border border-[#0AC8B9]/45 inline-flex items-center justify-center gap-1 font-royal font-black text-[10px] uppercase text-[#76e8c6]">
+                          <MenuIcon name="check" size={12} />
                           <span>Possédée</span>
                         </div>
                       ) : canPurchase && skin.price ? (
@@ -480,7 +502,7 @@ export function ShopTabView() {
                           disabled={!canAfford || busyKey !== null}
                           onClick={() => void handleBuySkin(item)}
                           className={[
-                            'w-full min-h-[38px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-xs uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
+                            'w-full min-h-[32px] px-2 inline-flex items-center justify-center gap-1.5 font-royal font-black text-[11px] uppercase cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
                             canAfford
                               ? 'mobile-crown-btn'
                               : 'mobile-bevel-panel text-[#b8c6d0]',
@@ -498,7 +520,7 @@ export function ShopTabView() {
                           </span>
                         </button>
                       ) : (
-                        <div className="w-full min-h-[36px] rounded-[5px] bg-[#091522] border border-[#61543f] inline-flex items-center justify-center font-royal font-bold text-[10px] uppercase text-[#f7d18a]">
+                        <div className="w-full min-h-[32px] rounded-[5px] bg-[#091522] border border-[#61543f] inline-flex items-center justify-center font-royal font-bold text-[9.5px] uppercase text-[#f7d18a]">
                           Quête Royale
                         </div>
                       )}
