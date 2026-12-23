@@ -72,15 +72,12 @@ export function LobbyShell({
       <div className="relative flex h-dvh w-full max-w-[548px] flex-col overflow-hidden mobile-frame-shell sm:h-[min(900px,calc(100dvh-28px))] sm:rounded-[12px] sm:border">
         {/* En-tête permanent du jeu */}
         <header className="relative z-20 flex min-h-[58px] shrink-0 items-center justify-between gap-1.5 border-b border-[#ad8753] mobile-steel-bar px-2.5 pt-[max(0.3rem,env(safe-area-inset-top))] pb-1.5 shadow-[inset_0_-3px_#07111c] sm:px-4">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center">
             <img
               src="/assets/ui/game-icon.png"
               alt="Slop Royale"
               className="h-9 w-9 shrink-0 rounded-lg border border-[#d3a459] shadow-[0_2px_6px_rgba(0,0,0,0.75)]"
             />
-            <span className="font-royal text-[14px] min-[400px]:text-[17px] leading-[1.05] font-black tracking-[0.04em] text-[#f7d18a] drop-shadow-[0_2px_1px_#000] truncate">
-              Slop Royale
-            </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">

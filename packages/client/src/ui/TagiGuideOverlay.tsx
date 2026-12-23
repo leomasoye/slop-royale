@@ -120,14 +120,14 @@ export function TagiGuideOverlay({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Annonce de Tagi : ${current.badge}`}
+      aria-label="Message de Tagi"
       onClick={handleAdvance}
       className={[
         'fixed inset-0 z-[85] flex flex-col justify-end items-center px-3 pb-5 sm:pb-7 bg-[#030914]/65 backdrop-blur-[2px] transition-opacity duration-200 select-none cursor-pointer',
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100',
       ].join(' ')}
     >
-      <div className="relative w-full max-w-[430px] flex flex-col items-stretch">
+      <div className="relative w-full max-w-[420px] flex flex-col items-stretch">
         {/* Speech bubble positioned dynamically above Tagi */}
         <div
           key={`${current.id}-${lineIndex}`}
@@ -135,77 +135,29 @@ export function TagiGuideOverlay({
             e.stopPropagation();
             handleAdvance();
           }}
-          className="tagi-bubble-pop relative z-20 ml-6 sm:ml-8 mb-2 rounded-2xl border-2 border-[#c8aa6e] bg-gradient-to-b from-[#fffaf0] via-[#f8ebd0] to-[#ecd6a8] p-3.5 sm:p-4 text-[#1d140a] shadow-[0_14px_34px_rgba(0,0,0,0.75),inset_0_2px_0_rgba(255,255,255,0.85),0_0_0_2px_#140c05]"
+          className="tagi-bubble-pop relative z-20 ml-6 sm:ml-8 mb-2 rounded-2xl border-2 border-[#c8aa6e] bg-gradient-to-b from-[#fffaf0] via-[#f7e9cc] to-[#e9d2a2] px-4 pt-3.5 pb-3 text-[#1d140a] shadow-[0_14px_34px_rgba(0,0,0,0.78),inset_0_2px_0_rgba(255,255,255,0.88),inset_0_-3px_0_rgba(146,101,47,0.32),0_0_0_2px_#140c05]"
         >
-          {/* Header row: badge + line progress */}
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#9b7635] bg-gradient-to-b from-[#1a334a] to-[#091522] px-2.5 py-0.5 font-royal text-[10px] font-black uppercase tracking-wider text-[#f7d18a] shadow-sm">
-              <MenuIcon name="sparkles" size={11} className="text-[#0ac8b9]" />
-              <span>{current.badge}</span>
-            </span>
-
-            {current.lines.length > 1 && (
-              <div className="flex items-center gap-1" aria-hidden="true">
-                {current.lines.map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={[
-                      'h-1.5 rounded-full transition-all duration-200',
-                      idx === lineIndex
-                        ? 'w-4 bg-[#9b7635]'
-                        : idx < lineIndex
-                          ? 'w-1.5 bg-[#c8aa6e]'
-                          : 'w-1.5 bg-[#9b7635]/30',
-                    ].join(' ')}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {activeLine.highlight && (
-            <div className="mb-1 font-royal text-xs font-black uppercase tracking-wide text-[#0f5e66]">
-              {activeLine.highlight}
-            </div>
-          )}
-
           {/* Dialogue text with typewriter effect */}
-          <p className="min-h-[54px] text-[13.5px] sm:text-[14.5px] font-semibold leading-snug text-[#1f160b]">
+          <p className="min-h-[44px] text-[14px] sm:text-[15px] font-semibold leading-snug text-[#1f160b]">
             {displayedText}
-            {isTyping && (
-              <span
-                aria-hidden="true"
-                className="inline-block w-1.5 h-3.5 ml-0.5 align-middle rounded-sm bg-[#b87b24] animate-pulse"
-              />
-            )}
           </p>
 
-          {/* Footer CTA */}
-          <div className="mt-2.5 flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-bold text-[#6e532b]">
-              {isTyping
-                ? 'Touche pour accélérer'
-                : isLastLine
-                  ? 'Touche pour fermer'
-                  : 'Touche pour continuer'}
-            </span>
-
+          {/* Single clean Next / Confirm button */}
+          <div className="mt-3 flex justify-end">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 handleAdvance();
               }}
-              className="mobile-crown-btn px-3.5 py-1.5 font-royal text-[11px] font-black uppercase tracking-wide inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="mobile-crown-btn px-4 py-1.5 font-royal text-[11.5px] font-black uppercase tracking-wide inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <span>
-                {isTyping
-                  ? 'Suite'
-                  : isLastLine
-                    ? current.finalCtaLabel ?? 'C’est compris !'
-                    : 'Suivant'}
+                {!isLastLine || isTyping
+                  ? 'Suivant'
+                  : current.finalCtaLabel ?? 'Compris'}
               </span>
-              {!isLastLine && !isTyping && <MenuIcon name="right" size={13} />}
+              {(!isLastLine || isTyping) && <MenuIcon name="right" size={13} />}
             </button>
           </div>
 
@@ -217,22 +169,21 @@ export function TagiGuideOverlay({
           >
             <path
               d="M2 0 L24 0 L8 18 Z"
-              fill="#ecd6a8"
+              fill="#e9d2a2"
               stroke="#c8aa6e"
               strokeWidth="2.5"
               strokeLinejoin="round"
             />
-            <path d="M4 0 L22 0" stroke="#ecd6a8" strokeWidth="4" />
+            <path d="M4 0 L22 0" stroke="#e9d2a2" strokeWidth="4" />
           </svg>
         </div>
 
-        {/* Tagi foreground character (Clash of Clans Villager style) */}
+        {/* Tagi foreground character */}
         <div className="relative z-10 flex items-end justify-start pl-1 -mt-1 pointer-events-none">
           <div className="tagi-enter relative">
-            {/* Warm golden arcane aura behind Tagi */}
             <div
               aria-hidden="true"
-              className="tagi-halo-pulse absolute -inset-3 rounded-full bg-[radial-gradient(circle,rgba(247,209,138,0.45)_0%,rgba(10,200,185,0.18)_48%,transparent_72%)] blur-md"
+              className="tagi-halo-pulse absolute -inset-3 rounded-full bg-[radial-gradient(circle,rgba(247,209,138,0.42)_0%,transparent_70%)] blur-md"
             />
 
             <div key={talkPulseKey} className="tagi-talk-hop">
@@ -246,7 +197,6 @@ export function TagiGuideOverlay({
               </div>
             </div>
 
-            {/* Forged gold nameplate */}
             <div className="relative -mt-3 mx-auto w-fit rounded-full border border-[#f7d18a] bg-gradient-to-b from-[#1b334b] to-[#081320] px-3 py-0.5 font-royal text-[11px] font-black uppercase tracking-[0.14em] text-[#fff5dd] shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
               Tagi
             </div>

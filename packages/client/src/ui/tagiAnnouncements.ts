@@ -2,18 +2,14 @@ import type { LobbyTabId } from './LobbyShell';
 
 export interface TagiDialogueLine {
   text: string;
-  /** Optional emphasis highlight shown as a small pill above the line. */
-  highlight?: string;
 }
 
 export interface TagiAnnouncement {
   /** Unique immutable ID persisted in localStorage once seen by the player. */
   id: string;
-  /** Short badge shown in the top-left of the speech bubble (e.g. "Bienvenue", "Nouveauté"). */
-  badge: string;
   /** Ordered dialogue lines spoken by Tagi. */
   lines: readonly TagiDialogueLine[];
-  /** Label on the final confirmation button (defaults to "C'est compris !"). */
+  /** Label on the final confirmation button (defaults to "Compris"). */
   finalCtaLabel?: string;
   /** Optional lobby tab to navigate to when the player finishes this announcement. */
   actionTab?: LobbyTabId;
@@ -30,16 +26,15 @@ const SEEN_STORAGE_KEY = 'slop_royale_tagi_seen_v1';
 export const TAGI_ANNOUNCEMENTS: readonly TagiAnnouncement[] = [
   {
     id: 'tagi_intro_v1',
-    badge: 'Bienvenue',
     lines: [
       {
-        text: 'Salut champion ! Moi c’est Tagi, ta guide dans la Cour Royale.',
+        text: "Salut ! Moi c'est Tagi.",
       },
       {
-        text: 'À chaque nouvelle mise à jour — nouveaux champions, arènes, événements ou bonus — je viendrai te prévenir ici en avant-première !',
+        text: 'Je passerai te prévenir ici dès que des nouveautés arrivent en jeu.',
       },
     ],
-    finalCtaLabel: 'À très vite !',
+    finalCtaLabel: 'Compris',
     enabled: true,
   },
 ];
