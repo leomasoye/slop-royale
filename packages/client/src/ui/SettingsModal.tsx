@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_AVATAR_ID, resolveAvatarVisual } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
+import {
+  is3DModeEnabled,
+  subscribe3DMode,
+  toggle3DMode,
+} from '../storage/graphicsStorage';
 import { useProfile } from '../context/ProfileContext';
 import type { AccountModalMode } from './AccountAuthModal';
 import { CardPortrait } from './CardPortrait';
@@ -30,6 +35,7 @@ export function SettingsModal({
   const [hapticsEnabled, setHapticsEnabled] = useState(() =>
     audioEngine.isHapticsEnabled()
   );
+  const [threeDMode, setThreeDMode] = useState(() => is3DModeEnabled());
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -40,6 +46,12 @@ export function SettingsModal({
       setSfxMuted(audioEngine.isSfxMuted());
       setSfxVolume(audioEngine.getSfxVolume());
       setHapticsEnabled(audioEngine.isHapticsEnabled());
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribe3DMode((enabled) => {
+      setThreeDMode(enabled);
     });
   }, []);
 
@@ -203,6 +215,47 @@ export function SettingsModal({
             className="w-full h-2 rounded-full appearance-none bg-[#07121e] border border-[#61543f] accent-[#0AC8B9] cursor-pointer"
           />
         </div>
+      </section>
+
+      {/* Affichage */}
+      <section className="mobile-bevel-panel p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-royal font-black text-xs uppercase tracking-wider text-[#f7d18a]">
+            Affichage
+          </span>
+          <span className="rounded border border-[#f7d18a]/60 bg-[#091522] px-1.5 py-0.5 font-royal text-[9.5px] font-black uppercase tracking-wider text-[#f7d18a]">
+            Test
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = toggle3DMode();
+            if (next) {
+              audioEngine.playUiConfirm();
+            } else {
+              audioEngine.playUiClose();
+            }
+          }}
+          aria-pressed={threeDMode}
+          className={[
+            'w-full py-2.5 px-3 rounded-lg border font-royal font-black text-[11px] uppercase cursor-pointer flex items-center justify-between gap-2 transition',
+            threeDMode
+              ? 'border-[#0AC8B9] bg-[#0A323C] text-[#CDFAFA]'
+              : 'border-[#61543f] bg-[#091522] text-[#b8c6d0]',
+          ].join(' ')}
+        >
+          <span>Mode 3D (Test)</span>
+          <span className="text-[10px]">
+            {threeDMode ? 'Activé' : 'Désactivé (2D)'}
+          </span>
+        </button>
+
+        <p className="text-[10.5px] leading-snug text-[#b8c6d0]/90">
+          Active les modèles 3D animés en test (champions, skins, tours et Cour Royale).
+          Désactivé par défaut pour conserver le rendu 2D classique.
+        </p>
       </section>
 
       {/* 2. Compte */}

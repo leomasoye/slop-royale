@@ -17,6 +17,10 @@ import {
 } from '@slop-royale/shared';
 import { ArenaRenderer } from './game/ArenaRenderer';
 import { audioEngine } from './audio/AudioEngine';
+import {
+  is3DModeEnabled,
+  subscribe3DMode,
+} from './storage/graphicsStorage';
 import { extractHud, type HudSnapshot, type MatchMode } from './hooks/matchTypes';
 import { useArenaInput } from './hooks/useArenaInput';
 import { useLocalMatch } from './hooks/useLocalMatch';
@@ -117,7 +121,14 @@ export default function App() {
     extractHud(gameStateRef.current)
   );
   const [activeArenaId, setActiveArenaId] = useState<ArenaId>('royal_courtyard');
+  const [threeDMode, setThreeDMode] = useState<boolean>(() => is3DModeEnabled());
   const [showEndModal, setShowEndModal] = useState(false);
+
+  useEffect(() => {
+    return subscribe3DMode((enabled) => {
+      setThreeDMode(enabled);
+    });
+  }, []);
   const [matchKey, setMatchKey] = useState(0);
   const reportedSoloMatchKeyRef = useRef<number>(-1);
 
@@ -445,6 +456,7 @@ export default function App() {
     screen,
     mode,
     activeArenaId,
+    threeDMode,
     stepLocalFrame,
     getOnlineRenderState,
     clearTransientFeedback,

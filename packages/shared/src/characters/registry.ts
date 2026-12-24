@@ -44,9 +44,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-tagi.png',
       spriteFrontUrl: '/assets/units/unit-tagi-front.png',
       spriteBackUrl: '/assets/units/unit-tagi-back.png',
-      // Temporairement désactivé pour garder l'ancien sprite 2D comme les autres champions
-      // spritesheet: '/assets/characters/tagi/sheet.json',
+      spritesheet: '/assets/characters/tagi/sheet.json?v=6',
       scale: 1,
+      visualHeightPx: 56,
       placeholder: {
         color: '#eab308',
         accent: '#78350f',
@@ -111,7 +111,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       spriteFrontAttackUrl: '/assets/units/unit-leoy-front-attack.png?v=2',
       spriteBackWalkUrl: '/assets/units/unit-leoy-back-walk.png?v=2',
       spriteBackAttackUrl: '/assets/units/unit-leoy-back-attack.png?v=2',
+      spritesheet: '/assets/characters/leoy/sheet.json?v=4',
       scale: 1.12,
+      visualHeightPx: 64,
       placeholder: {
         color: '#1e293b',
         accent: '#38bdf8',
@@ -169,7 +171,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-aleix.png',
       spriteFrontUrl: '/assets/units/unit-aleix-front.png',
       spriteBackUrl: '/assets/units/unit-aleix-back.png',
+      spritesheet: '/assets/characters/aleix/sheet.json?v=6',
       scale: 1.24,
+      visualHeightPx: 84,
       placeholder: {
         color: '#22c55e',
         accent: '#14532d',
@@ -226,7 +230,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-viktor.png',
       spriteFrontUrl: '/assets/units/unit-viktor-front.png',
       spriteBackUrl: '/assets/units/unit-viktor-back.png',
+      spritesheet: '/assets/characters/viktor/sheet.json?v=3',
       scale: 0.96,
+      visualHeightPx: 54,
       placeholder: {
         color: '#9333ea',
         accent: '#4c1d95',
@@ -286,10 +292,12 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       auraRadius: 68,
     },
     visuals: {
-      cardArt: '/assets/cards/card-drogon.png',
-      spriteFrontUrl: '/assets/units/unit-drogon-front.png',
-      spriteBackUrl: '/assets/units/unit-drogon-back.png',
+      cardArt: '/assets/cards/card-drogon.png?v=2',
+      spriteFrontUrl: '/assets/units/unit-drogon-front.png?v=2',
+      spriteBackUrl: '/assets/units/unit-drogon-back.png?v=2',
+      spritesheet: '/assets/characters/drogon/sheet.json?v=3',
       scale: 1.18,
+      visualHeightPx: 74,
       placeholder: {
         color: '#dc2626',
         accent: '#7f1d1d',
@@ -352,7 +360,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-saasha.png',
       spriteFrontUrl: '/assets/units/unit-saasha-front.png',
       spriteBackUrl: '/assets/units/unit-saasha-back.png',
+      spritesheet: '/assets/characters/saasha/sheet.json?v=5',
       scale: 0.88,
+      visualHeightPx: 52,
       placeholder: {
         color: '#10b981',
         accent: '#064e3b',
@@ -412,7 +422,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-antonn.png',
       spriteFrontUrl: '/assets/units/unit-antonn-front.png',
       spriteBackUrl: '/assets/units/unit-antonn-back.png',
+      spritesheet: '/assets/characters/antonn/sheet.json?v=6',
       scale: 1.08,
+      visualHeightPx: 64,
       placeholder: {
         color: '#38bdf8',
         accent: '#facc15',
@@ -474,7 +486,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-al.png',
       spriteFrontUrl: '/assets/units/unit-al-front.png',
       spriteBackUrl: '/assets/units/unit-al-back.png',
+      spritesheet: '/assets/characters/al/sheet.json?v=3',
       scale: 1.28,
+      visualHeightPx: 88,
       placeholder: {
         color: '#475569',
         accent: '#f59e0b',
@@ -541,7 +555,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-lantoin.png',
       spriteFrontUrl: '/assets/units/unit-lantoin-front.png',
       spriteBackUrl: '/assets/units/unit-lantoin-back.png',
+      spritesheet: '/assets/characters/lantoin/sheet.json?v=3',
       scale: 1.02,
+      visualHeightPx: 58,
       placeholder: {
         color: '#10b981',
         accent: '#fef08a',
@@ -605,7 +621,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-elza.png',
       spriteFrontUrl: '/assets/units/unit-elza-front.png',
       spriteBackUrl: '/assets/units/unit-elza-back.png',
+      spritesheet: '/assets/characters/elza/sheet.json?v=3',
       scale: 0.86,
+      visualHeightPx: 48,
       placeholder: {
         color: '#7dd3fc',
         accent: '#1e3a8a',
@@ -670,7 +688,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-yso.png?v=2',
       spriteFrontUrl: '/assets/units/unit-yso-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-yso-back.png?v=2',
+      spritesheet: '/assets/characters/yso/sheet.json?v=3',
       scale: 1.12,
+      visualHeightPx: 56,
       placeholder: {
         color: '#856d56',
         accent: '#3f362e',
@@ -737,7 +757,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-pauwl.png',
       spriteFrontUrl: '/assets/units/unit-pauwl-front.png',
       spriteBackUrl: '/assets/units/unit-pauwl-back.png',
+      spritesheet: '/assets/characters/pauwl/sheet.json?v=5',
       scale: 1.04,
+      visualHeightPx: 58,
       placeholder: {
         color: '#b91c1c',
         accent: '#1f2937',
@@ -821,7 +843,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-eeve.png',
       spriteFrontUrl: '/assets/units/unit-eeve-front.png',
       spriteBackUrl: '/assets/units/unit-eeve-back.png',
+      spritesheet: '/assets/characters/eeve/sheet.json?v=4',
       scale: 1.08,
+      visualHeightPx: 62,
       placeholder: {
         color: '#38bdf8',
         accent: '#1d4ed8',
@@ -886,7 +910,9 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-batys.png?v=2',
       spriteFrontUrl: '/assets/units/unit-batys-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-batys-back.png?v=2',
+      spritesheet: '/assets/characters/batys/sheet.json?v=3',
       scale: 0.96,
+      visualHeightPx: 52,
       placeholder: {
         color: '#475569',
         accent: '#38bdf8',

@@ -13,6 +13,8 @@ interface TagiGuideOverlayProps {
   suppressed?: boolean;
   /** Optional callback if an announcement deep-links to a specific lobby tab. */
   onNavigateTab?: (tab: LobbyTabId) => void;
+  /** Optional callback if an announcement deep-links to the Settings sheet. */
+  onOpenSettings?: () => void;
 }
 
 const CHAR_INTERVAL_MS = 20;
@@ -20,6 +22,7 @@ const CHAR_INTERVAL_MS = 20;
 export function TagiGuideOverlay({
   suppressed = false,
   onNavigateTab,
+  onOpenSettings,
 }: TagiGuideOverlayProps) {
   const [queue, setQueue] = useState<TagiAnnouncement[]>(() =>
     getPendingTagiAnnouncements()
@@ -54,27 +57,44 @@ export function TagiGuideOverlay({
     setTalkPulseKey((k) => k + 1);
   }, [current?.id, lineIndex, suppressed]);
 
-  const dismissCurrent = useCallback(() => {
-    if (!current || closing) return;
-    audioEngine.playUiConfirm();
-    markTagiAnnouncementSeen(current.id);
-    const targetTab = current.actionTab;
+  const dismissCurrent = useCallback(
+    (runAction = true) => {
+      if (!current || closing) return;
+      if (runAction) {
+        audioEngine.playUiConfirm();
+      } else {
+        audioEngine.playUiClose();
+      }
+      markTagiAnnouncementSeen(current.id);
+      const targetTab = runAction ? current.actionTab : undefined;
+      const targetSheet = runAction ? current.actionSheet : undefined;
 
-    if (queue.length <= 1) {
-      setClosing(true);
-      window.setTimeout(() => {
-        setQueue([]);
-        setLineIndex(0);
-        setClosing(false);
-        if (targetTab && onNavigateTab) {
+      const triggerAction = () => {
+        if (targetSheet === 'settings' && onOpenSettings) {
+          onOpenSettings();
+        } else if (targetTab && onNavigateTab) {
           onNavigateTab(targetTab);
         }
-      }, 210);
-    } else {
-      setQueue((prev) => prev.slice(1));
-      setLineIndex(0);
-    }
-  }, [current, closing, queue.length, onNavigateTab]);
+      };
+
+      if (queue.length <= 1) {
+        setClosing(true);
+        window.setTimeout(() => {
+          setQueue([]);
+          setLineIndex(0);
+          setClosing(false);
+          triggerAction();
+        }, 210);
+      } else {
+        setQueue((prev) => prev.slice(1));
+        setLineIndex(0);
+        if (targetSheet || targetTab) {
+          triggerAction();
+        }
+      }
+    },
+    [current, closing, queue.length, onNavigateTab, onOpenSettings]
+  );
 
   const handleAdvance = useCallback(() => {
     if (!current || !activeLine || closing) return;
@@ -91,10 +111,19 @@ export function TagiGuideOverlay({
       return;
     }
 
-    dismissCurrent();
+    dismissCurrent(true);
   }, [current, activeLine, closing, isTyping, fullText.length, isLastLine, dismissCurrent]);
 
-  // Keyboard accessibility (Space / Enter advances, Escape skips)
+  const handleBackdropClick = useCallback(() => {
+    if (!current || !activeLine || closing) return;
+    if (!isTyping && isLastLine && current.secondaryCtaLabel) {
+      dismissCurrent(false);
+      return;
+    }
+    handleAdvance();
+  }, [current, activeLine, closing, isTyping, isLastLine, dismissCurrent, handleAdvance]);
+
+  // Keyboard accessibility (Space / Enter advances, Escape skips without action)
   useEffect(() => {
     if (!current || suppressed) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -103,7 +132,7 @@ export function TagiGuideOverlay({
         handleAdvance();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        dismissCurrent();
+        dismissCurrent(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -121,7 +150,7 @@ export function TagiGuideOverlay({
       role="dialog"
       aria-modal="true"
       aria-label="Message de Tagi"
-      onClick={handleAdvance}
+      onClick={handleBackdropClick}
       className={[
         'fixed inset-0 z-[85] flex flex-col justify-end items-center px-3 pb-5 sm:pb-7 bg-[#030914]/65 backdrop-blur-[2px] transition-opacity duration-200 select-none cursor-pointer',
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100',
@@ -142,8 +171,20 @@ export function TagiGuideOverlay({
             {displayedText}
           </p>
 
-          {/* Single clean Next / Confirm button */}
-          <div className="mt-3 flex justify-end">
+          {/* Footer actions */}
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+            {!isTyping && isLastLine && current.secondaryCtaLabel && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dismissCurrent(false);
+                }}
+                className="rounded-lg border border-[#9b7a46]/70 bg-[#f6e7c7]/75 hover:bg-[#ebd4a6] px-3 py-1.5 font-royal text-[11px] font-extrabold uppercase tracking-wide text-[#3a2611] cursor-pointer shrink-0 transition"
+              >
+                {current.secondaryCtaLabel}
+              </button>
+            )}
             <button
               type="button"
               onClick={(e) => {

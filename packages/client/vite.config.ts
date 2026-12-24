@@ -100,6 +100,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,jpg,webp,svg,json,webmanifest}'],
+        globIgnores: ['**/assets/characters/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         dontCacheBustURLsMatching: /-[a-zA-Z0-9_-]{8,}\.(?:js|css)$/,
         cleanupOutdatedCaches: true,
@@ -117,6 +118,17 @@ export default defineConfig({
               },
               cacheableResponse: {
                 statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /\/assets\/characters\/.*\.(?:json|webp|png)(?:\?.*)?$/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'character-spritesheets-v1',
+              expiration: {
+                maxEntries: 40,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
               },
             },
           },

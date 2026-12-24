@@ -5,6 +5,7 @@ import {
   ARENA_WIDTH,
   DEPLOY_ZONE_PLAYER_0,
   FULL_ARENA_DEPLOY_ZONE,
+  STARTER_CARD_IDS,
   TOWERS,
   clampToDeployZone,
   getAllCharacters,
@@ -18,11 +19,13 @@ import {
   isUnitLeoyTimeStop,
   isUnitStealthed,
   resolveUnitSpriteUrls,
+  resolveUnitSpritesheetUrl,
   type ArenaDef,
   type ArenaHazardState,
   type ArenaId,
   type GameState,
 } from '@slop-royale/shared';
+import { is3DModeEnabled } from '../storage/graphicsStorage';
 import { audioEngine } from '../audio/AudioEngine';
 import { ArebolaRenderer } from './ArebolaRenderer';
 import { KrakenRenderer } from './KrakenRenderer';
@@ -31,6 +34,23 @@ import { OscureovRenderer } from './OscureovRenderer';
 import { SandTornadoRenderer } from './SandTornadoRenderer';
 import { SandwormRenderer } from './SandwormRenderer';
 import { UnitSpriteFactory, type UnitVisualHandle } from './UnitSpriteFactory';
+import {
+  getBlizzardMistTexture,
+  getRuneRingTexture,
+  getSoftGlowTexture,
+  getSoftShadowTexture,
+  getStarFlareTexture,
+  getVortexSwirlTexture,
+} from './GlowTextures';
+
+interface ZoneVisual {
+  container: PIXI.Container;
+  glow: PIXI.Sprite;
+  swirlA: PIXI.Sprite;
+  swirlB: PIXI.Sprite;
+  ring: PIXI.Sprite;
+  core: PIXI.Sprite;
+}
 import { VfxLayer } from './VfxLayer';
 
 const INK = 0x1a0f07;
@@ -166,6 +186,7 @@ const MAX_RIPPLES = 28;
 export class ArenaRenderer {
   private readonly arenaId: ArenaId;
   private readonly arenaDef: ArenaDef;
+  private readonly use3DMode: boolean;
   private app: PIXI.Application | null = null;
   private world = new PIXI.Container();
   private waterTiling: PIXI.TilingSprite | null = null;
@@ -179,9 +200,15 @@ export class ArenaRenderer {
   private ghostSpriteDefId: string | null = null;
   private ghostVisualHasTexture = false;
   private ghostLoadingDefId: string | null = null;
+  private ghostAnimFrames: PIXI.Texture[] | null = null;
+  private ghostAnimSprite: PIXI.Sprite | null = null;
+  private ghostLoadingSheetUrl: string | null = null;
+  private lastRendererFxId = 0;
   private loadedSkinUrls = new Set<string>();
   private hazardsLayer = new PIXI.Graphics();
   private zonesLayer = new PIXI.Graphics();
+  private zoneSpritesLayer = new PIXI.Container();
+  private zoneVisuals = new Map<string, ZoneVisual>();
   private aggroPreviewGfx = new PIXI.Graphics();
   private envRipplesGfx = new PIXI.Graphics();
   private pendingLayer = new PIXI.Graphics();
@@ -221,6 +248,10 @@ export class ArenaRenderer {
   private seenProjectileIds = new Set<string>();
   private seenPendingDeployIds = new Set<string>();
   private seenTelegraphHazardIds = new Set<string>();
+  private loadingSpritesheets = new Set<string>();
+  private spritesheetQueue: string[] = [];
+  private activeSpritesheetLoads = 0;
+  private readonly maxConcurrentSpritesheetLoads = 2;
   private previewActive = false;
   private previewCardId: string | null = null;
   private previewPos: { x: number; y: number } | null = null;
@@ -243,6 +274,26 @@ export class ArenaRenderer {
   constructor(arenaId: ArenaId = 'royal_courtyard') {
     this.arenaId = arenaId;
     this.arenaDef = getArenaDef(arenaId);
+    this.use3DMode = is3DModeEnabled();
+  }
+
+  private resolveArenaAssetUrl(url: string | undefined): string | undefined {
+    if (!url || this.use3DMode) return url;
+    const base = url.split('?')[0] ?? url;
+    switch (base) {
+      case '/assets/arena/arena-ground.png':
+        return '/assets/arena/arena-ground-2d.png';
+      case '/assets/arena/bridge.png':
+        return '/assets/arena/bridge-2d.png';
+      case '/assets/arena/tower-blue.png':
+        return '/assets/arena/tower-blue-2d.png';
+      case '/assets/arena/tower-red.png':
+        return '/assets/arena/tower-red-2d.png';
+      case '/assets/arena/tower-training.png':
+        return '/assets/arena/tower-training-2d.png';
+      default:
+        return url;
+    }
   }
 
   getArenaId(): ArenaId {
@@ -253,6 +304,86 @@ export class ArenaRenderer {
     this.vfxLayer.spawnInvalidDrop(x, y);
   }
 
+  private enqueueSpritesheet(url: string | undefined): void {
+    if (!url) return;
+    if (this.destroyed) return;
+    if (PIXI.Assets.get<PIXI.Spritesheet>(url)) return;
+    if (this.loadingSpritesheets.has(url)) return;
+    if (this.spritesheetQueue.includes(url)) return;
+    this.spritesheetQueue.push(url);
+    this.pumpSpritesheetQueue();
+  }
+
+  private pumpSpritesheetQueue(): void {
+    while (
+      !this.destroyed &&
+      this.activeSpritesheetLoads < this.maxConcurrentSpritesheetLoads &&
+      this.spritesheetQueue.length > 0
+    ) {
+      const url = this.spritesheetQueue.shift()!;
+      if (PIXI.Assets.get<PIXI.Spritesheet>(url) || this.loadingSpritesheets.has(url)) {
+        continue;
+      }
+      this.loadingSpritesheets.add(url);
+      this.activeSpritesheetLoads += 1;
+      void PIXI.Assets.load<PIXI.Spritesheet>(url)
+        .then((sheet) => {
+          if (this.destroyed || !sheet?.textureSource) return;
+          // Diffère la génération mipmap à la prochaine rAF pour éviter tout micro-stutter
+          requestAnimationFrame(() => {
+            if (this.destroyed || !sheet?.textureSource) return;
+            sheet.textureSource.autoGenerateMipmaps = true;
+            sheet.textureSource.scaleMode = 'linear';
+            sheet.textureSource.mipmapFilter = 'linear';
+            sheet.textureSource.maxAnisotropy = 8;
+            sheet.textureSource.updateMipmaps();
+          });
+        })
+        .catch(() => {
+          // Tolère l'échec individuel pour préserver le fallback 2D
+        })
+        .finally(() => {
+          this.loadingSpritesheets.delete(url);
+          this.activeSpritesheetLoads = Math.max(0, this.activeSpritesheetLoads - 1);
+          this.pumpSpritesheetQueue();
+        });
+    }
+  }
+
+  private enqueueActiveSpritesheets(state: GameState): void {
+    if (!this.use3DMode) return;
+    if (this.previewCardId) {
+      try {
+        this.enqueueSpritesheet(getCharacterDef(this.previewCardId).visuals.spritesheet);
+      } catch {
+        // Ignorer carte inconnue
+      }
+    }
+    for (const player of state.players) {
+      for (const [cardId, skinId] of Object.entries(player.equippedSkins ?? {})) {
+        const sheetUrl = resolveUnitSpritesheetUrl(cardId, skinId);
+        if (sheetUrl) this.enqueueSpritesheet(sheetUrl);
+      }
+    }
+    for (const u of state.units) {
+      try {
+        const sheetUrl = resolveUnitSpritesheetUrl(u.defId, u.skinId);
+        this.enqueueSpritesheet(sheetUrl);
+      } catch {
+        // Ignorer ennemi sans fiche
+      }
+    }
+    for (const dep of state.pendingDeploys) {
+      try {
+        const depSkinId = state.players[dep.team]?.equippedSkins?.[dep.defId];
+        const sheetUrl = resolveUnitSpritesheetUrl(dep.defId, depSkinId);
+        this.enqueueSpritesheet(sheetUrl);
+      } catch {
+        // Ignorer carte inconnue
+      }
+    }
+  }
+
   private async preloadAssets(): Promise<void> {
     if (PIXI.loadTextures?.config) {
       PIXI.loadTextures.config.preferWorkers = false;
@@ -260,11 +391,11 @@ export class ArenaRenderer {
 
     const theme = this.arenaDef.visualTheme;
     const arenaUrls = [
-      theme.groundUrl,
-      theme.bridgeUrl,
+      this.resolveArenaAssetUrl(theme.groundUrl),
+      this.resolveArenaAssetUrl(theme.bridgeUrl),
       theme.riverTileUrl,
-      theme.towerBlueUrl,
-      theme.towerRedUrl,
+      this.resolveArenaAssetUrl(theme.towerBlueUrl),
+      this.resolveArenaAssetUrl(theme.towerRedUrl),
     ].filter((u): u is string => Boolean(u));
 
     const unitDefs =
@@ -292,17 +423,9 @@ export class ArenaRenderer {
           ]
         : [];
 
-    const spritesheetUrls = Array.from(
-      new Set(
-        unitDefs
-          .map((c) => c.visuals.spritesheet)
-          .filter((u): u is string => Boolean(u))
-      )
-    );
-
     const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls, ...leviathanExtraUrls]));
-    await Promise.all([
-      ...allUrls.map(async (url) => {
+    await Promise.all(
+      allUrls.map(async (url) => {
         try {
           const tex = await PIXI.Assets.load<PIXI.Texture>({
             src: url,
@@ -310,35 +433,21 @@ export class ArenaRenderer {
               autoGenerateMipmaps: true,
               scaleMode: 'linear',
               mipmapFilter: 'linear',
-              maxAnisotropy: 4,
+              maxAnisotropy: 8,
             },
           });
           if (tex?.source) {
             tex.source.autoGenerateMipmaps = true;
             tex.source.scaleMode = 'linear';
             tex.source.mipmapFilter = 'linear';
-            tex.source.maxAnisotropy = 4;
+            tex.source.maxAnisotropy = 8;
             tex.source.updateMipmaps();
           }
         } catch {
           // Tolère l'échec individuel pour préserver le fallback
         }
-      }),
-      ...spritesheetUrls.map(async (url) => {
-        try {
-          const sheet = await PIXI.Assets.load<PIXI.Spritesheet>(url);
-          if (sheet?.textureSource) {
-            sheet.textureSource.autoGenerateMipmaps = true;
-            sheet.textureSource.scaleMode = 'linear';
-            sheet.textureSource.mipmapFilter = 'linear';
-            sheet.textureSource.maxAnisotropy = 4;
-            sheet.textureSource.updateMipmaps();
-          }
-        } catch {
-          // Tolère l'échec individuel pour préserver le fallback
-        }
-      }),
-    ]);
+      })
+    );
   }
 
   async mount(container: HTMLElement): Promise<void> {
@@ -373,6 +482,17 @@ export class ArenaRenderer {
     this.buildArenaLayers();
     app.stage.addChild(this.world);
 
+    // Pré-chargement non-bloquant des cartes de départ (uniquement en Mode 3D)
+    if (this.use3DMode) {
+      for (const cardId of STARTER_CARD_IDS) {
+        try {
+          this.enqueueSpritesheet(getCharacterDef(cardId).visuals.spritesheet);
+        } catch {
+          // Ignore si absent
+        }
+      }
+    }
+
     const initW = container.clientWidth;
     const initH = container.clientHeight;
     if (initW > 0 && initH > 0) {
@@ -399,8 +519,9 @@ export class ArenaRenderer {
     const riverYMax = arena.riverYMax;
 
     // 1. Sol peint thématique de l'arène
-    const groundTex = theme.groundUrl
-      ? PIXI.Assets.get<PIXI.Texture>(theme.groundUrl)
+    const groundUrl = this.resolveArenaAssetUrl(theme.groundUrl);
+    const groundTex = groundUrl
+      ? PIXI.Assets.get<PIXI.Texture>(groundUrl)
       : undefined;
     if (groundTex && groundTex.width > 0) {
       const groundSprite = new PIXI.Sprite(groundTex);
@@ -516,37 +637,41 @@ export class ArenaRenderer {
         this.world.addChild(riverGfx);
       }
 
-      // Berge nord 2.5D + bordure sud
+      // Berge nord 2.5D + bordure sud (allégée sur Cour Royale 3D pour laisser briller les quais Blender)
+      const is3DCourtyard = this.use3DMode && arena.id === 'royal_courtyard';
       const banks = new PIXI.Graphics();
-      banks
-        .rect(12, riverYMin - 7, ARENA_WIDTH - 24, 13)
-        .fill({ color: theme.bankColor })
-        .stroke({ color: INK, width: 2 });
-      banks.rect(12, riverYMin - 7, ARENA_WIDTH - 24, 4).fill({ color: theme.bankTopColor });
-      if (theme.bankStyle === 'wood') {
-        for (let bx = 48; bx < ARENA_WIDTH - 24; bx += 36) {
-          banks
-            .moveTo(bx, riverYMin - 7)
-            .lineTo(bx, riverYMin + 6)
-            .stroke({ color: INK, width: 1.5, alpha: 0.6 });
+      if (!is3DCourtyard) {
+        banks
+          .rect(12, riverYMin - 7, ARENA_WIDTH - 24, 13)
+          .fill({ color: theme.bankColor })
+          .stroke({ color: INK, width: 2 });
+        banks.rect(12, riverYMin - 7, ARENA_WIDTH - 24, 4).fill({ color: theme.bankTopColor });
+        if (theme.bankStyle === 'wood') {
+          for (let bx = 48; bx < ARENA_WIDTH - 24; bx += 36) {
+            banks
+              .moveTo(bx, riverYMin - 7)
+              .lineTo(bx, riverYMin + 6)
+              .stroke({ color: INK, width: 1.5, alpha: 0.6 });
+          }
         }
+        banks
+          .moveTo(12, riverYMax)
+          .lineTo(ARENA_WIDTH - 12, riverYMax)
+          .stroke({ color: INK, width: 2.5 });
       }
-      banks
-        .moveTo(12, riverYMax)
-        .lineTo(ARENA_WIDTH - 12, riverYMax)
-        .stroke({ color: INK, width: 2.5 });
       banks
         .moveTo(12, riverYMax - 2)
         .lineTo(ARENA_WIDTH - 12, riverYMax - 2)
-        .stroke({ color: theme.riverHighlight, width: 1.5, alpha: 0.45 });
+        .stroke({ color: theme.riverHighlight, width: 1.4, alpha: is3DCourtyard ? 0.30 : 0.45 });
       this.world.addChild(banks);
       this.world.addChild(this.riverFoam);
     }
 
     // 3. Ponts dynamiques (1, 2 ou 3+)
     const bridges = arena.bridges;
-    const bridgeTex = theme.bridgeUrl
-      ? PIXI.Assets.get<PIXI.Texture>(theme.bridgeUrl)
+    const bridgeUrl = this.resolveArenaAssetUrl(theme.bridgeUrl);
+    const bridgeTex = bridgeUrl
+      ? PIXI.Assets.get<PIXI.Texture>(bridgeUrl)
       : undefined;
     for (const bridge of bridges) {
       const bw = bridge.width + 14;
@@ -608,6 +733,7 @@ export class ArenaRenderer {
     this.world.addChild(this.hazardsLayer);
     this.world.addChild(this.portalsLayer);
     this.world.addChild(this.zonesLayer);
+    this.world.addChild(this.zoneSpritesLayer);
     this.world.addChild(this.aggroPreviewGfx);
     this.world.addChild(this.envRipplesGfx);
     this.world.addChild(this.pendingLayer);
@@ -798,34 +924,40 @@ export class ArenaRenderer {
 
     const intactGroup = new PIXI.Container();
 
-    // Ombre portée chaude ancrée au sol
-    const shadow = new PIXI.Graphics();
-    shadow.ellipse(4, 14, r * 1.15, r * 0.72).fill({ color: 0x0f0905, alpha: 0.44 });
-    intactGroup.addChild(shadow);
+    // Ombre portée douce directionnelle ancrée au sol (soleil heure dorée haut-gauche)
+    const towerShadow = new PIXI.Sprite(getSoftShadowTexture());
+    towerShadow.anchor.set(0.5);
+    towerShadow.position.set(7, 14);
+    towerShadow.width = r * 2.9;
+    towerShadow.height = r * 1.65;
+    towerShadow.alpha = 0.56;
+    intactGroup.addChild(towerShadow);
 
     const texPath =
       team === 0
-        ? (theme.towerBlueUrl ?? '/assets/arena/tower-blue.png')
-        : (theme.towerRedUrl ?? '/assets/arena/tower-red.png');
+        ? this.resolveArenaAssetUrl(theme.towerBlueUrl ?? '/assets/arena/tower-blue.png?v=2')!
+        : this.resolveArenaAssetUrl(theme.towerRedUrl ?? '/assets/arena/tower-red.png?v=2')!;
     let tex = PIXI.Assets.get<PIXI.Texture>(texPath);
     if ((!tex || tex.width <= 0) && isTrainingTower) {
-      tex = PIXI.Assets.get<PIXI.Texture>('/assets/arena/tower-red.png');
+      const fallbackTowerUrl = this.resolveArenaAssetUrl('/assets/arena/tower-red.png?v=2')!;
+      tex = PIXI.Assets.get<PIXI.Texture>(fallbackTowerUrl);
     }
 
     let flashSprite: PIXI.Sprite | null = null;
     let baseScale = 1;
 
     if (tex && tex.width > 0) {
-      const targetSize = r * 2.55;
+      const targetSize = this.use3DMode ? r * 3.05 : r * 2.85;
+      const anchorY = this.use3DMode ? 0.62 : 0.58;
       baseScale = targetSize / Math.max(tex.width, tex.height);
 
       const sprite = new PIXI.Sprite(tex);
-      sprite.anchor.set(0.5, 0.56);
+      sprite.anchor.set(0.5, anchorY);
       sprite.scale.set(baseScale);
       intactGroup.addChild(sprite);
 
       flashSprite = new PIXI.Sprite(tex);
-      flashSprite.anchor.set(0.5, 0.56);
+      flashSprite.anchor.set(0.5, anchorY);
       flashSprite.scale.set(baseScale);
       flashSprite.blendMode = 'add';
       flashSprite.alpha = 0.75;
@@ -1162,6 +1294,12 @@ export class ArenaRenderer {
     }
 
     const def = getCharacterDef(cardId);
+    const previewSheetUrl = this.use3DMode
+      ? (resolveUnitSpritesheetUrl(cardId, skinId) ?? null)
+      : null;
+    if (previewSheetUrl) {
+      this.enqueueSpritesheet(previewSheetUrl);
+    }
     const clamped = clampToDeployZone(0, cursorPos.x, cursorPos.y, this.arenaId);
     const wasClamped = Math.hypot(clamped.x - cursorPos.x, clamped.y - cursorPos.y) > 2;
     this.previewPos = clamped;
@@ -1213,13 +1351,20 @@ export class ArenaRenderer {
       .ellipse(0, 4, radius - 2, (radius - 2) * 0.54)
       .stroke({ color: goldColor, width: 2 });
 
-    // Prévisualisation réelle de la troupe (sprite raster si prêt, sinon rig procédural — jamais de texte)
-    const previewKey = `${cardId}:${skinId ?? ''}`;
+    // Prévisualisation réelle de la troupe (spritesheet 3D animé si dispo, sinon sprite raster, sinon rig procédural)
+    const sheetUrl = previewSheetUrl;
+    const loadedSheet = sheetUrl ? PIXI.Assets.get<PIXI.Spritesheet>(sheetUrl) ?? null : null;
+    const activeSheet =
+      loadedSheet && loadedSheet.animations && Object.keys(loadedSheet.animations).length > 0
+        ? loadedSheet
+        : null;
+
+    const previewKey = `${cardId}:${skinId ?? ''}:${activeSheet ? '3d' : '2d'}`;
     const { tex, url } = this.getCachedPreviewTexture(cardId, skinId);
     const shouldRebuild =
       this.ghostSpriteDefId !== previewKey ||
       !this.ghostVisual ||
-      (!this.ghostVisualHasTexture && tex !== null);
+      (!activeSheet && !this.ghostVisualHasTexture && tex !== null);
 
     if (shouldRebuild) {
       if (this.ghostVisual) {
@@ -1227,60 +1372,146 @@ export class ArenaRenderer {
         this.ghostVisual.destroy({ children: true });
         this.ghostVisual = null;
       }
+      this.ghostAnimFrames = null;
+      this.ghostAnimSprite = null;
       this.ghostSpriteDefId = previewKey;
 
-      if (tex) {
-        const wrapper = new PIXI.Container();
-        const shadow = new PIXI.Graphics();
-        const r = def.stats.hitRadius * def.visuals.scale;
-        const isFlying = def.targeting.layer === 'air';
-        shadow.ellipse(0, isFlying ? 14 : 4, r * 0.9, r * 0.4).fill({
-          color: 0x0f0905,
-          alpha: 0.32,
-        });
-        wrapper.addChild(shadow);
+      const r = def.stats.hitRadius * def.visuals.scale;
+      const isFlying = def.targeting.layer === 'air';
 
-        const sprite = new PIXI.Sprite(tex);
-        const targetSize = r * 3.15;
-        const s = targetSize / Math.max(tex.width, tex.height);
-        sprite.anchor.set(0.5, 0.84);
-        sprite.scale.set(s);
-        sprite.position.set(0, isFlying ? -14 : 2);
-        wrapper.addChild(sprite);
+      if (activeSheet) {
+        const meta = (
+          activeSheet.data as {
+            meta?: { contentHeightRatio?: number; footAnchorY?: number; frameSize?: number };
+          }
+        )?.meta;
+        const contentHeightRatio = meta?.contentHeightRatio ?? 0.76;
+        const footAnchorY = meta?.footAnchorY ?? 0.88;
+        const frames =
+          activeSheet.animations['idle_N'] ??
+          activeSheet.animations['idle_S'] ??
+          Object.values(activeSheet.animations)[0] ??
+          null;
+        const sampleTex = frames?.[0] ?? null;
 
-        this.ghostVisual = wrapper;
-        this.ghostVisualHasTexture = true;
-        this.ghostContainer.addChild(wrapper);
-      } else {
-        this.ghostVisual = this.spriteFactory.createPreviewContainer(cardId);
-        this.ghostVisualHasTexture = false;
-        this.ghostContainer.addChild(this.ghostVisual);
+        if (sampleTex) {
+          const wrapper = new PIXI.Container();
+          const shadow = new PIXI.Sprite(getSoftShadowTexture());
+          shadow.anchor.set(0.5);
+          shadow.position.set(4.0, isFlying ? 15 : 5.0);
+          shadow.width = r * 2.7;
+          shadow.height = r * 1.15;
+          shadow.alpha = 0.5;
+          wrapper.addChild(shadow);
 
-        if (url && this.ghostLoadingDefId !== cardId) {
-          this.ghostLoadingDefId = cardId;
-          void PIXI.Assets.load<PIXI.Texture>({
-            src: url,
-            data: {
-              autoGenerateMipmaps: true,
-              scaleMode: 'linear',
-              mipmapFilter: 'linear',
-              maxAnisotropy: 4,
-            },
+          const glow = new PIXI.Sprite(getSoftGlowTexture());
+          glow.anchor.set(0.5);
+          glow.position.set(0, isFlying ? 14 : 4);
+          glow.width = r * 3.4;
+          glow.height = r * 1.75;
+          glow.tint = 0x0ac8b9;
+          glow.blendMode = 'add';
+          glow.alpha = 0.34;
+          wrapper.addChild(glow);
+
+          const targetSize = def.visuals.visualHeightPx ?? r * 3.15;
+          const frameH = sampleTex.height > 0 ? sampleTex.height : (meta?.frameSize ?? 256);
+          const s = targetSize / Math.max(1, frameH * contentHeightRatio);
+          const sprite = new PIXI.Sprite(sampleTex);
+          sprite.anchor.set(0.5, footAnchorY);
+          sprite.scale.set(s);
+          sprite.position.set(0, isFlying ? -14 : 2);
+          wrapper.addChild(sprite);
+
+          this.ghostVisual = wrapper;
+          this.ghostVisualHasTexture = true;
+          this.ghostAnimFrames = frames;
+          this.ghostAnimSprite = sprite;
+          this.ghostContainer.addChild(wrapper);
+        }
+      } else if (sheetUrl && this.ghostLoadingSheetUrl !== sheetUrl) {
+        this.ghostLoadingSheetUrl = sheetUrl;
+        void PIXI.Assets.load<PIXI.Spritesheet>(sheetUrl)
+          .then((sheet) => {
+            if (sheet?.textureSource) {
+              sheet.textureSource.autoGenerateMipmaps = true;
+              sheet.textureSource.scaleMode = 'linear';
+              sheet.textureSource.mipmapFilter = 'linear';
+              sheet.textureSource.maxAnisotropy = 8;
+              sheet.textureSource.updateMipmaps();
+            }
           })
-            .catch(() => {})
-            .finally(() => {
-              if (this.ghostLoadingDefId === cardId) {
-                this.ghostLoadingDefId = null;
-              }
-            });
+          .catch(() => {})
+          .finally(() => {
+            if (this.ghostLoadingSheetUrl === sheetUrl) {
+              this.ghostLoadingSheetUrl = null;
+            }
+          });
+      }
+
+      if (!this.ghostVisual) {
+        if (tex) {
+          const wrapper = new PIXI.Container();
+          const shadow = new PIXI.Sprite(getSoftShadowTexture());
+          shadow.anchor.set(0.5);
+          shadow.position.set(0, isFlying ? 14 : 4);
+          shadow.width = r * 2.2;
+          shadow.height = r * 0.95;
+          shadow.alpha = 0.48;
+          wrapper.addChild(shadow);
+
+          const sprite = new PIXI.Sprite(tex);
+          const targetSize = r * 3.15;
+          const s = targetSize / Math.max(tex.width, tex.height);
+          sprite.anchor.set(0.5, 0.84);
+          sprite.scale.set(s);
+          sprite.position.set(0, isFlying ? -14 : 2);
+          wrapper.addChild(sprite);
+
+          this.ghostVisual = wrapper;
+          this.ghostVisualHasTexture = true;
+          this.ghostContainer.addChild(wrapper);
+        } else {
+          this.ghostVisual = this.spriteFactory.createPreviewContainer(cardId);
+          this.ghostVisualHasTexture = false;
+          this.ghostContainer.addChild(this.ghostVisual);
+
+          if (url && this.ghostLoadingDefId !== cardId) {
+            this.ghostLoadingDefId = cardId;
+            void PIXI.Assets.load<PIXI.Texture>({
+              src: url,
+              data: {
+                autoGenerateMipmaps: true,
+                scaleMode: 'linear',
+                mipmapFilter: 'linear',
+                maxAnisotropy: 8,
+              },
+            })
+              .catch(() => {})
+              .finally(() => {
+                if (this.ghostLoadingDefId === cardId) {
+                  this.ghostLoadingDefId = null;
+                }
+              });
+          }
         }
       }
     }
 
+    if (this.ghostAnimFrames && this.ghostAnimFrames.length > 0 && this.ghostAnimSprite) {
+      const idx =
+        Math.floor((this.visualTime * 0.45) * this.ghostAnimFrames.length) %
+        this.ghostAnimFrames.length;
+      const frame = this.ghostAnimFrames[idx];
+      if (frame && this.ghostAnimSprite.texture !== frame) {
+        this.ghostAnimSprite.texture = frame;
+      }
+    }
+
     if (this.ghostVisual) {
-      const bob = Math.sin(this.visualTime * 6) * 2.5;
+      const bob = Math.sin(this.visualTime * 5.2) * (this.ghostAnimSprite ? 1.4 : 2.5);
       this.ghostVisual.position.set(0, bob);
-      this.ghostVisual.alpha = 0.88;
+      this.ghostVisual.alpha = 0.92;
     }
   }
 
@@ -1294,6 +1525,10 @@ export class ArenaRenderer {
     this.seenProjectileIds.clear();
     this.seenPendingDeployIds.clear();
     this.seenTelegraphHazardIds.clear();
+    this.lastRendererFxId = 0;
+    this.ghostAnimFrames = null;
+    this.ghostAnimSprite = null;
+    this.ghostSpriteDefId = null;
     this.previewActive = false;
     this.previewCardId = null;
     this.previewPos = null;
@@ -1312,6 +1547,10 @@ export class ArenaRenderer {
     this.hazardsLayer.clear();
     this.portalsLayer.clear();
     this.zonesLayer.clear();
+    for (const zv of this.zoneVisuals.values()) {
+      zv.container.destroy({ children: true });
+    }
+    this.zoneVisuals.clear();
     this.timeStopOverlay.clear();
     this.timeStopOverlay.visible = false;
     this.skyFlashOverlay.clear();
@@ -1743,126 +1982,126 @@ export class ArenaRenderer {
     this.renderHazards(state.hazards, envTime, state);
     this.renderPortals(state.portals, envTime);
 
-    // Zones actives (Vortex de Lantoin)
+    // Zones actives (Vortex de Lantoin & Blizzard d'Elza — textures lumineuses fluides, zéro trait vectoriel)
     this.zonesLayer.clear();
+    const activeZoneIds = new Set<string>();
     for (const zone of state.zones) {
+      activeZoneIds.add(zone.id);
+      let zv = this.zoneVisuals.get(zone.id);
+      if (!zv) {
+        const container = new PIXI.Container();
+        const isVortex = zone.kind === 'lantoin_vortex';
+        const glow = new PIXI.Sprite(getSoftGlowTexture());
+        glow.anchor.set(0.5);
+        glow.blendMode = 'add';
+
+        const swirlTex = isVortex ? getVortexSwirlTexture() : getBlizzardMistTexture();
+        const swirlA = new PIXI.Sprite(swirlTex);
+        swirlA.anchor.set(0.5);
+        swirlA.blendMode = 'add';
+
+        const swirlB = new PIXI.Sprite(swirlTex);
+        swirlB.anchor.set(0.5);
+        swirlB.blendMode = 'add';
+
+        const ring = new PIXI.Sprite(getRuneRingTexture());
+        ring.anchor.set(0.5);
+        ring.blendMode = 'add';
+
+        const core = new PIXI.Sprite(getStarFlareTexture());
+        core.anchor.set(0.5);
+        core.blendMode = 'add';
+
+        container.addChild(glow, swirlA, swirlB, ring, core);
+        this.zoneSpritesLayer.addChild(container);
+        zv = { container, glow, swirlA, swirlB, ring, core };
+        this.zoneVisuals.set(zone.id, zv);
+      }
+
+      zv.container.position.set(zone.x, zone.y);
+      const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
+      const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;
+
       if (zone.kind === 'lantoin_vortex') {
-        const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
-        const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;
         const delayRem = zone.pullDelayRemaining ?? 0;
         const delayDur = Math.max(0.1, zone.pullDelayDuration ?? 1.5);
         const isCharging = delayRem > 0;
         const chargeProgress = isCharging ? Math.max(0, Math.min(1, 1 - delayRem / delayDur)) : 1;
         const primary = zone.team === 0 ? 0x10b981 : 0xf43f5e;
         const accent = zone.team === 0 ? 0x5eead4 : 0xfda4af;
-        const spin = envTime * (isCharging ? 1.1 + chargeProgress * 1.5 : 3.4);
+        const diam = zone.radius * 2.08;
 
-        this.zonesLayer
-          .circle(zone.x, zone.y, zone.radius)
-          .fill({ color: primary, alpha: (isCharging ? 0.07 + 0.05 * chargeProgress : 0.14) * fade })
-          .stroke({
-            color: isCharging ? 0xfef08a : primary,
-            width: isCharging ? 2.2 : 2.8,
-            alpha: (isCharging ? 0.55 + 0.25 * chargeProgress : 0.78) * fade,
-          });
+        zv.glow.tint = primary;
+        zv.glow.width = diam * 1.12;
+        zv.glow.height = diam * 1.12;
+        zv.glow.alpha = (isCharging ? 0.20 + 0.14 * chargeProgress : 0.36) * fade;
 
-        if (isCharging) {
-          // Anneau de charge convergent avant le regroupement au centre
-          const chargeR = Math.max(14, zone.radius * (1 - chargeProgress * 0.85));
-          this.zonesLayer
-            .circle(zone.x, zone.y, chargeR)
-            .stroke({ color: accent, width: 2.2, alpha: 0.78 * fade });
+        zv.swirlA.tint = accent;
+        const swirlScale = isCharging ? 0.55 + 0.45 * chargeProgress : 1.0 + 0.04 * Math.sin(envTime * 6);
+        zv.swirlA.width = diam * swirlScale;
+        zv.swirlA.height = diam * swirlScale;
+        zv.swirlA.rotation = envTime * (isCharging ? 1.2 + chargeProgress * 1.8 : 2.8);
+        zv.swirlA.alpha = (isCharging ? 0.38 + 0.22 * chargeProgress : 0.72) * fade;
 
-          const coreR = 7 + 7 * chargeProgress;
-          this.zonesLayer
-            .circle(zone.x, zone.y, coreR)
-            .fill({ color: 0xfef08a, alpha: (0.2 + 0.25 * chargeProgress) * fade })
-            .stroke({ color: accent, width: 1.8, alpha: 0.75 * fade });
-        } else {
-          const innerR = zone.radius * (0.62 + 0.05 * Math.sin(envTime * 9));
-          this.zonesLayer
-            .circle(zone.x, zone.y, innerR)
-            .stroke({ color: accent, width: 1.8, alpha: 0.65 * fade });
+        zv.swirlB.tint = isCharging ? 0xfef08a : primary;
+        zv.swirlB.width = diam * (isCharging ? 0.72 : 0.82);
+        zv.swirlB.height = diam * (isCharging ? 0.72 : 0.82);
+        zv.swirlB.rotation = -envTime * (isCharging ? 0.8 : 1.9);
+        zv.swirlB.alpha = (isCharging ? 0.22 : 0.48) * fade;
 
-          // 6 bras spiraux convergents vers le centre
-          for (let k = 0; k < 6; k++) {
-            const baseA = spin + (Math.PI * 2 * k) / 6;
-            const x1 = zone.x + Math.cos(baseA) * zone.radius * 0.92;
-            const y1 = zone.y + Math.sin(baseA) * zone.radius * 0.92;
-            const midA = baseA + 0.55;
-            const xm = zone.x + Math.cos(midA) * zone.radius * 0.5;
-            const ym = zone.y + Math.sin(midA) * zone.radius * 0.5;
-            const endA = baseA + 1.15;
-            const x2 = zone.x + Math.cos(endA) * 14;
-            const y2 = zone.y + Math.sin(endA) * 14;
+        const ringDiam = isCharging ? Math.max(28, diam * (1.0 - chargeProgress * 0.78)) : diam * 0.94;
+        zv.ring.tint = isCharging ? 0xfef08a : accent;
+        zv.ring.width = ringDiam;
+        zv.ring.height = ringDiam;
+        zv.ring.rotation = envTime * 0.9;
+        zv.ring.alpha = (isCharging ? 0.65 : 0.34) * fade;
 
-            this.zonesLayer
-              .moveTo(x1, y1)
-              .quadraticCurveTo(xm, ym, x2, y2)
-              .stroke({ color: k % 2 === 0 ? accent : 0xfef08a, width: 2.4, alpha: 0.72 * fade });
-          }
-
-          // Noyau gravitationnel central
-          const coreR = 12 + 3 * Math.sin(envTime * 11);
-          this.zonesLayer
-            .circle(zone.x, zone.y, coreR)
-            .fill({ color: 0xfef08a, alpha: 0.35 * fade })
-            .stroke({ color: accent, width: 2.2, alpha: 0.9 * fade });
-        }
+        const coreSz = isCharging ? 28 + 26 * chargeProgress : 52 + 12 * Math.sin(envTime * 11);
+        zv.core.tint = 0xfef08a;
+        zv.core.width = coreSz;
+        zv.core.height = coreSz;
+        zv.core.rotation = envTime * 2.4;
+        zv.core.alpha = (isCharging ? 0.48 + 0.3 * chargeProgress : 0.86) * fade;
       } else if (zone.kind === 'elza_blizzard') {
-        const lifeNorm = Math.max(0, Math.min(1, zone.remaining / Math.max(0.1, zone.duration)));
-        const fade = lifeNorm < 0.2 ? lifeNorm / 0.2 : 1;
         const isSilver = zone.sourceSkinId === 'elza_silver_frost';
+        const diam = zone.radius * 2.08;
+        const primary = isSilver ? 0xe2e8f0 : 0x7dd3fc;
+        const bright = isSilver ? 0xffffff : 0xe0f2fe;
 
-        this.zonesLayer
-          .circle(zone.x, zone.y, zone.radius)
-          .fill({ color: isSilver ? 0xf1f5f9 : 0xbae6fd, alpha: (isSilver ? 0.2 : 0.18) * fade })
-          .stroke({ color: isSilver ? 0xe2e8f0 : 0x7dd3fc, width: isSilver ? 3.0 : 2.6, alpha: 0.84 * fade });
+        zv.glow.tint = primary;
+        zv.glow.width = diam * 1.1;
+        zv.glow.height = diam * 1.1;
+        zv.glow.alpha = 0.28 * fade;
 
-        const innerR = zone.radius * (0.66 + 0.04 * Math.sin(envTime * 7));
-        this.zonesLayer
-          .circle(zone.x, zone.y, innerR)
-          .stroke({ color: isSilver ? 0xffffff : 0xe0f2fe, width: isSilver ? 2.0 : 1.6, alpha: 0.72 * fade });
+        zv.swirlA.tint = bright;
+        zv.swirlA.width = diam;
+        zv.swirlA.height = diam;
+        zv.swirlA.rotation = envTime * 1.15;
+        zv.swirlA.alpha = 0.68 * fade;
 
-        if (isSilver) {
-          // Filigrane argenté tournoyant (Blizzard Légendaire Reine d'Argent)
-          const filigreeR = zone.radius * 0.42;
-          this.zonesLayer
-            .circle(zone.x, zone.y, filigreeR)
-            .stroke({ color: 0xcbd5e1, width: 1.4, alpha: 0.65 * fade });
-          for (let s = 0; s < 6; s++) {
-            const ang = envTime * 1.4 + (s * Math.PI) / 3;
-            const sx = zone.x + Math.cos(ang) * innerR;
-            const sy = zone.y + Math.sin(ang) * innerR;
-            this.zonesLayer
-              .poly([sx, sy - 4.5, sx + 3.2, sy, sx, sy + 4.5, sx - 3.2, sy])
-              .fill({ color: 0xffffff, alpha: 0.88 * fade });
-          }
-        }
+        zv.swirlB.tint = primary;
+        zv.swirlB.width = diam * 0.82;
+        zv.swirlB.height = diam * 0.82;
+        zv.swirlB.rotation = -envTime * 0.85;
+        zv.swirlB.alpha = 0.56 * fade;
 
-        // 14 rafales / flocons de blizzard déterministes
-        for (let k = 0; k < 14; k++) {
-          const seedA = k * 2.3999632;
-          const speed = 52 + (k % 4) * 14;
-          const rawX = (Math.cos(seedA) * zone.radius * 0.7 + envTime * speed * 0.78) % (zone.radius * 1.6);
-          const rawY = (Math.sin(seedA) * zone.radius * 0.7 + envTime * speed * 0.52) % (zone.radius * 1.6);
-          let px = rawX - zone.radius * 0.8;
-          let py = rawY - zone.radius * 0.8;
-          const d = Math.hypot(px, py);
-          if (d > zone.radius * 0.88) {
-            const scale = (zone.radius * 0.85) / d;
-            px *= scale;
-            py *= scale;
-          }
-          const fx = zone.x + px;
-          const fy = zone.y + py;
-          this.zonesLayer
-            .moveTo(fx - 4, fy - 2.5)
-            .lineTo(fx + 4, fy + 2.5)
-            .stroke({ color: isSilver ? 0xe2e8f0 : 0xffffff, width: 1.6, alpha: 0.8 * fade })
-            .circle(fx, fy, 1.8 + (k % 2) * 0.8)
-            .fill({ color: 0xffffff, alpha: 0.9 * fade });
-        }
+        zv.ring.tint = bright;
+        zv.ring.width = diam * 0.95;
+        zv.ring.height = diam * 0.95;
+        zv.ring.rotation = envTime * 0.5;
+        zv.ring.alpha = (isSilver ? 0.48 : 0.26) * fade;
+
+        zv.core.tint = bright;
+        zv.core.width = diam * 0.24;
+        zv.core.height = diam * 0.24;
+        zv.core.rotation = envTime * 1.2;
+        zv.core.alpha = 0.32 * fade;
+      }
+    }
+    for (const [zid, zv] of this.zoneVisuals) {
+      if (!activeZoneIds.has(zid)) {
+        zv.container.destroy({ children: true });
+        this.zoneVisuals.delete(zid);
       }
     }
 
@@ -1888,16 +2127,10 @@ export class ArenaRenderer {
         pts.push(dep.x + Math.cos(a) * innerR, dep.y + Math.sin(a) * innerR);
       }
       this.pendingLayer.poly(pts).stroke({ color: 0xc8aa6e, width: 1.8, alpha: 0.9 });
-
-      // Faisceau vertical montant d'invocation
-      const beamH = 14 + progress * 34;
-      this.pendingLayer
-        .moveTo(dep.x, dep.y)
-        .lineTo(dep.x, dep.y - beamH)
-        .stroke({ color, width: 3.5, alpha: 0.35 + progress * 0.5 });
     }
 
     // Synchronisation des unités, afterimages & micro-ondulations au sol
+    this.enqueueActiveSpritesheets(state);
     const activeIds = new Set<string>();
     for (const unit of state.units) {
       activeIds.add(unit.id);
@@ -1931,7 +2164,8 @@ export class ArenaRenderer {
       if (!frozenByHitstop && !unitFrozen) {
         const isAfterimageActive =
           (unit.defId === 'leoy' && isUnitLeoyTimeStop(unit)) ||
-          (unit.defId === 'yso' && unit.pounceTimer > 0);
+          (unit.defId === 'yso' && unit.pounceTimer > 0) ||
+          (unit.defId === 'pauwl' && unit.dashTimer > 0);
         if (
           isAfterimageActive &&
           handle.afterimageCooldown <= 0 &&
@@ -1954,37 +2188,96 @@ export class ArenaRenderer {
           ghost.tint =
             unit.defId === 'leoy'
               ? 0xc084fc
-              : unit.defId === 'yso' && unit.skinId === 'yso_shadow_panther'
-                ? 0xa855f7
-                : 0xfacc15;
+              : unit.defId === 'pauwl'
+                ? 0xef4444
+                : unit.defId === 'yso' && unit.skinId === 'yso_shadow_panther'
+                  ? 0xa855f7
+                  : 0xfacc15;
           const maxAlpha = 0.45;
           ghost.alpha = maxAlpha;
           this.afterimageLayer.addChild(ghost);
           this.afterimages.push({ sprite: ghost, age: 0, ttl: 0.24, maxAlpha });
         }
 
-        if (!isStaticUnit(handle.def) && unit.animState === 'walk' && handle.stepDustCooldown <= 0) {
-          handle.stepDustCooldown = 0.22 + Math.random() * 0.1;
-          if (unit.team === 0 && isUnitStealthed(unit)) {
-            this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
-          } else if (handle.def.targeting.layer === 'ground') {
-            if (hasRiver && unit.y >= riverYMin && unit.y <= riverYMax) {
-              this.pushGroundRipple(
-                unit.x + (Math.random() - 0.5) * 18,
-                unit.y + 4,
-                9,
-                this.arenaDef.visualTheme.rippleColor,
-                0.42,
-                0.45
-              );
-            } else if (
-              handle.def.feedback?.weight === 'heavy' ||
-              handle.def.feedback?.weight === 'colossus' ||
-              unit.defId === 'viktor' ||
-              unit.defId === 'yso'
-            ) {
-              this.pushGroundRipple(unit.x, unit.y + 4, 7, 0xd6d3d1, 0.3, 0.32);
+        if (!isStaticUnit(handle.def) && unit.animState === 'walk') {
+          const crossedHalfStep =
+            (handle.prevWalkPhase < 0.25 && handle.walkPhase >= 0.25) ||
+            (handle.prevWalkPhase < 0.75 && handle.walkPhase >= 0.75) ||
+            handle.walkPhase < handle.prevWalkPhase;
+          if (crossedHalfStep) {
+            if (unit.team === 0 && isUnitStealthed(unit)) {
+              this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
+            } else if (handle.def.targeting.layer === 'ground') {
+              if (hasRiver && unit.y >= riverYMin && unit.y <= riverYMax) {
+                this.pushGroundRipple(
+                  unit.x + (Math.random() - 0.5) * 14,
+                  unit.y + 4,
+                  9,
+                  this.arenaDef.visualTheme.rippleColor,
+                  0.42,
+                  0.45
+                );
+              } else if (
+                handle.def.feedback?.weight === 'heavy' ||
+                handle.def.feedback?.weight === 'colossus' ||
+                unit.defId === 'viktor' ||
+                unit.defId === 'yso'
+              ) {
+                const rad = handle.def.feedback?.weight === 'colossus' ? 11 : 7;
+                this.pushGroundRipple(unit.x, unit.y + 4, rad, 0xd6d3d1, 0.34, 0.36);
+              }
             }
+          }
+        }
+      }
+    }
+
+    // Déclenche l'animation 'ult' one-shot d'Antonn lorsqu'il invoque la Foudre de l'Olympe instantanément
+    for (const ev of state.fxEvents) {
+      if (ev.id <= this.lastRendererFxId) continue;
+      this.lastRendererFxId = ev.id;
+      if (ev.type === 'lightning_strike' && ev.sourceDefId === 'antonn') {
+        let bestUnit: (typeof state.units)[number] | null = null;
+        let bestDist = Number.POSITIVE_INFINITY;
+        for (const u of state.units) {
+          if (u.defId !== 'antonn' || u.team !== ev.team || u.hp <= 0) continue;
+          const d = Math.hypot(u.x - ev.x, u.y - ev.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestUnit = u;
+          }
+        }
+        if (bestUnit) {
+          const h = this.unitHandles.get(bestUnit.id);
+          if (h) {
+            h.lastDirAngle = Math.atan2(ev.y - bestUnit.y, ev.x - bestUnit.x);
+            this.spriteFactory.triggerUltCast(h, 0.85);
+          }
+        }
+      } else if (
+        ev.type === 'ultimate_activate' &&
+        ev.sourceDefId &&
+        ev.sourceDefId !== 'tagi' &&
+        ev.sourceDefId !== 'saasha' &&
+        ev.sourceDefId !== 'pauwl' &&
+        ev.sourceDefId !== 'yso'
+      ) {
+        let bestUnit: (typeof state.units)[number] | null = null;
+        let bestDist = Number.POSITIVE_INFINITY;
+        for (const u of state.units) {
+          if (u.defId !== ev.sourceDefId || u.team !== ev.team || u.hp <= 0) continue;
+          // Préfère le lanceur déjà présent à l'écran (évite que le clone de Batys joue 'ult')
+          if (u.spawnAge <= 0.05) continue;
+          const d = Math.hypot(u.x - ev.x, u.y - ev.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestUnit = u;
+          }
+        }
+        if (bestUnit) {
+          const h = this.unitHandles.get(bestUnit.id);
+          if (h) {
+            this.spriteFactory.triggerUltCast(h, 0.85);
           }
         }
       }
@@ -2294,6 +2587,10 @@ export class ArenaRenderer {
   private initClouds(): void {
     for (const c of this.clouds) c.gfx.destroy();
     this.clouds = [];
+    for (const zv of this.zoneVisuals.values()) {
+      zv.container.destroy({ children: true });
+    }
+    this.zoneVisuals.clear();
     if (this.arenaDef.id !== 'volcano_caldera') return;
 
     const blobs: Array<[number, number, number]> = [
@@ -2720,6 +3017,10 @@ export class ArenaRenderer {
     this.ambientMotes = [];
     for (const c of this.clouds) c.gfx.destroy();
     this.clouds = [];
+    for (const zv of this.zoneVisuals.values()) {
+      zv.container.destroy({ children: true });
+    }
+    this.zoneVisuals.clear();
     if (this.ghostVisual) {
       this.ghostVisual.destroy({ children: true });
       this.ghostVisual = null;

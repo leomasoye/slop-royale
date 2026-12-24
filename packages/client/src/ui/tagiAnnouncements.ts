@@ -11,8 +11,12 @@ export interface TagiAnnouncement {
   lines: readonly TagiDialogueLine[];
   /** Label on the final confirmation button (defaults to "Compris"). */
   finalCtaLabel?: string;
+  /** Optional secondary dismiss button shown alongside the final CTA (skips action). */
+  secondaryCtaLabel?: string;
   /** Optional lobby tab to navigate to when the player finishes this announcement. */
   actionTab?: LobbyTabId;
+  /** Optional lobby modal/sheet to open when the player clicks the final CTA. */
+  actionSheet?: 'settings';
   /** Set to false to retire an old announcement without deleting its history. */
   enabled?: boolean;
 }
@@ -35,6 +39,21 @@ export const TAGI_ANNOUNCEMENTS: readonly TagiAnnouncement[] = [
       },
     ],
     finalCtaLabel: 'Compris',
+    enabled: true,
+  },
+  {
+    id: 'mode_3d_beta_v1',
+    lines: [
+      {
+        text: 'Nouveauté en test : un Mode 3D expérimental est disponible pour les champions et la Cour Royale !',
+      },
+      {
+        text: 'Le jeu reste en 2D classique par défaut, mais tu peux l’activer quand tu veux dans les Paramètres (⚙️).',
+      },
+    ],
+    finalCtaLabel: 'Ouvrir les paramètres',
+    secondaryCtaLabel: 'Plus tard',
+    actionSheet: 'settings',
     enabled: true,
   },
 ];

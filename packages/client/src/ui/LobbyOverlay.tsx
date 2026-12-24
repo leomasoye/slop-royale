@@ -1076,6 +1076,7 @@ export function LobbyOverlay({
       <TagiGuideOverlay
         suppressed={Boolean(activeSheet || inspectedCardId || accountModalMode)}
         onNavigateTab={(tab) => setActiveTab(tab)}
+        onOpenSettings={() => setActiveSheet('settings')}
       />
     </>
   );

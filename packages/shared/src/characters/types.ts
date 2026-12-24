@@ -202,6 +202,7 @@ export interface CharacterVisuals {
   spriteBackAttackUrl?: string;
   spritesheet?: string;
   scale: number;
+  visualHeightPx?: number;
   animations?: {
     walkUp: string;
     walkDown: string;
