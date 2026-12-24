@@ -1,7 +1,10 @@
 import * as PIXI from 'pixi.js';
 
+const ATLAS_SIZE = 512;
 const TEX_SIZE = 128;
+const LARGE_TEX_SIZE = 256;
 
+let atlasSource: PIXI.TextureSource | null = null;
 let softGlowTex: PIXI.Texture | null = null;
 let starFlareTex: PIXI.Texture | null = null;
 let runeRingTex: PIXI.Texture | null = null;
@@ -13,32 +16,25 @@ let emberGlowTex: PIXI.Texture | null = null;
 let vortexSwirlTex: PIXI.Texture | null = null;
 let blizzardMistTex: PIXI.Texture | null = null;
 
-function createCanvas(size = TEX_SIZE): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Could not acquire 2D context for procedural glow texture');
-  }
-  return { canvas, ctx };
+function withTile(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  draw: (ctx: CanvasRenderingContext2D, size: number) => void
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.rect(0, 0, size, size);
+  ctx.clip();
+  draw(ctx, size);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
 }
 
-function finalizeTexture(canvas: HTMLCanvasElement): PIXI.Texture {
-  const tex = PIXI.Texture.from(canvas);
-  tex.source.scaleMode = 'linear';
-  return tex;
-}
-
-/**
- * Gaussian soft radial glow (white -> transparent).
- * Tint and render with `blendMode = 'add'` for bloom, aura pools, and cast lights.
- * Do NOT call `destroy({ texture: true })` on sprites sharing this texture.
- */
-export function getSoftGlowTexture(): PIXI.Texture {
-  if (softGlowTex) return softGlowTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
+function drawSoftGlow(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
   const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
   grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
   grad.addColorStop(0.22, 'rgba(255, 255, 255, 0.78)');
@@ -46,19 +42,11 @@ export function getSoftGlowTexture(): PIXI.Texture {
   grad.addColorStop(0.76, 'rgba(255, 255, 255, 0.06)');
   grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
-  softGlowTex = finalizeTexture(canvas);
-  return softGlowTex;
+  ctx.fillRect(0, 0, size, size);
 }
 
-/**
- * 4-point tapered star flare with bright soft core.
- * Ideal for impact peaks, lightning strikes, spell releases, and ultimate activations.
- */
-export function getStarFlareTexture(): PIXI.Texture {
-  if (starFlareTex) return starFlareTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
+function drawStarFlare(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
 
   // Soft core halo
   const core = ctx.createRadialGradient(half, half, 0, half, half, half * 0.42);
@@ -66,7 +54,7 @@ export function getStarFlareTexture(): PIXI.Texture {
   core.addColorStop(0.35, 'rgba(255, 255, 255, 0.65)');
   core.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
   ctx.fillStyle = core;
-  ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+  ctx.fillRect(0, 0, size, size);
 
   // 4 major rays + 4 subtle diagonal rays
   const drawRay = (angle: number, length: number, width: number, alpha: number) => {
@@ -93,19 +81,10 @@ export function getStarFlareTexture(): PIXI.Texture {
   drawRay(Math.PI / 2, half * 0.96, 5.5, 0.72);
   drawRay(Math.PI / 4, half * 0.56, 3.0, 0.35);
   drawRay(-Math.PI / 4, half * 0.56, 3.0, 0.35);
-
-  starFlareTex = finalizeTexture(canvas);
-  return starFlareTex;
 }
 
-/**
- * Painted rune ring with soft radial gradient and luminous ticks.
- * Replaces flat vector circles in 3D character ultimate auras.
- */
-export function getRuneRingTexture(): PIXI.Texture {
-  if (runeRingTex) return runeRingTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
+function drawRuneRing(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
 
   // Soft outer ring bloom
   const ringGrad = ctx.createRadialGradient(half, half, half * 0.58, half, half, half * 0.95);
@@ -150,37 +129,21 @@ export function getRuneRingTexture(): PIXI.Texture {
     ctx.restore();
   }
   ctx.restore();
-
-  runeRingTex = finalizeTexture(canvas);
-  return runeRingTex;
 }
 
-/**
- * Soft ground contact shadow (black -> transparent) for 3D sprites and placement preview.
- */
-export function getSoftShadowTexture(): PIXI.Texture {
-  if (softShadowTex) return softShadowTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
+function drawSoftShadow(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
   const grad = ctx.createRadialGradient(half, half, half * 0.08, half, half, half);
   grad.addColorStop(0.0, 'rgba(15, 9, 5, 0.82)');
   grad.addColorStop(0.45, 'rgba(15, 9, 5, 0.48)');
   grad.addColorStop(0.75, 'rgba(15, 9, 5, 0.16)');
   grad.addColorStop(1.0, 'rgba(15, 9, 5, 0.0)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
-  softShadowTex = finalizeTexture(canvas);
-  return softShadowTex;
+  ctx.fillRect(0, 0, size, size);
 }
 
-/**
- * Organic multi-lobe volumetric fire plume (white-yellow hot core -> vivid orange -> deep red edge).
- * Tint dynamically over lifetime and render with `blendMode = 'add'` for realistic flames & explosions.
- */
-export function getFirePlumeTexture(): PIXI.Texture {
-  if (firePlumeTex) return firePlumeTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
+function drawFirePlume(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
 
   const drawLobe = (cx: number, cy: number, r: number, alpha: number) => {
     const grad = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
@@ -202,19 +165,10 @@ export function getFirePlumeTexture(): PIXI.Texture {
   drawLobe(half - 6, half - 14, half * 0.44, 0.55);
   drawLobe(half + 10, half - 12, half * 0.42, 0.50);
   drawLobe(half, half + 2, half * 0.34, 0.85);
-  ctx.globalCompositeOperation = 'source-over';
-
-  firePlumeTex = finalizeTexture(canvas);
-  return firePlumeTex;
 }
 
-/**
- * Volumetric multi-lobe smoke puff with warm top-left lighting and cool bottom-right shading.
- */
-export function getSmokePuffTexture(): PIXI.Texture {
-  if (smokePuffTex) return smokePuffTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
+function drawSmokePuff(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
 
   const drawCloud = (cx: number, cy: number, r: number, lightAlpha: number) => {
     const grad = ctx.createRadialGradient(
@@ -240,18 +194,10 @@ export function getSmokePuffTexture(): PIXI.Texture {
   drawCloud(half + 2, half - 14, half * 0.54, 0.72);
   drawCloud(half - 14, half - 10, half * 0.44, 0.66);
   drawCloud(half, half + 4, half * 0.60, 0.70);
-
-  smokePuffTex = finalizeTexture(canvas);
-  return smokePuffTex;
 }
 
-/**
- * Luminous shockwave ring with crisp inner edge and soft outer bloom.
- */
-export function getShockwaveRingTexture(): PIXI.Texture {
-  if (shockwaveRingTex) return shockwaveRingTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
+function drawShockwaveRing(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
   const grad = ctx.createRadialGradient(half, half, half * 0.56, half, half, half * 0.98);
   grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
   grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.14)');
@@ -262,19 +208,10 @@ export function getShockwaveRingTexture(): PIXI.Texture {
   ctx.beginPath();
   ctx.arc(half, half, half * 0.98, 0, Math.PI * 2);
   ctx.fill();
-
-  shockwaveRingTex = finalizeTexture(canvas);
-  return shockwaveRingTex;
 }
 
-/**
- * Elongated glowing spark/ember streak with soft hot halo.
- */
-export function getEmberGlowTexture(): PIXI.Texture {
-  if (emberGlowTex) return emberGlowTex;
-  const { canvas, ctx } = createCanvas();
-  const half = TEX_SIZE / 2;
-
+function drawEmberGlow(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
   ctx.save();
   ctx.translate(half, half);
   ctx.scale(1.0, 0.42);
@@ -288,18 +225,9 @@ export function getEmberGlowTexture(): PIXI.Texture {
   ctx.arc(0, 0, half * 0.92, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-
-  emberGlowTex = finalizeTexture(canvas);
-  return emberGlowTex;
 }
 
-/**
- * Soft magical spiral nebula (256x256) with layered curved gradient arms and NO hard vector strokes.
- */
-export function getVortexSwirlTexture(): PIXI.Texture {
-  if (vortexSwirlTex) return vortexSwirlTex;
-  const size = 256;
-  const { canvas, ctx } = createCanvas(size);
+function drawVortexSwirl(ctx: CanvasRenderingContext2D, size: number): void {
   const half = size / 2;
 
   // Soft base ambient pool
@@ -336,25 +264,15 @@ export function getVortexSwirlTexture(): PIXI.Texture {
       ctx.fill();
     }
   }
-  ctx.globalCompositeOperation = 'source-over';
-
-  vortexSwirlTex = finalizeTexture(canvas);
-  return vortexSwirlTex;
 }
 
-/**
- * Swirling frost mist & soft snowflake ring (256x256) with NO dashed vector lines.
- */
-export function getBlizzardMistTexture(): PIXI.Texture {
-  if (blizzardMistTex) return blizzardMistTex;
-  const size = 256;
-  const { canvas, ctx } = createCanvas(size);
+function drawBlizzardMist(ctx: CanvasRenderingContext2D, size: number): void {
   const half = size / 2;
 
   // Layered misty wisps along a soft ring
   for (let i = 0; i < 20; i++) {
     const a = (Math.PI * 2 * i) / 20;
-    const dist = half * (0.42 + ((i * 37) % 100) / 100 * 0.36);
+    const dist = half * (0.42 + (((i * 37) % 100) / 100) * 0.36);
     const px = half + Math.cos(a) * dist;
     const py = half + Math.sin(a) * dist;
     const puffR = half * (0.18 + (i % 3) * 0.07);
@@ -385,8 +303,121 @@ export function getBlizzardMistTexture(): PIXI.Texture {
     ctx.arc(px, py, sr * 2.0, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.globalCompositeOperation = 'source-over';
+}
 
-  blizzardMistTex = finalizeTexture(canvas);
-  return blizzardMistTex;
+/**
+ * Generates all 10 procedural VFX textures inside a single 512x512 atlas
+ * so PixiJS uses 1 TextureSource and batches additive/normal sprites efficiently.
+ * Layout:
+ *   Row 0 (y=0,   h=256): vortexSwirl (0,0), blizzardMist (256,0)
+ *   Row 1 (y=256, h=128): softGlow (0), starFlare (128), runeRing (256), softShadow (384)
+ *   Row 2 (y=384, h=128): firePlume (0), smokePuff (128), shockwaveRing (256), emberGlow (384)
+ */
+function ensureAtlas(): PIXI.TextureSource {
+  if (atlasSource) return atlasSource;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = ATLAS_SIZE;
+  canvas.height = ATLAS_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Could not acquire 2D context for procedural glow texture atlas');
+  }
+
+  withTile(ctx, 0, 0, LARGE_TEX_SIZE, drawVortexSwirl);
+  withTile(ctx, 256, 0, LARGE_TEX_SIZE, drawBlizzardMist);
+
+  withTile(ctx, 0, 256, TEX_SIZE, drawSoftGlow);
+  withTile(ctx, 128, 256, TEX_SIZE, drawStarFlare);
+  withTile(ctx, 256, 256, TEX_SIZE, drawRuneRing);
+  withTile(ctx, 384, 256, TEX_SIZE, drawSoftShadow);
+
+  withTile(ctx, 0, 384, TEX_SIZE, drawFirePlume);
+  withTile(ctx, 128, 384, TEX_SIZE, drawSmokePuff);
+  withTile(ctx, 256, 384, TEX_SIZE, drawShockwaveRing);
+  withTile(ctx, 384, 384, TEX_SIZE, drawEmberGlow);
+
+  const source = new PIXI.ImageSource({ resource: canvas });
+  source.scaleMode = 'linear';
+  atlasSource = source;
+
+  vortexSwirlTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(0, 0, LARGE_TEX_SIZE, LARGE_TEX_SIZE) });
+  blizzardMistTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(256, 0, LARGE_TEX_SIZE, LARGE_TEX_SIZE) });
+
+  softGlowTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(0, 256, TEX_SIZE, TEX_SIZE) });
+  starFlareTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(128, 256, TEX_SIZE, TEX_SIZE) });
+  runeRingTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(256, 256, TEX_SIZE, TEX_SIZE) });
+  softShadowTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(384, 256, TEX_SIZE, TEX_SIZE) });
+
+  firePlumeTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(0, 384, TEX_SIZE, TEX_SIZE) });
+  smokePuffTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(128, 384, TEX_SIZE, TEX_SIZE) });
+  shockwaveRingTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(256, 384, TEX_SIZE, TEX_SIZE) });
+  emberGlowTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(384, 384, TEX_SIZE, TEX_SIZE) });
+
+  return source;
+}
+
+/** Pre-generates the single VFX texture atlas during preload to prevent first-hit stutters. */
+export function warmGlowTextures(): void {
+  ensureAtlas();
+}
+
+/** Gaussian soft radial glow (white -> transparent). Do NOT destroy shared atlas textures. */
+export function getSoftGlowTexture(): PIXI.Texture {
+  if (!softGlowTex) ensureAtlas();
+  return softGlowTex!;
+}
+
+/** 4-point tapered star flare with bright soft core. */
+export function getStarFlareTexture(): PIXI.Texture {
+  if (!starFlareTex) ensureAtlas();
+  return starFlareTex!;
+}
+
+/** Painted rune ring with soft radial gradient and luminous ticks. */
+export function getRuneRingTexture(): PIXI.Texture {
+  if (!runeRingTex) ensureAtlas();
+  return runeRingTex!;
+}
+
+/** Soft ground contact shadow (black -> transparent) for sprites and placement preview. */
+export function getSoftShadowTexture(): PIXI.Texture {
+  if (!softShadowTex) ensureAtlas();
+  return softShadowTex!;
+}
+
+/** Organic multi-lobe volumetric fire plume. */
+export function getFirePlumeTexture(): PIXI.Texture {
+  if (!firePlumeTex) ensureAtlas();
+  return firePlumeTex!;
+}
+
+/** Volumetric multi-lobe smoke puff. */
+export function getSmokePuffTexture(): PIXI.Texture {
+  if (!smokePuffTex) ensureAtlas();
+  return smokePuffTex!;
+}
+
+/** Luminous shockwave ring. */
+export function getShockwaveRingTexture(): PIXI.Texture {
+  if (!shockwaveRingTex) ensureAtlas();
+  return shockwaveRingTex!;
+}
+
+/** Elongated glowing spark/ember streak. */
+export function getEmberGlowTexture(): PIXI.Texture {
+  if (!emberGlowTex) ensureAtlas();
+  return emberGlowTex!;
+}
+
+/** Soft magical spiral nebula (256x256). */
+export function getVortexSwirlTexture(): PIXI.Texture {
+  if (!vortexSwirlTex) ensureAtlas();
+  return vortexSwirlTex!;
+}
+
+/** Swirling frost mist & soft snowflake ring (256x256). */
+export function getBlizzardMistTexture(): PIXI.Texture {
+  if (!blizzardMistTex) ensureAtlas();
+  return blizzardMistTex!;
 }

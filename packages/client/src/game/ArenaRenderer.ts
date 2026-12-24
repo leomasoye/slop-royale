@@ -41,6 +41,7 @@ import {
   getSoftShadowTexture,
   getStarFlareTexture,
   getVortexSwirlTexture,
+  warmGlowTextures,
 } from './GlowTextures';
 
 interface ZoneVisual {
@@ -132,6 +133,9 @@ interface TowerVisual {
   tag: PIXI.Text;
   hpBarWidth: number;
   trailRatio: number;
+  lastHpDrawW: number;
+  lastTrailDrawW: number;
+  lastHpText: string;
   baseScale: number;
   team: 0 | 1;
   damageSmokeCooldown: number;
@@ -259,6 +263,8 @@ export class ArenaRenderer {
   private deathGhosts: DeathGhost[] = [];
   private ambientMotes: AmbientMote[] = [];
   private groundRipples: GroundRipple[] = [];
+  private riverFoamAccum = 0.05;
+  private envRipplesDrawn = false;
 
   private towerVisuals: [TowerVisual | null, TowerVisual | null] = [null, null];
   private unitHandles = new Map<string, UnitVisualHandle>();
@@ -340,7 +346,7 @@ export class ArenaRenderer {
             sheet.textureSource.autoGenerateMipmaps = true;
             sheet.textureSource.scaleMode = 'linear';
             sheet.textureSource.mipmapFilter = 'linear';
-            sheet.textureSource.maxAnisotropy = 8;
+            sheet.textureSource.maxAnisotropy = 4;
             sheet.textureSource.updateMipmaps();
           });
         })
@@ -429,6 +435,7 @@ export class ArenaRenderer {
         : [];
 
     const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls, ...leviathanExtraUrls]));
+    warmGlowTextures();
     await Promise.all(
       allUrls.map(async (url) => {
         try {
@@ -438,14 +445,14 @@ export class ArenaRenderer {
               autoGenerateMipmaps: true,
               scaleMode: 'linear',
               mipmapFilter: 'linear',
-              maxAnisotropy: 8,
+              maxAnisotropy: 4,
             },
           });
           if (tex?.source) {
             tex.source.autoGenerateMipmaps = true;
             tex.source.scaleMode = 'linear';
             tex.source.mipmapFilter = 'linear';
-            tex.source.maxAnisotropy = 8;
+            tex.source.maxAnisotropy = 4;
             tex.source.updateMipmaps();
           }
         } catch {
@@ -461,7 +468,8 @@ export class ArenaRenderer {
       resizeTo: container,
       backgroundAlpha: 0,
       antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 3),
+      powerPreference: 'high-performance',
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
     });
 
@@ -1144,6 +1152,9 @@ export class ArenaRenderer {
       tag,
       hpBarWidth: barW,
       trailRatio: 1,
+      lastHpDrawW: -1,
+      lastTrailDrawW: -1,
+      lastHpText: '',
       baseScale,
       team,
       damageSmokeCooldown: 0.5,
@@ -1538,6 +1549,8 @@ export class ArenaRenderer {
     this.previewCardId = null;
     this.previewPos = null;
     this.groundRipples = [];
+    this.envRipplesDrawn = false;
+    this.riverFoamAccum = 0.05;
     this.envRipplesGfx.clear();
     this.aggroPreviewGfx.clear();
     this.ghostSnapLine.clear();
@@ -1593,6 +1606,9 @@ export class ArenaRenderer {
       visual.hpText.alpha = 1;
       visual.tag.alpha = 1;
       visual.trailRatio = 1;
+      visual.lastHpDrawW = -1;
+      visual.lastTrailDrawW = -1;
+      visual.lastHpText = '';
       if (visual.flashSprite) {
         visual.flashSprite.visible = false;
         visual.flashSprite.alpha = 0.75;
@@ -1671,10 +1687,13 @@ export class ArenaRenderer {
       this.waterTiling.tilePosition.x += visualDt * flowSpeed;
     }
 
-    this.riverFoam.clear();
-    if (!hasRiver) {
-      // Caverne ouverte sans rivière
-    } else if (riverKind === 'acid') {
+    this.riverFoamAccum += visualDt;
+    if (this.riverFoamAccum >= 0.05) {
+      this.riverFoamAccum = 0;
+      this.riverFoam.clear();
+      if (!hasRiver) {
+        // Caverne ouverte sans rivière
+      } else if (riverKind === 'acid') {
       const offset = (envTime * 11) % 84;
       for (let x = -84 + offset; x < ARENA_WIDTH + 84; x += 84) {
         const bubbleR = 3.2 + Math.sin(envTime * 4.2 + x * 0.12) * 1.5;
@@ -1722,6 +1741,7 @@ export class ArenaRenderer {
           .roundRect(x, riverYMin + 14, 24, 3, 1.5)
           .fill({ color: 0xfef3c7, alpha: 0.28 });
       }
+    }
     }
 
     // Mise à jour des 2 Donjons Royaux + séquence d'explosion multi-phases
@@ -1953,28 +1973,44 @@ export class ArenaRenderer {
       } else {
         visual.trailRatio = ratio;
       }
-      visual.hpTrailFill.clear();
-      if (visual.trailRatio > ratio) {
-        visual.hpTrailFill
-          .roundRect(0, 0, visual.hpBarWidth * visual.trailRatio, 12, 2.5)
-          .fill({ color: 0xfef08a, alpha: 0.9 });
+      const trailDrawW =
+        visual.trailRatio > ratio
+          ? Math.round(visual.hpBarWidth * visual.trailRatio * 2) * 0.5
+          : 0;
+      if (trailDrawW !== visual.lastTrailDrawW) {
+        visual.lastTrailDrawW = trailDrawW;
+        visual.hpTrailFill.clear();
+        if (trailDrawW > 0) {
+          visual.hpTrailFill
+            .roundRect(0, 0, trailDrawW, 12, 2.5)
+            .fill({ color: 0xfef08a, alpha: 0.9 });
+        }
       }
-      visual.hpFill.clear();
-      if (ratio > 0) {
-        visual.hpFill
-          .roundRect(0, 0, visual.hpBarWidth * ratio, 12, 2.5)
-          .fill({
-            color:
-              i === 0
-                ? 0x0ac8b9
-                : this.arenaDef.isTraining
-                  ? 0xea580c
-                  : 0xe11d48,
-          });
+      const hpDrawW =
+        ratio > 0 ? Math.round(visual.hpBarWidth * ratio * 2) * 0.5 : 0;
+      if (hpDrawW !== visual.lastHpDrawW) {
+        visual.lastHpDrawW = hpDrawW;
+        visual.hpFill.clear();
+        if (hpDrawW > 0) {
+          visual.hpFill
+            .roundRect(0, 0, hpDrawW, 12, 2.5)
+            .fill({
+              color:
+                i === 0
+                  ? 0x0ac8b9
+                  : this.arenaDef.isTraining
+                    ? 0xea580c
+                    : 0xe11d48,
+            });
+        }
       }
       const roundedHp = Math.ceil(displayHp);
-      visual.hpText.text =
+      const nextHpText =
         tower.maxHp >= 10000 ? roundedHp.toLocaleString('fr-FR') : `${roundedHp}`;
+      if (nextHpText !== visual.lastHpText) {
+        visual.lastHpText = nextHpText;
+        visual.hpText.text = nextHpText;
+      }
     }
 
     // Hazards environnementaux (télégraphes & zones actives)
@@ -2303,19 +2339,22 @@ export class ArenaRenderer {
       this.afterimages = nextAfter;
 
       // Mise à jour des ondulations au sol (pas / pont / furtivité)
-      this.envRipplesGfx.clear();
-      const nextRipples: GroundRipple[] = [];
-      for (const rp of this.groundRipples) {
-        rp.age += dt;
-        if (rp.age >= rp.ttl) continue;
-        const t = rp.age / rp.ttl;
-        const rad = rp.r * (0.6 + 0.9 * t);
-        this.envRipplesGfx
-          .ellipse(rp.x, rp.y, rad, rad * 0.52)
-          .stroke({ color: rp.color, width: 1.4, alpha: rp.maxAlpha * (1 - t) });
-        nextRipples.push(rp);
+      if (this.groundRipples.length > 0 || this.envRipplesDrawn) {
+        this.envRipplesGfx.clear();
+        const nextRipples: GroundRipple[] = [];
+        for (const rp of this.groundRipples) {
+          rp.age += dt;
+          if (rp.age >= rp.ttl) continue;
+          const t = rp.age / rp.ttl;
+          const rad = rp.r * (0.6 + 0.9 * t);
+          this.envRipplesGfx
+            .ellipse(rp.x, rp.y, rad, rad * 0.52)
+            .stroke({ color: rp.color, width: 1.4, alpha: rp.maxAlpha * (1 - t) });
+          nextRipples.push(rp);
+        }
+        this.groundRipples = nextRipples;
+        this.envRipplesDrawn = nextRipples.length > 0;
       }
-      this.groundRipples = nextRipples;
     }
 
     // Mise à jour des particules ambiantes d'arène

@@ -25,6 +25,9 @@ const MAX_BURSTS = 64;
 const MAX_SMOKES = 48;
 const MAX_PARTICLES = 140;
 const MAX_SHOCKWAVES = 28;
+const MAX_FLOATING_NUMBERS = 18;
+const MAX_NON_HEAVY_NUMBERS_PER_TICK = 4;
+const MAX_SPRITE_POOL = 96;
 
 function lerpRgb(c1: number, c2: number, t: number): number {
   const k = Math.max(0, Math.min(1, t));
@@ -177,7 +180,13 @@ export class VfxLayer {
 
   private tauntTethersGfx = new PIXI.Graphics();
   private projectilesGfx = new PIXI.Graphics();
-  private effectsContainer = new PIXI.Container();
+  private normalEffectsLayer = new PIXI.Container();
+  private additiveEffectsLayer = new PIXI.Container();
+  private floatingTextLayer = new PIXI.Container();
+
+  private normalSpritePool: PIXI.Sprite[] = [];
+  private additiveSpritePool: PIXI.Sprite[] = [];
+  private nonHeavyNumbersThisTick = 0;
 
   private particles: Particle[] = [];
   private shockwaves: Shockwave[] = [];
@@ -205,8 +214,36 @@ export class VfxLayer {
     this.container.addChild(
       this.tauntTethersGfx,
       this.projectilesGfx,
-      this.effectsContainer
+      this.normalEffectsLayer,
+      this.additiveEffectsLayer,
+      this.floatingTextLayer
     );
+  }
+
+  private acquireSprite(texture: PIXI.Texture, additive: boolean): PIXI.Sprite {
+    const pool = additive ? this.additiveSpritePool : this.normalSpritePool;
+    const sp = pool.pop() ?? new PIXI.Sprite(texture);
+    sp.texture = texture;
+    sp.anchor.set(0.5);
+    sp.scale.set(1);
+    sp.rotation = 0;
+    sp.alpha = 1;
+    sp.tint = 0xffffff;
+    sp.visible = true;
+    sp.blendMode = additive ? 'add' : 'normal';
+    (additive ? this.additiveEffectsLayer : this.normalEffectsLayer).addChild(sp);
+    return sp;
+  }
+
+  private releaseSprite(sprite: PIXI.Sprite, additive: boolean): void {
+    sprite.removeFromParent();
+    sprite.visible = false;
+    const pool = additive ? this.additiveSpritePool : this.normalSpritePool;
+    if (pool.length < MAX_SPRITE_POOL) {
+      pool.push(sprite);
+    } else {
+      sprite.destroy();
+    }
   }
 
   reset(): void {
@@ -224,21 +261,21 @@ export class VfxLayer {
     for (const p of this.particles) p.gfx.destroy();
     for (const s of this.shockwaves) {
       s.gfx?.destroy();
-      s.sprite?.destroy();
+      if (s.sprite) this.releaseSprite(s.sprite, true);
     }
     for (const sl of this.slashes) sl.gfx.destroy();
     for (const f of this.floatingNumbers) f.text.destroy();
     for (const d of this.debris) d.gfx.destroy();
     for (const b of this.bursts) {
-      b.sprite?.destroy();
+      if (b.sprite) this.releaseSprite(b.sprite, true);
       b.gfx?.destroy();
     }
-    for (const sm of this.smokes) sm.sprite.destroy();
+    for (const sm of this.smokes) this.releaseSprite(sm.sprite, false);
     for (const lb of this.lightningBolts) lb.gfx.destroy();
     for (const dc of this.decals) dc.gfx.destroy();
     for (const il of this.impactLines) il.gfx.destroy();
     for (const b of this.beams) b.gfx.destroy();
-    for (const gf of this.glowFlashes) gf.sprite.destroy();
+    for (const gf of this.glowFlashes) this.releaseSprite(gf.sprite, true);
 
     this.particles = [];
     this.shockwaves = [];
@@ -287,7 +324,7 @@ export class VfxLayer {
       .moveTo(10, -10)
       .lineTo(-10, 10)
       .stroke({ color: 0xf87171, width: 3.2, cap: 'round' });
-    this.effectsContainer.addChild(gfx);
+    this.normalEffectsLayer.addChild(gfx);
     this.slashes.push({ gfx, age: 0, ttl: 0.34 });
   }
 
@@ -299,17 +336,14 @@ export class VfxLayer {
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
       const spd = radius * (1.8 + Math.random() * 1.4);
-      const sp = new PIXI.Sprite(getEmberGlowTexture());
-      sp.anchor.set(0.5);
+      const sp = this.acquireSprite(getEmberGlowTexture(), true);
       sp.position.set(x, y);
       sp.rotation = a;
       sp.tint = i % 2 === 0 ? 0xffffff : accent;
-      sp.blendMode = 'add';
       const sz = 9 + Math.random() * 6;
       sp.width = sz;
       sp.height = sz * 0.42;
       sp.alpha = 0.92;
-      this.effectsContainer.addChild(sp);
       this.bursts.push({
         sprite: sp,
         gfx: null,
@@ -344,7 +378,7 @@ export class VfxLayer {
         .stroke({ color: INK, width: 1.5 });
       gfx.position.set(x + (Math.random() - 0.5) * 16, y + (Math.random() - 0.5) * 12);
       gfx.rotation = Math.random() * Math.PI * 2;
-      this.effectsContainer.addChild(gfx);
+      this.normalEffectsLayer.addChild(gfx);
 
       const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.35;
       const speed = 115 + Math.random() * 130;
@@ -473,7 +507,7 @@ export class VfxLayer {
       this.drawMotifParticle(gfx, motif, size, useAlt ? secondary : color, color);
       gfx.position.set(x, y);
       gfx.rotation = angle;
-      this.effectsContainer.addChild(gfx);
+      this.normalEffectsLayer.addChild(gfx);
       this.particles.push({
         gfx,
         vx: Math.cos(angle) * speed,
@@ -510,22 +544,19 @@ export class VfxLayer {
     while (this.shockwaves.length >= MAX_SHOCKWAVES) {
       const oldest = this.shockwaves.shift();
       oldest?.gfx?.destroy();
-      oldest?.sprite?.destroy();
+      if (oldest?.sprite) this.releaseSprite(oldest.sprite, true);
     }
     if (maxRadius >= 48) {
-      const sprite = new PIXI.Sprite(getShockwaveRingTexture());
-      sprite.anchor.set(0.5);
+      const sprite = this.acquireSprite(getShockwaveRingTexture(), true);
       sprite.position.set(x, y);
       sprite.tint = color;
-      sprite.blendMode = 'add';
       sprite.width = 12;
       sprite.height = 12;
       sprite.alpha = 0.92;
-      this.effectsContainer.addChild(sprite);
       this.shockwaves.push({ gfx: null, sprite, x, y, maxRadius, color, age: 0, ttl });
     } else {
       const gfx = new PIXI.Graphics();
-      this.effectsContainer.addChild(gfx);
+      this.normalEffectsLayer.addChild(gfx);
       this.shockwaves.push({ gfx, sprite: null, x, y, maxRadius, color, age: 0, ttl });
     }
   }
@@ -627,19 +658,17 @@ export class VfxLayer {
   ): void {
     while (this.glowFlashes.length >= MAX_GLOW_FLASHES) {
       const oldest = this.glowFlashes.shift();
-      oldest?.sprite.destroy();
+      if (oldest) this.releaseSprite(oldest.sprite, true);
     }
-    const sprite = new PIXI.Sprite(
-      kind === 'flare' ? getStarFlareTexture() : getSoftGlowTexture()
+    const sprite = this.acquireSprite(
+      kind === 'flare' ? getStarFlareTexture() : getSoftGlowTexture(),
+      true
     );
-    sprite.anchor.set(0.5);
     sprite.position.set(x, y);
     sprite.width = startSize;
     sprite.height = startSize;
     sprite.tint = color;
-    sprite.blendMode = 'add';
     sprite.alpha = maxAlpha;
-    this.effectsContainer.addChild(sprite);
     this.glowFlashes.push({
       sprite,
       startSize,
@@ -716,7 +745,7 @@ export class VfxLayer {
         .lineTo(-11, 11)
         .stroke({ color: 0xf8fafc, width: 2 });
     }
-    this.effectsContainer.addChild(gfx);
+    this.normalEffectsLayer.addChild(gfx);
     this.slashes.push({ gfx, age: 0, ttl: kind === 'leoy_ult' ? 0.26 : 0.2 });
   }
 
@@ -779,7 +808,7 @@ export class VfxLayer {
       .fill({ color: 0xffffff, alpha: 0.92 })
       .stroke({ color: 0x38bdf8, width: 3 });
 
-    this.effectsContainer.addChild(gfx);
+    this.normalEffectsLayer.addChild(gfx);
     this.lightningBolts.push({ gfx, age: 0, ttl: 0.42 });
 
     this.spawnShockwave(x, y, radius, 0x38bdf8, 0.42);
@@ -885,7 +914,7 @@ export class VfxLayer {
     secondary: number
   ): void {
     const gfx = new PIXI.Graphics();
-    this.effectsContainer.addChild(gfx);
+    this.normalEffectsLayer.addChild(gfx);
     const beam: DefensiveBeam = {
       gfx,
       startX,
@@ -916,6 +945,15 @@ export class VfxLayer {
     isHeal = false
   ): void {
     const heavy = !isPoison && !isHeal && (isUltimate || isTower || value >= 150);
+    if (!heavy && !isPoison && !isHeal) {
+      if (this.nonHeavyNumbersThisTick >= MAX_NON_HEAVY_NUMBERS_PER_TICK) {
+        return;
+      }
+      this.nonHeavyNumbersThisTick += 1;
+    }
+    while (this.floatingNumbers.length >= MAX_FLOATING_NUMBERS) {
+      this.floatingNumbers.shift()?.text.destroy();
+    }
     const text = new PIXI.Text({
       text: isHeal
         ? `+${Math.round(value)}`
@@ -947,7 +985,7 @@ export class VfxLayer {
     text.anchor.set(0.5);
     text.scale.set(1.55);
     text.position.set(x + (Math.random() - 0.5) * 14, y - 16);
-    this.effectsContainer.addChild(text);
+    this.floatingTextLayer.addChild(text);
     this.floatingNumbers.push({
       text,
       vx: (Math.random() - 0.5) * 22,
@@ -979,7 +1017,7 @@ export class VfxLayer {
       gfx.poly(pts).fill({ color }).stroke({ color: INK, width: 1.5 });
       gfx.position.set(x + (Math.random() - 0.5) * 26, y + (Math.random() - 0.5) * 20);
       gfx.rotation = Math.random() * Math.PI * 2;
-      this.effectsContainer.addChild(gfx);
+      this.normalEffectsLayer.addChild(gfx);
 
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.1;
       const speed = (120 + Math.random() * 170) * speedScale;
@@ -1013,20 +1051,17 @@ export class VfxLayer {
   ): void {
     while (this.bursts.length >= MAX_BURSTS) {
       const oldest = this.bursts.shift();
-      oldest?.sprite?.destroy();
+      if (oldest?.sprite) this.releaseSprite(oldest.sprite, true);
       oldest?.gfx?.destroy();
     }
     const baseSize = radius * 2.6;
-    const sprite = new PIXI.Sprite(getFirePlumeTexture());
-    sprite.anchor.set(0.5);
+    const sprite = this.acquireSprite(getFirePlumeTexture(), true);
     sprite.position.set(x, y);
     sprite.rotation = Math.random() * Math.PI * 2;
     sprite.width = baseSize * startScale;
     sprite.height = baseSize * startScale;
     sprite.tint = hotColor;
-    sprite.blendMode = 'add';
     sprite.alpha = 0.96;
-    this.effectsContainer.addChild(sprite);
     this.bursts.push({
       sprite,
       gfx: null,
@@ -1058,18 +1093,16 @@ export class VfxLayer {
   ): void {
     while (this.smokes.length >= MAX_SMOKES) {
       const oldest = this.smokes.shift();
-      oldest?.sprite.destroy();
+      if (oldest) this.releaseSprite(oldest.sprite, false);
     }
     const baseSize = radius * 2.55;
-    const sprite = new PIXI.Sprite(getSmokePuffTexture());
-    sprite.anchor.set(0.5);
+    const sprite = this.acquireSprite(getSmokePuffTexture(), false);
     sprite.position.set(x, y);
     sprite.rotation = Math.random() * Math.PI * 2;
     sprite.width = baseSize * startScale;
     sprite.height = baseSize * startScale;
     sprite.tint = color;
     sprite.alpha = maxAlpha;
-    this.effectsContainer.addChild(sprite);
     this.smokes.push({
       sprite,
       vx,
@@ -1158,17 +1191,14 @@ export class VfxLayer {
     for (let i = 0; i < emberCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = radius * (1.2 + Math.random() * 1.4);
-      const sp = new PIXI.Sprite(getEmberGlowTexture());
-      sp.anchor.set(0.5);
+      const sp = this.acquireSprite(getEmberGlowTexture(), true);
       sp.position.set(x, y);
       sp.rotation = a;
       sp.tint = i % 3 === 0 ? hotColor : midColor;
-      sp.blendMode = 'add';
       const sz = 10 + Math.random() * 9;
       sp.width = sz;
       sp.height = sz * 0.42;
       sp.alpha = 0.96;
-      this.effectsContainer.addChild(sp);
       this.bursts.push({
         sprite: sp,
         gfx: null,
@@ -1611,7 +1641,7 @@ export class VfxLayer {
         .rect(-r * 0.08, -260, r * 0.16, 264)
         .fill({ color: 0xffffff, alpha: 0.58 });
       pillar.blendMode = 'add';
-      this.effectsContainer.addChild(pillar);
+      this.additiveEffectsLayer.addChild(pillar);
       this.slashes.push({ gfx: pillar, age: 0, ttl: 0.58 });
 
       this.spawnGlowFlash(ev.x, ev.y - 16, 0x38bdf8, r * 0.9, r * 2.6, 0.48, 0.72, 'glow');
@@ -2835,6 +2865,7 @@ export class VfxLayer {
 
     this.drawTauntTethers(state);
 
+    this.nonHeavyNumbersThisTick = 0;
     for (const ev of state.fxEvents) {
       if (ev.id > this.lastFxId) {
         this.lastFxId = ev.id;
@@ -2867,7 +2898,7 @@ export class VfxLayer {
         s.age += dt;
         if (s.age >= s.ttl) {
           s.gfx?.destroy();
-          s.sprite?.destroy();
+          if (s.sprite) this.releaseSprite(s.sprite, true);
           continue;
         }
         const t = s.age / s.ttl;
@@ -2952,7 +2983,7 @@ export class VfxLayer {
       for (const b of this.bursts) {
         b.age += dt;
         if (b.age >= b.ttl) {
-          b.sprite?.destroy();
+          if (b.sprite) this.releaseSprite(b.sprite, true);
           b.gfx?.destroy();
           continue;
         }
@@ -2994,7 +3025,7 @@ export class VfxLayer {
       for (const sm of this.smokes) {
         sm.age += dt;
         if (sm.age >= sm.ttl) {
-          sm.sprite.destroy();
+          this.releaseSprite(sm.sprite, false);
           continue;
         }
         const t = sm.age / sm.ttl;
@@ -3069,7 +3100,7 @@ export class VfxLayer {
       for (const gf of this.glowFlashes) {
         gf.age += dt;
         if (gf.age >= gf.ttl) {
-          gf.sprite.destroy();
+          this.releaseSprite(gf.sprite, true);
           continue;
         }
         const t = gf.age / gf.ttl;

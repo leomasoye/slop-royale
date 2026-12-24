@@ -191,11 +191,16 @@ export interface UnitVisualHandle {
   smoothedMoveSpeed: number;
   prevWalkPhase: number;
   idlePhase: number;
-  groundGlow: PIXI.Sprite;
-  auraGlow: PIXI.Sprite;
-  frontAuraGlow: PIXI.Sprite;
-  runeRingSprite: PIXI.Sprite;
-  flareSprite: PIXI.Sprite;
+  lastHpDrawW: number;
+  lastTrailDrawW: number;
+  lastShieldKey: string;
+  castAuraDrawn: boolean;
+  ultOverlayDrawn: boolean;
+  groundGlow: PIXI.Sprite | null;
+  auraGlow: PIXI.Sprite | null;
+  frontAuraGlow: PIXI.Sprite | null;
+  runeRingSprite: PIXI.Sprite | null;
+  flareSprite: PIXI.Sprite | null;
 }
 
 function buildTagiRig(
@@ -815,6 +820,73 @@ export class UnitSpriteFactory {
     this.use3DMode = use3DMode;
   }
 
+  private ensureGroundGlow(handle: UnitVisualHandle, isFlying: boolean): PIXI.Sprite {
+    if (!handle.groundGlow) {
+      const sp = new PIXI.Sprite(getSoftGlowTexture());
+      sp.anchor.set(0.5);
+      sp.position.set(0, isFlying ? 18 : 4);
+      sp.blendMode = 'add';
+      sp.visible = false;
+      const bodyIdx = handle.container.getChildIndex(handle.body);
+      handle.container.addChildAt(sp, bodyIdx);
+      handle.groundGlow = sp;
+    }
+    return handle.groundGlow;
+  }
+
+  private ensureRuneRing(handle: UnitVisualHandle, isFlying: boolean): PIXI.Sprite {
+    if (!handle.runeRingSprite) {
+      const sp = new PIXI.Sprite(getRuneRingTexture());
+      sp.anchor.set(0.5);
+      sp.position.set(0, isFlying ? 18 : 4);
+      sp.blendMode = 'add';
+      sp.visible = false;
+      const bodyIdx = handle.container.getChildIndex(handle.body);
+      handle.container.addChildAt(sp, bodyIdx);
+      handle.runeRingSprite = sp;
+    }
+    return handle.runeRingSprite;
+  }
+
+  private ensureAuraGlow(handle: UnitVisualHandle, radius: number): PIXI.Sprite {
+    if (!handle.auraGlow) {
+      const sp = new PIXI.Sprite(getSoftGlowTexture());
+      sp.anchor.set(0.5);
+      sp.position.set(0, -radius * 0.95);
+      sp.blendMode = 'add';
+      sp.visible = false;
+      handle.body.addChildAt(sp, 0);
+      handle.auraGlow = sp;
+    }
+    return handle.auraGlow;
+  }
+
+  private ensureFrontAuraGlow(handle: UnitVisualHandle): PIXI.Sprite {
+    if (!handle.frontAuraGlow) {
+      const sp = new PIXI.Sprite(getSoftGlowTexture());
+      sp.anchor.set(0.5);
+      sp.blendMode = 'add';
+      sp.visible = false;
+      const ultIdx = handle.container.getChildIndex(handle.ultOverlay);
+      handle.container.addChildAt(sp, ultIdx);
+      handle.frontAuraGlow = sp;
+    }
+    return handle.frontAuraGlow;
+  }
+
+  private ensureFlareSprite(handle: UnitVisualHandle): PIXI.Sprite {
+    if (!handle.flareSprite) {
+      const sp = new PIXI.Sprite(getStarFlareTexture());
+      sp.anchor.set(0.5);
+      sp.blendMode = 'add';
+      sp.visible = false;
+      const ultIdx = handle.container.getChildIndex(handle.ultOverlay);
+      handle.container.addChildAt(sp, ultIdx + 1);
+      handle.flareSprite = sp;
+    }
+    return handle.flareSprite;
+  }
+
   createPreviewContainer(defId: string): PIXI.Container {
     const def = getCharacterDef(defId);
     const container = new PIXI.Container();
@@ -904,30 +976,8 @@ export class UnitSpriteFactory {
     }
     container.addChild(teamRing);
 
-    // Lueur additive au sol (visible lors des ultimes / incantations)
-    const groundGlow = new PIXI.Sprite(getSoftGlowTexture());
-    groundGlow.anchor.set(0.5);
-    groundGlow.position.set(0, isFlying ? 18 : 4);
-    groundGlow.blendMode = 'add';
-    groundGlow.visible = false;
-    container.addChild(groundGlow);
-
-    // Anneau runique peint additif au sol
-    const runeRingSprite = new PIXI.Sprite(getRuneRingTexture());
-    runeRingSprite.anchor.set(0.5);
-    runeRingSprite.position.set(0, isFlying ? 18 : 4);
-    runeRingSprite.blendMode = 'add';
-    runeRingSprite.visible = false;
-    container.addChild(runeRingSprite);
-
     const body = new PIXI.Container();
     body.y = isFlying ? -16 : hasSheetConfig ? 0 : 2;
-    const auraGlow = new PIXI.Sprite(getSoftGlowTexture());
-    auraGlow.anchor.set(0.5);
-    auraGlow.position.set(0, -radius * 0.95);
-    auraGlow.blendMode = 'add';
-    auraGlow.visible = false;
-    body.addChild(auraGlow);
 
     const castAura = new PIXI.Graphics();
     castAura.visible = false;
@@ -1090,23 +1140,9 @@ export class UnitSpriteFactory {
 
     container.addChild(body);
 
-    // Lueur additive frontale (enveloppe directement le torse/ailes 3D des unités volantes comme Drogon/Eeve)
-    const frontAuraGlow = new PIXI.Sprite(getSoftGlowTexture());
-    frontAuraGlow.anchor.set(0.5);
-    frontAuraGlow.blendMode = 'add';
-    frontAuraGlow.visible = false;
-    container.addChild(frontAuraGlow);
-
     const ultOverlay = new PIXI.Graphics();
     ultOverlay.visible = false;
     container.addChild(ultOverlay);
-
-    // Étoile de lumière additive pour pics d'incantation, éclairs & ultimes
-    const flareSprite = new PIXI.Sprite(getStarFlareTexture());
-    flareSprite.anchor.set(0.5);
-    flareSprite.blendMode = 'add';
-    flareSprite.visible = false;
-    container.addChild(flareSprite);
 
     // Barre de PV Hextech avec écusson de camp & traînée de dégâts différée
     const hpWidth = Math.max(34, hasSheetConfig ? Math.max(radius * 2.15, targetVisualSize * 0.72) : radius * 2.15);
@@ -1208,11 +1244,16 @@ export class UnitSpriteFactory {
       smoothedMoveSpeed: def.stats.moveSpeed,
       prevWalkPhase: ((Math.abs(unit.x) * 0.013 + Math.abs(unit.y) * 0.007) % 1 + 1) % 1,
       idlePhase: ((Math.abs(unit.x) * 0.017 + Math.abs(unit.y) * 0.011) % 1 + 1) % 1,
-      groundGlow,
-      auraGlow,
-      frontAuraGlow,
-      runeRingSprite,
-      flareSprite,
+      lastHpDrawW: -1,
+      lastTrailDrawW: -1,
+      lastShieldKey: '',
+      castAuraDrawn: false,
+      ultOverlayDrawn: false,
+      groundGlow: null,
+      auraGlow: null,
+      frontAuraGlow: null,
+      runeRingSprite: null,
+      flareSprite: null,
     };
   }
 
@@ -1651,7 +1692,10 @@ export class UnitSpriteFactory {
     let scaleY = spawnScaleY * (isFlying ? 1 - wingBeat * 0.03 : 1);
 
     // Aura arcanique de préparation d'attaque
-    handle.castAura.clear();
+    if (handle.castAuraDrawn) {
+      handle.castAura.clear();
+      handle.castAuraDrawn = false;
+    }
     handle.castAura.visible = false;
 
     const r = handle.def.stats.hitRadius * handle.def.visuals.scale;
@@ -1761,12 +1805,13 @@ export class UnitSpriteFactory {
             : unit.ultSaashaReady
               ? 0x4ade80
               : 0xfacc15;
-          handle.auraGlow.visible = true;
-          handle.auraGlow.tint = chargeCol;
+          const ag = this.ensureAuraGlow(handle, r);
+          ag.visible = true;
+          ag.tint = chargeCol;
           const gSz = r * (2.2 + windupRatio * 1.4);
-          handle.auraGlow.width = gSz;
-          handle.auraGlow.height = gSz;
-          handle.auraGlow.alpha = 0.24 + windupRatio * 0.28;
+          ag.width = gSz;
+          ag.height = gSz;
+          ag.alpha = 0.24 + windupRatio * 0.28;
         }
 
         if (hasSpritesheet) {
@@ -1992,38 +2037,64 @@ export class UnitSpriteFactory {
       handle.trailRatio = totalRatio;
     }
 
-    handle.hpTrailFill.clear();
-    if (handle.trailRatio > totalRatio) {
-      handle.hpTrailFill
-        .roundRect(0, 0, handle.hpWidth * handle.trailRatio, 4, 1.5)
-        .fill({ color: 0xfef08a, alpha: 0.9 });
+    const trailDrawW =
+      handle.trailRatio > totalRatio
+        ? Math.round(handle.hpWidth * handle.trailRatio * 2) * 0.5
+        : 0;
+    if (trailDrawW !== handle.lastTrailDrawW) {
+      handle.lastTrailDrawW = trailDrawW;
+      handle.hpTrailFill.clear();
+      if (trailDrawW > 0) {
+        handle.hpTrailFill
+          .roundRect(0, 0, trailDrawW, 4, 1.5)
+          .fill({ color: 0xfef08a, alpha: 0.9 });
+      }
     }
 
     const color = unit.team === 0 ? 0x0ac8b9 : 0xf43f5e;
-    handle.hpFill.clear();
-    if (hpRatio > 0) {
-      handle.hpFill.roundRect(0, 0, handle.hpWidth * hpRatio, 4, 1.5).fill({ color });
+    const hpDrawW =
+      hpRatio > 0 ? Math.round(handle.hpWidth * hpRatio * 2) * 0.5 : 0;
+    if (hpDrawW !== handle.lastHpDrawW) {
+      handle.lastHpDrawW = hpDrawW;
+      handle.hpFill.clear();
+      if (hpDrawW > 0) {
+        handle.hpFill.roundRect(0, 0, hpDrawW, 4, 1.5).fill({ color });
+      }
     }
 
-    handle.hpShieldFill.clear();
-    if (shieldRatio > 0) {
-      const sx = handle.hpWidth * hpRatio;
-      const sw = handle.hpWidth * shieldRatio;
-      handle.hpShieldFill
-        .roundRect(sx, 0, sw, 4, 1.5)
-        .fill({ color: 0x94a3b8 })
-        .rect(sx, 0, sw, 1.5)
-        .fill({ color: 0xe2e8f0, alpha: 0.9 });
+    const shieldKey =
+      shieldRatio > 0
+        ? `${Math.round(handle.hpWidth * hpRatio * 2)}:${Math.round(handle.hpWidth * shieldRatio * 2)}`
+        : '';
+    if (shieldKey !== handle.lastShieldKey) {
+      handle.lastShieldKey = shieldKey;
+      handle.hpShieldFill.clear();
+      if (shieldRatio > 0) {
+        const sx = handle.hpWidth * hpRatio;
+        const sw = handle.hpWidth * shieldRatio;
+        handle.hpShieldFill
+          .roundRect(sx, 0, sw, 4, 1.5)
+          .fill({ color: 0x94a3b8 })
+          .rect(sx, 0, sw, 1.5)
+          .fill({ color: 0xe2e8f0, alpha: 0.9 });
+      }
+    }
+
+    if (handle.castAura.visible) {
+      handle.castAuraDrawn = true;
     }
 
     // Rendu des états Ultimes (Tagi, Viktor, Aleix, Drogon, Léoy) et stase temporelle
-    handle.ultOverlay.clear();
+    if (handle.ultOverlayDrawn) {
+      handle.ultOverlay.clear();
+      handle.ultOverlayDrawn = false;
+    }
     handle.ultOverlay.visible = false;
-    handle.groundGlow.visible = false;
-    handle.auraGlow.visible = false;
-    handle.frontAuraGlow.visible = false;
-    handle.runeRingSprite.visible = false;
-    handle.flareSprite.visible = false;
+    if (handle.groundGlow) handle.groundGlow.visible = false;
+    if (handle.auraGlow) handle.auraGlow.visible = false;
+    if (handle.frontAuraGlow) handle.frontAuraGlow.visible = false;
+    if (handle.runeRingSprite) handle.runeRingSprite.visible = false;
+    if (handle.flareSprite) handle.flareSprite.visible = false;
 
     const visualH = hasSpritesheet ? handle.targetVisualSize : r * 2.4;
     const bodyCenterY = (isFlying ? -16 : 0) - visualH * 0.45;
@@ -2230,59 +2301,65 @@ export class UnitSpriteFactory {
     if (unit.defId === 'tagi' && (unit.ultTagiReady || handle.ultCastTimer > 0)) {
       const pulse = 0.92 + 0.12 * Math.sin(elapsed * 8);
       const centerY = -r * 0.95;
-      handle.groundGlow.visible = true;
-      handle.groundGlow.tint = 0xfacc15;
-      handle.groundGlow.width = r * 4.4 * pulse;
-      handle.groundGlow.height = r * 2.2 * pulse;
-      handle.groundGlow.alpha = 0.42;
+      const gg = this.ensureGroundGlow(handle, isFlying);
+      gg.visible = true;
+      gg.tint = 0xfacc15;
+      gg.width = r * 4.4 * pulse;
+      gg.height = r * 2.2 * pulse;
+      gg.alpha = 0.42;
 
-      handle.runeRingSprite.visible = true;
-      handle.runeRingSprite.tint = 0x0ac8b9;
-      handle.runeRingSprite.width = r * 3.1 * pulse;
-      handle.runeRingSprite.height = r * 1.62 * pulse;
-      handle.runeRingSprite.rotation = elapsed * 1.4;
-      handle.runeRingSprite.alpha = 0.72;
+      const rr = this.ensureRuneRing(handle, isFlying);
+      rr.visible = true;
+      rr.tint = 0x0ac8b9;
+      rr.width = r * 3.1 * pulse;
+      rr.height = r * 1.62 * pulse;
+      rr.rotation = elapsed * 1.4;
+      rr.alpha = 0.72;
 
-      handle.auraGlow.visible = true;
-      handle.auraGlow.tint = 0xfde047;
-      handle.auraGlow.position.set(0, centerY);
-      handle.auraGlow.width = r * 3.3 * pulse;
-      handle.auraGlow.height = r * 3.3 * pulse;
-      handle.auraGlow.alpha = 0.28 + 0.1 * Math.sin(elapsed * 10);
+      const ag = this.ensureAuraGlow(handle, r);
+      ag.visible = true;
+      ag.tint = 0xfde047;
+      ag.position.set(0, centerY);
+      ag.width = r * 3.3 * pulse;
+      ag.height = r * 3.3 * pulse;
+      ag.alpha = 0.28 + 0.1 * Math.sin(elapsed * 10);
 
       const flareDist = r * 0.85;
-      handle.flareSprite.visible = true;
-      handle.flareSprite.tint = 0xfef08a;
-      handle.flareSprite.position.set(
+      const fl = this.ensureFlareSprite(handle);
+      fl.visible = true;
+      fl.tint = 0xfef08a;
+      fl.position.set(
         Math.cos(unit.attackAngle) * flareDist,
         centerY + Math.sin(unit.attackAngle) * flareDist * 0.55
       );
       const flareSz = r * (unit.isWindingUp ? 2.1 + windupRatioForLight * 0.9 : 1.75) * pulse;
-      handle.flareSprite.width = flareSz;
-      handle.flareSprite.height = flareSz;
-      handle.flareSprite.rotation = elapsed * 2.6;
-      handle.flareSprite.alpha = 0.88;
+      fl.width = flareSz;
+      fl.height = flareSz;
+      fl.rotation = elapsed * 2.6;
+      fl.alpha = 0.88;
     } else if (hasSpritesheet && unit.defId === 'tagi' && unit.isWindingUp) {
       const centerY = -r * 0.95;
-      handle.auraGlow.visible = true;
-      handle.auraGlow.tint = 0xfacc15;
-      handle.auraGlow.position.set(0, centerY);
+      const ag = this.ensureAuraGlow(handle, r);
+      ag.visible = true;
+      ag.tint = 0xfacc15;
+      ag.position.set(0, centerY);
       const gSz = r * (1.8 + windupRatioForLight * 1.2);
-      handle.auraGlow.width = gSz;
-      handle.auraGlow.height = gSz;
-      handle.auraGlow.alpha = 0.18 + windupRatioForLight * 0.26;
+      ag.width = gSz;
+      ag.height = gSz;
+      ag.alpha = 0.18 + windupRatioForLight * 0.26;
 
-      handle.flareSprite.visible = true;
-      handle.flareSprite.tint = 0xfef08a;
-      handle.flareSprite.position.set(
+      const fl = this.ensureFlareSprite(handle);
+      fl.visible = true;
+      fl.tint = 0xfef08a;
+      fl.position.set(
         Math.cos(unit.attackAngle) * r * 0.8,
         centerY + Math.sin(unit.attackAngle) * r * 0.48
       );
       const fSz = r * (0.9 + windupRatioForLight * 1.0);
-      handle.flareSprite.width = fSz;
-      handle.flareSprite.height = fSz;
-      handle.flareSprite.rotation = elapsed * 3.0;
-      handle.flareSprite.alpha = 0.45 + windupRatioForLight * 0.45;
+      fl.width = fSz;
+      fl.height = fSz;
+      fl.rotation = elapsed * 3.0;
+      fl.alpha = 0.45 + windupRatioForLight * 0.45;
     } else if (isUnitShielded(unit) || (hasSpritesheet && unit.defId === 'aleix' && handle.ultCastTimer > 0)) {
       const shielded = isUnitShielded(unit);
       const flicker =
@@ -2292,29 +2369,32 @@ export class UnitSpriteFactory {
       const domeY = -r * 0.92;
 
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = handle.ultCastTimer > 0 ? 0xfacc15 : 0x4ade80;
-        handle.groundGlow.width = r * 4.1 * pulse;
-        handle.groundGlow.height = r * 2.05 * pulse;
-        handle.groundGlow.alpha = (handle.ultCastTimer > 0 ? 0.48 : 0.28) * flicker;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = handle.ultCastTimer > 0 ? 0xfacc15 : 0x4ade80;
+        gg.width = r * 4.1 * pulse;
+        gg.height = r * 2.05 * pulse;
+        gg.alpha = (handle.ultCastTimer > 0 ? 0.48 : 0.28) * flicker;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0x4ade80;
-        handle.auraGlow.position.set(0, domeY);
-        handle.auraGlow.width = r * 3.1 * pulse;
-        handle.auraGlow.height = r * 3.1 * pulse;
-        handle.auraGlow.alpha = (handle.ultCastTimer > 0 ? 0.36 : 0.16) * flicker;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0x4ade80;
+        ag.position.set(0, domeY);
+        ag.width = r * 3.1 * pulse;
+        ag.height = r * 3.1 * pulse;
+        ag.alpha = (handle.ultCastTimer > 0 ? 0.36 : 0.16) * flicker;
 
         if (handle.ultCastTimer > 0) {
           const ct = 1 - handle.ultCastTimer / Math.max(0.01, handle.ultCastDuration);
           const flashA = Math.sin(ct * Math.PI);
-          handle.flareSprite.visible = true;
-          handle.flareSprite.tint = 0xfef08a;
-          handle.flareSprite.position.set(0, domeY);
-          handle.flareSprite.width = r * (1.8 + 1.8 * flashA);
-          handle.flareSprite.height = r * (1.8 + 1.8 * flashA);
-          handle.flareSprite.rotation = elapsed * 1.8;
-          handle.flareSprite.alpha = 0.8 * flashA;
+          const fl = this.ensureFlareSprite(handle);
+          fl.visible = true;
+          fl.tint = 0xfef08a;
+          fl.position.set(0, domeY);
+          fl.width = r * (1.8 + 1.8 * flashA);
+          fl.height = r * (1.8 + 1.8 * flashA);
+          fl.rotation = elapsed * 1.8;
+          fl.alpha = 0.8 * flashA;
         }
       }
 
@@ -2358,43 +2438,48 @@ export class UnitSpriteFactory {
       const pulse = 0.92 + 0.14 * Math.sin(elapsed * 11);
       if (hasSpritesheet) {
         // Subtle heat reflection anchored on the ground below Drogon
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0xf97316;
-        handle.groundGlow.width = auraR * 3.8 * pulse;
-        handle.groundGlow.height = auraR * 1.9 * pulse;
-        handle.groundGlow.alpha = 0.28 * flicker;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0xf97316;
+        gg.width = auraR * 3.8 * pulse;
+        gg.height = auraR * 1.9 * pulse;
+        gg.alpha = 0.28 * flicker;
 
-        handle.runeRingSprite.visible = true;
-        handle.runeRingSprite.tint = 0xef4444;
-        handle.runeRingSprite.width = auraR * 2.8 * pulse;
-        handle.runeRingSprite.height = auraR * 1.4 * pulse;
-        handle.runeRingSprite.rotation = elapsed * 2.4;
-        handle.runeRingSprite.alpha = 0.56 * flicker;
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = 0xef4444;
+        rr.width = auraR * 2.8 * pulse;
+        rr.height = auraR * 1.4 * pulse;
+        rr.rotation = elapsed * 2.4;
+        rr.alpha = 0.56 * flicker;
 
         // Back inferno halo wrapped around Drogon's airborne wings
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0xef4444;
-        handle.auraGlow.position.set(0, -visualH * 0.45);
-        handle.auraGlow.width = auraR * 4.2 * pulse;
-        handle.auraGlow.height = auraR * 3.8 * pulse;
-        handle.auraGlow.alpha = 0.42 * flicker;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0xef4444;
+        ag.position.set(0, -visualH * 0.45);
+        ag.width = auraR * 4.2 * pulse;
+        ag.height = auraR * 3.8 * pulse;
+        ag.alpha = 0.42 * flicker;
 
         // Front inferno glow directly over Drogon's torso & wings so fire wraps HIM
-        handle.frontAuraGlow.visible = true;
-        handle.frontAuraGlow.tint = 0xf97316;
-        handle.frontAuraGlow.position.set(0, bodyCenterY);
-        handle.frontAuraGlow.width = auraR * 3.2 * pulse;
-        handle.frontAuraGlow.height = auraR * 2.9 * pulse;
-        handle.frontAuraGlow.alpha = 0.30 * flicker;
+        const fag = this.ensureFrontAuraGlow(handle);
+        fag.visible = true;
+        fag.tint = 0xf97316;
+        fag.position.set(0, bodyCenterY);
+        fag.width = auraR * 3.2 * pulse;
+        fag.height = auraR * 2.9 * pulse;
+        fag.alpha = 0.30 * flicker;
 
         // Chest fire flare star centered right on Drogon
-        handle.flareSprite.visible = true;
-        handle.flareSprite.tint = 0xfef08a;
-        handle.flareSprite.position.set(0, bodyCenterY - auraR * 0.08);
-        handle.flareSprite.width = auraR * 1.95 * pulse;
-        handle.flareSprite.height = auraR * 1.95 * pulse;
-        handle.flareSprite.rotation = elapsed * 2.8;
-        handle.flareSprite.alpha = 0.72 * flicker;
+        const fl = this.ensureFlareSprite(handle);
+        fl.visible = true;
+        fl.tint = 0xfef08a;
+        fl.position.set(0, bodyCenterY - auraR * 0.08);
+        fl.width = auraR * 1.95 * pulse;
+        fl.height = auraR * 1.95 * pulse;
+        fl.rotation = elapsed * 2.8;
+        fl.alpha = 0.72 * flicker;
       } else {
         const ringR = r * (1.55 + 0.14 * Math.sin(elapsed * 11));
         handle.ultOverlay.visible = true;
@@ -2420,33 +2505,37 @@ export class UnitSpriteFactory {
       const centerY = -r * 0.92;
       const pulse = 0.92 + 0.12 * Math.sin(elapsed * 10);
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0xa855f7;
-        handle.groundGlow.width = r * 4.4 * pulse;
-        handle.groundGlow.height = r * 2.2 * pulse;
-        handle.groundGlow.alpha = 0.44;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0xa855f7;
+        gg.width = r * 4.4 * pulse;
+        gg.height = r * 2.2 * pulse;
+        gg.alpha = 0.44;
 
-        handle.runeRingSprite.visible = true;
-        handle.runeRingSprite.tint = 0xfacc15;
-        handle.runeRingSprite.width = r * 3.1 * pulse;
-        handle.runeRingSprite.height = r * 1.62 * pulse;
-        handle.runeRingSprite.rotation = elapsed * 2.0;
-        handle.runeRingSprite.alpha = 0.8;
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = 0xfacc15;
+        rr.width = r * 3.1 * pulse;
+        rr.height = r * 1.62 * pulse;
+        rr.rotation = elapsed * 2.0;
+        rr.alpha = 0.8;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0xa855f7;
-        handle.auraGlow.position.set(0, centerY);
-        handle.auraGlow.width = r * 3.3 * pulse;
-        handle.auraGlow.height = r * 3.3 * pulse;
-        handle.auraGlow.alpha = 0.32;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0xa855f7;
+        ag.position.set(0, centerY);
+        ag.width = r * 3.3 * pulse;
+        ag.height = r * 3.3 * pulse;
+        ag.alpha = 0.32;
 
-        handle.flareSprite.visible = true;
-        handle.flareSprite.tint = 0xe0e7ff;
-        handle.flareSprite.position.set(0, centerY - r * 0.3);
-        handle.flareSprite.width = r * 1.85 * pulse;
-        handle.flareSprite.height = r * 1.85 * pulse;
-        handle.flareSprite.rotation = -elapsed * 2.8;
-        handle.flareSprite.alpha = 0.82;
+        const fl = this.ensureFlareSprite(handle);
+        fl.visible = true;
+        fl.tint = 0xe0e7ff;
+        fl.position.set(0, centerY - r * 0.3);
+        fl.width = r * 1.85 * pulse;
+        fl.height = r * 1.85 * pulse;
+        fl.rotation = -elapsed * 2.8;
+        fl.alpha = 0.82;
       } else {
         const auraR = r * (1.52 + 0.1 * Math.sin(elapsed * 10));
         handle.ultOverlay.visible = true;
@@ -2472,26 +2561,29 @@ export class UnitSpriteFactory {
       const centerY = -r * 0.9;
       const pulse = 0.92 + 0.14 * Math.sin(elapsed * 9);
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0x22c55e;
-        handle.groundGlow.width = r * 3.8 * pulse;
-        handle.groundGlow.height = r * 1.9 * pulse;
-        handle.groundGlow.alpha = 0.36;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0x22c55e;
+        gg.width = r * 3.8 * pulse;
+        gg.height = r * 1.9 * pulse;
+        gg.alpha = 0.36;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0x4ade80;
-        handle.auraGlow.position.set(0, centerY);
-        handle.auraGlow.width = r * 2.8 * pulse;
-        handle.auraGlow.height = r * 2.8 * pulse;
-        handle.auraGlow.alpha = 0.24;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0x4ade80;
+        ag.position.set(0, centerY);
+        ag.width = r * 2.8 * pulse;
+        ag.height = r * 2.8 * pulse;
+        ag.alpha = 0.24;
 
-        handle.flareSprite.visible = true;
-        handle.flareSprite.tint = 0xd9f99d;
-        handle.flareSprite.position.set(Math.cos(unit.attackAngle) * r * 0.85, centerY);
-        handle.flareSprite.width = r * 1.55 * pulse;
-        handle.flareSprite.height = r * 1.55 * pulse;
-        handle.flareSprite.rotation = elapsed * 3.2;
-        handle.flareSprite.alpha = 0.85;
+        const fl = this.ensureFlareSprite(handle);
+        fl.visible = true;
+        fl.tint = 0xd9f99d;
+        fl.position.set(Math.cos(unit.attackAngle) * r * 0.85, centerY);
+        fl.width = r * 1.55 * pulse;
+        fl.height = r * 1.55 * pulse;
+        fl.rotation = elapsed * 3.2;
+        fl.alpha = 0.85;
       } else {
         const pulseR = r * (1.35 + 0.14 * Math.sin(elapsed * 9));
         handle.ultOverlay.visible = true;
@@ -2506,34 +2598,38 @@ export class UnitSpriteFactory {
       const centerY = -r * 0.95;
       const pulse = 0.92 + 0.14 * Math.sin(elapsed * 11);
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0x38bdf8;
-        handle.groundGlow.width = r * 4.3 * pulse;
-        handle.groundGlow.height = r * 2.15 * pulse;
-        handle.groundGlow.alpha = handle.ultCastTimer > 0 ? 0.52 : 0.36;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0x38bdf8;
+        gg.width = r * 4.3 * pulse;
+        gg.height = r * 2.15 * pulse;
+        gg.alpha = handle.ultCastTimer > 0 ? 0.52 : 0.36;
 
-        handle.runeRingSprite.visible = true;
-        handle.runeRingSprite.tint = 0x38bdf8;
-        handle.runeRingSprite.width = r * 3.0 * pulse;
-        handle.runeRingSprite.height = r * 1.56 * pulse;
-        handle.runeRingSprite.rotation = -elapsed * 2.2;
-        handle.runeRingSprite.alpha = 0.76;
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = 0x38bdf8;
+        rr.width = r * 3.0 * pulse;
+        rr.height = r * 1.56 * pulse;
+        rr.rotation = -elapsed * 2.2;
+        rr.alpha = 0.76;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0x38bdf8;
-        handle.auraGlow.position.set(0, centerY);
-        handle.auraGlow.width = r * 3.2 * pulse;
-        handle.auraGlow.height = r * 3.2 * pulse;
-        handle.auraGlow.alpha = handle.ultCastTimer > 0 ? 0.38 : 0.24;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0x38bdf8;
+        ag.position.set(0, centerY);
+        ag.width = r * 3.2 * pulse;
+        ag.height = r * 3.2 * pulse;
+        ag.alpha = handle.ultCastTimer > 0 ? 0.38 : 0.24;
 
-        handle.flareSprite.visible = true;
-        handle.flareSprite.tint = 0xfef08a;
-        handle.flareSprite.position.set(0, centerY - r * 0.55);
+        const fl = this.ensureFlareSprite(handle);
+        fl.visible = true;
+        fl.tint = 0xfef08a;
+        fl.position.set(0, centerY - r * 0.55);
         const fSz = r * (handle.ultCastTimer > 0 ? 2.5 : 1.65) * pulse;
-        handle.flareSprite.width = fSz;
-        handle.flareSprite.height = fSz;
-        handle.flareSprite.rotation = elapsed * 3.6;
-        handle.flareSprite.alpha = handle.ultCastTimer > 0 ? 0.95 : 0.75;
+        fl.width = fSz;
+        fl.height = fSz;
+        fl.rotation = elapsed * 3.6;
+        fl.alpha = handle.ultCastTimer > 0 ? 0.95 : 0.75;
 
         // 3 arcs électriques brisés animés autour d'Antonn (remplace le cercle bleu plat)
         handle.ultOverlay.visible = true;
@@ -2579,40 +2675,44 @@ export class UnitSpriteFactory {
       }
     } else if (hasSpritesheet && unit.defId === 'antonn' && unit.isWindingUp) {
       const centerY = -r * 0.95;
-      handle.auraGlow.visible = true;
-      handle.auraGlow.tint = 0x38bdf8;
-      handle.auraGlow.position.set(0, centerY);
+      const ag = this.ensureAuraGlow(handle, r);
+      ag.visible = true;
+      ag.tint = 0x38bdf8;
+      ag.position.set(0, centerY);
       const gSz = r * (1.7 + windupRatioForLight * 1.15);
-      handle.auraGlow.width = gSz;
-      handle.auraGlow.height = gSz;
-      handle.auraGlow.alpha = 0.16 + windupRatioForLight * 0.24;
+      ag.width = gSz;
+      ag.height = gSz;
+      ag.alpha = 0.16 + windupRatioForLight * 0.24;
 
-      handle.flareSprite.visible = true;
-      handle.flareSprite.tint = 0xfef08a;
-      handle.flareSprite.position.set(
+      const fl = this.ensureFlareSprite(handle);
+      fl.visible = true;
+      fl.tint = 0xfef08a;
+      fl.position.set(
         Math.cos(unit.attackAngle) * r * 0.9,
         centerY + Math.sin(unit.attackAngle) * r * 0.5
       );
       const fSz = r * (0.85 + windupRatioForLight * 1.0);
-      handle.flareSprite.width = fSz;
-      handle.flareSprite.height = fSz;
-      handle.flareSprite.rotation = elapsed * 4.0;
-      handle.flareSprite.alpha = 0.4 + windupRatioForLight * 0.5;
+      fl.width = fSz;
+      fl.height = fSz;
+      fl.rotation = elapsed * 4.0;
+      fl.alpha = 0.4 + windupRatioForLight * 0.5;
     } else if (unit.defId === 'al' && unit.ultTimer > 0) {
       const pulse = 0.92 + 0.12 * Math.sin(elapsed * 9);
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0xf59e0b;
-        handle.groundGlow.width = r * 4.4 * pulse;
-        handle.groundGlow.height = r * 2.2 * pulse;
-        handle.groundGlow.alpha = 0.4;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0xf59e0b;
+        gg.width = r * 4.4 * pulse;
+        gg.height = r * 2.2 * pulse;
+        gg.alpha = 0.4;
 
-        handle.runeRingSprite.visible = true;
-        handle.runeRingSprite.tint = 0xfacc15;
-        handle.runeRingSprite.width = r * 3.1 * pulse;
-        handle.runeRingSprite.height = r * 1.62 * pulse;
-        handle.runeRingSprite.rotation = elapsed * 1.4;
-        handle.runeRingSprite.alpha = 0.76;
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = 0xfacc15;
+        rr.width = r * 3.1 * pulse;
+        rr.height = r * 1.62 * pulse;
+        rr.rotation = elapsed * 1.4;
+        rr.alpha = 0.76;
       } else {
         const pulseR = r * (1.35 + 0.12 * Math.sin(elapsed * 9));
         handle.ultOverlay.visible = true;
@@ -2627,25 +2727,28 @@ export class UnitSpriteFactory {
       const centerY = -r * 0.9;
       const pulse = 0.92 + 0.12 * Math.sin(elapsed * 8);
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0x10b981;
-        handle.groundGlow.width = r * 4.1 * pulse;
-        handle.groundGlow.height = r * 2.05 * pulse;
-        handle.groundGlow.alpha = 0.36;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0x10b981;
+        gg.width = r * 4.1 * pulse;
+        gg.height = r * 2.05 * pulse;
+        gg.alpha = 0.36;
 
-        handle.runeRingSprite.visible = true;
-        handle.runeRingSprite.tint = 0x34d399;
-        handle.runeRingSprite.width = r * 2.9 * pulse;
-        handle.runeRingSprite.height = r * 1.5 * pulse;
-        handle.runeRingSprite.rotation = elapsed * 1.8;
-        handle.runeRingSprite.alpha = 0.76;
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = 0x34d399;
+        rr.width = r * 2.9 * pulse;
+        rr.height = r * 1.5 * pulse;
+        rr.rotation = elapsed * 1.8;
+        rr.alpha = 0.76;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0x34d399;
-        handle.auraGlow.position.set(0, centerY);
-        handle.auraGlow.width = r * 3.0 * pulse;
-        handle.auraGlow.height = r * 3.0 * pulse;
-        handle.auraGlow.alpha = 0.24;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0x34d399;
+        ag.position.set(0, centerY);
+        ag.width = r * 3.0 * pulse;
+        ag.height = r * 3.0 * pulse;
+        ag.alpha = 0.24;
       } else {
         const pulseR = r * (1.36 + 0.12 * Math.sin(elapsed * 8));
         handle.ultOverlay.visible = true;
@@ -2662,25 +2765,28 @@ export class UnitSpriteFactory {
       const isSilver = unit.skinId === 'elza_silver_frost';
       const tint = isSilver ? 0xe2e8f0 : 0x7dd3fc;
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = tint;
-        handle.groundGlow.width = r * 4.1 * pulse;
-        handle.groundGlow.height = r * 2.05 * pulse;
-        handle.groundGlow.alpha = 0.36;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = tint;
+        gg.width = r * 4.1 * pulse;
+        gg.height = r * 2.05 * pulse;
+        gg.alpha = 0.36;
 
-        handle.runeRingSprite.visible = true;
-        handle.runeRingSprite.tint = isSilver ? 0xffffff : 0xbae6fd;
-        handle.runeRingSprite.width = r * 2.9 * pulse;
-        handle.runeRingSprite.height = r * 1.5 * pulse;
-        handle.runeRingSprite.rotation = -elapsed * 1.6;
-        handle.runeRingSprite.alpha = 0.78;
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = isSilver ? 0xffffff : 0xbae6fd;
+        rr.width = r * 2.9 * pulse;
+        rr.height = r * 1.5 * pulse;
+        rr.rotation = -elapsed * 1.6;
+        rr.alpha = 0.78;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = tint;
-        handle.auraGlow.position.set(0, centerY);
-        handle.auraGlow.width = r * 3.0 * pulse;
-        handle.auraGlow.height = r * 3.0 * pulse;
-        handle.auraGlow.alpha = 0.24;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = tint;
+        ag.position.set(0, centerY);
+        ag.width = r * 3.0 * pulse;
+        ag.height = r * 3.0 * pulse;
+        ag.alpha = 0.24;
       } else {
         const pulseR = r * (1.36 + 0.12 * Math.sin(elapsed * 8));
         handle.ultOverlay.visible = true;
@@ -2694,33 +2800,37 @@ export class UnitSpriteFactory {
     } else if (unit.defId === 'eeve' && unit.ultTimer > 0) {
       const pulse = 0.92 + 0.12 * Math.sin(elapsed * 8);
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0x38bdf8;
-        handle.groundGlow.width = auraR * 3.8 * pulse;
-        handle.groundGlow.height = auraR * 1.9 * pulse;
-        handle.groundGlow.alpha = 0.28;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0x38bdf8;
+        gg.width = auraR * 3.8 * pulse;
+        gg.height = auraR * 1.9 * pulse;
+        gg.alpha = 0.28;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0x38bdf8;
-        handle.auraGlow.position.set(0, -visualH * 0.45);
-        handle.auraGlow.width = auraR * 4.1 * pulse;
-        handle.auraGlow.height = auraR * 4.1 * pulse;
-        handle.auraGlow.alpha = 0.34;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0x38bdf8;
+        ag.position.set(0, -visualH * 0.45);
+        ag.width = auraR * 4.1 * pulse;
+        ag.height = auraR * 4.1 * pulse;
+        ag.alpha = 0.34;
 
-        handle.frontAuraGlow.visible = true;
-        handle.frontAuraGlow.tint = 0xe0f2fe;
-        handle.frontAuraGlow.position.set(0, bodyCenterY);
-        handle.frontAuraGlow.width = auraR * 2.9 * pulse;
-        handle.frontAuraGlow.height = auraR * 2.9 * pulse;
-        handle.frontAuraGlow.alpha = 0.22;
+        const fag = this.ensureFrontAuraGlow(handle);
+        fag.visible = true;
+        fag.tint = 0xe0f2fe;
+        fag.position.set(0, bodyCenterY);
+        fag.width = auraR * 2.9 * pulse;
+        fag.height = auraR * 2.9 * pulse;
+        fag.alpha = 0.22;
 
-        handle.flareSprite.visible = true;
-        handle.flareSprite.tint = 0xfef08a;
-        handle.flareSprite.position.set(0, bodyCenterY - visualH * 0.44);
-        handle.flareSprite.width = auraR * 1.85 * pulse;
-        handle.flareSprite.height = auraR * 1.85 * pulse;
-        handle.flareSprite.rotation = elapsed * 2.2;
-        handle.flareSprite.alpha = 0.9;
+        const fl = this.ensureFlareSprite(handle);
+        fl.visible = true;
+        fl.tint = 0xfef08a;
+        fl.position.set(0, bodyCenterY - visualH * 0.44);
+        fl.width = auraR * 1.85 * pulse;
+        fl.height = auraR * 1.85 * pulse;
+        fl.rotation = elapsed * 2.2;
+        fl.alpha = 0.9;
       } else {
         const pulseR = r * (1.36 + 0.12 * Math.sin(elapsed * 8));
         handle.ultOverlay.visible = true;
@@ -2736,18 +2846,20 @@ export class UnitSpriteFactory {
       const pulse = 0.92 + 0.14 * Math.sin(elapsed * 10);
       const isPanther = unit.skinId === 'yso_shadow_panther';
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = isPanther ? 0xa855f7 : 0xf59e0b;
-        handle.groundGlow.width = r * 4.0 * pulse;
-        handle.groundGlow.height = r * 2.0 * pulse;
-        handle.groundGlow.alpha = 0.36;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = isPanther ? 0xa855f7 : 0xf59e0b;
+        gg.width = r * 4.0 * pulse;
+        gg.height = r * 2.0 * pulse;
+        gg.alpha = 0.36;
 
-        handle.runeRingSprite.visible = true;
-        handle.runeRingSprite.tint = isPanther ? 0xe879f9 : 0xfacc15;
-        handle.runeRingSprite.width = r * 2.85 * pulse;
-        handle.runeRingSprite.height = r * 1.48 * pulse;
-        handle.runeRingSprite.rotation = elapsed * 2.4;
-        handle.runeRingSprite.alpha = 0.74;
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = isPanther ? 0xe879f9 : 0xfacc15;
+        rr.width = r * 2.85 * pulse;
+        rr.height = r * 1.48 * pulse;
+        rr.rotation = elapsed * 2.4;
+        rr.alpha = 0.74;
       } else {
         const pulseR = r * (1.34 + 0.14 * Math.sin(elapsed * 10));
         handle.ultOverlay.visible = true;
@@ -2762,18 +2874,20 @@ export class UnitSpriteFactory {
       const centerY = -r * 0.85;
       const pulse = 0.92 + 0.14 * Math.sin(elapsed * 14);
       if (hasSpritesheet) {
-        handle.groundGlow.visible = true;
-        handle.groundGlow.tint = 0x38bdf8;
-        handle.groundGlow.width = r * 3.8 * pulse;
-        handle.groundGlow.height = r * 1.9 * pulse;
-        handle.groundGlow.alpha = 0.34;
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0x38bdf8;
+        gg.width = r * 3.8 * pulse;
+        gg.height = r * 1.9 * pulse;
+        gg.alpha = 0.34;
 
-        handle.auraGlow.visible = true;
-        handle.auraGlow.tint = 0x38bdf8;
-        handle.auraGlow.position.set(0, centerY);
-        handle.auraGlow.width = r * 2.8 * pulse;
-        handle.auraGlow.height = r * 2.8 * pulse;
-        handle.auraGlow.alpha = 0.24;
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0x38bdf8;
+        ag.position.set(0, centerY);
+        ag.width = r * 2.8 * pulse;
+        ag.height = r * 2.8 * pulse;
+        ag.alpha = 0.24;
       } else {
         const pulseR = r * (1.35 + 0.14 * Math.sin(elapsed * 14));
         handle.ultOverlay.visible = true;
@@ -2836,33 +2950,37 @@ export class UnitSpriteFactory {
     if (unit.undyingTimer > 0 && handle.container.alpha > 0) {
       const uPulse = 0.94 + 0.08 * Math.sin(elapsed * 12);
       const haloY = bodyCenterY - visualH * 0.5;
-      handle.groundGlow.visible = true;
-      handle.groundGlow.tint = 0x38bdf8;
-      handle.groundGlow.width = auraR * 3.9 * uPulse;
-      handle.groundGlow.height = auraR * 2.0 * uPulse;
-      handle.groundGlow.alpha = 0.36;
+      const gg = this.ensureGroundGlow(handle, isFlying);
+      gg.visible = true;
+      gg.tint = 0x38bdf8;
+      gg.width = auraR * 3.9 * uPulse;
+      gg.height = auraR * 2.0 * uPulse;
+      gg.alpha = 0.36;
 
-      handle.runeRingSprite.visible = true;
-      handle.runeRingSprite.tint = 0xfef08a;
-      handle.runeRingSprite.width = auraR * 2.9 * uPulse;
-      handle.runeRingSprite.height = auraR * 1.52 * uPulse;
-      handle.runeRingSprite.rotation = elapsed * 2.1;
-      handle.runeRingSprite.alpha = 0.82;
+      const rr = this.ensureRuneRing(handle, isFlying);
+      rr.visible = true;
+      rr.tint = 0xfef08a;
+      rr.width = auraR * 2.9 * uPulse;
+      rr.height = auraR * 1.52 * uPulse;
+      rr.rotation = elapsed * 2.1;
+      rr.alpha = 0.82;
 
-      handle.frontAuraGlow.visible = true;
-      handle.frontAuraGlow.tint = 0x38bdf8;
-      handle.frontAuraGlow.position.set(0, bodyCenterY);
-      handle.frontAuraGlow.width = auraR * 3.0 * uPulse;
-      handle.frontAuraGlow.height = auraR * 3.2 * uPulse;
-      handle.frontAuraGlow.alpha = 0.24;
+      const fag = this.ensureFrontAuraGlow(handle);
+      fag.visible = true;
+      fag.tint = 0x38bdf8;
+      fag.position.set(0, bodyCenterY);
+      fag.width = auraR * 3.0 * uPulse;
+      fag.height = auraR * 3.2 * uPulse;
+      fag.alpha = 0.24;
 
-      handle.flareSprite.visible = true;
-      handle.flareSprite.tint = 0xfef08a;
-      handle.flareSprite.position.set(0, haloY);
-      handle.flareSprite.width = auraR * 1.75 * uPulse;
-      handle.flareSprite.height = auraR * 1.75 * uPulse;
-      handle.flareSprite.rotation = elapsed * 2.4;
-      handle.flareSprite.alpha = 0.88;
+      const fl = this.ensureFlareSprite(handle);
+      fl.visible = true;
+      fl.tint = 0xfef08a;
+      fl.position.set(0, haloY);
+      fl.width = auraR * 1.75 * uPulse;
+      fl.height = auraR * 1.75 * uPulse;
+      fl.rotation = elapsed * 2.4;
+      fl.alpha = 0.88;
 
       // Delicate seraphic halo & luminous wing arcs above the blessed ally
       handle.ultOverlay.visible = true;
@@ -2904,6 +3022,10 @@ export class UnitSpriteFactory {
       handle.ultOverlay
         .ellipse(0, isFlying ? 18 : 4, r * 1.15, r * 0.58)
         .stroke({ color: 0x93c5fd, width: 2, alpha: 0.8 });
+    }
+
+    if (handle.ultOverlay.visible) {
+      handle.ultOverlayDrawn = true;
     }
   }
 }
