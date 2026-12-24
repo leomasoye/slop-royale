@@ -187,6 +187,8 @@ export class VfxLayer {
   private normalSpritePool: PIXI.Sprite[] = [];
   private additiveSpritePool: PIXI.Sprite[] = [];
   private nonHeavyNumbersThisTick = 0;
+  private tauntTethersDrawn = false;
+  private projectilesDrawn = false;
 
   private particles: Particle[] = [];
   private shockwaves: Shockwave[] = [];
@@ -257,6 +259,8 @@ export class VfxLayer {
     this.trailCooldown = 0;
     this.tauntTethersGfx.clear();
     this.projectilesGfx.clear();
+    this.tauntTethersDrawn = false;
+    this.projectilesDrawn = false;
 
     for (const p of this.particles) p.gfx.destroy();
     for (const s of this.shockwaves) {
@@ -2194,7 +2198,23 @@ export class VfxLayer {
   }
 
   private drawTauntTethers(state: GameState): void {
+    let anyTaunt = false;
+    for (const unit of state.units) {
+      if (unit.tauntTimer > 0 && unit.tauntTargetId) {
+        anyTaunt = true;
+        break;
+      }
+    }
+    if (!anyTaunt) {
+      if (this.tauntTethersDrawn) {
+        this.tauntTethersGfx.clear();
+        this.tauntTethersDrawn = false;
+      }
+      return;
+    }
+
     this.tauntTethersGfx.clear();
+    this.tauntTethersDrawn = true;
     let unitMap: Map<string, (typeof state.units)[number]> | null = null;
 
     for (const unit of state.units) {
@@ -2231,7 +2251,10 @@ export class VfxLayer {
   }
 
   update(state: GameState, dt: number, frozenByHitstop = false): VfxUpdateResult {
-    this.projectilesGfx.clear();
+    if (state.projectiles.length > 0 || this.projectilesDrawn) {
+      this.projectilesGfx.clear();
+      this.projectilesDrawn = state.projectiles.length > 0;
+    }
     const emitTrail = !frozenByHitstop && this.trailCooldown <= 0;
     if (!frozenByHitstop) {
       if (this.trailCooldown <= 0) {

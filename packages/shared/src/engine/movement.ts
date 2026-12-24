@@ -135,70 +135,86 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
   const hasRiver = arena.riverKind !== 'none' && riverYMax > riverYMin;
 
   const units = state.units;
-  for (let i = 0; i < units.length; i++) {
-    const a = units[i]!;
-    if (a.hp <= 0 || isUnitFadingOut(a) || isUnitSubmerged(a)) continue;
-    const defA = getCharacterDef(a.defId);
-    const aFrozen = isUnitFrozenByTimeStop(state, a);
-    const aStatic = isStaticUnit(defA);
-    const aImmovable = aFrozen || aStatic;
+  const n = units.length;
+  if (n >= 2) {
+    const active: {
+      unit: UnitState;
+      idx: number;
+      layer: 'ground' | 'air';
+      hitRadius: number;
+      immovable: boolean;
+    }[] = [];
+    for (let i = 0; i < n; i++) {
+      const u = units[i]!;
+      if (u.hp <= 0 || isUnitFadingOut(u) || isUnitSubmerged(u)) continue;
+      const def = getCharacterDef(u.defId);
+      active.push({
+        unit: u,
+        idx: i,
+        layer: def.targeting.layer,
+        hitRadius: def.stats.hitRadius,
+        immovable: isUnitFrozenByTimeStop(state, u) || isStaticUnit(def),
+      });
+    }
 
-    for (let j = i + 1; j < units.length; j++) {
-      const b = units[j]!;
-      if (b.hp <= 0 || isUnitFadingOut(b) || isUnitSubmerged(b)) continue;
-      if (a.dashTimer > 0 || b.dashTimer > 0) continue;
-      const defB = getCharacterDef(b.defId);
-      if (defA.targeting.layer !== defB.targeting.layer) continue;
+    const m = active.length;
+    for (let ai = 0; ai < m; ai++) {
+      const entryA = active[ai]!;
+      const a = entryA.unit;
+      if (a.dashTimer > 0) continue;
 
-      const bFrozen = isUnitFrozenByTimeStop(state, b);
-      const bStatic = isStaticUnit(defB);
-      const bImmovable = bFrozen || bStatic;
-      if (aImmovable && bImmovable) continue;
+      for (let bi = ai + 1; bi < m; bi++) {
+        const entryB = active[bi]!;
+        const b = entryB.unit;
+        if (b.dashTimer > 0) continue;
+        if (entryA.layer !== entryB.layer) continue;
+        if (entryA.immovable && entryB.immovable) continue;
 
-      const minDist = defA.stats.hitRadius + defB.stats.hitRadius + 2;
-      let dx = b.x - a.x;
-      let dy = b.y - a.y;
-      let dist = Math.hypot(dx, dy);
+        const minDist = entryA.hitRadius + entryB.hitRadius + 2;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq >= minDist * minDist) continue;
 
-      if (dist >= minDist) continue;
+        let dist = Math.sqrt(distSq);
+        if (dist < 0.001) {
+          dx = 1;
+          dy = 0;
+          dist = 1;
+        }
 
-      if (dist < 0.001) {
-        dx = 1;
-        dy = 0;
-        dist = 1;
-      }
+        const overlap = (minDist - dist) * 0.45;
+        let nx = dx / dist;
+        let ny = dy / dist;
 
-      const overlap = (minDist - dist) * 0.45;
-      let nx = dx / dist;
-      let ny = dy / dist;
-
-      if (hasRiver && defA.targeting.layer === 'ground') {
-        const aOnBridge = a.y > riverYMin - 4 && a.y < riverYMax + 4;
-        const bOnBridge = b.y > riverYMin - 4 && b.y < riverYMax + 4;
-        if (aOnBridge || bOnBridge) {
-          nx *= 0.45;
-          if (Math.abs(ny) < 0.25) {
-            ny = (i + j) % 2 === 0 ? 0.55 : -0.55;
-          }
-          const len = Math.hypot(nx, ny);
-          if (len > 0.001) {
-            nx /= len;
-            ny /= len;
+        if (hasRiver && entryA.layer === 'ground') {
+          const aOnBridge = a.y > riverYMin - 4 && a.y < riverYMax + 4;
+          const bOnBridge = b.y > riverYMin - 4 && b.y < riverYMax + 4;
+          if (aOnBridge || bOnBridge) {
+            nx *= 0.45;
+            if (Math.abs(ny) < 0.25) {
+              ny = (entryA.idx + entryB.idx) % 2 === 0 ? 0.55 : -0.55;
+            }
+            const len = Math.hypot(nx, ny);
+            if (len > 0.001) {
+              nx /= len;
+              ny /= len;
+            }
           }
         }
-      }
 
-      if (aImmovable || (a.isBoss && !b.isBoss)) {
-        b.x += nx * overlap * 2;
-        b.y += ny * overlap * 2;
-      } else if (bImmovable || (b.isBoss && !a.isBoss)) {
-        a.x -= nx * overlap * 2;
-        a.y -= ny * overlap * 2;
-      } else {
-        a.x -= nx * overlap;
-        a.y -= ny * overlap;
-        b.x += nx * overlap;
-        b.y += ny * overlap;
+        if (entryA.immovable || (a.isBoss && !b.isBoss)) {
+          b.x += nx * overlap * 2;
+          b.y += ny * overlap * 2;
+        } else if (entryB.immovable || (b.isBoss && !a.isBoss)) {
+          a.x -= nx * overlap * 2;
+          a.y -= ny * overlap * 2;
+        } else {
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+        }
       }
     }
   }

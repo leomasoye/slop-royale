@@ -24,7 +24,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
 
     return (
       <>
-        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
           <div
             className={`royal-wood-panel rounded-xl px-3 py-1.5 border ${
               hasGuardRelics ? 'border-[#F59E0B]/85' : 'border-[#38BDF8]/80'
@@ -182,7 +182,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
 
     return (
       <>
-        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
           <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#C8AA6E]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -268,7 +268,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
 
     return (
       <>
-        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
           <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#A3E635]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -325,7 +325,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
   if (pveState.kind === 'survival') {
     return (
       <>
-        <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
           <div className="royal-wood-panel rounded-xl px-3 py-1 flex items-center justify-between gap-2 border border-[#F59E0B]/80">
             <div className="flex items-center gap-2 min-w-0">
               <span className="px-1.5 py-0.5 rounded bg-[#78350F] border border-[#FBBF24]/75 font-royal font-black text-[9.5px] uppercase text-[#FEF3C7] shrink-0">
@@ -360,7 +360,7 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
 
   return (
     <>
-      <div className="w-full max-w-[440px] mx-auto px-3 pb-1 shrink-0">
+      <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
         <div className="royal-wood-panel rounded-xl px-3 py-1 flex items-center justify-between gap-2 border border-[#785A28]/80">
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-1.5 py-0.5 rounded bg-[#14532D] border border-[#4ADE80]/70 font-royal font-black text-[9.5px] uppercase text-[#DCFCE7] shrink-0">

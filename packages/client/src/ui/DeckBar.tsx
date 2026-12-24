@@ -68,7 +68,7 @@ export function DeckBar({
   }, [hand, cash]);
 
   return (
-    <div className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="w-full max-w-[460px] md:max-w-[680px] mx-auto px-2 sm:px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="royal-wood-panel rounded-2xl p-1.5 sm:p-2 flex items-stretch gap-1.5 sm:gap-2">
         {/* 3 cartes jouables en main */}
         <div className="flex-1 min-w-0 grid grid-cols-3 gap-1.5 sm:gap-2">

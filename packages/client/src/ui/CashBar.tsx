@@ -22,7 +22,7 @@ export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps
   }, [wholeCash]);
 
   return (
-    <div className="w-full max-w-[460px] mx-auto px-2 sm:px-3 pb-1 sm:pb-1.5">
+    <div className="w-full max-w-[460px] md:max-w-[680px] mx-auto px-2 sm:px-3 pb-1 sm:pb-1.5">
       <div
         className={[
           'flex items-center gap-2 sm:gap-2.5 royal-wood-panel rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5',

@@ -265,6 +265,9 @@ export class ArenaRenderer {
   private groundRipples: GroundRipple[] = [];
   private riverFoamAccum = 0.05;
   private envRipplesDrawn = false;
+  private hazardsDrawn = false;
+  private portalsDrawn = false;
+  private timeStopDrawn = false;
 
   private towerVisuals: [TowerVisual | null, TowerVisual | null] = [null, null];
   private unitHandles = new Map<string, UnitVisualHandle>();
@@ -1168,10 +1171,10 @@ export class ArenaRenderer {
     const rawScaleX = width / ARENA_WIDTH;
     const rawScaleY = height / ARENA_HEIGHT;
     const baseScale = Math.min(rawScaleX, rawScaleY);
-    const isMobilePortrait = width <= 560 && height > width;
+    const isMobileOrTabletPortrait = width <= 920 && height > width;
 
     this.worldScaleY = baseScale;
-    this.worldScaleX = isMobilePortrait ? Math.min(rawScaleX, baseScale * 1.24) : baseScale;
+    this.worldScaleX = isMobileOrTabletPortrait ? Math.min(rawScaleX, baseScale * 1.24) : baseScale;
     this.worldOffsetX = (width - ARENA_WIDTH * this.worldScaleX) / 2;
     this.worldOffsetY = (height - ARENA_HEIGHT * this.worldScaleY) / 2;
 
@@ -1565,6 +1568,9 @@ export class ArenaRenderer {
     this.hazardsLayer.clear();
     this.portalsLayer.clear();
     this.zonesLayer.clear();
+    this.hazardsDrawn = false;
+    this.portalsDrawn = false;
+    this.timeStopDrawn = false;
     for (const zv of this.zoneVisuals.values()) {
       zv.container.destroy({ children: true });
     }
@@ -2024,7 +2030,6 @@ export class ArenaRenderer {
     this.renderPortals(state.portals, envTime);
 
     // Zones actives (Vortex de Lantoin & Blizzard d'Elza — textures lumineuses fluides, zéro trait vectoriel)
-    this.zonesLayer.clear();
     const activeZoneIds = new Set<string>();
     for (const zone of state.zones) {
       activeZoneIds.add(zone.id);
@@ -2385,8 +2390,9 @@ export class ArenaRenderer {
     }
 
     // Voile Vide Statique + onde radiale (arrêt du temps de Léoy)
-    this.timeStopOverlay.clear();
     if (isTimeStopped && state.timeStop) {
+      this.timeStopOverlay.clear();
+      this.timeStopDrawn = true;
       const pulse = 0.85 + 0.15 * Math.sin(this.visualTime * 7);
       const isAlly = state.timeStop.team === 0;
       const borderColor = isAlly ? 0xa855f7 : 0xf43f5e;
@@ -2408,6 +2414,10 @@ export class ArenaRenderer {
           .stroke({ color: 0xfacc15, width: 3.5, alpha: waveAlpha * 0.9 });
       }
     } else {
+      if (this.timeStopDrawn) {
+        this.timeStopOverlay.clear();
+        this.timeStopDrawn = false;
+      }
       this.timeStopOverlay.visible = false;
     }
 
@@ -2686,7 +2696,15 @@ export class ArenaRenderer {
     portals: readonly { id: string; pairId: string; x: number; y: number; radius: number; remaining: number; duration: number }[],
     envTime: number
   ): void {
+    if (portals.length === 0) {
+      if (this.portalsDrawn) {
+        this.portalsLayer.clear();
+        this.portalsDrawn = false;
+      }
+      return;
+    }
     this.portalsLayer.clear();
+    this.portalsDrawn = true;
     for (const p of portals) {
       const age = p.duration - p.remaining;
       const fade = Math.max(0, Math.min(1, age / 0.6, p.remaining / 0.8));
@@ -2716,7 +2734,22 @@ export class ArenaRenderer {
     envTime: number,
     state: GameState
   ): void {
+    const hasGuardShield =
+      state.pveState?.kind === 'base_assault' &&
+      (state.pveState.guardRelicsRemaining ?? 0) > 0 &&
+      state.towers[1].hp > 0;
+    if (hazards.length === 0 && !hasGuardShield) {
+      if (this.hazardsDrawn) {
+        this.hazardsLayer.clear();
+        this.hazardsDrawn = false;
+      }
+      if (this.seenTelegraphHazardIds.size > 0) {
+        this.seenTelegraphHazardIds.clear();
+      }
+      return;
+    }
     this.hazardsLayer.clear();
+    this.hazardsDrawn = true;
     const activeTelegraphs = new Set<string>();
 
     // Ambiance visuelle de tempête de sable dynamique dans le désert

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DECK_SIZE,
   canUpgradeCard,
@@ -895,42 +896,47 @@ export function CardsTabView({
         )}
       </div>
 
-      {/* Floating drag ghost */}
-      {activeDrag && (() => {
-        const def = getCharacterDef(activeDrag.cardId);
-        const lv = cardStateMap.get(activeDrag.cardId)?.level ?? 1;
-        return (
-          <div
-            aria-hidden="true"
-            style={{
-              left: activeDrag.x,
-              top: activeDrag.y,
-            }}
-            className="pointer-events-none fixed z-[95] w-[82px] -translate-x-1/2 -translate-y-1/2 scale-105 rotate-[-2deg] opacity-95 drop-shadow-[0_14px_24px_rgba(0,0,0,0.85)]"
-          >
-            <div className="mobile-arch-card-selected overflow-hidden p-0.5 text-center">
-              <span className="absolute right-1 top-1 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
-                <span>{def.cost}</span>
-                <BronzeCoinIcon className="w-2.5 h-2.5" />
-              </span>
-              <div className="relative w-full aspect-[1.2] overflow-hidden rounded-t-[20%] rounded-b-[2px] bg-[#091522]">
-                <CardPortrait
-                  cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
-                  alt={def.name}
-                  badge={def.visuals.placeholder.badge}
-                  sizes="82px"
-                />
-                <span className="absolute bottom-1 left-1 rounded-[4px] border border-[#c8aa6e]/85 bg-[#091522]/95 px-1.5 py-[2px] font-royal text-[10px] font-black text-[#fff5dd] leading-none tabular-nums">
-                  N.{lv}
-                </span>
+      {/* Floating drag ghost (portaled to body to bypass .ui-view-enter transform containing block) */}
+      {activeDrag &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          (() => {
+            const def = getCharacterDef(activeDrag.cardId);
+            const lv = cardStateMap.get(activeDrag.cardId)?.level ?? 1;
+            return (
+              <div
+                aria-hidden="true"
+                style={{
+                  left: activeDrag.x,
+                  top: activeDrag.y,
+                }}
+                className="pointer-events-none fixed z-[95] w-[82px] -translate-x-1/2 -translate-y-1/2 scale-105 rotate-[-2deg] opacity-95 drop-shadow-[0_14px_24px_rgba(0,0,0,0.85)]"
+              >
+                <div className="mobile-arch-card-selected overflow-hidden p-0.5 text-center">
+                  <span className="absolute right-1 top-1 z-20 px-1.5 h-5 rounded-full flex items-center justify-center gap-0.5 royal-bronze-seal font-royal font-black text-[10px] leading-none">
+                    <span>{def.cost}</span>
+                    <BronzeCoinIcon className="w-2.5 h-2.5" />
+                  </span>
+                  <div className="relative w-full aspect-[1.2] overflow-hidden rounded-t-[20%] rounded-b-[2px] bg-[#091522]">
+                    <CardPortrait
+                      cardArt={resolveCardPortraitArt(def.id, equippedSkins)}
+                      alt={def.name}
+                      badge={def.visuals.placeholder.badge}
+                      sizes="82px"
+                    />
+                    <span className="absolute bottom-1 left-1 rounded-[4px] border border-[#c8aa6e]/85 bg-[#091522]/95 px-1.5 py-[2px] font-royal text-[10px] font-black text-[#fff5dd] leading-none tabular-nums">
+                      N.{lv}
+                    </span>
+                  </div>
+                  <div className="w-full truncate border-t border-[#806444] mobile-steel-bar px-1 py-1 font-royal text-[10px] font-extrabold text-[#fff5dd] leading-none">
+                    {def.name}
+                  </div>
+                </div>
               </div>
-              <div className="w-full truncate border-t border-[#806444] mobile-steel-bar px-1 py-1 font-royal text-[10px] font-extrabold text-[#fff5dd] leading-none">
-                {def.name}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+            );
+          })(),
+          document.body
+        )}
 
       <ChampionSheetModal
         cardId={inspectedCardId}

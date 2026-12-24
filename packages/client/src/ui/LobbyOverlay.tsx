@@ -379,7 +379,7 @@ export function LobbyOverlay({
                   </span>
                 ) : (
                   <span className="font-royal text-[10px] font-bold uppercase text-[#b8c6d0] shrink-0">
-                    Ouvrir
+                    Vide
                   </span>
                 )}
               </button>

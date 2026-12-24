@@ -1386,7 +1386,10 @@ export class UnitSpriteFactory {
     }
 
     const isFlying = handle.def.targeting.layer === 'air';
-    handle.container.zIndex = (isFlying ? 10000 : 0) + unit.y;
+    const nextZ = (isFlying ? 10000 : 0) + Math.round(unit.y);
+    if (handle.container.zIndex !== nextZ) {
+      handle.container.zIndex = nextZ;
+    }
     const wingBeat = !isFrozen && isFlying ? Math.sin(elapsed * 8.5 + unit.x * 0.04) : 0;
     const hasSpritesheet = Boolean(handle.spritesheet && handle.mainSprite);
     const baseY = isFlying

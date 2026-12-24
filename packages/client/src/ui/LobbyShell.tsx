@@ -58,18 +58,18 @@ export function LobbyShell({
       {/* Fond illustré discret sur desktop */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 hidden bg-cover bg-center opacity-40 sm:block"
+        className="pointer-events-none absolute inset-0 hidden bg-cover bg-center opacity-40 lg:block"
         style={{
           backgroundImage:
             "linear-gradient(0deg, #050c17 0%, rgba(7, 19, 36, 0.72) 65%, rgba(6, 16, 26, 0.88) 100%), url('/assets/ui/lobby-bg.jpg')",
         }}
       />
-      <div className="hidden sm:block">
+      <div className="hidden lg:block">
         <ArtworkFrame />
       </div>
 
-      {/* Conteneur mobile centré (plein écran sur mobile, cadre royal sur desktop) */}
-      <div className="relative flex h-dvh w-full max-w-[548px] flex-col overflow-hidden mobile-frame-shell sm:h-[min(900px,calc(100dvh-28px))] sm:rounded-[12px] sm:border">
+      {/* Conteneur mobile/tablette plein écran (cadre royal centré sur desktop >= 1024px) */}
+      <div className="relative flex h-dvh w-full flex-col overflow-hidden mobile-frame-shell lg:max-w-[560px] lg:h-[min(940px,calc(100dvh-28px))] lg:rounded-[12px] lg:border">
         {/* En-tête permanent du jeu */}
         <header className="relative z-20 flex min-h-[58px] shrink-0 items-center justify-between gap-1.5 border-b border-[#ad8753] mobile-steel-bar px-2.5 pt-[max(0.3rem,env(safe-area-inset-top))] pb-1.5 shadow-[inset_0_-3px_#07111c] sm:px-4">
           <div className="flex min-w-0 items-center">
