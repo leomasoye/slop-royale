@@ -48,7 +48,7 @@ export const TAGI_ANNOUNCEMENTS: readonly TagiAnnouncement[] = [
         text: 'Nouveauté en test : un Mode 3D expérimental est disponible pour les champions et la Cour Royale !',
       },
       {
-        text: 'Le jeu reste en 2D classique par défaut, mais tu peux l’activer quand tu veux dans les Paramètres (⚙️).',
+        text: 'Le jeu reste en 2D classique par défaut, mais tu peux l’activer quand tu veux dans les Paramètres.',
       },
     ],
     finalCtaLabel: 'Ouvrir les paramètres',

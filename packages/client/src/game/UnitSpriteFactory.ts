@@ -809,6 +809,12 @@ function buildProceduralRig(
 }
 
 export class UnitSpriteFactory {
+  private readonly use3DMode: boolean;
+
+  constructor(use3DMode: boolean = is3DModeEnabled()) {
+    this.use3DMode = use3DMode;
+  }
+
   createPreviewContainer(defId: string): PIXI.Container {
     const def = getCharacterDef(defId);
     const container = new PIXI.Container();
@@ -843,7 +849,7 @@ export class UnitSpriteFactory {
     const teamTrimColor = unit.team === 0 ? 0xfacc15 : 0xfb923c;
 
     // Ombre au sol douce & naturelle (directionnelle pour spritesheet 3D, accordée au soleil heure dorée)
-    const desiredSheetUrl = is3DModeEnabled()
+    const desiredSheetUrl = this.use3DMode
       ? (resolveUnitSpritesheetUrl(def.id, unit.skinId) ?? null)
       : null;
     const hasSheetConfig = Boolean(desiredSheetUrl);

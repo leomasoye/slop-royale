@@ -114,31 +114,6 @@ export function TagiGuideOverlay({
     dismissCurrent(true);
   }, [current, activeLine, closing, isTyping, fullText.length, isLastLine, dismissCurrent]);
 
-  const handleBackdropClick = useCallback(() => {
-    if (!current || !activeLine || closing) return;
-    if (!isTyping && isLastLine && current.secondaryCtaLabel) {
-      dismissCurrent(false);
-      return;
-    }
-    handleAdvance();
-  }, [current, activeLine, closing, isTyping, isLastLine, dismissCurrent, handleAdvance]);
-
-  // Keyboard accessibility (Space / Enter advances, Escape skips without action)
-  useEffect(() => {
-    if (!current || suppressed) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handleAdvance();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        dismissCurrent(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [current, suppressed, handleAdvance, dismissCurrent]);
-
   if (!current || !activeLine || suppressed) {
     return null;
   }
@@ -150,9 +125,8 @@ export function TagiGuideOverlay({
       role="dialog"
       aria-modal="true"
       aria-label="Message de Tagi"
-      onClick={handleBackdropClick}
       className={[
-        'fixed inset-0 z-[85] flex flex-col justify-end items-center px-3 pb-5 sm:pb-7 bg-[#030914]/65 backdrop-blur-[2px] transition-opacity duration-200 select-none cursor-pointer',
+        'fixed inset-0 z-[85] flex flex-col justify-end items-center px-3 pb-5 sm:pb-7 bg-[#030914]/65 backdrop-blur-[2px] transition-opacity duration-200 select-none',
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100',
       ].join(' ')}
     >
@@ -160,10 +134,6 @@ export function TagiGuideOverlay({
         {/* Speech bubble positioned dynamically above Tagi */}
         <div
           key={`${current.id}-${lineIndex}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleAdvance();
-          }}
           className="tagi-bubble-pop relative z-20 ml-6 sm:ml-8 mb-2 rounded-2xl border-2 border-[#c8aa6e] bg-gradient-to-b from-[#fffaf0] via-[#f7e9cc] to-[#e9d2a2] px-4 pt-3.5 pb-3 text-[#1d140a] shadow-[0_14px_34px_rgba(0,0,0,0.78),inset_0_2px_0_rgba(255,255,255,0.88),inset_0_-3px_0_rgba(146,101,47,0.32),0_0_0_2px_#140c05]"
         >
           {/* Dialogue text with typewriter effect */}

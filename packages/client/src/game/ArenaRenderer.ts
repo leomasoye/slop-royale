@@ -262,7 +262,7 @@ export class ArenaRenderer {
 
   private towerVisuals: [TowerVisual | null, TowerVisual | null] = [null, null];
   private unitHandles = new Map<string, UnitVisualHandle>();
-  private spriteFactory = new UnitSpriteFactory();
+  private spriteFactory: UnitSpriteFactory;
   private resizeObserver: ResizeObserver | null = null;
   private destroyed = false;
 
@@ -271,10 +271,15 @@ export class ArenaRenderer {
   private worldOffsetX = 0;
   private worldOffsetY = 0;
 
-  constructor(arenaId: ArenaId = 'royal_courtyard') {
+  constructor(
+    arenaId: ArenaId = 'royal_courtyard',
+    options?: { force2D?: boolean }
+  ) {
     this.arenaId = arenaId;
     this.arenaDef = getArenaDef(arenaId);
-    this.use3DMode = is3DModeEnabled();
+    const isPveArena = !this.arenaDef.selectableInVersus && !this.arenaDef.isTraining;
+    this.use3DMode = !isPveArena && !options?.force2D && is3DModeEnabled();
+    this.spriteFactory = new UnitSpriteFactory(this.use3DMode);
   }
 
   private resolveArenaAssetUrl(url: string | undefined): string | undefined {
@@ -282,15 +287,15 @@ export class ArenaRenderer {
     const base = url.split('?')[0] ?? url;
     switch (base) {
       case '/assets/arena/arena-ground.png':
-        return '/assets/arena/arena-ground-2d.png';
+        return '/assets/arena/arena-ground-2d.png?v=2';
       case '/assets/arena/bridge.png':
-        return '/assets/arena/bridge-2d.png';
+        return '/assets/arena/bridge-2d.png?v=2';
       case '/assets/arena/tower-blue.png':
-        return '/assets/arena/tower-blue-2d.png';
+        return '/assets/arena/tower-blue-2d.png?v=2';
       case '/assets/arena/tower-red.png':
-        return '/assets/arena/tower-red-2d.png';
+        return '/assets/arena/tower-red-2d.png?v=2';
       case '/assets/arena/tower-training.png':
-        return '/assets/arena/tower-training-2d.png';
+        return '/assets/arena/tower-training-2d.png?v=2';
       default:
         return url;
     }
