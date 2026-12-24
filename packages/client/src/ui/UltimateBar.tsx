@@ -83,7 +83,7 @@ export function UltimateBar({
   if (ultimates.length === 0) return null;
 
   return (
-    <div className="w-full max-w-[460px] md:max-w-[680px] mx-auto px-2 sm:px-3 pb-1">
+    <div className="w-full max-w-[460px] portrait:md:max-w-[600px] mx-auto px-2 sm:px-3 pb-1">
       <div
         className={[
           'royal-wood-panel rounded-xl p-1 sm:p-1.5 grid gap-1',

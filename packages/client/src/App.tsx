@@ -842,10 +842,10 @@ export default function App() {
         src="/assets/ui/lobby-bg.jpg"
         alt=""
         aria-hidden="true"
-        className="absolute left-1/2 -translate-x-1/2 top-0 h-full w-full md:max-w-[680px] object-cover opacity-40 pointer-events-none"
+        className="absolute left-1/2 -translate-x-1/2 top-0 h-full w-full max-w-[460px] portrait:md:max-w-[600px] object-cover opacity-40 pointer-events-none"
       />
       {/* HUD Supérieur Hextech */}
-      <header className="relative z-10 w-full max-w-[460px] md:max-w-[680px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
+      <header className="relative z-10 w-full max-w-[460px] portrait:md:max-w-[600px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-2 shrink-0">
           {hudState.status === 'playing' && mode !== 'training' ? (
             <button
@@ -1009,7 +1009,7 @@ export default function App() {
 
       {/* Bandeau reconnexion / erreur réseau du joueur local */}
       {mode === 'online' && onlineMatch.connectionStatus === 'reconnecting' && (
-        <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-3 pb-1 shrink-0">
           <div className="royal-stone-bar border-[#FACC15]/70 rounded-lg px-3 py-1 text-center text-xs font-bold text-[#FEF08A]">
             Connexion instable — reconnexion au serveur…
           </div>
@@ -1017,7 +1017,7 @@ export default function App() {
       )}
 
       {mode === 'online' && onlineMatch.connectionStatus === 'error' && (
-        <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-3 pb-1 shrink-0">
           <div className="royal-crimson-banner rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#FFE4E6]">
             <span className="truncate">
               {onlineMatch.onlineError ?? 'Connexion au serveur perdue.'}
@@ -1037,7 +1037,7 @@ export default function App() {
       {mode === 'online' &&
         onlineMatch.opponentDisconnectSec !== null &&
         hudState.status === 'playing' && (
-          <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
+          <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-3 pb-1 shrink-0">
             <div className="royal-crimson-banner rounded-lg px-3 py-1 text-center text-xs font-bold text-[#FFE4E6]">
               {onlineMatch.opponentDisconnectSec > 0
                 ? `Ton ami a perdu la connexion (attente ${onlineMatch.opponentDisconnectSec}s)…`
@@ -1048,7 +1048,7 @@ export default function App() {
 
       {/* Bandeau Vide Statique (Arrêt du temps de Léoy) */}
       {hudState.timeStop && hudState.status === 'playing' && (
-        <div className="w-full max-w-[440px] md:max-w-[680px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-3 pb-1 shrink-0">
           <div
             className={[
               'rounded-lg px-3 py-1 flex items-center justify-between gap-2 text-xs font-royal font-black uppercase tracking-wider border',

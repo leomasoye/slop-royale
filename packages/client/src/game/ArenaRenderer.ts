@@ -1171,10 +1171,15 @@ export class ArenaRenderer {
     const rawScaleX = width / ARENA_WIDTH;
     const rawScaleY = height / ARENA_HEIGHT;
     const baseScale = Math.min(rawScaleX, rawScaleY);
-    const isMobileOrTabletPortrait = width <= 920 && height > width;
+    const isPortrait = height > width;
 
     this.worldScaleY = baseScale;
-    this.worldScaleX = isMobileOrTabletPortrait ? Math.min(rawScaleX, baseScale * 1.24) : baseScale;
+    this.worldScaleX =
+      isPortrait && width <= 560
+        ? Math.min(rawScaleX, baseScale * 1.24)
+        : isPortrait && width <= 920
+          ? Math.min(rawScaleX, baseScale * 1.12)
+          : baseScale;
     this.worldOffsetX = (width - ARENA_WIDTH * this.worldScaleX) / 2;
     this.worldOffsetY = (height - ARENA_HEIGHT * this.worldScaleY) / 2;
 
