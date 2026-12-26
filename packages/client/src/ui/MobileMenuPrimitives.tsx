@@ -511,7 +511,7 @@ export function RoyalSheetModal({
       }}
       className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#030a15]/84 p-2.5 sm:p-4 hex-backdrop-in`}
     >
-      <div className="w-full max-w-[460px] max-h-[calc(100dvh-20px)] flex flex-col rounded-[10px] border border-[#a5875b] mobile-steel-bar text-[#fff5dd] shadow-[0_0_0_2px_#071421,0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden hex-modal-in">
+      <div className="w-full max-w-[460px] max-h-[calc(var(--app-height,100svh)-16px)] flex flex-col rounded-[10px] border border-[#a5875b] mobile-steel-bar text-[#fff5dd] shadow-[0_0_0_2px_#071421,0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden hex-modal-in">
         <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-[#806444]/80 bg-[#091522]/75">
           <div className="min-w-0">
             <h2 className="font-royal text-lg sm:text-xl font-black uppercase tracking-wide text-[#fff5dd] truncate leading-tight">

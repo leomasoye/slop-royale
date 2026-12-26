@@ -501,7 +501,7 @@ export function LobbyOverlay({
             {battleMode === 'online' ? (
               <>
                 {/* Carte Hero Partie Classée */}
-                <section className="relative flex min-h-[146px] flex-1 flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] px-4 py-3 shadow-[0_6px_20px_rgba(3,11,20,0.65)]">
+                <section className="relative flex min-h-[126px] sm:min-h-[146px] flex-1 flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] px-3 py-2.5 sm:px-4 sm:py-3 shadow-[0_6px_20px_rgba(3,11,20,0.65)]">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 bg-cover bg-right opacity-85"
@@ -609,8 +609,8 @@ export function LobbyOverlay({
                       </div>
                     </div>
                   ) : (
-                    <div className="relative mt-2 flex flex-col items-start gap-1.5">
-                      <h2 className="font-royal text-[26px] sm:text-[32px] leading-[1.04] font-black text-[#fff1ce] drop-shadow-[0_2px_2px_#000]">
+                    <div className="relative mt-1.5 sm:mt-2 flex flex-col items-start gap-1 sm:gap-1.5">
+                      <h2 className="font-royal text-[22px] min-[380px]:text-[26px] sm:text-[32px] leading-[1.04] font-black text-[#fff1ce] drop-shadow-[0_2px_2px_#000]">
                         Partie classée
                       </h2>
                       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-bold text-[#f7e9ce] tabular-nums">
@@ -823,10 +823,10 @@ export function LobbyOverlay({
             )}
 
             {/* Plateau Deck Actif ancré en bas */}
-            <section className="relative shrink-0 mobile-deck-tray p-2.5 pt-3.5 sm:p-3">
+            <section className="relative shrink-0 mobile-deck-tray p-2 pt-3 sm:p-3">
               <Flourish className="pointer-events-none absolute -top-2 left-1/2 h-4 w-24 -translate-x-1/2 text-[#c5a46a]" />
 
-              <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="mb-1.5 sm:mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[#f7d18a]">
                     <MenuIcon name="cards" size={17} />
@@ -867,7 +867,7 @@ export function LobbyOverlay({
                 </button>
               </div>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {activeDeck.map((cardId, idx) => {
                   const def = getCharacterDef(cardId);
                   const cardState = cardStateMap.get(cardId);

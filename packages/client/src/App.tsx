@@ -16,8 +16,11 @@ import {
 import { ArenaRenderer } from './game/ArenaRenderer';
 import { audioEngine } from './audio/AudioEngine';
 import {
+  getGraphicsQuality,
   is3DModeEnabled,
   subscribe3DMode,
+  subscribeGraphicsQuality,
+  type GraphicsQualityMode,
 } from './storage/graphicsStorage';
 import { extractHud, type HudSnapshot, type MatchMode } from './hooks/matchTypes';
 import { useArenaInput } from './hooks/useArenaInput';
@@ -194,11 +197,20 @@ export default function App() {
   );
   const [activeArenaId, setActiveArenaId] = useState<ArenaId>('royal_courtyard');
   const [threeDMode, setThreeDMode] = useState<boolean>(() => is3DModeEnabled());
+  const [graphicsQuality, setGraphicsQualityState] = useState<GraphicsQualityMode>(() =>
+    getGraphicsQuality()
+  );
   const [showEndModal, setShowEndModal] = useState(false);
 
   useEffect(() => {
     return subscribe3DMode((enabled) => {
       setThreeDMode(enabled);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeGraphicsQuality((mode) => {
+      setGraphicsQualityState(mode);
     });
   }, []);
   const [matchKey, setMatchKey] = useState(0);
@@ -572,6 +584,7 @@ export default function App() {
     mode,
     activeArenaId,
     threeDMode,
+    graphicsQuality,
     stepLocalFrame,
     getOnlineRenderState,
     clearTransientFeedback,
@@ -877,7 +890,7 @@ export default function App() {
   const opponentRematchVoted = onlineMatch.rematchVotes.includes(enemyTeam);
 
   return (
-    <div className="relative h-[100dvh] w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
+    <div className="relative h-full w-full flex flex-col bg-[#060D1A] royal-grain overflow-hidden">
       <img
         src="/assets/ui/lobby-bg.jpg"
         alt=""
@@ -885,8 +898,8 @@ export default function App() {
         className="absolute left-1/2 -translate-x-1/2 top-0 h-full w-full max-w-[460px] portrait:md:max-w-[600px] object-cover opacity-40 pointer-events-none"
       />
       {/* HUD Supérieur Hextech */}
-      <header className="relative z-10 w-full max-w-[460px] portrait:md:max-w-[600px] mx-auto px-2 sm:px-3 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-2 shrink-0">
+      <header className="relative z-10 w-full max-w-[460px] portrait:md:max-w-[600px] mx-auto px-1.5 min-[380px]:px-2 sm:px-3 pt-[max(0.2rem,env(safe-area-inset-top))] sm:pt-[max(0.5rem,env(safe-area-inset-top))] pb-0.5 sm:pb-1 flex items-center justify-between gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {hudState.status === 'playing' && mode !== 'training' ? (
             <button
               type="button"
@@ -916,7 +929,7 @@ export default function App() {
             <button
               type="button"
               onClick={exitToMenu}
-              className="px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[11px] uppercase text-[#F0E6D2] cursor-pointer whitespace-nowrap"
+              className="px-2 sm:px-2.5 py-1 rounded-lg royal-stone-bar font-royal font-bold text-[10px] sm:text-[11px] uppercase text-[#F0E6D2] cursor-pointer whitespace-nowrap"
             >
               {returnLabel}
             </button>
@@ -926,7 +939,7 @@ export default function App() {
 
         <div
           className={[
-            'flex items-center gap-1.5 royal-wood-panel rounded-xl px-2.5 py-1 whitespace-nowrap',
+            'flex items-center gap-1 sm:gap-1.5 royal-wood-panel rounded-xl px-2 sm:px-2.5 py-1 whitespace-nowrap min-w-0',
             finalCountdown !== null ? 'royal-clock-urgent' : '',
           ].join(' ')}
         >

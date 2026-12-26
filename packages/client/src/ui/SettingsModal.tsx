@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_AVATAR_ID, resolveAvatarVisual } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import {
+  getGraphicsQuality,
   is3DModeEnabled,
+  resolveGraphicsProfile,
+  setGraphicsQuality,
   subscribe3DMode,
+  subscribeGraphicsQuality,
   toggle3DMode,
+  type GraphicsQualityMode,
 } from '../storage/graphicsStorage';
 import { useProfile } from '../context/ProfileContext';
 import type { AccountModalMode } from './AccountAuthModal';
@@ -36,6 +41,9 @@ export function SettingsModal({
     audioEngine.isHapticsEnabled()
   );
   const [threeDMode, setThreeDMode] = useState(() => is3DModeEnabled());
+  const [graphicsQuality, setGraphicsQualityState] = useState<GraphicsQualityMode>(() =>
+    getGraphicsQuality()
+  );
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -54,6 +62,14 @@ export function SettingsModal({
       setThreeDMode(enabled);
     });
   }, []);
+
+  useEffect(() => {
+    return subscribeGraphicsQuality((mode) => {
+      setGraphicsQualityState(mode);
+    });
+  }, []);
+
+  const effectiveQuality = resolveGraphicsProfile(graphicsQuality).effective;
 
   const avatarVisual = resolveAvatarVisual(profile?.avatarId ?? DEFAULT_AVATAR_ID);
   const musicPercent = Math.round(musicVolume * 100);
@@ -256,6 +272,54 @@ export function SettingsModal({
           Active les modèles 3D animés en test (champions, skins, tours et Cour Royale).
           Désactivé par défaut pour conserver le rendu 2D classique.
         </p>
+
+        <div className="pt-1 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-royal font-bold uppercase text-[#fff5dd]">
+              Qualité graphique
+            </span>
+            <span className="font-royal font-bold text-[10px] uppercase text-[#76e8c6]">
+              {graphicsQuality === 'auto'
+                ? `Auto (${effectiveQuality === 'low' ? 'Éco' : 'Haute'})`
+                : graphicsQuality === 'low'
+                  ? 'Éco'
+                  : 'Haute'}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: 'auto', label: 'Auto' },
+                { id: 'high', label: 'Haute' },
+                { id: 'low', label: 'Éco' },
+              ] as const
+            ).map((opt) => {
+              const active = graphicsQuality === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    audioEngine.playUiClick();
+                    setGraphicsQuality(opt.id);
+                  }}
+                  className={[
+                    'py-2 px-2 rounded-lg border font-royal font-black text-[10.5px] uppercase cursor-pointer transition',
+                    active
+                      ? 'border-[#0AC8B9] bg-[#0A323C] text-[#CDFAFA]'
+                      : 'border-[#61543f] bg-[#091522] text-[#b8c6d0] hover:border-[#a88652]',
+                  ].join(' ')}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[10.5px] leading-snug text-[#b8c6d0]/90">
+            Le mode Éco réduit la résolution interne et les particules pour rester fluide sur les téléphones plus anciens.
+          </p>
+        </div>
       </section>
 
       {/* 2. Compte */}

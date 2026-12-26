@@ -22,7 +22,58 @@ from mathutils import Euler, Vector
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = REPO_ROOT / "packages" / "client" / "public" / "assets" / "arena"
-FRAME_W, FRAME_H = 512, 640
+FRAME_W, FRAME_H = 1024, 1280
+OUT_W, OUT_H = 768, 960
+
+
+def _resize_axis_lanczos(arr: np.ndarray, axis: int, dst_n: int, a: int = 3) -> np.ndarray:
+    """Fast O(N * taps) separable Lanczos-3 resize along a single axis (pure numpy)."""
+    src_n = arr.shape[axis]
+    if src_n == dst_n:
+        return arr
+    scale = max(1.0, src_n / float(dst_n))
+    support = a * scale
+    half_k = int(math.ceil(support))
+    centers = (np.arange(dst_n, dtype=np.float64) + 0.5) * (src_n / float(dst_n)) - 0.5
+    base = np.floor(centers).astype(np.int32)
+    offsets = np.arange(-half_k + 1, half_k + 1, dtype=np.int32)
+    idxs = base[:, None] + offsets[None, :]
+    d = (idxs - centers[:, None]) / scale
+    mask = np.abs(d) < a
+    w = np.zeros_like(d, dtype=np.float64)
+    w[mask & (np.abs(d) <= 1e-8)] = 1.0
+    nz = mask & (np.abs(d) > 1e-8)
+    px = np.pi * d[nz]
+    w[nz] = (np.sin(px) / px) * (np.sin(px / a) / (px / a))
+    w_sum = np.sum(w, axis=1, keepdims=True)
+    w = (w / np.where(w_sum > 1e-8, w_sum, 1.0)).astype(np.float32)
+    idxs = np.clip(idxs, 0, src_n - 1)
+
+    if axis == 1:
+        out = np.zeros((arr.shape[0], dst_n, arr.shape[2]), dtype=np.float32)
+        for k in range(idxs.shape[1]):
+            out += arr[:, idxs[:, k], :] * w[None, :, k, None]
+        return out
+    else:
+        out = np.zeros((dst_n, arr.shape[1], arr.shape[2]), dtype=np.float32)
+        for k in range(idxs.shape[1]):
+            out += arr[idxs[:, k], :, :] * w[:, k, None, None]
+        return out
+
+
+def downscale_lanczos_rgba(rgba: np.ndarray, dst_w: int, dst_h: int) -> np.ndarray:
+    """Premultiplied-alpha fast separable Lanczos-3 downscale (pure numpy)."""
+    src_h, src_w, _ = rgba.shape
+    if src_w == dst_w and src_h == dst_h:
+        return rgba
+    alpha = np.clip(rgba[:, :, 3:4], 0.0, 1.0)
+    premult = np.concatenate([rgba[:, :, :3] * alpha, alpha], axis=-1).astype(np.float32)
+    tmp = _resize_axis_lanczos(premult, axis=1, dst_n=dst_w, a=3)
+    res = _resize_axis_lanczos(tmp, axis=0, dst_n=dst_h, a=3)
+    out_a = np.clip(res[:, :, 3:4], 0.0, 1.0)
+    safe_a = np.where(out_a > 1e-5, out_a, 1.0)
+    out_rgb = np.where(out_a > 1e-5, np.clip(res[:, :, :3] / safe_a, 0.0, 1.0), 0.0)
+    return np.concatenate([out_rgb, out_a], axis=-1).astype(np.float32)
 
 
 def clear_scene() -> None:
@@ -57,20 +108,41 @@ def make_pbr_mat(
     noise.inputs["Detail"].default_value = 4.0
     nt.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
 
+    noise_hi = nt.nodes.new("ShaderNodeTexNoise")
+    noise_hi.inputs["Scale"].default_value = noise_scale * 3.0
+    noise_hi.inputs["Detail"].default_value = 6.0
+    nt.links.new(tex_coord.outputs["Object"], noise_hi.inputs["Vector"])
+
+    noise_mix = nt.nodes.new("ShaderNodeMix")
+    noise_mix.data_type = "FLOAT"
+    noise_mix.inputs["Factor"].default_value = 0.35
+    nt.links.new(noise.outputs["Fac"], noise_mix.inputs[2])
+    nt.links.new(noise_hi.outputs["Fac"], noise_mix.inputs[3])
+
     c_dark = (max(0.0, color[0] * (1.0 - noise_var)), max(0.0, color[1] * (1.0 - noise_var)), max(0.0, color[2] * (1.0 - noise_var)), 1.0)
     c_light = (min(1.0, color[0] * (1.0 + noise_var)), min(1.0, color[1] * (1.0 + noise_var)), min(1.0, color[2] * (1.0 + noise_var)), 1.0)
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
     mix.inputs[6].default_value = c_dark
     mix.inputs[7].default_value = c_light
-    nt.links.new(noise.outputs["Fac"], mix.inputs[0])
-    nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+    nt.links.new(noise_mix.outputs[0], mix.inputs[0])
+
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 16
+    ao.inputs["Distance"].default_value = 0.45
+    ao_mix = nt.nodes.new("ShaderNodeMix")
+    ao_mix.data_type = "RGBA"
+    ao_mix.blend_type = "MULTIPLY"
+    ao_mix.inputs["Factor"].default_value = 0.48
+    nt.links.new(mix.outputs[2], ao_mix.inputs[6])
+    nt.links.new(ao.outputs["Color"], ao_mix.inputs[7])
+    nt.links.new(ao_mix.outputs[2], bsdf.inputs["Base Color"])
 
     if bump_strength > 0.0:
         bump = nt.nodes.new("ShaderNodeBump")
         bump.inputs["Strength"].default_value = bump_strength
-        bump.inputs["Distance"].default_value = 0.03
-        nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+        bump.inputs["Distance"].default_value = 0.025
+        nt.links.new(noise_mix.outputs[0], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
@@ -100,16 +172,16 @@ def add_beveled_box(
 
 def build_royal_tower(variant: str) -> None:
     if variant == "blue":
-        roof_col = (0.08, 0.24, 0.72, 1.0)
-        roof_hi = (0.14, 0.36, 0.88, 1.0)
+        roof_col = (0.06, 0.22, 0.78, 1.0)
+        roof_hi = (0.11, 0.34, 0.92, 1.0)
         banner_col = (0.10, 0.30, 0.82, 1.0)
         trim_col = (0.86, 0.64, 0.16, 1.0)
         stone_base = (0.48, 0.50, 0.54, 1.0)
         stone_dark = (0.34, 0.36, 0.40, 1.0)
         wood_col = (0.34, 0.19, 0.09, 1.0)
     elif variant == "red":
-        roof_col = (0.64, 0.10, 0.12, 1.0)
-        roof_hi = (0.82, 0.18, 0.18, 1.0)
+        roof_col = (0.68, 0.08, 0.11, 1.0)
+        roof_hi = (0.84, 0.15, 0.16, 1.0)
         banner_col = (0.72, 0.12, 0.14, 1.0)
         trim_col = (0.82, 0.56, 0.18, 1.0)
         stone_base = (0.44, 0.42, 0.42, 1.0)
@@ -257,12 +329,13 @@ def configure_scene(scene: bpy.types.Scene) -> None:
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
     if hasattr(scene.eevee, "taa_render_samples"):
-        scene.eevee.taa_render_samples = 32
+        scene.eevee.taa_render_samples = 48
+    scene.render.filter_size = 1.1
     for vt in ("AgX", "Filmic", "Standard"):
         try:
             scene.view_settings.view_transform = vt
             scene.view_settings.look = "AgX - Punchy" if vt == "AgX" else "None"
-            scene.view_settings.exposure = 0.50
+            scene.view_settings.exposure = 0.10
             break
         except Exception:
             continue
@@ -273,7 +346,7 @@ def configure_scene(scene: bpy.types.Scene) -> None:
     bg = world.node_tree.nodes.get("Background")
     if bg:
         bg.inputs["Color"].default_value = (0.80, 0.88, 0.98, 1.0)
-        bg.inputs["Strength"].default_value = 0.48
+        bg.inputs["Strength"].default_value = 0.24
 
     def add_light(name, ltype, loc, rot_deg, color, energy, size=3.0):
         data = bpy.data.lights.new(name=name, type=ltype)
@@ -282,16 +355,16 @@ def configure_scene(scene: bpy.types.Scene) -> None:
         if ltype == "AREA" and hasattr(data, "size"):
             data.size = size
         elif ltype == "SUN" and hasattr(data, "angle"):
-            data.angle = math.radians(8.0)
+            data.angle = math.radians(4.5)
         obj = bpy.data.objects.new(name=name, object_data=data)
         obj.location = loc
         obj.rotation_euler = Euler(tuple(math.radians(a) for a in rot_deg), "XYZ")
         scene.collection.objects.link(obj)
 
-    add_light("KeySun", "SUN", (-5.0, -5.0, 8.0), (42.0, 0.0, -35.0), (1.0, 0.93, 0.78), 3.4)
-    add_light("SkyFill", "AREA", (5.5, -4.5, 4.5), (65.0, 0.0, 50.0), (0.82, 0.90, 1.0), 85.0, size=6.0)
-    add_light("FrontBounce", "AREA", (-1.0, -6.0, 3.0), (76.0, 0.0, -10.0), (1.0, 0.94, 0.86), 45.0, size=5.5)
-    add_light("GoldenRim", "AREA", (0.5, 5.5, 5.5), (-58.0, 0.0, 175.0), (1.0, 0.88, 0.56), 115.0, size=4.0)
+    add_light("KeySun", "SUN", (-5.0, -5.0, 8.0), (42.0, 0.0, -35.0), (1.0, 0.93, 0.78), 3.1)
+    add_light("SkyFill", "AREA", (5.5, -4.5, 4.5), (65.0, 0.0, 50.0), (0.82, 0.90, 1.0), 45.0, size=6.0)
+    add_light("FrontBounce", "AREA", (-1.0, -6.0, 3.0), (76.0, 0.0, -10.0), (1.0, 0.94, 0.86), 22.0, size=5.5)
+    add_light("GoldenRim", "AREA", (0.5, 5.5, 5.5), (-58.0, 0.0, 175.0), (1.0, 0.88, 0.56), 72.0, size=4.0)
 
     cam_data = bpy.data.cameras.new("TowerCam")
     cam_data.lens = 85.0
@@ -306,14 +379,32 @@ def configure_scene(scene: bpy.types.Scene) -> None:
     cam_obj.rotation_euler = (target - cam_pos).to_track_quat("-Z", "Y").to_euler()
 
 
-def post_process(rgba: np.ndarray, outline_px: int = 2) -> np.ndarray:
+def post_process(rgba: np.ndarray, outline_px: int = 3) -> np.ndarray:
     out = rgba.copy()
-    rgb = np.clip((out[:, :, :3] - 0.5) * 1.12 + 0.50, 0.0, 1.0)
+    rgb = np.clip((out[:, :, :3] - 0.5) * 1.12 + 0.49, 0.0, 1.0)
     rgb = np.where(rgb > 0.78, 0.78 + (rgb - 0.78) * 0.62, rgb)
     lum = (0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2])[:, :, None]
     sat_est = np.max(rgb, axis=2, keepdims=True) - np.min(rgb, axis=2, keepdims=True)
     rgb = np.clip(lum + (rgb - lum) * (1.24 + 0.24 * (1.0 - sat_est)), 0.0, 1.0)
-    out[:, :, :3] = np.where(out[:, :, 3:4] > 0.05, rgb, 0.0)
+
+    # Crisp 3x3 unsharp mask strictly inside opaque pixels
+    alpha = out[:, :, 3]
+    padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    blur = (
+        padded[:-2, :-2] + padded[:-2, 1:-1] + padded[:-2, 2:]
+        + padded[1:-1, :-2] + padded[1:-1, 1:-1] * 2.0 + padded[1:-1, 2:]
+        + padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
+    ) / 10.0
+    sharpened = np.clip(rgb + (rgb - blur) * 0.55, 0.0, 1.0)
+    a_pad = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
+    interior = (
+        (a_pad[:-2, 1:-1] > 0.85)
+        & (a_pad[2:, 1:-1] > 0.85)
+        & (a_pad[1:-1, :-2] > 0.85)
+        & (a_pad[1:-1, 2:] > 0.85)
+        & (alpha > 0.05)
+    )
+    out[:, :, :3] = np.where(interior[:, :, None], sharpened, np.where(alpha[:, :, None] > 0.05, rgb, 0.0))
 
     h, w, _ = out.shape
     alpha = out[:, :, 3]
@@ -359,16 +450,17 @@ def render_variant(variant: str, filename: str) -> None:
         bpy.data.images.remove(img)
         rgba = np.flipud(arr.reshape((h, w, 4))).copy()
 
-    rgba = post_process(rgba, outline_px=2)
+    rgba = downscale_lanczos_rgba(rgba, OUT_W, OUT_H)
+    rgba = post_process(rgba, outline_px=3)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = OUT_DIR / filename
-    out_img = bpy.data.images.new(name=filename, width=w, height=h, alpha=True, float_buffer=False)
+    out_img = bpy.data.images.new(name=filename, width=OUT_W, height=OUT_H, alpha=True, float_buffer=False)
     out_img.pixels.foreach_set(np.flipud(np.clip(rgba, 0.0, 1.0)).ravel())
     out_img.filepath_raw = str(out_path)
     out_img.file_format = "PNG"
     out_img.save()
     bpy.data.images.remove(out_img)
-    print(f"[OK] Rendered 3D tower -> {out_path}")
+    print(f"[OK] Rendered 3D tower {OUT_W}x{OUT_H} -> {out_path}")
 
 
 def main() -> None:

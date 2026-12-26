@@ -150,7 +150,7 @@ export function AccountAuthModal({ initialMode, onClose }: AccountAuthModalProps
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-sm royal-wood-panel rounded-2xl p-4 space-y-3.5 hex-modal-in max-h-[90dvh] overflow-y-auto">
+      <div className="w-full max-w-sm royal-wood-panel rounded-2xl p-4 space-y-3.5 hex-modal-in max-h-[calc(var(--app-height,100svh)-24px)] overflow-y-auto">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-royal font-black text-base uppercase tracking-wider text-[#FAF0D7]">
             {mode === 'bind'

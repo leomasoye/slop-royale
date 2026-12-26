@@ -2,17 +2,22 @@
 
 :root {
   color-scheme: only dark;
+  forced-color-adjust: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  --app-height: 100svh;
 }
 
 html,
-body,
-#root {
+body {
+  position: fixed;
+  inset: 0;
   height: 100%;
-  height: 100dvh;
   width: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -20,6 +25,14 @@ body,
   background-color: #060d1a;
   color: #f0e6d2;
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+#root {
+  height: var(--app-height, 100%);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 .font-royal {
@@ -320,22 +333,21 @@ button.royal-stone-bar:not(.royal-ult-slot):disabled {
 @keyframes royal-swap-pulse {
   0%,
   100% {
-    box-shadow:
-      0 0 0 2px #0ac8b9,
-      0 0 14px rgba(10, 200, 185, 0.45);
+    transform: scale(1);
+    opacity: 0.94;
   }
   50% {
-    box-shadow:
-      0 0 0 2.5px #c8aa6e,
-      0 0 22px rgba(10, 200, 185, 0.8);
+    transform: scale(1.025);
+    opacity: 1;
   }
 }
 
 .royal-slot-swap-target {
   box-shadow:
     0 0 0 2px #0ac8b9,
-    0 0 16px rgba(10, 200, 185, 0.55);
+    0 0 16px rgba(10, 200, 185, 0.6);
   animation: royal-swap-pulse 1.1s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 @keyframes royal-card-enter {
@@ -593,21 +605,22 @@ button.royal-stone-bar:not(.royal-ult-slot):disabled {
 @keyframes royal-ult-pulse {
   0%,
   100% {
-    box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
-      0 0 10px rgba(250, 204, 21, 0.45),
-      0 0 18px rgba(10, 200, 185, 0.35);
+    transform: scale(1);
+    opacity: 0.95;
   }
   50% {
-    box-shadow:
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.9),
-      0 0 18px rgba(250, 204, 21, 0.85),
-      0 0 26px rgba(10, 200, 185, 0.75);
+    transform: scale(1.02);
+    opacity: 1;
   }
 }
 
 .royal-ult-ready {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.8),
+    0 0 14px rgba(250, 204, 21, 0.65),
+    0 0 20px rgba(10, 200, 185, 0.45);
   animation: royal-ult-pulse 1.2s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 @keyframes royal-phase-banner {
@@ -655,23 +668,21 @@ button.royal-stone-bar:not(.royal-ult-slot):disabled {
 @keyframes royal-clock-urgent {
   0%,
   100% {
-    border-color: rgba(251, 113, 133, 0.72);
-    box-shadow:
-      inset 0 1px 0 rgba(254, 205, 211, 0.28),
-      0 0 12px rgba(225, 29, 72, 0.35),
-      0 8px 20px rgba(0, 0, 0, 0.55);
+    transform: scale(1);
   }
   50% {
-    border-color: rgba(254, 205, 211, 0.95);
-    box-shadow:
-      inset 0 1px 0 rgba(254, 226, 226, 0.45),
-      0 0 22px rgba(244, 63, 94, 0.75),
-      0 8px 20px rgba(0, 0, 0, 0.55);
+    transform: scale(1.045);
   }
 }
 
 .royal-clock-urgent {
+  border-color: rgba(254, 205, 211, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 226, 226, 0.38),
+    0 0 18px rgba(244, 63, 94, 0.6),
+    0 8px 20px rgba(0, 0, 0, 0.55);
   animation: royal-clock-urgent 1s ease-in-out infinite;
+  will-change: transform;
 }
 
 @keyframes royal-card-unlock {
@@ -1092,11 +1103,9 @@ a.mobile-bevel-panel:active:not(:disabled) {
   0%,
   100% {
     transform: scale(1);
-    filter: brightness(1);
   }
   50% {
-    transform: scale(1.09);
-    filter: brightness(1.12);
+    transform: scale(1.08);
   }
 }
 
@@ -1124,24 +1133,22 @@ a.mobile-bevel-panel:active:not(:disabled) {
 @keyframes deck-upgradable-pulse {
   0%,
   100% {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 240, 186, 0.35),
-      0 0 0 1px rgba(74, 222, 128, 0.55),
-      0 3px 0 #050c14,
-      0 0 12px rgba(74, 222, 128, 0.25);
+    transform: scale(1);
   }
   50% {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 240, 186, 0.55),
-      0 0 0 1.5px rgba(250, 204, 21, 0.85),
-      0 3px 0 #050c14,
-      0 0 18px rgba(74, 222, 128, 0.5);
+    transform: scale(1.02);
   }
 }
 
 .deck-upgradable-pulse {
   border-color: #4ade80 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 186, 0.42),
+    0 0 0 1.2px rgba(74, 222, 128, 0.72),
+    0 3px 0 #050c14,
+    0 0 14px rgba(74, 222, 128, 0.38);
   animation: deck-upgradable-pulse 2.2s ease-in-out infinite;
+  will-change: transform;
 }
 
 .deck-drop-active {
@@ -1258,4 +1265,73 @@ a.mobile-bevel-panel:active:not(:disabled) {
   .tagi-halo-pulse {
     animation: none !important;
   }
+}
+
+/* ============================================================================
+   Responsive Compact Mobile (ex. Galaxy S10 / Firefox Android hauteur courte)
+   & Mode Performance ([data-perf="low"])
+   ============================================================================ */
+
+.battle-deck-card {
+  height: 84px;
+}
+
+@media (min-width: 640px) {
+  .battle-deck-card {
+    height: 104px;
+  }
+}
+
+@media (max-height: 700px) {
+  .battle-deck-card {
+    height: 72px;
+  }
+
+  .battle-ult-slot {
+    height: 2.35rem !important;
+    padding-top: 0.15rem !important;
+    padding-bottom: 0.15rem !important;
+  }
+
+  .battle-cash-panel {
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+  }
+
+  .lobby-compact-header {
+    min-height: 48px !important;
+    padding-top: max(0.2rem, env(safe-area-inset-top)) !important;
+    padding-bottom: 0.25rem !important;
+  }
+
+  .lobby-compact-nav {
+    padding-top: 0.25rem !important;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important;
+  }
+
+  .lobby-compact-nav-btn {
+    min-height: 42px !important;
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+  }
+}
+
+@media (max-height: 600px) {
+  .battle-deck-card {
+    height: 64px;
+  }
+}
+
+/* Allège les filtres coûteux (backdrop-blur) en mode Performance / mobile ancien */
+html[data-perf='low'] .backdrop-blur-sm,
+html[data-perf='low'] .backdrop-blur-\[2px\] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-perf='low'] .royal-wood-panel,
+html[data-perf='low'] .mobile-bevel-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(240, 230, 210, 0.16),
+    0 4px 10px rgba(0, 0, 0, 0.45);
 }

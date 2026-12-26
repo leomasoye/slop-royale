@@ -195,7 +195,7 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
       aria-label={CHEST_TIER_LABELS[reward.tier]}
     >
       <div
-        className={`w-full max-w-sm max-h-[90dvh] overflow-y-auto royal-wood-panel rounded-2xl p-4 space-y-4 hex-modal-in relative ${
+        className={`w-full max-w-sm max-h-[calc(var(--app-height,100svh)-24px)] overflow-y-auto royal-wood-panel rounded-2xl p-4 space-y-4 hex-modal-in relative ${
           reward.tier === 'legendary'
             ? 'border-[#FACC15] shadow-[0_0_32px_rgba(250,204,21,0.38)]'
             : ''

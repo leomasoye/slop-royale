@@ -777,9 +777,9 @@ export function CardsTabView({
         )}
       </section>
 
-      {/* Barre de tri compacte */}
-      <div className="shrink-0 flex items-center justify-between gap-1.5 rounded-[6px] border border-[#61543f] bg-[#07121e] p-1">
-        <div className="flex flex-wrap items-center gap-1 min-w-0">
+      {/* Barre de tri compacte (une seule ligne défilable sur petits écrans 360px) */}
+      <div className="shrink-0 flex items-center justify-between gap-1 rounded-[6px] border border-[#61543f] bg-[#07121e] p-1">
+        <div className="flex flex-nowrap items-center gap-1 min-w-0 overflow-x-auto mobile-scroll">
           {CARD_SORT_OPTIONS.map((opt) => {
             if (opt.key === 'upgradable' && !hasProgression) return null;
             const active = sortPref.key === opt.key;
@@ -789,7 +789,7 @@ export function CardsTabView({
                 type="button"
                 onClick={() => handleSelectSortKey(opt.key)}
                 className={[
-                  'px-2 py-1 rounded-[4px] font-royal font-bold text-[10px] uppercase transition cursor-pointer',
+                  'shrink-0 px-2 py-1 rounded-[4px] font-royal font-bold text-[10px] uppercase whitespace-nowrap transition cursor-pointer',
                   active
                     ? 'mobile-crown-btn'
                     : 'text-[#b8c6d0] hover:bg-[#102437] hover:text-[#fff5dd]',

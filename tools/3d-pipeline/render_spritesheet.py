@@ -167,10 +167,11 @@ def configure_render(scene: bpy.types.Scene, frame_size: int) -> None:
 
     if engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
         if hasattr(scene.eevee, "taa_render_samples"):
-            scene.eevee.taa_render_samples = 24
+            scene.eevee.taa_render_samples = 40
     elif engine == "CYCLES":
         scene.cycles.samples = 32
         scene.cycles.use_denoising = True
+    scene.render.filter_size = 1.10
 
     for vt in ("AgX", "Filmic", "Standard"):
         try:
@@ -184,7 +185,7 @@ def configure_render(scene: bpy.types.Scene, frame_size: int) -> None:
                         continue
             else:
                 scene.view_settings.look = "None"
-            scene.view_settings.exposure = 0.55
+            scene.view_settings.exposure = 0.15
             break
         except Exception:
             continue
@@ -199,7 +200,7 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
     bg = nodes.get("Background")
     if bg:
         bg.inputs["Color"].default_value = (0.80, 0.88, 0.98, 1.0)
-        bg.inputs["Strength"].default_value = 0.48
+        bg.inputs["Strength"].default_value = 0.26
 
     def add_light(name: str, ltype: str, loc: Tuple[float, float, float], rot_deg: Tuple[float, float, float], color, energy: float, size: float = 3.0):
         data = bpy.data.lights.new(name=name, type=ltype)
@@ -208,7 +209,7 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
         if ltype == "AREA" and hasattr(data, "size"):
             data.size = size
         elif ltype == "SUN" and hasattr(data, "angle"):
-            data.angle = math.radians(8.0)
+            data.angle = math.radians(5.0)
         obj = bpy.data.objects.new(name=name, object_data=data)
         obj.location = loc
         obj.rotation_euler = Euler(tuple(math.radians(a) for a in rot_deg), "XYZ")
@@ -216,13 +217,13 @@ def setup_world_and_lights(scene: bpy.types.Scene) -> None:
         return obj
 
     # Warm golden-hour key sun from top-left-front (balanced to preserve albedo saturation)
-    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.93, 0.78), 3.2)
+    add_light("KeySun", "SUN", (-4.0, -4.0, 6.0), (42.0, 0.0, -35.0), (1.0, 0.93, 0.78), 3.1)
     # Cool sky fill from front-right for warm/cool separation without washing out colors
-    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.82, 0.90, 1.0), 60.0, size=5.2)
+    add_light("SkyFill", "AREA", (4.2, -3.5, 3.2), (65.0, 0.0, 50.0), (0.82, 0.90, 1.0), 36.0, size=5.2)
     # Soft front bounce fill so faces & torsos stay warm and readable without chalky washout
-    add_light("FrontBounce", "AREA", (-1.0, -5.0, 2.2), (76.0, 0.0, -10.0), (1.0, 0.94, 0.86), 36.0, size=5.0)
+    add_light("FrontBounce", "AREA", (-1.0, -5.0, 2.2), (76.0, 0.0, -10.0), (1.0, 0.94, 0.86), 20.0, size=5.0)
     # Golden rim from back-top to pop silhouette off green grass
-    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.88, 0.56), 88.0, size=3.0)
+    add_light("GoldenRim", "AREA", (0.5, 4.2, 4.0), (-58.0, 0.0, 175.0), (1.0, 0.88, 0.56), 64.0, size=3.0)
 
 
 def setup_camera(scene: bpy.types.Scene, pitch_deg: float, dist: float = 5.8) -> bpy.types.Object:
@@ -408,7 +409,156 @@ def save_numpy_as_png(rgba: np.ndarray, path: Path) -> None:
     bpy.data.images.remove(img)
 
 
-def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
+def _resize_axis_lanczos(arr: np.ndarray, axis: int, dst_n: int, a: int = 3) -> np.ndarray:
+    """Fast O(N * taps) separable Lanczos-3 resize along a single axis (pure numpy)."""
+    src_n = arr.shape[axis]
+    if src_n == dst_n:
+        return arr
+    scale = max(1.0, src_n / float(dst_n))
+    support = a * scale
+    half_k = int(math.ceil(support))
+    centers = (np.arange(dst_n, dtype=np.float64) + 0.5) * (src_n / float(dst_n)) - 0.5
+    base = np.floor(centers).astype(np.int32)
+    offsets = np.arange(-half_k + 1, half_k + 1, dtype=np.int32)
+    idxs = base[:, None] + offsets[None, :]
+    d = (idxs - centers[:, None]) / scale
+    mask = np.abs(d) < a
+    w = np.zeros_like(d, dtype=np.float64)
+    w[mask & (np.abs(d) <= 1e-8)] = 1.0
+    nz = mask & (np.abs(d) > 1e-8)
+    px = np.pi * d[nz]
+    w[nz] = (np.sin(px) / px) * (np.sin(px / a) / (px / a))
+    w_sum = np.sum(w, axis=1, keepdims=True)
+    w = (w / np.where(w_sum > 1e-8, w_sum, 1.0)).astype(np.float32)
+    idxs = np.clip(idxs, 0, src_n - 1)
+
+    if axis == 1:
+        out = np.zeros((arr.shape[0], dst_n, arr.shape[2]), dtype=np.float32)
+        for k in range(idxs.shape[1]):
+            out += arr[:, idxs[:, k], :] * w[None, :, k, None]
+        return out
+    else:
+        out = np.zeros((dst_n, arr.shape[1], arr.shape[2]), dtype=np.float32)
+        for k in range(idxs.shape[1]):
+            out += arr[idxs[:, k], :, :] * w[:, k, None, None]
+        return out
+
+
+def downscale_lanczos_rgba(rgba: np.ndarray, dst_w: int, dst_h: int) -> np.ndarray:
+    """Premultiplied-alpha fast separable Lanczos-3 downscale (pure numpy)."""
+    src_h, src_w, _ = rgba.shape
+    if src_w == dst_w and src_h == dst_h:
+        return rgba
+    alpha = np.clip(rgba[:, :, 3:4], 0.0, 1.0)
+    premult = np.concatenate([rgba[:, :, :3] * alpha, alpha], axis=-1).astype(np.float32)
+    tmp = _resize_axis_lanczos(premult, axis=1, dst_n=dst_w, a=3)
+    res = _resize_axis_lanczos(tmp, axis=0, dst_n=dst_h, a=3)
+    out_a = np.clip(res[:, :, 3:4], 0.0, 1.0)
+    safe_a = np.where(out_a > 1e-5, out_a, 1.0)
+    out_rgb = np.where(out_a > 1e-5, np.clip(res[:, :, :3] / safe_a, 0.0, 1.0), 0.0)
+    return np.concatenate([out_rgb, out_a], axis=-1).astype(np.float32)
+
+
+def apply_unsharp_mask(rgba: np.ndarray, strength: float = 0.30) -> np.ndarray:
+    """Crisp 3x3 unsharp mask strictly inside opaque sprite pixels to avoid edge halos."""
+    if strength <= 0.0:
+        return rgba
+    out = rgba.copy()
+    rgb = out[:, :, :3]
+    alpha = out[:, :, 3]
+    mask = alpha > 0.05
+    padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    blur = (
+        padded[:-2, :-2] + padded[:-2, 1:-1] + padded[:-2, 2:]
+        + padded[1:-1, :-2] + padded[1:-1, 1:-1] * 2.0 + padded[1:-1, 2:]
+        + padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
+    ) / 10.0
+    sharpened = np.clip(rgb + (rgb - blur) * strength, 0.0, 1.0)
+    a_pad = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
+    interior = (
+        (a_pad[:-2, 1:-1] > 0.85)
+        & (a_pad[2:, 1:-1] > 0.85)
+        & (a_pad[1:-1, :-2] > 0.85)
+        & (a_pad[1:-1, 2:] > 0.85)
+        & mask
+    )
+    out[:, :, :3] = np.where(interior[:, :, None], sharpened, np.where(mask[:, :, None], rgb, 0.0))
+    return out
+
+
+def trim_frame_rgba(rgba: np.ndarray, alpha_thresh: float = 0.01) -> Tuple[int, int, int, int, np.ndarray]:
+    """Crop frame tightly to non-transparent bbox; returns (x, y, w, h, cropped_rgba)."""
+    h, w, _ = rgba.shape
+    mask = rgba[:, :, 3] > alpha_thresh
+    ys = np.where(np.any(mask, axis=1))[0]
+    if len(ys) == 0:
+        return 0, 0, 1, 1, np.zeros((1, 1, 4), dtype=np.float32)
+    xs = np.where(np.any(mask, axis=0))[0]
+    y0, y1 = int(ys[0]), int(ys[-1]) + 1
+    x0, x1 = int(xs[0]), int(xs[-1]) + 1
+    return x0, y0, x1 - x0, y1 - y0, rgba[y0:y1, x0:x1, :]
+
+
+def pack_frames_shelf(
+    items: List[Tuple[str, str, int, int, int, int, np.ndarray]],
+    padding: int = 4,
+    max_dim: int = 4096,
+) -> Optional[Tuple[int, int, Dict[str, Tuple[int, int]]]]:
+    """
+    Shelf bin-packer sorted by descending height.
+    items: list of (anim_key, frame_key, tx, ty, tw, th, crop_rgba).
+    Returns (atlas_w, atlas_h, {frame_key: (gx, gy)}) or None if it exceeds max_dim x max_dim.
+    """
+    if not items:
+        return 4, 4, {}
+    total_area = sum((it[4] + padding) * (it[5] + padding) for it in items)
+    max_item_w = max(it[4] for it in items) + padding * 2
+    target_side = max(max_item_w, int(math.ceil(math.sqrt(total_area * 1.12))))
+    target_side = ((target_side + 3) // 4) * 4
+
+    order = sorted(items, key=lambda it: (it[5], it[4]), reverse=True)
+
+    # Try ascending atlas widths up to max_dim to keep atlas compact and square-ish
+    candidate_widths = []
+    w_try = min(max_dim, target_side)
+    while w_try <= max_dim:
+        candidate_widths.append(w_try)
+        if w_try == max_dim:
+            break
+        w_try = min(max_dim, w_try + 256)
+
+    for max_w in candidate_widths:
+        cur_x = padding
+        cur_y = padding
+        shelf_h = 0
+        used_w = 0
+        placements: Dict[str, Tuple[int, int]] = {}
+        fits = True
+        for _, fkey, _, _, tw, th, _ in order:
+            if tw + padding * 2 > max_w:
+                fits = False
+                break
+            if cur_x + tw + padding > max_w:
+                cur_x = padding
+                cur_y += shelf_h + padding
+                shelf_h = 0
+            if cur_y + th + padding > max_dim:
+                fits = False
+                break
+            placements[fkey] = (cur_x, cur_y)
+            cur_x += tw + padding
+            used_w = max(used_w, cur_x)
+            shelf_h = max(shelf_h, th)
+        if fits:
+            used_h = cur_y + shelf_h + padding
+            atlas_w = ((max(4, used_w) + 3) // 4) * 4
+            atlas_h = ((max(4, used_h) + 3) // 4) * 4
+            if atlas_w <= max_dim and atlas_h <= max_dim:
+                return atlas_w, atlas_h, placements
+    return None
+
+
+def enhance_supercell_look(rgba: np.ndarray, unsharp_strength: float = 0.45) -> np.ndarray:
     """Balanced contrast, smart vibrance, subtle warm tint, and 3x3 unsharp mask to match painted arenas."""
     out = rgba.copy()
     rgb = out[:, :, :3]
@@ -429,26 +579,8 @@ def enhance_supercell_look(rgba: np.ndarray) -> np.ndarray:
     rgb[:, :, 1] = np.clip(rgb[:, :, 1] * 1.005, 0.0, 1.0)
     rgb[:, :, 2] = np.clip(rgb[:, :, 2] * 0.985, 0.0, 1.0)
 
-    # Crisp 3x3 unsharp mask (only inside opaque sprite region to prevent edge halos)
-    padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    blur = (
-        padded[:-2, :-2] + padded[:-2, 1:-1] + padded[:-2, 2:]
-        + padded[1:-1, :-2] + padded[1:-1, 1:-1] * 2.0 + padded[1:-1, 2:]
-        + padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
-    ) / 10.0
-    sharpened = np.clip(rgb + (rgb - blur) * 0.72, 0.0, 1.0)
-
-    # Only sharpen strictly interior pixels so alpha edges stay clean
-    a_pad = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
-    interior = (
-        (a_pad[:-2, 1:-1] > 0.85)
-        & (a_pad[2:, 1:-1] > 0.85)
-        & (a_pad[1:-1, :-2] > 0.85)
-        & (a_pad[1:-1, 2:] > 0.85)
-        & mask
-    )
-    out[:, :, :3] = np.where(interior[:, :, None], sharpened, np.where(mask[:, :, None], rgb, 0.0))
-    return out
+    out[:, :, :3] = np.where(mask[:, :, None], rgb, 0.0)
+    return apply_unsharp_mask(out, strength=unsharp_strength)
 
 
 def apply_ink_outline(rgba: np.ndarray, radius_px: int, outline_rgb: Tuple[float, float, float]) -> np.ndarray:
@@ -1048,6 +1180,7 @@ def build_saasha_bow(scene: bpy.types.Scene, skin_id: str = "") -> Tuple[bpy.typ
         spline.points[idx].co = (x, y, z, 1.0)
     bow_obj = bpy.data.objects.new("BowLimbs", curve_data)
     scene.collection.objects.link(bow_obj)
+    bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = bow_obj
     bow_obj.select_set(True)
     bpy.ops.object.convert(target="MESH")
@@ -1606,16 +1739,7 @@ def main() -> None:
         "death": max(1, args.death_frames),
     }
 
-    # Ensure square grid atlas stays within WebGL mobile 4096x4096 texture limit
-    total_planned_frames = sum(frame_counts[a] for a in ANIM_ORDER) * len(angles)
-    planned_grid_cols = max(1, math.ceil(math.sqrt(total_planned_frames)))
-    planned_grid_rows = max(1, math.ceil(total_planned_frames / planned_grid_cols))
     fs = args.frame_size
-    if planned_grid_cols * fs > 4096 or planned_grid_rows * fs > 4096:
-        max_fs = 4096 // max(planned_grid_cols, planned_grid_rows)
-        print(f"[WARN] Atlas would exceed 4096px ({planned_grid_cols * fs}x{planned_grid_rows * fs}); reducing frame_size {fs} -> {max_fs}")
-        fs = max_fs
-
     cam_dist_arg = str(args.cam_dist).strip().lower()
     auto_cam_dist = cam_dist_arg == "auto"
     fixed_cam_dist = 5.8 if auto_cam_dist else float(cam_dist_arg)
@@ -1757,6 +1881,10 @@ def main() -> None:
     else:
         chosen_cam_dist = fixed_cam_dist
 
+    render_fs = max(fs, 640 if chosen_cam_dist >= 9.2 else 512)
+    configure_render(scene, render_fs)
+    print(f"[INFO] Supersampling render_fs={render_fs} (camDist={chosen_cam_dist})")
+
     cam_obj = setup_camera(scene, args.pitch, chosen_cam_dist)
 
     with tempfile.TemporaryDirectory(prefix=f"sr_{args.id}_") as tmp_dir:
@@ -1825,8 +1953,7 @@ def main() -> None:
 
                     arr = load_png_as_numpy(png_file)
                     if not use_clash:
-                        arr = enhance_supercell_look(arr)
-                    arr = apply_ink_outline(arr, args.outline_px, outline_rgb)
+                        arr = enhance_supercell_look(arr, unsharp_strength=0.45)
                     frames_np.append(arr)
 
                 rendered_rows.append((anim_name, angle_label, frames_np))
@@ -1902,7 +2029,7 @@ def main() -> None:
     if not rendered_rows:
         raise RuntimeError("No frames were rendered.")
 
-    # Measure actual rendered pixel height & foot anchor from idle_S frames (median across frames)
+    # Measure actual rendered pixel height & foot anchor from idle_S frames (median across frames, at render_fs)
     idle_s_frames = next(
         (frames_np for anim_name, angle_label, frames_np in rendered_rows if anim_name == "idle" and angle_label == "S"),
         rendered_rows[0][2],
@@ -1912,14 +2039,13 @@ def main() -> None:
     for frame_arr in idle_s_frames:
         ys = np.where(frame_arr[:, :, 3] > 0.2)[0]
         if len(ys) > 0:
-            raw_h = int(ys.max() - ys.min() + 1)
-            body_h = max(1, raw_h - 2 * args.outline_px)
-            bottom_y = max(0, int(ys.max()) - args.outline_px)
-            measured_heights.append(body_h)
+            raw_h = max(1, int(ys.max() - ys.min() + 1))
+            bottom_y = max(0, int(ys.max()))
+            measured_heights.append(raw_h)
             measured_bottoms.append(bottom_y)
     if measured_heights:
-        content_height_ratio = round(max(0.1, float(np.median(measured_heights)) / fs), 4)
-        foot_anchor_y = round(min(0.95, max(0.55, float(np.median(measured_bottoms)) / fs)), 4)
+        content_height_ratio = round(max(0.1, float(np.median(measured_heights)) / render_fs), 4)
+        foot_anchor_y = round(min(0.95, max(0.55, float(np.median(measured_bottoms)) / render_fs)), 4)
     else:
         bpy.context.view_layer.update()
         uv_foot = world_to_camera_view(scene, cam_obj, Vector((0.0, 0.0, 0.0)))
@@ -1927,46 +2053,74 @@ def main() -> None:
         foot_anchor_y = round(1.0 - float(uv_foot.y), 4)
         content_height_ratio = round(max(0.1, abs(float(uv_top.y) - float(uv_foot.y))), 4)
 
-    # 1) Build compact square grid atlas for WebGL mobile compatibility (<= 4096x4096)
-    all_frames_flat: List[Tuple[str, str, int, np.ndarray]] = []
-    for anim_name, angle_label, frames_np in rendered_rows:
-        anim_key = f"{anim_name}_{angle_label}"
-        for col_idx, frame_arr in enumerate(frames_np):
-            all_frames_flat.append((anim_key, f"{anim_key}_{col_idx}", col_idx, frame_arr))
+    # 1) Downscale (Lanczos-3), apply scaled ink outline, trim tightly, and shelf-pack into <= 4096x4096
+    candidates = [512, 448, 384, 320, 256] if content_height_ratio < 0.46 else [384, 320, 256]
+    chosen_out_fs: Optional[int] = None
+    chosen_pack: Optional[Tuple[int, int, Dict[str, Tuple[int, int]]]] = None
+    chosen_items: List[Tuple[str, str, int, int, int, int, np.ndarray]] = []
+    chosen_outlined_rows: List[Tuple[str, str, List[np.ndarray]]] = []
 
-    total_frames = len(all_frames_flat)
-    grid_cols = max(1, math.ceil(math.sqrt(total_frames)))
-    grid_rows = max(1, math.ceil(total_frames / grid_cols))
-    atlas_w = grid_cols * fs
-    atlas_h = grid_rows * fs
+    for cand_fs in candidates:
+        scaled_outline_px = max(2, int(round(args.outline_px * cand_fs / 256.0))) if args.outline_px > 0 else 0
+        cand_items: List[Tuple[str, str, int, int, int, int, np.ndarray]] = []
+        cand_outlined_rows: List[Tuple[str, str, List[np.ndarray]]] = []
+        for anim_name, angle_label, frames_np in rendered_rows:
+            anim_key = f"{anim_name}_{angle_label}"
+            out_frames_for_row: List[np.ndarray] = []
+            for col_idx, frame_arr in enumerate(frames_np):
+                resized = downscale_lanczos_rgba(frame_arr, cand_fs, cand_fs)
+                if cand_fs != render_fs:
+                    resized = apply_unsharp_mask(resized, strength=0.30)
+                outlined = apply_ink_outline(resized, scaled_outline_px, outline_rgb)
+                tx, ty, tw, th, crop_arr = trim_frame_rgba(outlined)
+                cand_items.append((anim_key, f"{anim_key}_{col_idx}", tx, ty, tw, th, crop_arr))
+                out_frames_for_row.append(outlined)
+            cand_outlined_rows.append((anim_name, angle_label, out_frames_for_row))
+
+        packed = pack_frames_shelf(cand_items, padding=4, max_dim=4096)
+        if packed is not None:
+            chosen_out_fs = cand_fs
+            chosen_pack = packed
+            chosen_items = cand_items
+            chosen_outlined_rows = cand_outlined_rows
+            print(f"[INFO] Packed trimmed atlas at out_fs={cand_fs} (outline={scaled_outline_px}px) -> {packed[0]}x{packed[1]}")
+            break
+        print(f"[INFO] Trimmed atlas too large at out_fs={cand_fs}; trying smaller...")
+
+    if chosen_out_fs is None or chosen_pack is None:
+        raise RuntimeError("Failed to pack trimmed spritesheet within 4096x4096 even at out_fs=256.")
+
+    out_fs = chosen_out_fs
+    atlas_w, atlas_h, placements = chosen_pack
     atlas = np.zeros((atlas_h, atlas_w, 4), dtype=np.float32)
 
     frames_json: Dict[str, dict] = {}
     animations_json: Dict[str, List[str]] = {}
 
-    for flat_idx, (anim_key, frame_key, _, frame_arr) in enumerate(all_frames_flat):
-        gx = (flat_idx % grid_cols) * fs
-        gy = (flat_idx // grid_cols) * fs
-        atlas[gy : gy + fs, gx : gx + fs, :] = frame_arr
+    for anim_key, frame_key, tx, ty, tw, th, crop_arr in chosen_items:
+        gx, gy = placements[frame_key]
+        atlas[gy : gy + th, gx : gx + tw, :] = crop_arr
         animations_json.setdefault(anim_key, []).append(frame_key)
         frames_json[frame_key] = {
-            "frame": {"x": gx, "y": gy, "w": fs, "h": fs},
+            "frame": {"x": gx, "y": gy, "w": tw, "h": th},
             "rotated": False,
-            "trimmed": False,
-            "spriteSourceSize": {"x": 0, "y": 0, "w": fs, "h": fs},
-            "sourceSize": {"w": fs, "h": fs},
+            "trimmed": True,
+            "spriteSourceSize": {"x": tx, "y": ty, "w": tw, "h": th},
+            "sourceSize": {"w": out_fs, "h": out_fs},
             "anchor": {"x": 0.5, "y": foot_anchor_y},
         }
 
-    # 2) Build human-readable contact sheet preview (1 row per anim + angle)
-    preview_cols = max(len(frames) for _, _, frames in rendered_rows)
-    preview_rows = len(rendered_rows)
-    preview_sheet = np.zeros((preview_rows * fs, preview_cols * fs, 4), dtype=np.float32)
-    for row_idx, (_, _, frames_np) in enumerate(rendered_rows):
-        py = row_idx * fs
+    # 2) Build compact human-readable contact sheet preview (144x144 cells)
+    preview_cell = min(144, out_fs)
+    preview_cols = max(len(frames) for _, _, frames in chosen_outlined_rows)
+    preview_rows = len(chosen_outlined_rows)
+    preview_sheet = np.zeros((preview_rows * preview_cell, preview_cols * preview_cell, 4), dtype=np.float32)
+    for row_idx, (_, _, frames_np) in enumerate(chosen_outlined_rows):
+        py = row_idx * preview_cell
         for col_idx, frame_arr in enumerate(frames_np):
-            px = col_idx * fs
-            preview_sheet[py : py + fs, px : px + fs, :] = frame_arr
+            px = col_idx * preview_cell
+            cell_arr = downscale_lanczos_rgba(frame_arr, preview_cell, preview_cell)
+            preview_sheet[py : py + preview_cell, px : px + preview_cell, :] = cell_arr
 
     # Compatibility aliases matching Slop Royale UnitSpriteFactory conventions
     alias_map = {
@@ -1996,12 +2150,12 @@ def main() -> None:
         "animations": animations_json,
         "meta": {
             "app": "slop-royale-3d-pipeline",
-            "version": "1.2",
+            "version": "1.3",
             "image": "sheet.png",
             "format": "RGBA8888",
             "size": {"w": atlas_w, "h": atlas_h},
             "scale": 1,
-            "frameSize": fs,
+            "frameSize": out_fs,
             "contentHeightRatio": content_height_ratio,
             "footAnchorY": foot_anchor_y,
             "pitch": args.pitch,

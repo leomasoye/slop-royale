@@ -21,7 +21,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-aleix-dark-arc-front.png',
     spriteFrontUrl: '/assets/units/unit-aleix-dark-arc-front.png',
     spriteBackUrl: '/assets/units/unit-aleix-dark-arc-back.png',
-    spritesheet: '/assets/characters/aleix/skins/aleix_dark_arc/sheet.json?v=1',
+    spritesheet: '/assets/characters/aleix/skins/aleix_dark_arc/sheet.json?v=2',
     acquisition: 'shop',
     price: {
       currency: 'transcendent_crystals',
@@ -41,7 +41,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-viktor-unhooded-front.png',
     spriteFrontUrl: '/assets/units/unit-viktor-unhooded-front.png',
     spriteBackUrl: '/assets/units/unit-viktor-unhooded-back.png',
-    spritesheet: '/assets/characters/viktor/skins/viktor_unhooded/sheet.json?v=1',
+    spritesheet: '/assets/characters/viktor/skins/viktor_unhooded/sheet.json?v=2',
     acquisition: 'shop',
     price: {
       currency: 'transcendent_crystals',
@@ -61,7 +61,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-elza-silver-frost-front.png',
     spriteFrontUrl: '/assets/units/unit-elza-silver-frost-front.png',
     spriteBackUrl: '/assets/units/unit-elza-silver-frost-back.png',
-    spritesheet: '/assets/characters/elza/skins/elza_silver_frost/sheet.json?v=1',
+    spritesheet: '/assets/characters/elza/skins/elza_silver_frost/sheet.json?v=2',
     acquisition: 'shop',
     price: {
       currency: 'transcendent_crystals',
@@ -86,7 +86,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-saasha-scarlet-front.png',
     spriteFrontUrl: '/assets/units/unit-saasha-scarlet-front.png',
     spriteBackUrl: '/assets/units/unit-saasha-scarlet-back.png',
-    spritesheet: '/assets/characters/saasha/skins/saasha_scarlet/sheet.json?v=1',
+    spritesheet: '/assets/characters/saasha/skins/saasha_scarlet/sheet.json?v=2',
     acquisition: 'shop',
     price: {
       currency: 'transcendent_crystals',
@@ -106,7 +106,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-pauwl-abyssal-pirate-front.png',
     spriteFrontUrl: '/assets/units/unit-pauwl-abyssal-pirate-front.png',
     spriteBackUrl: '/assets/units/unit-pauwl-abyssal-pirate-back.png',
-    spritesheet: '/assets/characters/pauwl/skins/pauwl_abyssal_pirate/sheet.json?v=1',
+    spritesheet: '/assets/characters/pauwl/skins/pauwl_abyssal_pirate/sheet.json?v=2',
     acquisition: 'pve_boss',
     pveStageId: 'abyss_archipelago_10',
     unlockHint: 'Débloqué en battant Leviratr (Monde 3B · Niveau 10)',
@@ -129,7 +129,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-al-homeland-bastion-front.png',
     spriteFrontUrl: '/assets/units/unit-al-homeland-bastion-front.png',
     spriteBackUrl: '/assets/units/unit-al-homeland-bastion-back.png',
-    spritesheet: '/assets/characters/al/skins/al_homeland_bastion/sheet.json?v=1',
+    spritesheet: '/assets/characters/al/skins/al_homeland_bastion/sheet.json?v=2',
     acquisition: 'shop',
     price: {
       currency: 'transcendent_crystals',
@@ -154,7 +154,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-yso-shadow-panther-front.png',
     spriteFrontUrl: '/assets/units/unit-yso-shadow-panther-front.png',
     spriteBackUrl: '/assets/units/unit-yso-shadow-panther-back.png',
-    spritesheet: '/assets/characters/yso/skins/yso_shadow_panther/sheet.json?v=1',
+    spritesheet: '/assets/characters/yso/skins/yso_shadow_panther/sheet.json?v=2',
     acquisition: 'pve_boss',
     pveStageId: 'toxic_jungle_8',
     unlockHint: 'Débloqué avec une victoire 3★ contre Oscureov (Monde 4 · Niveau 8)',

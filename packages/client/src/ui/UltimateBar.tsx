@@ -112,6 +112,7 @@ export function UltimateBar({
                   ? 'Hors jeu'
                   : `${Math.floor(pct)}%`;
 
+          const isCrowded = ultimates.length >= 3;
           return (
             <button
               key={item.defId}
@@ -120,7 +121,8 @@ export function UltimateBar({
               onClick={() => onActivate(item.defId)}
               title={`${ult.name} : ${ult.description}`}
               className={[
-                'royal-ult-slot relative min-w-0 h-11 sm:h-13 rounded-lg px-2 py-1 flex items-center gap-2 text-left transition-transform overflow-hidden select-none',
+                'battle-ult-slot royal-ult-slot relative min-w-0 h-11 sm:h-13 rounded-lg py-1 flex items-center text-left transition-transform overflow-hidden select-none',
+                isCrowded ? 'px-1.5 gap-1.5 sm:px-2 sm:gap-2' : 'px-2 gap-2',
                 absorbingIds[item.defId] !== undefined ? 'royal-ult-absorb' : '',
                 item.canActivate
                   ? 'royal-gold-btn royal-ult-ready cursor-pointer active:translate-y-0.5'
@@ -133,7 +135,10 @@ export function UltimateBar({
             >
               <div
                 className={[
-                  'w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded overflow-hidden border bg-[#060D1A]',
+                  'shrink-0 rounded overflow-hidden border bg-[#060D1A]',
+                  isCrowded
+                    ? 'w-6 h-6 min-[390px]:w-7 min-[390px]:h-7 sm:w-9 sm:h-9'
+                    : 'w-8 h-8 sm:w-9 sm:h-9',
                   item.canActivate
                     ? 'border-[#451A03]'
                     : item.isActive

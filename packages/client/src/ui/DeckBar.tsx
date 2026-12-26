@@ -100,8 +100,7 @@ export function DeckBar({
                     onSelectCard(isSelected ? null : cardId);
                   }}
                   className={[
-                    'relative w-full flex flex-col justify-between rounded-lg p-1 transition-transform touch-none select-none overflow-visible royal-card-enter',
-                    'h-[86px] sm:h-[104px]',
+                    'battle-deck-card relative w-full flex flex-col justify-between rounded-lg p-1 transition-transform touch-none select-none overflow-visible royal-card-enter',
                     isInvalid
                       ? 'royal-card-frame royal-card-reject border-[#EF4444]'
                       : isSelected
@@ -115,7 +114,7 @@ export function DeckBar({
                   {/* Sceau pièce de bronze (coût) */}
                   <span
                     className={[
-                      'absolute -top-2 right-0.5 z-20 px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[11px] leading-none transition-transform tabular-nums',
+                      'absolute -top-1.5 right-0.5 z-20 px-1.5 h-5 sm:h-6 rounded-full flex items-center justify-center gap-0.5 font-royal font-black text-[10.5px] sm:text-[11px] leading-none transition-transform tabular-nums',
                       affordable
                         ? 'royal-bronze-seal'
                         : 'bg-[#101C30] border border-[#475569] text-[#94A3B8]',
@@ -165,7 +164,7 @@ export function DeckBar({
         {/* 4e carte en attente (Suivante) */}
         <div
           aria-label={nextDef ? `Prochaine carte : ${nextDef.name}` : 'Prochaine carte'}
-          className="w-[62px] sm:w-[72px] shrink-0 flex flex-col items-center justify-between royal-next-slot rounded-xl p-1 sm:p-1.5 pointer-events-none select-none"
+          className="w-[56px] min-[380px]:w-[62px] sm:w-[72px] shrink-0 flex flex-col items-center justify-between royal-next-slot rounded-xl p-1 sm:p-1.5 pointer-events-none select-none"
         >
           <span className="font-royal font-bold text-[8.5px] uppercase tracking-wider text-[#0AC8B9] leading-none">
             ↻ Suiv.

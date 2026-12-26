@@ -108,7 +108,7 @@ export function ChestKeyPrepModal({
     >
       <div
         className={[
-          'w-full max-w-sm max-h-[90dvh] overflow-y-auto royal-wood-panel rounded-2xl p-4 space-y-3.5 hex-modal-in',
+          'w-full max-w-sm max-h-[calc(var(--app-height,100svh)-24px)] overflow-y-auto royal-wood-panel rounded-2xl p-4 space-y-3.5 hex-modal-in',
           isCrystal
             ? 'border-[#22D3EE]/85 shadow-[0_0_28px_rgba(34,211,238,0.28)]'
             : '',

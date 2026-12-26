@@ -19,15 +19,44 @@ import {
 } from './GlowTextures';
 
 const INK = 0x1a0f07;
-const MAX_DECALS = 16;
-const MAX_GLOW_FLASHES = 36;
-const MAX_BURSTS = 64;
-const MAX_SMOKES = 48;
-const MAX_PARTICLES = 140;
-const MAX_SHOCKWAVES = 28;
-const MAX_FLOATING_NUMBERS = 18;
+const BASE_MAX_DECALS = 16;
+const BASE_MAX_GLOW_FLASHES = 36;
+const BASE_MAX_BURSTS = 64;
+const BASE_MAX_SMOKES = 48;
+const BASE_MAX_PARTICLES = 140;
+const BASE_MAX_SHOCKWAVES = 28;
+const BASE_MAX_FLOATING_NUMBERS = 18;
 const MAX_NON_HEAVY_NUMBERS_PER_TICK = 4;
 const MAX_SPRITE_POOL = 96;
+const MAX_TEXT_POOL = 24;
+const DAMAGE_BITMAP_FONT = 'SlopCombatDigits';
+
+let damageFontInstalled = false;
+
+function ensureDamageBitmapFont(): void {
+  if (damageFontInstalled) return;
+  damageFontInstalled = true;
+  try {
+    PIXI.BitmapFont.install({
+      name: DAMAGE_BITMAP_FONT,
+      style: {
+        fontFamily: '"Cinzel", Georgia, serif',
+        fontSize: 26,
+        fontWeight: '900',
+        fill: 0xffffff,
+        stroke: { color: 0x091428, width: 5.5 },
+      },
+      chars: '0123456789+- !•',
+      resolution: 2,
+      padding: 6,
+      textureStyle: {
+        scaleMode: 'linear',
+      },
+    });
+  } catch {
+    damageFontInstalled = false;
+  }
+}
 
 function lerpRgb(c1: number, c2: number, t: number): number {
   const k = Math.max(0, Math.min(1, t));
@@ -76,7 +105,8 @@ interface SlashEffect {
 }
 
 interface FloatingNumber {
-  text: PIXI.Text;
+  text: PIXI.BitmapText;
+  baseScale: number;
   vx: number;
   vy: number;
   age: number;
@@ -186,9 +216,18 @@ export class VfxLayer {
 
   private normalSpritePool: PIXI.Sprite[] = [];
   private additiveSpritePool: PIXI.Sprite[] = [];
+  private floatingTextPool: PIXI.BitmapText[] = [];
   private nonHeavyNumbersThisTick = 0;
   private tauntTethersDrawn = false;
   private projectilesDrawn = false;
+
+  private readonly maxDecals: number;
+  private readonly maxGlowFlashes: number;
+  private readonly maxBursts: number;
+  private readonly maxSmokes: number;
+  private readonly maxParticles: number;
+  private readonly maxShockwaves: number;
+  private readonly maxFloatingNumbers: number;
 
   private particles: Particle[] = [];
   private shockwaves: Shockwave[] = [];
@@ -212,7 +251,15 @@ export class VfxLayer {
   private skyFlashAlpha = 0;
   private trailCooldown = 0;
 
-  constructor() {
+  constructor(budgetScale = 1) {
+    const s = Math.max(0.4, Math.min(1, budgetScale));
+    this.maxDecals = Math.max(6, Math.round(BASE_MAX_DECALS * s));
+    this.maxGlowFlashes = Math.max(14, Math.round(BASE_MAX_GLOW_FLASHES * s));
+    this.maxBursts = Math.max(24, Math.round(BASE_MAX_BURSTS * s));
+    this.maxSmokes = Math.max(18, Math.round(BASE_MAX_SMOKES * s));
+    this.maxParticles = Math.max(52, Math.round(BASE_MAX_PARTICLES * s));
+    this.maxShockwaves = Math.max(12, Math.round(BASE_MAX_SHOCKWAVES * s));
+    this.maxFloatingNumbers = Math.max(10, Math.round(BASE_MAX_FLOATING_NUMBERS * s));
     this.container.addChild(
       this.tauntTethersGfx,
       this.projectilesGfx,
@@ -220,6 +267,39 @@ export class VfxLayer {
       this.additiveEffectsLayer,
       this.floatingTextLayer
     );
+  }
+
+  private acquireFloatingText(content: string, fontSize: number, tint: number): PIXI.BitmapText {
+    ensureDamageBitmapFont();
+    let bt = this.floatingTextPool.pop();
+    if (!bt) {
+      bt = new PIXI.BitmapText({
+        text: content,
+        style: {
+          fontFamily: DAMAGE_BITMAP_FONT,
+          fontSize,
+        },
+      });
+    } else {
+      bt.text = content;
+      bt.style.fontSize = fontSize;
+    }
+    bt.anchor.set(0.5);
+    bt.tint = tint;
+    bt.alpha = 1;
+    bt.visible = true;
+    this.floatingTextLayer.addChild(bt);
+    return bt;
+  }
+
+  private releaseFloatingText(bt: PIXI.BitmapText): void {
+    bt.removeFromParent();
+    bt.visible = false;
+    if (this.floatingTextPool.length < MAX_TEXT_POOL) {
+      this.floatingTextPool.push(bt);
+    } else {
+      bt.destroy();
+    }
   }
 
   private acquireSprite(texture: PIXI.Texture, additive: boolean): PIXI.Sprite {
@@ -268,7 +348,7 @@ export class VfxLayer {
       if (s.sprite) this.releaseSprite(s.sprite, true);
     }
     for (const sl of this.slashes) sl.gfx.destroy();
-    for (const f of this.floatingNumbers) f.text.destroy();
+    for (const f of this.floatingNumbers) this.releaseFloatingText(f.text);
     for (const d of this.debris) d.gfx.destroy();
     for (const b of this.bursts) {
       if (b.sprite) this.releaseSprite(b.sprite, true);
@@ -293,6 +373,16 @@ export class VfxLayer {
     this.impactLines = [];
     this.beams = [];
     this.glowFlashes = [];
+  }
+
+  destroy(): void {
+    this.reset();
+    for (const sp of this.normalSpritePool) sp.destroy();
+    for (const sp of this.additiveSpritePool) sp.destroy();
+    for (const bt of this.floatingTextPool) bt.destroy();
+    this.normalSpritePool = [];
+    this.additiveSpritePool = [];
+    this.floatingTextPool = [];
   }
 
   addDirectionalKick(dx: number, dy: number, mag: number): void {
@@ -500,7 +590,7 @@ export class VfxLayer {
     ttl: number
   ): void {
     for (let i = 0; i < count; i++) {
-      while (this.particles.length >= MAX_PARTICLES) {
+      while (this.particles.length >= this.maxParticles) {
         const oldest = this.particles.shift();
         oldest?.gfx.destroy();
       }
@@ -545,7 +635,7 @@ export class VfxLayer {
     color: number,
     ttl: number
   ): void {
-    while (this.shockwaves.length >= MAX_SHOCKWAVES) {
+    while (this.shockwaves.length >= this.maxShockwaves) {
       const oldest = this.shockwaves.shift();
       oldest?.gfx?.destroy();
       if (oldest?.sprite) this.releaseSprite(oldest.sprite, true);
@@ -573,7 +663,7 @@ export class VfxLayer {
     team: TeamId = 0
   ): void {
     if (kind === 'none') return;
-    while (this.decals.length >= MAX_DECALS) {
+    while (this.decals.length >= this.maxDecals) {
       const oldest = this.decals.shift();
       oldest?.gfx.destroy();
     }
@@ -660,7 +750,7 @@ export class VfxLayer {
     kind: 'glow' | 'flare' = 'glow',
     spin = 0
   ): void {
-    while (this.glowFlashes.length >= MAX_GLOW_FLASHES) {
+    while (this.glowFlashes.length >= this.maxGlowFlashes) {
       const oldest = this.glowFlashes.shift();
       if (oldest) this.releaseSprite(oldest.sprite, true);
     }
@@ -955,43 +1045,47 @@ export class VfxLayer {
       }
       this.nonHeavyNumbersThisTick += 1;
     }
-    while (this.floatingNumbers.length >= MAX_FLOATING_NUMBERS) {
-      this.floatingNumbers.shift()?.text.destroy();
+    while (this.floatingNumbers.length >= this.maxFloatingNumbers) {
+      const oldest = this.floatingNumbers.shift();
+      if (oldest) this.releaseFloatingText(oldest.text);
     }
-    const text = new PIXI.Text({
-      text: isHeal
-        ? `+${Math.round(value)}`
-        : isPoison
-          ? `-${Math.round(value)} ☠`
-          : shielded
-            ? `-${Math.round(value)} 🛡`
-            : `-${Math.round(value)}`,
-      style: {
-        fontFamily: '"Cinzel", Georgia, serif',
-        fontSize: isHeal ? 13 : isPoison ? 12 : isUltimate ? 16 : isTower ? 15 : heavy ? 13.5 : 11.5,
-        fontWeight: '900',
-        fill: isHeal
-          ? 0x4ade80
-          : isPoison
-            ? 0x86efac
-            : shielded
-              ? 0xcbd5e1
-              : isUltimate
+    const label = isHeal
+      ? `+${Math.round(value)}`
+      : isPoison
+        ? `-${Math.round(value)}`
+        : shielded
+          ? `-${Math.round(value)}`
+          : `-${Math.round(value)}`;
+    const fontSize = isHeal
+      ? 14
+      : isPoison
+        ? 13
+        : isUltimate
+          ? 17
+          : isTower
+            ? 16
+            : heavy
+              ? 14.5
+              : 12.5;
+    const tint = isHeal
+      ? 0x4ade80
+      : isPoison
+        ? 0x86efac
+        : shielded
+          ? 0x94a3b8
+          : isUltimate
+            ? 0xfef08a
+            : isTower
+              ? 0xfaf0d7
+              : heavy
                 ? 0xfef08a
-                : isTower
-                  ? 0xfaf0d7
-                  : heavy
-                    ? 0xfef08a
-                    : 0xf0e6d2,
-        stroke: { color: isHeal || isPoison ? 0x052e16 : 0x091428, width: 3.5 },
-      },
-    });
-    text.anchor.set(0.5);
+                : 0xf0e6d2;
+    const text = this.acquireFloatingText(label, fontSize, tint);
     text.scale.set(1.55);
     text.position.set(x + (Math.random() - 0.5) * 14, y - 16);
-    this.floatingTextLayer.addChild(text);
     this.floatingNumbers.push({
       text,
+      baseScale: 1,
       vx: (Math.random() - 0.5) * 22,
       vy: isHeal ? -42 : isTower ? -48 : -36,
       age: 0,
@@ -1053,7 +1147,7 @@ export class VfxLayer {
     hotColor = 0xfffbeb,
     coolColor = 0x991b1b
   ): void {
-    while (this.bursts.length >= MAX_BURSTS) {
+    while (this.bursts.length >= this.maxBursts) {
       const oldest = this.bursts.shift();
       if (oldest?.sprite) this.releaseSprite(oldest.sprite, true);
       oldest?.gfx?.destroy();
@@ -1095,7 +1189,7 @@ export class VfxLayer {
     maxAlpha: number,
     ttl: number
   ): void {
-    while (this.smokes.length >= MAX_SMOKES) {
+    while (this.smokes.length >= this.maxSmokes) {
       const oldest = this.smokes.shift();
       if (oldest) this.releaseSprite(oldest.sprite, false);
     }
@@ -2959,7 +3053,7 @@ export class VfxLayer {
       for (const f of this.floatingNumbers) {
         f.age += dt;
         if (f.age >= f.ttl) {
-          f.text.destroy();
+          this.releaseFloatingText(f.text);
           continue;
         }
         const t = f.age / f.ttl;
@@ -2972,7 +3066,7 @@ export class VfxLayer {
             : f.age < 0.16
               ? 1.2 - 0.2 * ((f.age - 0.08) / 0.08)
               : 1.0;
-        f.text.scale.set(pop);
+        f.text.scale.set(pop * f.baseScale);
         f.text.alpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
         nextNumbers.push(f);
       }

@@ -25,7 +25,11 @@ import {
   type ArenaId,
   type GameState,
 } from '@slop-royale/shared';
-import { is3DModeEnabled } from '../storage/graphicsStorage';
+import {
+  is3DModeEnabled,
+  resolveGraphicsProfile,
+  type GraphicsProfile,
+} from '../storage/graphicsStorage';
 import { audioEngine } from '../audio/AudioEngine';
 import { ArebolaRenderer } from './ArebolaRenderer';
 import { KrakenRenderer } from './KrakenRenderer';
@@ -136,6 +140,9 @@ interface TowerVisual {
   lastHpDrawW: number;
   lastTrailDrawW: number;
   lastHpText: string;
+  lastCracksBucket: number;
+  poisonDrawn: boolean;
+  muzzleGlintDrawn: boolean;
   baseScale: number;
   team: 0 | 1;
   damageSmokeCooldown: number;
@@ -191,6 +198,7 @@ export class ArenaRenderer {
   private readonly arenaId: ArenaId;
   private readonly arenaDef: ArenaDef;
   private readonly use3DMode: boolean;
+  private readonly graphicsProfile: GraphicsProfile;
   private app: PIXI.Application | null = null;
   private world = new PIXI.Container();
   private waterTiling: PIXI.TilingSprite | null = null;
@@ -240,7 +248,7 @@ export class ArenaRenderer {
   private leviathanRenderer = new LeviathanRenderer();
   private arebolaRenderer = new ArebolaRenderer();
   private oscureovRenderer = new OscureovRenderer();
-  private vfxLayer = new VfxLayer();
+  private vfxLayer: VfxLayer;
   private frozenEnvTime = 0;
   private visualTime = 0;
   private hitstopTimer = 0;
@@ -264,9 +272,11 @@ export class ArenaRenderer {
   private ambientMotes: AmbientMote[] = [];
   private groundRipples: GroundRipple[] = [];
   private riverFoamAccum = 0.05;
+  private pennantAccum = 0.05;
   private envRipplesDrawn = false;
   private hazardsDrawn = false;
   private portalsDrawn = false;
+  private pendingDrawn = false;
   private timeStopDrawn = false;
   public lastVfxMs = 0;
 
@@ -287,8 +297,10 @@ export class ArenaRenderer {
   ) {
     this.arenaId = arenaId;
     this.arenaDef = getArenaDef(arenaId);
+    this.graphicsProfile = resolveGraphicsProfile();
     const isPveArena = !this.arenaDef.selectableInVersus && !this.arenaDef.isTraining;
     this.use3DMode = !isPveArena && !options?.force2D && is3DModeEnabled();
+    this.vfxLayer = new VfxLayer(this.graphicsProfile.particleBudgetScale);
     this.spriteFactory = new UnitSpriteFactory(this.use3DMode);
   }
 
@@ -353,8 +365,8 @@ export class ArenaRenderer {
             if (this.destroyed || !sheet?.textureSource) return;
             sheet.textureSource.autoGenerateMipmaps = true;
             sheet.textureSource.scaleMode = 'linear';
-            sheet.textureSource.mipmapFilter = 'linear';
-            sheet.textureSource.maxAnisotropy = 4;
+            sheet.textureSource.mipmapFilter = 'nearest';
+            sheet.textureSource.maxAnisotropy = this.graphicsProfile.maxAnisotropy;
             sheet.textureSource.updateMipmaps();
           });
         })
@@ -444,6 +456,7 @@ export class ArenaRenderer {
 
     const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls, ...leviathanExtraUrls]));
     warmGlowTextures();
+    const maxAniso = this.graphicsProfile.maxAnisotropy;
     await Promise.all(
       allUrls.map(async (url) => {
         try {
@@ -452,15 +465,15 @@ export class ArenaRenderer {
             data: {
               autoGenerateMipmaps: true,
               scaleMode: 'linear',
-              mipmapFilter: 'linear',
-              maxAnisotropy: 4,
+              mipmapFilter: 'nearest',
+              maxAnisotropy: maxAniso,
             },
           });
           if (tex?.source) {
             tex.source.autoGenerateMipmaps = true;
             tex.source.scaleMode = 'linear';
-            tex.source.mipmapFilter = 'linear';
-            tex.source.maxAnisotropy = 4;
+            tex.source.mipmapFilter = 'nearest';
+            tex.source.maxAnisotropy = maxAniso;
             tex.source.updateMipmaps();
           }
         } catch {
@@ -472,12 +485,17 @@ export class ArenaRenderer {
 
   async mount(container: HTMLElement): Promise<void> {
     const app = new PIXI.Application();
+    const targetResolution = Math.min(
+      window.devicePixelRatio || 1,
+      this.graphicsProfile.maxResolution
+    );
     await app.init({
       resizeTo: container,
-      backgroundAlpha: 0,
-      antialias: true,
+      backgroundColor: 0x060d1a,
+      backgroundAlpha: 1,
+      antialias: this.graphicsProfile.antialias,
       powerPreference: 'high-performance',
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: targetResolution,
       autoDensity: true,
     });
 
@@ -801,7 +819,8 @@ export class ArenaRenderer {
     const [vxMin, vxMax] = theme.ambientVx;
     const [vyMin, vyMax] = theme.ambientVy;
     const isSnow = this.arenaDef.id === 'frost_citadel';
-    const count = isSnow ? 120 : 16;
+    const baseCount = isSnow ? 120 : 16;
+    const count = Math.max(6, Math.round(baseCount * this.graphicsProfile.ambientMoteScale));
     for (let i = 0; i < count; i++) {
       const gfx = new PIXI.Graphics();
       const r = isSnow ? 1.2 + (i % 4) * 0.8 : 1.4 + (i % 3) * 0.7;
@@ -1163,6 +1182,9 @@ export class ArenaRenderer {
       lastHpDrawW: -1,
       lastTrailDrawW: -1,
       lastHpText: '',
+      lastCracksBucket: -1,
+      poisonDrawn: false,
+      muzzleGlintDrawn: false,
       baseScale,
       team,
       damageSmokeCooldown: 0.5,
@@ -1278,22 +1300,23 @@ export class ArenaRenderer {
       queueUrl(urls.backAttackUrl);
     }
 
+    const maxAniso = this.graphicsProfile.maxAnisotropy;
     for (const url of urlsToLoad) {
       void PIXI.Assets.load<PIXI.Texture>({
         src: url,
         data: {
           autoGenerateMipmaps: true,
           scaleMode: 'linear',
-          mipmapFilter: 'linear',
-          maxAnisotropy: 4,
+          mipmapFilter: 'nearest',
+          maxAnisotropy: maxAniso,
         },
       })
         .then((tex) => {
           if (tex?.source) {
             tex.source.autoGenerateMipmaps = true;
             tex.source.scaleMode = 'linear';
-            tex.source.mipmapFilter = 'linear';
-            tex.source.maxAnisotropy = 4;
+            tex.source.mipmapFilter = 'nearest';
+            tex.source.maxAnisotropy = maxAniso;
             tex.source.updateMipmaps();
           }
         })
@@ -1465,7 +1488,7 @@ export class ArenaRenderer {
             if (sheet?.textureSource) {
               sheet.textureSource.autoGenerateMipmaps = true;
               sheet.textureSource.scaleMode = 'linear';
-              sheet.textureSource.mipmapFilter = 'linear';
+              sheet.textureSource.mipmapFilter = 'nearest';
               sheet.textureSource.maxAnisotropy = 8;
               sheet.textureSource.updateMipmaps();
             }
@@ -1564,6 +1587,9 @@ export class ArenaRenderer {
     this.groundRipples = [];
     this.envRipplesDrawn = false;
     this.riverFoamAccum = 0.05;
+    this.pennantAccum = 0.05;
+    this.pendingDrawn = false;
+    this.pendingLayer.clear();
     this.envRipplesGfx.clear();
     this.aggroPreviewGfx.clear();
     this.ghostSnapLine.clear();
@@ -1625,6 +1651,9 @@ export class ArenaRenderer {
       visual.lastHpDrawW = -1;
       visual.lastTrailDrawW = -1;
       visual.lastHpText = '';
+      visual.lastCracksBucket = -1;
+      visual.poisonDrawn = false;
+      visual.muzzleGlintDrawn = false;
       if (visual.flashSprite) {
         visual.flashSprite.visible = false;
         visual.flashSprite.alpha = 0.75;
@@ -1761,6 +1790,12 @@ export class ArenaRenderer {
     }
 
     // Mise à jour des 2 Donjons Royaux + séquence d'explosion multi-phases
+    this.pennantAccum += visualDt;
+    const redrawPennant = this.pennantAccum >= 0.05;
+    if (redrawPennant) {
+      this.pennantAccum = 0;
+    }
+
     for (let i = 0; i < 2; i++) {
       const tower = state.towers[i]!;
       const visual = this.towerVisuals[i];
@@ -1830,7 +1865,9 @@ export class ArenaRenderer {
             visual.intactGroup.scale.set(1, 1);
             visual.intactGroup.rotation = 0;
             visual.cracksGfx.clear();
+            visual.lastCracksBucket = -1;
             visual.muzzleGlintGfx.clear();
+            visual.muzzleGlintDrawn = false;
             visual.rubbleGroup.visible = true;
           }
 
@@ -1879,7 +1916,11 @@ export class ArenaRenderer {
         const towerHpRatio = tower.maxHp > 0 ? tower.hp / tower.maxHp : 1;
         if (towerHpRatio < 0.6) {
           const dmgProgress = Math.min(1, (0.6 - towerHpRatio) / 0.55);
-          drawTowerCracks(visual.cracksGfx, dmgProgress, tower.radius);
+          const cracksBucket = Math.round(dmgProgress * 20);
+          if (cracksBucket !== visual.lastCracksBucket) {
+            visual.lastCracksBucket = cracksBucket;
+            drawTowerCracks(visual.cracksGfx, dmgProgress, tower.radius);
+          }
           if (towerHpRatio < 0.25 && !frozenByHitstop) {
             visual.damageSmokeCooldown -= dt;
             if (visual.damageSmokeCooldown <= 0) {
@@ -1887,7 +1928,8 @@ export class ArenaRenderer {
               visual.damageSmokeCooldown = 0.75 + Math.random() * 0.4;
             }
           }
-        } else {
+        } else if (visual.lastCracksBucket !== -1) {
+          visual.lastCracksBucket = -1;
           visual.cracksGfx.clear();
         }
 
@@ -1913,8 +1955,9 @@ export class ArenaRenderer {
         }
 
         // Télégraphe lumineux 0.18s avant un tir de donjon
-        visual.muzzleGlintGfx.clear();
         if (tower.targetId !== null && tower.attackCooldown > 0 && tower.attackCooldown <= 0.18) {
+          visual.muzzleGlintGfx.clear();
+          visual.muzzleGlintDrawn = true;
           const chargeT = 1 - tower.attackCooldown / 0.18;
           const glintR = 4 + chargeT * 9.5;
           const glintColor = i === 0 ? 0xfef08a : 0xfb7185;
@@ -1940,6 +1983,9 @@ export class ArenaRenderer {
             .fill({ color: glintColor, alpha: 0.45 + chargeT * 0.5 })
             .circle(0, 0, 2.2 + chargeT * 2.5)
             .fill({ color: 0xffffff, alpha: 0.9 });
+        } else if (visual.muzzleGlintDrawn) {
+          visual.muzzleGlintGfx.clear();
+          visual.muzzleGlintDrawn = false;
         }
 
         // Légère impulsion / recul au tir + tremblement à l'impact
@@ -1952,21 +1998,24 @@ export class ArenaRenderer {
         }
       }
 
-      // Animation du fanion royal au vent (accélérée sous 25% PV, figée pendant l'arrêt du temps)
-      const dangerSpeed = tower.hp > 0 && tower.hp / tower.maxHp < 0.25 ? 7.5 : 4.5;
-      const wave = Math.sin(envTime * dangerSpeed + i * 2) * 3.5;
-      visual.pennant.clear();
-      visual.pennant
-        .moveTo(0, 0)
-        .lineTo(0, -14)
-        .stroke({ color: 0x091428, width: 2.5 });
-      visual.pennant
-        .poly([1, -14, 18, -10 + wave, 1, -5])
-        .fill({ color: i === 0 ? 0x0ac8b9 : 0xe11d48 })
-        .stroke({ color: 0x091428, width: 1.5 });
+      // Animation du fanion royal au vent (cadencée à 20 Hz, accélérée sous 25% PV, figée pendant l'arrêt du temps)
+      if (redrawPennant) {
+        const dangerSpeed = tower.hp > 0 && tower.hp / tower.maxHp < 0.25 ? 7.5 : 4.5;
+        const wave = Math.sin(envTime * dangerSpeed + i * 2) * 3.5;
+        visual.pennant.clear();
+        visual.pennant
+          .moveTo(0, 0)
+          .lineTo(0, -14)
+          .stroke({ color: 0x091428, width: 2.5 });
+        visual.pennant
+          .poly([1, -14, 18, -10 + wave, 1, -5])
+          .fill({ color: i === 0 ? 0x0ac8b9 : 0xe11d48 })
+          .stroke({ color: 0x091428, width: 1.5 });
+      }
 
-      visual.poisonGfx.clear();
       if (!shouldExplode && isTowerPoisoned(tower)) {
+        visual.poisonGfx.clear();
+        visual.poisonDrawn = true;
         const pPulse = 0.92 + 0.08 * Math.sin(state.elapsed * 8);
         visual.poisonGfx
           .ellipse(0, 8, tower.radius * 1.18 * pPulse, tower.radius * 0.72 * pPulse)
@@ -1980,6 +2029,9 @@ export class ArenaRenderer {
             .fill({ color: 0x86efac, alpha: 0.9 })
             .stroke({ color: 0x14532d, width: 1 });
         }
+      } else if (visual.poisonDrawn) {
+        visual.poisonGfx.clear();
+        visual.poisonDrawn = false;
       }
 
       const displayHp = shouldExplode ? 0 : tower.hp;
@@ -2162,27 +2214,33 @@ export class ArenaRenderer {
     }
 
     // Sceau d'invocation arcanique rotatif lors du déploiement (0.8s)
-    this.pendingLayer.clear();
-    for (const dep of state.pendingDeploys) {
-      const progress = Math.max(0, Math.min(1, 1 - dep.remaining / dep.totalDuration));
-      const color = dep.team === 0 ? 0x0ac8b9 : 0xf43f5e;
-      const outerR = 26 * (1 - progress * 0.35);
-      const innerR = outerR * 0.62;
-      const spin = this.visualTime * 5.2;
+    if (state.pendingDeploys.length > 0) {
+      this.pendingLayer.clear();
+      this.pendingDrawn = true;
+      for (const dep of state.pendingDeploys) {
+        const progress = Math.max(0, Math.min(1, 1 - dep.remaining / dep.totalDuration));
+        const color = dep.team === 0 ? 0x0ac8b9 : 0xf43f5e;
+        const outerR = 26 * (1 - progress * 0.35);
+        const innerR = outerR * 0.62;
+        const spin = this.visualTime * 5.2;
 
-      this.pendingLayer
-        .circle(dep.x, dep.y, outerR)
-        .fill({ color, alpha: 0.14 + progress * 0.14 })
-        .stroke({ color: 0x091428, width: 3.5 })
-        .circle(dep.x, dep.y, outerR - 1.5)
-        .stroke({ color, width: 2.2, alpha: 0.9 });
+        this.pendingLayer
+          .circle(dep.x, dep.y, outerR)
+          .fill({ color, alpha: 0.14 + progress * 0.14 })
+          .stroke({ color: 0x091428, width: 3.5 })
+          .circle(dep.x, dep.y, outerR - 1.5)
+          .stroke({ color, width: 2.2, alpha: 0.9 });
 
-      const pts: number[] = [];
-      for (let k = 0; k < 4; k++) {
-        const a = spin + (k * Math.PI) / 2;
-        pts.push(dep.x + Math.cos(a) * innerR, dep.y + Math.sin(a) * innerR);
+        const pts: number[] = [];
+        for (let k = 0; k < 4; k++) {
+          const a = spin + (k * Math.PI) / 2;
+          pts.push(dep.x + Math.cos(a) * innerR, dep.y + Math.sin(a) * innerR);
+        }
+        this.pendingLayer.poly(pts).stroke({ color: 0xc8aa6e, width: 1.8, alpha: 0.9 });
       }
-      this.pendingLayer.poly(pts).stroke({ color: 0xc8aa6e, width: 1.8, alpha: 0.9 });
+    } else if (this.pendingDrawn) {
+      this.pendingLayer.clear();
+      this.pendingDrawn = false;
     }
 
     // Synchronisation des unités, afterimages & micro-ondulations au sol
@@ -3120,7 +3178,7 @@ export class ArenaRenderer {
     this.leviathanRenderer.destroy();
     this.arebolaRenderer.destroy();
     this.oscureovRenderer.destroy();
-    this.vfxLayer.reset();
+    this.vfxLayer.destroy();
     if (this.app) {
       this.app.destroy(true, { children: true });
       this.app = null;

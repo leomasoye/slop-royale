@@ -44,7 +44,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-tagi.png',
       spriteFrontUrl: '/assets/units/unit-tagi-front.png',
       spriteBackUrl: '/assets/units/unit-tagi-back.png',
-      spritesheet: '/assets/characters/tagi/sheet.json?v=6',
+      spritesheet: '/assets/characters/tagi/sheet.json?v=7',
       scale: 1,
       visualHeightPx: 56,
       placeholder: {
@@ -111,7 +111,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       spriteFrontAttackUrl: '/assets/units/unit-leoy-front-attack.png?v=2',
       spriteBackWalkUrl: '/assets/units/unit-leoy-back-walk.png?v=2',
       spriteBackAttackUrl: '/assets/units/unit-leoy-back-attack.png?v=2',
-      spritesheet: '/assets/characters/leoy/sheet.json?v=4',
+      spritesheet: '/assets/characters/leoy/sheet.json?v=5',
       scale: 1.12,
       visualHeightPx: 64,
       placeholder: {
@@ -171,7 +171,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-aleix.png',
       spriteFrontUrl: '/assets/units/unit-aleix-front.png',
       spriteBackUrl: '/assets/units/unit-aleix-back.png',
-      spritesheet: '/assets/characters/aleix/sheet.json?v=6',
+      spritesheet: '/assets/characters/aleix/sheet.json?v=7',
       scale: 1.24,
       visualHeightPx: 84,
       placeholder: {
@@ -230,7 +230,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-viktor.png',
       spriteFrontUrl: '/assets/units/unit-viktor-front.png',
       spriteBackUrl: '/assets/units/unit-viktor-back.png',
-      spritesheet: '/assets/characters/viktor/sheet.json?v=3',
+      spritesheet: '/assets/characters/viktor/sheet.json?v=4',
       scale: 0.96,
       visualHeightPx: 54,
       placeholder: {
@@ -295,7 +295,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-drogon.png?v=2',
       spriteFrontUrl: '/assets/units/unit-drogon-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-drogon-back.png?v=2',
-      spritesheet: '/assets/characters/drogon/sheet.json?v=3',
+      spritesheet: '/assets/characters/drogon/sheet.json?v=4',
       scale: 1.18,
       visualHeightPx: 74,
       placeholder: {
@@ -360,7 +360,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-saasha.png',
       spriteFrontUrl: '/assets/units/unit-saasha-front.png',
       spriteBackUrl: '/assets/units/unit-saasha-back.png',
-      spritesheet: '/assets/characters/saasha/sheet.json?v=5',
+      spritesheet: '/assets/characters/saasha/sheet.json?v=6',
       scale: 0.88,
       visualHeightPx: 52,
       placeholder: {
@@ -422,7 +422,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-antonn.png',
       spriteFrontUrl: '/assets/units/unit-antonn-front.png',
       spriteBackUrl: '/assets/units/unit-antonn-back.png',
-      spritesheet: '/assets/characters/antonn/sheet.json?v=6',
+      spritesheet: '/assets/characters/antonn/sheet.json?v=7',
       scale: 1.08,
       visualHeightPx: 64,
       placeholder: {
@@ -486,7 +486,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-al.png',
       spriteFrontUrl: '/assets/units/unit-al-front.png',
       spriteBackUrl: '/assets/units/unit-al-back.png',
-      spritesheet: '/assets/characters/al/sheet.json?v=3',
+      spritesheet: '/assets/characters/al/sheet.json?v=4',
       scale: 1.28,
       visualHeightPx: 88,
       placeholder: {
@@ -555,7 +555,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-lantoin.png',
       spriteFrontUrl: '/assets/units/unit-lantoin-front.png',
       spriteBackUrl: '/assets/units/unit-lantoin-back.png',
-      spritesheet: '/assets/characters/lantoin/sheet.json?v=3',
+      spritesheet: '/assets/characters/lantoin/sheet.json?v=4',
       scale: 1.02,
       visualHeightPx: 58,
       placeholder: {
@@ -621,7 +621,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-elza.png',
       spriteFrontUrl: '/assets/units/unit-elza-front.png',
       spriteBackUrl: '/assets/units/unit-elza-back.png',
-      spritesheet: '/assets/characters/elza/sheet.json?v=3',
+      spritesheet: '/assets/characters/elza/sheet.json?v=4',
       scale: 0.86,
       visualHeightPx: 48,
       placeholder: {
@@ -688,7 +688,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-yso.png?v=2',
       spriteFrontUrl: '/assets/units/unit-yso-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-yso-back.png?v=2',
-      spritesheet: '/assets/characters/yso/sheet.json?v=3',
+      spritesheet: '/assets/characters/yso/sheet.json?v=4',
       scale: 1.12,
       visualHeightPx: 56,
       placeholder: {
@@ -757,7 +757,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-pauwl.png',
       spriteFrontUrl: '/assets/units/unit-pauwl-front.png',
       spriteBackUrl: '/assets/units/unit-pauwl-back.png',
-      spritesheet: '/assets/characters/pauwl/sheet.json?v=5',
+      spritesheet: '/assets/characters/pauwl/sheet.json?v=6',
       scale: 1.04,
       visualHeightPx: 58,
       placeholder: {
@@ -843,7 +843,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-eeve.png',
       spriteFrontUrl: '/assets/units/unit-eeve-front.png',
       spriteBackUrl: '/assets/units/unit-eeve-back.png',
-      spritesheet: '/assets/characters/eeve/sheet.json?v=4',
+      spritesheet: '/assets/characters/eeve/sheet.json?v=5',
       scale: 1.08,
       visualHeightPx: 62,
       placeholder: {
@@ -910,7 +910,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-batys.png?v=2',
       spriteFrontUrl: '/assets/units/unit-batys-front.png?v=2',
       spriteBackUrl: '/assets/units/unit-batys-back.png?v=2',
-      spritesheet: '/assets/characters/batys/sheet.json?v=3',
+      spritesheet: '/assets/characters/batys/sheet.json?v=4',
       scale: 0.96,
       visualHeightPx: 52,
       placeholder: {

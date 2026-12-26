@@ -24,30 +24,30 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
 
     return (
       <>
-        <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-3 pb-1 shrink-0">
+        <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-2 sm:px-3 pb-1 shrink-0">
           <div
-            className={`royal-wood-panel rounded-xl px-3 py-1.5 border ${
+            className={`royal-wood-panel rounded-xl px-2.5 sm:px-3 py-1 sm:py-1.5 border ${
               hasGuardRelics ? 'border-[#F59E0B]/85' : 'border-[#38BDF8]/80'
             } shadow-[0_4px_16px_rgba(0,0,0,0.55)]`}
           >
-            <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-xs">{hasGuardRelics ? '🏛️' : '🏰'}</span>
-                <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
+                <span className="font-royal font-black text-[10.5px] sm:text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
                   {pveState.bossName ?? 'Bastion Nain'}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                 {isShielded ? (
-                  <span className="px-1.5 py-0.5 rounded bg-[#451A03] border border-[#FACC15]/85 font-royal font-black text-[9px] uppercase text-[#FEF08A] animate-pulse">
+                  <span className="px-1.5 py-0.5 rounded bg-[#451A03] border border-[#FACC15]/85 font-royal font-black text-[8.5px] sm:text-[9px] uppercase text-[#FEF08A] animate-pulse">
                     🛡 Sceau · {guardRemaining}/{pveState.guardRelicsTotal} Obélisques
                   </span>
                 ) : (
-                  <span className="px-1.5 py-0.5 rounded bg-[#0C2438] border border-[#38BDF8]/70 font-royal font-black text-[9px] uppercase text-[#BAE6FD]">
+                  <span className="px-1.5 py-0.5 rounded bg-[#0C2438] border border-[#38BDF8]/70 font-royal font-black text-[8.5px] sm:text-[9px] uppercase text-[#BAE6FD]">
                     {hasGuardRelics ? '⚔ Sceau Brisé · Siège' : 'Siège'}
                   </span>
                 )}
-                <span className="font-royal font-black text-[11px] text-[#F0E6D2] tabular-nums">
+                <span className="font-royal font-black text-[10.5px] sm:text-[11px] text-[#F0E6D2] tabular-nums">
                   {Math.ceil(pveState.bossHp).toLocaleString('fr-FR')} /{' '}
                   {pveState.bossMaxHp.toLocaleString('fr-FR')}
                 </span>
@@ -182,24 +182,24 @@ export function PveHudBanner({ pveState }: PveHudBannerProps) {
 
     return (
       <>
-        <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-3 pb-1 shrink-0">
-          <div className="royal-wood-panel rounded-xl px-3 py-1.5 border border-[#C8AA6E]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
-            <div className="flex items-center justify-between gap-2 mb-1">
+        <div className="w-full max-w-[440px] portrait:md:max-w-[600px] mx-auto px-2 sm:px-3 pb-1 shrink-0">
+          <div className="royal-wood-panel rounded-xl px-2.5 sm:px-3 py-1 sm:py-1.5 border border-[#C8AA6E]/80 shadow-[0_4px_16px_rgba(0,0,0,0.55)]">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-xs">{bossIcon}</span>
-                <span className="font-royal font-black text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
+                <span className="font-royal font-black text-[10.5px] sm:text-[11px] uppercase tracking-wider text-[#FAF0D7] truncate">
                   {pveState.bossName ?? 'Grand Boss'}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                 {swBadge ? (
-                  <span className={`px-1.5 py-0.5 rounded font-royal font-black text-[9px] uppercase border ${swBadge.cls}`}>
+                  <span className={`px-1.5 py-0.5 rounded font-royal font-black text-[8.5px] sm:text-[9px] uppercase border ${swBadge.cls}`}>
                     {swBadge.label}
                   </span>
                 ) : (
                   <span
                     className={[
-                      'px-1.5 py-0.5 rounded font-royal font-black text-[9px] uppercase border',
+                      'px-1.5 py-0.5 rounded font-royal font-black text-[8.5px] sm:text-[9px] uppercase border',
                       isFinalPhase
                         ? 'bg-[#7F1D1D] border-[#FB7185] text-[#FFE4E6] animate-pulse'
                         : pveState.bossPhase === 2

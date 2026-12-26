@@ -25,7 +25,7 @@ export function CashBar({ cash, cashMultiplier, isFrozen = false }: CashBarProps
     <div className="w-full max-w-[460px] portrait:md:max-w-[600px] mx-auto px-2 sm:px-3 pb-1 sm:pb-1.5">
       <div
         className={[
-          'flex items-center gap-2 sm:gap-2.5 royal-wood-panel rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5',
+          'battle-cash-panel flex items-center gap-1.5 sm:gap-2.5 royal-wood-panel rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5',
           isFrozen
             ? 'border-[#818CF8]/75'
             : cashMultiplier === 3
