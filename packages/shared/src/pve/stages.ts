@@ -83,12 +83,12 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     worldLabel: 'Monde 5',
     title: 'Chapitre V — Sommets Enneigés',
     subtitle:
-      'Bravez les chèvres chargeuses, les bonhommes de neige givrants et le gardien des cimes',
+      'Bravez les bouquetins chargeurs, les bonhommes de neige givrants et le bastion du Yéti',
+    arenaId: 'snowy_peaks',
     accentHex: '#93C5FD',
     unlockRequiresAnyChapterIds: ['toxic_jungle'],
     unlockHint:
       'Terminez le Monde 4 (Jungle Toxique · Niveau 8) pour débloquer les Sommets Enneigés.',
-    comingSoon: true,
     plannedStageCount: 7,
   },
   {
@@ -2742,20 +2742,20 @@ export const PVE_STAGES: readonly PveStageDef[] = [
         diveLaneWidth: 114,
         diveDamage: 265,
         diveKnockbackY: 88,
-        geyserIntervalSec: 8.5,
-        enragedGeyserIntervalSec: 5.8,
+        geyserIntervalSec: 9.2,
+        enragedGeyserIntervalSec: 6.4,
         geyserCountP1: 2,
         geyserCountP2: 3,
-        geyserCountP3: 4,
-        geyserDamage: 150,
-        geyserRadius: 56,
-        phase2ShieldHp: 2800,
-        phase3ShieldHp: 3500,
-        breathIntervalSec: 2.05,
-        enragedBreathIntervalSec: 1.45,
-        breathDamage: 195,
+        geyserCountP3: 3,
+        geyserDamage: 155,
+        geyserRadius: 55,
+        phase2ShieldHp: 3100,
+        phase3ShieldHp: 3800,
+        breathIntervalSec: 2.0,
+        enragedBreathIntervalSec: 1.4,
+        breathDamage: 205,
         breathSplashRadius: 43,
-        emergedDurationSec: 2.6,
+        emergedDurationSec: 2.8,
         shieldChannelSec: 12.0,
         staggerDurationSec: 3.5,
         tailWhipCooldownSec: 9.5,
@@ -3523,6 +3523,360 @@ export const PVE_STAGES: readonly PveStageDef[] = [
     repeatRewards: {
       royalGold: 450,
       xp: 250,
+    },
+  },
+
+  // =========================================================================
+  // MONDE 5 — SOMMETS ENNEIGÉS (Niveaux 1 à 5 / 7 — Boss à venir)
+  // =========================================================================
+
+  {
+    id: 'snowy_peaks_1',
+    chapterId: 'snowy_peaks',
+    order: 1,
+    title: '1. Sentier des Bouquetins',
+    description:
+      'Les Bouquetins chargent après 3 s de marche en repoussant tout sur leur passage. Interceptez-les avant qu’ils ne prennent de l’élan !',
+    kind: 'wave_defense',
+    arenaId: 'snowy_peaks',
+    timeLimitSec: 0,
+    recommendedLevel: 23,
+    enemyPreviewIds: ['snow_goat'],
+    waves: [
+      {
+        title: 'Vague 1 · Éclaireurs des Cimes',
+        delaySec: 3,
+        spawns: [
+          { defId: 'snow_goat', lane: 'left', count: 2, intervalSec: 1.75, statMultiplier: 0.94 },
+          { defId: 'snow_goat', lane: 'right', count: 2, intervalSec: 1.75, statMultiplier: 0.94 },
+        ],
+      },
+      {
+        title: 'Vague 2 · Ruée sur les Ponts',
+        delaySec: 20,
+        spawns: [
+          { defId: 'snow_goat', lane: 'both', count: 3, intervalSec: 1.5, statMultiplier: 0.98 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Harde Alpine',
+        delaySec: 40,
+        spawns: [
+          { defId: 'snow_goat', lane: 'left', count: 3, intervalSec: 1.3, statMultiplier: 1.02 },
+          { defId: 'snow_goat', lane: 'right', count: 3, intervalSec: 1.3, statMultiplier: 1.02 },
+        ],
+      },
+      {
+        title: 'Vague 4 · Charge du Col',
+        delaySec: 62,
+        spawns: [
+          { defId: 'snow_goat', lane: 'both', count: 4, intervalSec: 1.2, statMultiplier: 1.06 },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 2200,
+      transcendentCrystals: 72,
+      xp: 1050,
+      chestTier: 'silver',
+    },
+    repeatRewards: {
+      royalGold: 260,
+      xp: 150,
+    },
+  },
+
+  {
+    id: 'snowy_peaks_2',
+    chapterId: 'snowy_peaks',
+    order: 2,
+    title: '2. Pluie de Boules de Neige',
+    description:
+      'Les Bonhommes de Neige mitraillent de boules givrantes pour ralentir vos troupes pendant que les Bouquetins arment leur charge.',
+    kind: 'wave_defense',
+    arenaId: 'snowy_peaks',
+    timeLimitSec: 0,
+    recommendedLevel: 24,
+    enemyPreviewIds: ['snowman_thrower', 'snow_goat'],
+    waves: [
+      {
+        title: 'Vague 1 · Salve Givrante',
+        delaySec: 3,
+        spawns: [
+          { defId: 'snow_goat', lane: 'left', count: 2, intervalSec: 1.68, statMultiplier: 0.95 },
+          { defId: 'snowman_thrower', lane: 'left', count: 3, intervalSec: 1.08, statMultiplier: 0.95 },
+          { defId: 'snowman_thrower', lane: 'right', count: 2, intervalSec: 1.08, statMultiplier: 0.95 },
+        ],
+      },
+      {
+        title: 'Vague 2 · Double Front Gelé',
+        delaySec: 21,
+        spawns: [
+          { defId: 'snow_goat', lane: 'both', count: 2, intervalSec: 1.52, statMultiplier: 0.99 },
+          { defId: 'snowman_thrower', lane: 'both', count: 3, intervalSec: 1.02, statMultiplier: 0.99 },
+        ],
+      },
+      {
+        title: 'Vague 3 · Mitraille de Neige',
+        delaySec: 42,
+        spawns: [
+          { defId: 'snow_goat', lane: 'right', count: 3, intervalSec: 1.32, statMultiplier: 1.03 },
+          { defId: 'snow_goat', lane: 'left', count: 2, intervalSec: 1.38, statMultiplier: 1.03 },
+          { defId: 'snowman_thrower', lane: 'both', count: 3, intervalSec: 0.94, statMultiplier: 1.03 },
+        ],
+      },
+      {
+        title: 'Vague 4 · Assaut des Glaciers',
+        delaySec: 65,
+        spawns: [
+          { defId: 'snow_goat', lane: 'both', count: 3, intervalSec: 1.28, statMultiplier: 1.07 },
+          { defId: 'snowman_thrower', lane: 'both', count: 4, intervalSec: 0.9, statMultiplier: 1.07 },
+        ],
+      },
+    ],
+    firstClearRewards: {
+      royalGold: 2500,
+      transcendentCrystals: 82,
+      xp: 1200,
+      chestTier: 'silver',
+    },
+    repeatRewards: {
+      royalGold: 290,
+      xp: 165,
+    },
+  },
+
+  {
+    id: 'snowy_peaks_3',
+    chapterId: 'snowy_peaks',
+    order: 3,
+    title: '3. Blizzard sur le Col',
+    description:
+      'Tenez 105 s sous les bourrasques glaciales tandis que les Aigles des Glaces, Bouquetins et Bonhommes de Neige déferlent sur le col.',
+    kind: 'survival',
+    arenaId: 'snowy_peaks',
+    timeLimitSec: 105,
+    recommendedLevel: 24,
+    enemyPreviewIds: ['ice_hawk', 'snow_goat', 'snowman_thrower'],
+    hazards: [
+      {
+        id: 'snowy_blizzard_gust',
+        kind: 'blizzard_gust',
+        shape: 'band',
+        initialDelay: 12,
+        interval: 19,
+        telegraphDuration: 1.8,
+        activeDuration: 2.0,
+        bandWidth: 460,
+        bandHeight: 145,
+        bandSideXs: [270],
+        impactDamage: 48,
+        dps: 18,
+        tickInterval: 0.5,
+        slowFactor: 0.68,
+        slowDuration: 1.1,
+        knockbackY: 38,
+        targetLayer: 'all',
+        affectsTeam: 0,
+      },
+    ],
+    survival: {
+      phases: [
+        {
+          startSec: 0,
+          bannerTitle: 'PHASE 1 · BOURRASQUES DU NORD',
+          spawnIntervalSec: 10.2,
+          spawns: [
+            { defId: 'snow_goat', lane: 'left', count: 2, intervalSec: 1.4, statMultiplier: 0.88 },
+            { defId: 'snowman_thrower', lane: 'right', count: 2, intervalSec: 1.0, statMultiplier: 0.88 },
+          ],
+        },
+        {
+          startSec: 36,
+          bannerTitle: 'PHASE 2 · SERRES DE GLACE',
+          spawnIntervalSec: 9.2,
+          spawns: [
+            { defId: 'ice_hawk', lane: 'both', count: 1, intervalSec: 1.0, statMultiplier: 0.92 },
+            { defId: 'snow_goat', lane: 'right', count: 2, intervalSec: 1.4, statMultiplier: 0.92 },
+            { defId: 'snowman_thrower', lane: 'left', count: 2, intervalSec: 0.95, statMultiplier: 0.92 },
+          ],
+        },
+        {
+          startSec: 72,
+          bannerTitle: 'PHASE 3 · TEMPÊTE DES CIMES',
+          spawnIntervalSec: 8.4,
+          spawns: [
+            { defId: 'snow_goat', lane: 'both', count: 1, intervalSec: 1.3, statMultiplier: 0.96 },
+            { defId: 'snowman_thrower', lane: 'left', count: 3, intervalSec: 0.9, statMultiplier: 0.96 },
+            { defId: 'ice_hawk', lane: 'right', count: 2, intervalSec: 0.9, statMultiplier: 0.96 },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 2850,
+      transcendentCrystals: 92,
+      xp: 1350,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 320,
+      xp: 180,
+    },
+  },
+
+  {
+    id: 'snowy_peaks_4',
+    chapterId: 'snowy_peaks',
+    order: 4,
+    title: '4. Les Deux Totems Gelés',
+    description:
+      'Brisez les 2 Totems de Blizzard qui gèlent les ponts avant la fin du chrono tout en repoussant les contre-charges alpines.',
+    kind: 'double_relic',
+    arenaId: 'snowy_peaks',
+    timeLimitSec: 165,
+    recommendedLevel: 25,
+    enemyPreviewIds: ['frost_obelisk', 'snowman_thrower', 'snow_goat', 'ice_hawk'],
+    doubleRelic: {
+      relicName: 'Totem de Blizzard',
+      relicDefId: 'frost_obelisk',
+      relicStatMultiplier: 0.86,
+      leftX: 128,
+      rightX: 412,
+      y: 196,
+      initialSpawnDelaySec: 5.2,
+      spawnIntervalSec: 16.8,
+      enragedSpawnIntervalSec: 13.6,
+      garrisonCycle: [
+        {
+          spawns: [
+            { defId: 'snow_goat', lane: 'left', count: 1, intervalSec: 1.5, statMultiplier: 0.74 },
+            { defId: 'snowman_thrower', lane: 'right', count: 2, intervalSec: 1.1, statMultiplier: 0.74 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'ice_hawk', lane: 'left', count: 2, intervalSec: 1.0, statMultiplier: 0.76 },
+            { defId: 'snow_goat', lane: 'right', count: 1, intervalSec: 1.4, statMultiplier: 0.76 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'snowman_thrower', lane: 'left', count: 2, intervalSec: 1.0, statMultiplier: 0.78 },
+            { defId: 'snow_goat', lane: 'right', count: 1, intervalSec: 1.4, statMultiplier: 0.78 },
+          ],
+        },
+      ],
+      enragedBannerTitle: 'TOTEM BRISÉ · FUREUR DU BLIZZARD !',
+      enragedBurstSpawns: [
+        { defId: 'snow_goat', lane: 'both', count: 1, intervalSec: 1.1, statMultiplier: 0.8 },
+        { defId: 'ice_hawk', lane: 'left', count: 1, intervalSec: 0.9, statMultiplier: 0.8 },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 3200,
+      transcendentCrystals: 104,
+      xp: 1520,
+      chestTier: 'gold',
+    },
+    repeatRewards: {
+      royalGold: 355,
+      xp: 200,
+    },
+  },
+
+  {
+    id: 'snowy_peaks_5',
+    chapterId: 'snowy_peaks',
+    order: 5,
+    title: '5. Bastion du Yéti',
+    description:
+      'Assiégez la forteresse des neiges gardée par les colossaux Yétis Givrés, soutenus par les Bouquetins et Bonhommes de Neige.',
+    kind: 'base_assault',
+    arenaId: 'snowy_peaks',
+    timeLimitSec: 170,
+    recommendedLevel: 25,
+    enemyPreviewIds: ['frost_yeti', 'snow_goat', 'snowman_thrower', 'ice_hawk'],
+    hazards: [
+      {
+        id: 'snowy_bastion_gust',
+        kind: 'blizzard_gust',
+        shape: 'band',
+        initialDelay: 18,
+        interval: 23,
+        telegraphDuration: 1.8,
+        activeDuration: 1.9,
+        bandWidth: 440,
+        bandHeight: 140,
+        bandSideXs: [270],
+        impactDamage: 45,
+        dps: 16,
+        tickInterval: 0.5,
+        slowFactor: 0.7,
+        slowDuration: 1.1,
+        knockbackY: 36,
+        targetLayer: 'all',
+        affectsTeam: 0,
+      },
+    ],
+    baseAssault: {
+      baseName: 'Bastion du Yéti',
+      baseMaxHp: 10800,
+      baseDamage: 146,
+      baseRange: 205,
+      baseAttackInterval: 1.22,
+      initialSpawnDelaySec: 4,
+      spawnIntervalSec: 11.4,
+      garrisonCycle: [
+        {
+          spawns: [
+            { defId: 'frost_yeti', lane: 'left', count: 1, intervalSec: 1.0, statMultiplier: 0.97 },
+            { defId: 'snowman_thrower', lane: 'left', count: 2, intervalSec: 1.0, statMultiplier: 0.97 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'snow_goat', lane: 'both', count: 2, intervalSec: 1.3, statMultiplier: 0.99 },
+            { defId: 'ice_hawk', lane: 'right', count: 2, intervalSec: 1.0, statMultiplier: 0.99 },
+          ],
+        },
+        {
+          spawns: [
+            { defId: 'frost_yeti', lane: 'right', count: 1, intervalSec: 1.0, statMultiplier: 1.01 },
+            { defId: 'snowman_thrower', lane: 'both', count: 2, intervalSec: 1.0, statMultiplier: 1.01 },
+          ],
+        },
+      ],
+      defenseWaves: [
+        {
+          hpThresholdRatio: 0.65,
+          bannerTitle: 'GARNISON DES YÉTIS · CONTRE-ASSAUT !',
+          spawns: [
+            { defId: 'frost_yeti', lane: 'left', count: 1, intervalSec: 1.0, statMultiplier: 1.03 },
+            { defId: 'snow_goat', lane: 'right', count: 2, intervalSec: 1.1, statMultiplier: 1.03 },
+            { defId: 'snowman_thrower', lane: 'both', count: 2, intervalSec: 0.9, statMultiplier: 1.03 },
+          ],
+        },
+        {
+          hpThresholdRatio: 0.3,
+          bannerTitle: 'DERNIER REMPART DU GLACIER !',
+          spawns: [
+            { defId: 'frost_yeti', lane: 'right', count: 1, intervalSec: 1.0, statMultiplier: 1.05 },
+            { defId: 'snow_goat', lane: 'both', count: 2, intervalSec: 1.0, statMultiplier: 1.05 },
+            { defId: 'ice_hawk', lane: 'both', count: 2, intervalSec: 0.9, statMultiplier: 1.05 },
+          ],
+        },
+      ],
+    },
+    firstClearRewards: {
+      royalGold: 3650,
+      transcendentCrystals: 118,
+      xp: 1720,
+      chestTier: 'obsidian',
+    },
+    repeatRewards: {
+      royalGold: 390,
+      xp: 220,
     },
   },
 ] as const;

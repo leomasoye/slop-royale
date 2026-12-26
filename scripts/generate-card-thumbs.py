@@ -20,6 +20,7 @@ BASE_CARDS = (
     "card-pauwl-abyssal-pirate.png",
     "card-saasha.png",
     "card-saasha-scarlet.png",
+    "card-samael.png",
     "card-tagi.png",
     "card-viktor.png",
     "card-viktor-unhooded.png",

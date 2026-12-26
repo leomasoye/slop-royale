@@ -19,9 +19,11 @@ import {
 } from '../src/index.js';
 
 describe('Balance simulator & bot PvP fairness', () => {
-  it('enumerates all 1001 decks and filters viable PvP decks cleanly', () => {
+  it('enumerates all C(N, 4) decks and filters viable PvP decks cleanly', () => {
     const allDecks = enumerateAllDecks();
-    expect(allDecks).toHaveLength(1001);
+    const n = Object.keys(CHARACTER_REGISTRY).length;
+    const expectedCombos = (n * (n - 1) * (n - 2) * (n - 3)) / 24;
+    expect(allDecks).toHaveLength(expectedCombos);
 
     const viable = buildDeckPool('viable');
     expect(viable.length).toBeGreaterThan(200);
@@ -92,7 +94,7 @@ describe('Balance simulator & bot PvP fairness', () => {
     expect(state.players[1].ultimateCharges.pauwl).toBe(0);
   });
 
-  it('produces finite balance metrics, 91 pair synergies, and static breakpoints for all 14 cards', () => {
+  it('produces finite balance metrics, pair synergies, and static breakpoints for all cards', () => {
     const report = runBalanceSimulation({
       pairs: 20,
       seed: 42,
@@ -100,10 +102,11 @@ describe('Balance simulator & bot PvP fairness', () => {
       arenas: ['royal_courtyard'],
     });
 
+    const cardCount = Object.keys(CHARACTER_REGISTRY).length;
     expect(report.totalPairs).toBe(20);
     expect(report.totalMatches).toBe(40);
-    expect(report.cards).toHaveLength(Object.keys(CHARACTER_REGISTRY).length);
-    expect(report.synergies).toHaveLength((14 * 13) / 2);
+    expect(report.cards).toHaveLength(cardCount);
+    expect(report.synergies).toHaveLength((cardCount * (cardCount - 1)) / 2);
 
     for (const c of report.cards) {
       expect(Number.isFinite(c.winRate)).toBe(true);

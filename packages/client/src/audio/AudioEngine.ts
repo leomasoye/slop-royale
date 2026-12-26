@@ -1420,19 +1420,48 @@ class SlopAudioEngine {
   playProjectileLaunch(x: number, style: ProjectileState['style']): void {
     const pan = this.panFromArenaX(x);
     const mapped: SoundId =
-      style === 'batys_kunai'
+      style === 'batys_kunai' || style === 'samael_shard'
         ? 'proj_blade'
         : style === 'drogon_fireball' || style === 'drogon_flame_jet'
           ? 'proj_fire'
-          : style === 'elza_frost'
+          : style === 'elza_frost' || style === 'snowball'
             ? 'proj_frost'
             : style === 'tagi_orb' || style === 'tagi_ult_orb' || style === 'lantoin_bolt'
               ? 'proj_magic'
               : 'proj_swing';
-    if (this.playSample(mapped, { pan })) return;
+    if (style !== 'samael_boulder' && this.playSample(mapped, { pan })) return;
     if (!this.canPlay(`proj_${style}`, 55)) return;
 
-    if (style === 'batys_kunai') {
+    if (style === 'samael_boulder') {
+      this.playThump({
+        freqStart: jitter(135, 0.08),
+        freqEnd: 42,
+        duration: 0.18,
+        gain: 0.16,
+        pan,
+      });
+      this.playNoiseBurst({
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: jitter(620, 0.08),
+        freqEnd: 210,
+        q: 1.1,
+        duration: 0.2,
+        gain: 0.14,
+        pan,
+      });
+    } else if (style === 'samael_shard') {
+      this.playNoiseBurst({
+        noise: 'white',
+        filterType: 'bandpass',
+        freqStart: jitter(2200, 0.08),
+        freqEnd: 920,
+        q: 2.2,
+        duration: 0.06,
+        gain: 0.08,
+        pan,
+      });
+    } else if (style === 'batys_kunai') {
       this.playNoiseBurst({
         noise: 'white',
         filterType: 'bandpass',
@@ -1497,7 +1526,7 @@ class SlopAudioEngine {
         gain: 0.075,
         pan,
       });
-    } else if (style === 'elza_frost') {
+    } else if (style === 'elza_frost' || style === 'snowball') {
       this.playMetallicPartials({
         fundamental: jitter(1850, 0.07),
         ratios: [1, 1.72, 2.54],
@@ -1880,6 +1909,35 @@ class SlopAudioEngine {
         });
         break;
       }
+      case 'stone_shard': {
+        this.playNoiseBurst({
+          noise: 'white',
+          filterType: 'bandpass',
+          freqStart: jitter(1850, 0.08),
+          freqEnd: 540,
+          q: 1.6,
+          duration: 0.075,
+          gain: 0.11 * boost,
+          pan,
+        });
+        this.playThump({
+          freqStart: jitter(190, 0.08),
+          freqEnd: 62,
+          duration: 0.09,
+          gain: 0.12 * boost,
+          pan,
+        });
+        this.playNoiseBurst({
+          noise: 'pink',
+          filterType: 'lowpass',
+          freqStart: jitter(780, 0.08),
+          freqEnd: 220,
+          duration: 0.11,
+          gain: 0.085 * boost,
+          pan,
+        });
+        break;
+      }
     }
 
     if (opts.shielded) {
@@ -2242,6 +2300,48 @@ class SlopAudioEngine {
           gain: 0.12,
           pan,
         });
+        break;
+      }
+      case 'meteor_ascension': {
+        this.duck(0.38, 0.3, 0.55);
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'pink',
+          filterType: 'bandpass',
+          freqStart: 420,
+          freqEnd: 1650,
+          q: 1.2,
+          duration: 0.24,
+          gain: 0.14,
+          pan,
+        });
+        this.playThump({
+          busKind: 'hero',
+          freqStart: 130,
+          freqEnd: 32,
+          duration: 0.42,
+          gain: 0.28,
+          pan,
+        });
+        this.playNoiseBurst({
+          busKind: 'hero',
+          noise: 'white',
+          filterType: 'lowpass',
+          freqStart: 1950,
+          freqEnd: 240,
+          duration: 0.36,
+          gain: 0.2,
+          pan,
+        });
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental: 520,
+          ratios: [1, 1.33, 1.78],
+          duration: 0.38,
+          gain: 0.075,
+          pan,
+        });
+        this.vibrate(24);
         break;
       }
     }
@@ -2906,13 +3006,17 @@ class SlopAudioEngine {
       }
       case 'sandstorm':
       case 'sand_tornado':
-      case 'sand_gust': {
+      case 'sand_gust':
+      case 'blizzard_gust': {
         this.playNoiseBurst({
           noise: 'pink',
           filterType: 'bandpass',
-          freqStart: jitter(kind === 'sand_tornado' ? 760 : 900, 0.1),
-          freqEnd: kind === 'sand_gust' ? 540 : 420,
-          q: kind === 'sand_tornado' ? 1.8 : 1.2,
+          freqStart: jitter(
+            kind === 'blizzard_gust' ? 1280 : kind === 'sand_tornado' ? 760 : 900,
+            0.1
+          ),
+          freqEnd: kind === 'blizzard_gust' ? 680 : kind === 'sand_gust' ? 540 : 420,
+          q: kind === 'sand_tornado' || kind === 'blizzard_gust' ? 1.8 : 1.2,
           duration: 0.34,
           gain: 0.08,
           pan,
@@ -3138,13 +3242,17 @@ class SlopAudioEngine {
       }
       case 'sandstorm':
       case 'sand_tornado':
-      case 'sand_gust': {
+      case 'sand_gust':
+      case 'blizzard_gust': {
         this.playNoiseBurst({
           noise: 'pink',
           filterType: 'bandpass',
-          freqStart: jitter(kind === 'sand_gust' ? 1450 : 1250, 0.08),
-          freqEnd: 380,
-          q: kind === 'sand_tornado' ? 1.5 : 1.1,
+          freqStart: jitter(
+            kind === 'blizzard_gust' ? 1700 : kind === 'sand_gust' ? 1450 : 1250,
+            0.08
+          ),
+          freqEnd: kind === 'blizzard_gust' ? 520 : 380,
+          q: kind === 'sand_tornado' || kind === 'blizzard_gust' ? 1.5 : 1.1,
           duration: 0.38,
           gain: kind === 'sandstorm' ? 0.11 : 0.135,
           pan,

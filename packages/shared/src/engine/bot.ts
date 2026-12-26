@@ -1838,6 +1838,26 @@ function tryGodUltimatePhase(state: GameState): boolean {
       ) {
         return true;
       }
+    } else if (defId === 'samael') {
+      const def = getCharacterDef('samael');
+      const castR = def.stats.range + def.stats.hitRadius + 40;
+      const enemiesInRange = state.units.filter(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= castR
+      ).length;
+      const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
+      if (
+        u.ultTimer <= 0 &&
+        (enemiesInRange >= 2 ||
+          (enemiesInRange >= 1 && u.hp < u.maxHp * 0.72) ||
+          (u.hp < u.maxHp * 0.55 && distTower <= castR)) &&
+        invokeBotUltimate(state, defId)
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -1992,6 +2012,23 @@ function tryUltimatePhase(
       if (
         u.hp > u.maxHp * 0.35 &&
         (hasNearbyEnemy || u.y >= 240) &&
+        invokeBotUltimate(state, defId)
+      ) {
+        return true;
+      }
+    } else if (defId === 'samael') {
+      const def = getCharacterDef('samael');
+      const castR = def.stats.range + def.stats.hitRadius + 45;
+      const hasEnemyInRange = state.units.some(
+        (e) =>
+          e.team === 0 &&
+          e.hp > 0 &&
+          !isUnitStealthed(e) &&
+          Math.hypot(e.x - u.x, e.y - u.y) <= castR
+      );
+      if (
+        u.ultTimer <= 0 &&
+        (hasEnemyInRange || u.hp < u.maxHp * 0.6) &&
         invokeBotUltimate(state, defId)
       ) {
         return true;

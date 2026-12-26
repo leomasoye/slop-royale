@@ -5,7 +5,7 @@ import { getPveStageDef } from '../pve/stages.js';
 import type { PveBossDef } from '../pve/types.js';
 import { dealDamageToUnit } from './combat.js';
 import { nextHazardRandom } from './hazards.js';
-import { applySlow, isStaticUnit, isUnitFadingOut, pushFx, spawnPveUnit } from './state.js';
+import { applySlow, isStaticUnit, isUnitFadingOut, isUnitFlying, pushFx, spawnPveUnit } from './state.js';
 import type { GameState, UnitState } from './types.js';
 
 function clampVal(v: number, min: number, max: number): number {
@@ -716,7 +716,7 @@ function stepKrakenBossAi(
     const rangedTargets = liveAllies.filter((u) => {
       const uDef = getCharacterDef(u.defId);
       const dist = Math.hypot(u.x - boss.x, u.y - boss.y) - uDef.stats.hitRadius - bossDefStats.hitRadius;
-      return uDef.targeting.layer === 'air' || (dist > bossDefStats.range + 6 && dist <= 340);
+      return isUnitFlying(u) || (dist > bossDefStats.range + 6 && dist <= 340);
     });
     if (rangedTargets.length > 0) {
       kr.rangedCooldown = isPhase3 ? 1.8 : 2.4;
@@ -805,6 +805,34 @@ function stepLeviathanBossAi(
       lv.shieldChannelDuration = channelSec;
       lv.shieldChannelRemaining = channelSec;
 
+      // Spawn interactive Dorsal Spine Coils in mid-arena (breaking them shatters the Scale Shield!)
+      const existingCoils = lv.coils ?? [];
+      for (const oldCoil of existingCoils) {
+        const oldUnit = state.units.find((u) => u.id === oldCoil.unitId);
+        if (oldUnit) oldUnit.hp = 0;
+      }
+      const coilSpots: Array<[number, number]> =
+        phaseTrigger.phase === 2
+          ? [[270, 330]]
+          : [
+              [158, 336],
+              [382, 336],
+            ];
+      lv.coils = [];
+      lv.coilTotalForShield = coilSpots.length;
+      const coilMult = phaseTrigger.phase === 3 ? 1.12 : 1.0;
+      for (const [cx, cy] of coilSpots) {
+        const coilUnit = spawnPveUnit(state, 'leviathan_coil', cx, cy, coilMult);
+        lv.coils.push({ unitId: coilUnit.id, x: cx, y: cy });
+        pushFx(state, {
+          type: 'leviathan_dive',
+          x: cx,
+          y: cy,
+          team: 1,
+          radius: 44,
+        });
+      }
+
       // Trigger a dramatic tidal wave across the center
       state.hazards.push({
         id: `haz_${state.nextEntityId++}`,
@@ -843,9 +871,54 @@ function stepLeviathanBossAi(
 
   lv.enraged = pve.bossPhase >= 3;
 
+  // Track interactive Dorsal Spine Coils: breaking a coil chunks the Scale Shield & damages Leviratr!
+  if (lv.coils && lv.coils.length > 0) {
+    const survivingCoils: typeof lv.coils = [];
+    const totalCoils = Math.max(1, lv.coilTotalForShield ?? lv.coils.length);
+    for (const ref of lv.coils) {
+      const unit = state.units.find((u) => u.id === ref.unitId && u.hp > 0);
+      if (unit) {
+        survivingCoils.push({ unitId: unit.id, x: unit.x, y: unit.y });
+      } else {
+        // Coil broken by player!
+        const shieldChunk = Math.ceil(boss.maxShieldHp / totalCoils);
+        if (boss.shieldHp > 0) {
+          boss.shieldHp = Math.max(0, boss.shieldHp - shieldChunk);
+        }
+        const severDmg = Math.round(boss.maxHp * 0.035);
+        boss.hp = Math.max(1, boss.hp - severDmg);
+        boss.hitFlash = 0.22;
+        pve.bossHp = boss.hp;
+        pushFx(state, {
+          type: 'kraken_sever',
+          x: ref.x,
+          y: ref.y,
+          team: 0,
+          value: severDmg,
+          radius: 56,
+          isUltimate: true,
+        });
+      }
+    }
+    lv.coils = survivingCoils;
+  }
+
+  const clearLeftoverCoils = () => {
+    if (!lv.coils || lv.coils.length === 0) return;
+    for (const ref of lv.coils) {
+      const unit = state.units.find((u) => u.id === ref.unitId);
+      if (unit && unit.hp > 0) {
+        unit.fadeOutDuration = 0.35;
+        unit.fadeOutTimer = 0.35;
+      }
+    }
+    lv.coils = [];
+  };
+
   // Interactive Scale Shield channeling -> Stagger if broken in time, Tidal Cataclysm if not
   if ((lv.shieldChannelRemaining ?? 0) > 0) {
     if (boss.shieldHp <= 0) {
+      clearLeftoverCoils();
       lv.shieldChannelRemaining = 0;
       lv.shieldActive = false;
       lv.breathCharge = 0;
@@ -870,6 +943,7 @@ function stepLeviathanBossAi(
     } else {
       lv.shieldChannelRemaining = Math.max(0, (lv.shieldChannelRemaining ?? 0) - dt);
       if (lv.shieldChannelRemaining <= 0 && boss.shieldHp > 0) {
+        clearLeftoverCoils();
         boss.shieldHp = 0;
         boss.maxShieldHp = 0;
         boss.shieldTimer = 0;

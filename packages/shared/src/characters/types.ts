@@ -16,7 +16,8 @@ export type ImpactMaterial =
   | 'frost_crystal'
   | 'feral_claw'
   | 'seraph_chime'
-  | 'kunai_slice';
+  | 'kunai_slice'
+  | 'stone_shard';
 
 export type UltimateAudioKind =
   | 'solar_orb'
@@ -32,7 +33,8 @@ export type UltimateAudioKind =
   | 'feral_roar'
   | 'axe_dash'
   | 'seraph_blessing'
-  | 'clone_split';
+  | 'clone_split'
+  | 'meteor_ascension';
 
 export type ParticleMotif =
   | 'spark_diamond'
@@ -71,7 +73,8 @@ export type UltimateKind =
   | 'yso_pounce_toss'
   | 'pauwl_axe_dash'
   | 'eeve_guardian_blessing'
-  | 'batys_clone';
+  | 'batys_clone'
+  | 'samael_meteor_ascension';
 
 export interface CharacterUltimateDef {
   kind: UltimateKind;
@@ -103,6 +106,8 @@ export interface CharacterUltimateDef {
   dashDistance?: number;
   dashDuration?: number;
   dashWidth?: number;
+  healMissingHpRatio?: number;
+  meteorRadius?: number;
 }
 
 export interface CharacterStats {
@@ -138,6 +143,25 @@ export interface CharacterBehaviors {
     leapDuration: number;
     damageMultiplier: number;
     rearmWalkSec: number;
+  };
+  charge?: {
+    walkSec: number;
+    speedMultiplier: number;
+    damageMultiplier: number;
+    knockbackDist?: number;
+    knockbackDuration?: number;
+  };
+  stoneCharge?: {
+    delaySec: number;
+    maxChargeSec: number;
+    minDamageMultiplier: number;
+    maxDamageMultiplier: number;
+    minSplashRadius: number;
+    maxSplashRadius: number;
+    minKnockbackDist: number;
+    maxKnockbackDist: number;
+    knockbackDuration: number;
+    projectileSpeed: number;
   };
   healAmount?: number;
   healRange?: number;

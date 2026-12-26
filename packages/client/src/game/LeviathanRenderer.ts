@@ -16,6 +16,7 @@ interface SpineFrame {
   ny: number;
   hw: number;
   rot: number;
+  emerge: number;
 }
 
 export class LeviathanRenderer {
@@ -27,6 +28,7 @@ export class LeviathanRenderer {
   private spineShadowGfx = new PIXI.Graphics();
   private articulatedBodyContainer = new PIXI.Container();
   private spineOverlayGfx = new PIXI.Graphics();
+  private finAndCollarGfx = new PIXI.Graphics();
   private shieldGfx = new PIXI.Graphics();
   private headContainer = new PIXI.Container();
   private beamGfx = new PIXI.Graphics();
@@ -47,6 +49,7 @@ export class LeviathanRenderer {
       this.spineShadowGfx,
       this.articulatedBodyContainer,
       this.spineOverlayGfx,
+      this.finAndCollarGfx,
       this.shieldGfx,
       this.headContainer,
       this.beamGfx
@@ -58,6 +61,7 @@ export class LeviathanRenderer {
     this.environmentGfx.clear();
     this.spineShadowGfx.clear();
     this.spineOverlayGfx.clear();
+    this.finAndCollarGfx.clear();
     this.shieldGfx.clear();
     this.beamGfx.clear();
     this.articulatedBodyContainer.visible = false;
@@ -70,6 +74,7 @@ export class LeviathanRenderer {
     this.environmentGfx.destroy();
     this.spineShadowGfx.destroy();
     this.spineOverlayGfx.destroy();
+    this.finAndCollarGfx.destroy();
     this.shieldGfx.destroy();
     this.beamGfx.destroy();
 
@@ -188,6 +193,7 @@ export class LeviathanRenderer {
     this.environmentGfx.clear();
     this.spineShadowGfx.clear();
     this.spineOverlayGfx.clear();
+    this.finAndCollarGfx.clear();
     this.shieldGfx.clear();
     this.beamGfx.clear();
 
@@ -211,10 +217,30 @@ export class LeviathanRenderer {
     const isEnraged = lv.enraged;
     const isStaggered = lv.phase === 'staggered';
     const isSubmerged = lv.phase === 'diving_telegraph' || lv.phase === 'surging';
-    const bodyAlpha = isSubmerged ? 0.34 : 0.98;
+
+    // Progressive smooth submersion / resurfacing alpha instead of sudden pop
+    let bodyAlpha = 0.98;
+    let headAlpha = 1;
+    if (lv.phase === 'diving_telegraph') {
+      const diveProg = Math.min(1, lv.phaseElapsed / Math.max(0.1, lv.phaseDuration));
+      bodyAlpha = 0.95 - diveProg * 0.62;
+      headAlpha = 1 - diveProg * 0.56;
+    } else if (lv.phase === 'surging') {
+      bodyAlpha = 0.34;
+      headAlpha = 0.45;
+    } else if (lv.phase === 'resurfacing') {
+      const resProg = Math.min(1, lv.phaseElapsed / Math.max(0.1, lv.phaseDuration));
+      bodyAlpha = 0.52 + resProg * 0.46;
+      headAlpha = 0.65 + resProg * 0.35;
+    }
 
     // 0. Bioluminescent Arena Corals & Phase 3 Lateral Current Streams
     this.drawCoralAndCurrents(lv.coralGlow ?? 0, lv.currentDir ?? 0, isEnraged, envTime);
+
+    // 0b. Energy tethers connecting Leviathan's Scale Shield to active Dorsal Coils
+    if (lv.coils && lv.coils.length > 0) {
+      this.drawCoilTethers(lv.headX, lv.headY, lv.coils, isEnraged, envTime);
+    }
 
     // 1. Redesigned Tidal Surge Telegraph & Cel-Shaded Tsunami Crest
     if (lv.phase === 'diving_telegraph' || lv.phase === 'surging') {
@@ -247,7 +273,7 @@ export class LeviathanRenderer {
         .stroke({ color: 0x67e8f9, width: 2.2, alpha: 0.78 });
     }
 
-    // 2. Single-Draw-Call Articulated Serpentine Mesh Ribbon + Tail
+    // 2. Single-Draw-Call Articulated Serpentine Mesh Ribbon with Surface Cresting + Foam Rings
     const frames = this.buildSpineFrames(lv.spine, envTime, isEnraged, isStaggered);
     this.drawBodyWakeAndShadow(frames, bodyAlpha, envTime);
     if (this.ensureBodyMesh() && frames.length >= 2) {
@@ -258,6 +284,13 @@ export class LeviathanRenderer {
       this.articulatedBodyContainer.visible = false;
       this.drawFallbackProceduralBody(frames, isEnraged, bodyAlpha);
     }
+
+    // 2b. Surface Foam Break Rings + Bioluminescent Dorsal Spines (tail-to-mouth charge wave!)
+    const chargeLevel = Math.max(
+      lv.breathCharge ?? 0,
+      (lv.sweepTelegraph ?? 0) > 0 ? 0.85 : (lv.sweepTimer ?? 0) > 0 ? 1 : 0
+    );
+    this.drawDorsalCrestsAndFoam(frames, bodyAlpha, chargeLevel, isEnraged, isStaggered, envTime);
 
     // Phase 3 Bio-electric arcs along spine
     if (isEnraged && !isSubmerged && !isStaggered && frames.length >= 6) {
@@ -309,7 +342,7 @@ export class LeviathanRenderer {
       }
     }
 
-    // 5. Leviathan Head Sprite (directional rotation aligned to mouth aim)
+    // 5. Leviathan Head Sprite + Articulated Pectoral Fins & Neck Collar
     const isAiming =
       (lv.sweepTelegraph ?? 0) > 0 ||
       (lv.sweepTimer ?? 0) > 0 ||
@@ -328,10 +361,21 @@ export class LeviathanRenderer {
       headRot = Math.sin(envTime * 3.0) * 0.07 + (boss.facingLeft ? 0.12 : -0.12);
     }
 
+    this.drawPectoralFinsAndCollar(
+      lv.headX,
+      lv.headY,
+      headRot,
+      headAlpha,
+      isSubmerged,
+      isEnraged,
+      isStaggered,
+      envTime
+    );
+
     if (this.ensureHeadSprites() && this.headSprite) {
       this.headContainer.visible = true;
       this.headContainer.position.set(lv.headX, lv.headY);
-      this.headContainer.alpha = isSubmerged ? 0.45 : 1;
+      this.headContainer.alpha = headAlpha;
       this.headContainer.rotation = headRot;
       this.headSprite.scale.set(this.headBaseScale, this.headBaseScale);
       this.headSprite.tint = isStaggered ? 0xcbd5e1 : 0xffffff;
@@ -397,6 +441,172 @@ export class LeviathanRenderer {
           .circle(endX, endY, 20 * pulseW)
           .fill({ color: 0x67e8f9, alpha: 0.65 })
           .stroke({ color: INK, width: 2.2 });
+      }
+    }
+  }
+
+  private drawCoilTethers(
+    hx: number,
+    hy: number,
+    coils: ReadonlyArray<{ unitId: string; x: number; y: number }>,
+    isEnraged: boolean,
+    envTime: number
+  ): void {
+    const pulse = 0.55 + 0.45 * Math.sin(envTime * 11);
+    for (let i = 0; i < coils.length; i++) {
+      const c = coils[i]!;
+      const midX = (hx + c.x) * 0.5 + Math.sin(envTime * 5 + i * 2) * 18;
+      const midY = (hy + c.y) * 0.5;
+      // Submerged dark serpentine loop shadow connecting head to dorsal coil
+      this.environmentGfx
+        .moveTo(hx, hy)
+        .quadraticCurveTo(midX, midY, c.x, c.y)
+        .stroke({ color: 0x062338, width: 26, alpha: 0.32, cap: 'round' })
+        .moveTo(hx, hy)
+        .quadraticCurveTo(midX, midY, c.x, c.y)
+        .stroke({
+          color: isEnraged ? 0xfacc15 : 0x22d3ee,
+          width: 4.5,
+          alpha: 0.52 * pulse,
+          cap: 'round',
+        })
+        .moveTo(hx, hy)
+        .quadraticCurveTo(midX, midY, c.x, c.y)
+        .stroke({ color: 0xfef9c3, width: 1.6, alpha: 0.85 * pulse, cap: 'round' });
+
+      // Foaming water ring beneath each emerging dorsal coil
+      const ringR = 30 + Math.sin(envTime * 6 + i) * 3;
+      this.environmentGfx
+        .ellipse(c.x, c.y + 8, ringR, ringR * 0.46)
+        .fill({ color: 0x082f49, alpha: 0.34 })
+        .stroke({ color: 0xe0f2fe, width: 2.4, alpha: 0.72 })
+        .ellipse(c.x, c.y + 8, ringR + 7, (ringR + 7) * 0.46)
+        .stroke({ color: 0xfacc15, width: 1.8, alpha: 0.55 * pulse });
+    }
+  }
+
+  private drawPectoralFinsAndCollar(
+    hx: number,
+    hy: number,
+    headRot: number,
+    alpha: number,
+    isSubmerged: boolean,
+    isEnraged: boolean,
+    isStaggered: boolean,
+    envTime: number
+  ): void {
+    const cosR = Math.cos(headRot);
+    const sinR = Math.sin(headRot);
+    const toWorld = (lx: number, ly: number): [number, number] => [
+      hx + lx * cosR - ly * sinR,
+      hy + lx * sinR + ly * cosR,
+    ];
+
+    const rowFreq = isStaggered ? 1.8 : isEnraged ? 5.8 : 3.6;
+    const rowSwing = isSubmerged ? -14 : Math.sin(envTime * rowFreq) * 11;
+    const finSpread = isSubmerged ? 0.62 : 1.0;
+    const finFill = isEnraged ? 0x1e3a8a : 0x0e7490;
+    const finMembrane = isEnraged ? 0x38bdf8 : 0x22d3ee;
+
+    for (const side of [-1, 1] as const) {
+      const [bx, by] = toWorld(side * 24, -18);
+      const [tipX, tipY] = toWorld(side * (66 * finSpread), -32 + rowSwing);
+      const [midX, midY] = toWorld(side * (56 * finSpread), -4 + rowSwing * 0.65);
+      const [rootX, rootY] = toWorld(side * 22, 6);
+
+      this.finAndCollarGfx
+        .poly([bx, by, tipX, tipY, midX, midY, rootX, rootY])
+        .fill({ color: finFill, alpha: 0.92 * alpha })
+        .stroke({ color: INK, width: 2.8, alpha });
+
+      // Translucent bioluminescent fin membrane highlight
+      const [h1x, h1y] = toWorld(side * 30, -14);
+      const [h2x, h2y] = toWorld(side * (56 * finSpread), -24 + rowSwing * 0.85);
+      const [h3x, h3y] = toWorld(side * (47 * finSpread), -7 + rowSwing * 0.55);
+      this.finAndCollarGfx
+        .poly([h1x, h1y, h2x, h2y, h3x, h3y])
+        .fill({ color: finMembrane, alpha: 0.42 * alpha });
+
+      // Golden fin spine rib
+      this.finAndCollarGfx
+        .moveTo(bx, by)
+        .lineTo(tipX, tipY)
+        .stroke({ color: 0xfacc15, width: 2, alpha: 0.78 * alpha, cap: 'round' });
+    }
+
+    // Armored neck collar seamlessly joining the 3/4 head into the serpentine body
+    const [c1x, c1y] = toWorld(-27, -26);
+    const [c2x, c2y] = toWorld(0, -38);
+    const [c3x, c3y] = toWorld(27, -26);
+    const [c4x, c4y] = toWorld(20, -10);
+    const [c5x, c5y] = toWorld(-20, -10);
+    this.finAndCollarGfx
+      .poly([c1x, c1y, c2x, c2y, c3x, c3y, c4x, c4y, c5x, c5y])
+      .fill({ color: isEnraged ? 0x172554 : 0x0c4a6e, alpha: 0.96 * alpha })
+      .stroke({ color: INK, width: 2.8, alpha });
+  }
+
+  private drawDorsalCrestsAndFoam(
+    frames: SpineFrame[],
+    bodyAlpha: number,
+    chargeLevel: number,
+    isEnraged: boolean,
+    isStaggered: boolean,
+    envTime: number
+  ): void {
+    const n = frames.length;
+    if (n < 4) return;
+
+    // 1. White-cyan breaking surface foam rings where arches crest above water
+    for (let i = 2; i < n - 1; i++) {
+      const f = frames[i]!;
+      if (f.emerge > 0.7) {
+        const crestStrength = (f.emerge - 0.7) / 0.3;
+        const rX = f.hw * 1.28;
+        const rY = f.hw * 0.52;
+        this.spineShadowGfx
+          .ellipse(f.cx, f.cy + 4, rX, rY)
+          .stroke({
+            color: 0xe0f2fe,
+            width: 2.4,
+            alpha: (0.28 + crestStrength * 0.42) * bodyAlpha,
+          });
+      }
+    }
+
+    // 2. Bioluminescent dorsal spines (light up tail -> mouth as plasma charges!)
+    for (let i = 1; i < n - 2; i += 2) {
+      const f = frames[i]!;
+      const tailToHeadPos = 1 - i / Math.max(1, n - 2);
+      const isLitByCharge =
+        chargeLevel > 0.05 && tailToHeadPos <= Math.min(1, chargeLevel * 1.15);
+      const ridgeH = (11 - (i / n) * 5) * (0.75 + 0.35 * f.emerge);
+      const spineColor = isStaggered
+        ? 0x64748b
+        : isLitByCharge
+          ? 0xfef08a
+          : isEnraged
+            ? 0x38bdf8
+            : 0x22d3ee;
+      const spineAlpha = (isLitByCharge ? 0.96 : 0.45 + f.emerge * 0.45) * bodyAlpha;
+
+      const tipX = f.cx - f.tx * 5;
+      const tipY = f.cy - f.ty * 5 - ridgeH;
+      const p1x = f.cx + f.nx * 4;
+      const p1y = f.cy + f.ny * 4;
+      const p2x = f.cx - f.nx * 4;
+      const p2y = f.cy - f.ny * 4;
+
+      this.spineOverlayGfx
+        .poly([p1x, p1y, tipX, tipY, p2x, p2y])
+        .fill({ color: spineColor, alpha: spineAlpha })
+        .stroke({ color: INK, width: 1.6, alpha: bodyAlpha });
+
+      if (isLitByCharge) {
+        const glowPulse = 0.65 + 0.35 * Math.sin(envTime * 24 - i);
+        this.spineOverlayGfx
+          .circle(tipX, tipY, 5.5)
+          .fill({ color: 0x67e8f9, alpha: 0.48 * glowPulse * bodyAlpha });
       }
     }
   }
@@ -622,20 +832,23 @@ export class LeviathanRenderer {
       const ny = tx;
 
       const t = i / (n - 1);
-      const swayAmp = isStaggered ? 0.5 : 1;
+      const swayAmp = isStaggered ? 0.45 : 1;
+      const waveSpeed = isEnraged ? 5.2 : 3.6;
+      const emerge = i === 0 ? 1 : 0.5 + 0.5 * Math.sin(envTime * waveSpeed - i * 0.78);
       const sway =
         i === 0
           ? 0
-          : Math.sin(envTime * (isEnraged ? 5.6 : 3.8) - i * 0.65) *
-            (2.2 + t * 5.0) *
-            swayAmp;
+          : Math.sin(envTime * waveSpeed - i * 0.65) * (2.6 + t * 5.8) * swayAmp;
+      const crestLiftY = i === 0 ? 0 : -(emerge - 0.5) * 6.5 * (1 - t * 0.4);
       const cx = pt.x + nx * sway;
-      const cy = pt.y + ny * sway;
+      const cy = pt.y + ny * sway + crestLiftY;
 
-      const hw = 30 * (1 - 0.7 * Math.pow(t, 1.05));
+      // Swell slightly on cresting arches and taper cleanly on submerged dips
+      const baseHw = 31 * (1 - 0.68 * Math.pow(t, 1.05));
+      const hw = baseHw * (0.76 + 0.34 * emerge);
       const rot = Math.atan2(ty, tx) - Math.PI / 2;
 
-      frames.push({ cx, cy, tx, ty, nx, ny, hw, rot });
+      frames.push({ cx, cy, tx, ty, nx, ny, hw, rot, emerge });
     }
     return frames;
   }
@@ -644,9 +857,10 @@ export class LeviathanRenderer {
     const n = frames.length;
     if (n < 2) return;
 
-    for (let i = 1; i < n - 1; i += 3) {
+    for (let i = 1; i < n - 1; i += 2) {
       const f = frames[i]!;
       const wakeSpread = f.hw + 7 + Math.sin(envTime * 5 + i) * 2.5;
+      const wakeAlpha = (0.14 + f.emerge * 0.2) * bodyAlpha;
       this.spineShadowGfx
         .moveTo(f.cx + f.nx * (f.hw + 2), f.cy + f.ny * (f.hw + 2))
         .lineTo(
@@ -658,7 +872,7 @@ export class LeviathanRenderer {
           f.cx - f.nx * wakeSpread - f.tx * 12,
           f.cy - f.ny * wakeSpread - f.ty * 12
         )
-        .stroke({ color: 0xe0f2fe, width: 2.2, alpha: 0.22 * bodyAlpha, cap: 'round' });
+        .stroke({ color: 0xe0f2fe, width: 2.2, alpha: wakeAlpha, cap: 'round' });
     }
 
     const shadowPts: number[] = [];
@@ -670,7 +884,7 @@ export class LeviathanRenderer {
       const f = frames[i]!;
       shadowPts.push(f.cx - f.nx * f.hw + 4, f.cy - f.ny * f.hw + 10);
     }
-    this.spineShadowGfx.poly(shadowPts).fill({ color: 0x041521, alpha: 0.34 * bodyAlpha });
+    this.spineShadowGfx.poly(shadowPts).fill({ color: 0x041521, alpha: 0.38 * bodyAlpha });
   }
 
   private syncBodyMesh(frames: SpineFrame[]): void {

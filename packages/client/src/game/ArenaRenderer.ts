@@ -16,6 +16,7 @@ import {
   isInsideDeployZone,
   isStaticUnit,
   isTowerPoisoned,
+  isUnitFlying,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
   isUnitStealthed,
@@ -513,6 +514,7 @@ export class ArenaRenderer {
       }
       if (stage.boss.bossBehavior === 'sandworm') ids.add('shailud_segment');
       if (stage.boss.bossBehavior === 'kraken') ids.add('kraken_tentacle');
+      if (stage.boss.bossBehavior === 'leviathan') ids.add('leviathan_coil');
       if (stage.boss.bossBehavior === 'arebola') ids.add('arebola_pod');
       if (stage.boss.bossBehavior === 'oscureov') ids.add('oscureov_clone');
     }
@@ -2490,7 +2492,7 @@ export class ArenaRenderer {
           if (crossedHalfStep) {
             if (unit.team === 0 && isUnitStealthed(unit)) {
               this.pushGroundRipple(unit.x, unit.y + 4, 10, 0xc084fc, 0.35, 0.45);
-            } else if (handle.def.targeting.layer === 'ground') {
+            } else if (!isUnitFlying(unit)) {
               if (hasRiver && unit.y >= riverYMin && unit.y <= riverYMax) {
                 this.pushGroundRipple(
                   unit.x + (Math.random() - 0.5) * 14,
@@ -2791,8 +2793,8 @@ export class ArenaRenderer {
         for (const u of state.units) {
           if (u.team !== 1 || u.hp <= 0 || isUnitStealthed(u)) continue;
           const uDef = getCharacterDef(u.defId);
-          if (targetsFilter === 'ground' && uDef.targeting.layer !== 'ground') continue;
-          if (targetsFilter === 'air' && uDef.targeting.layer !== 'air') continue;
+          if (targetsFilter === 'ground' && isUnitFlying(u)) continue;
+          if (targetsFilter === 'air' && !isUnitFlying(u)) continue;
 
           const dist = Math.hypot(u.x - px, u.y - py);
           if (dist <= pDef.stats.aggroRadius + uDef.stats.hitRadius) {
@@ -3068,6 +3070,7 @@ export class ArenaRenderer {
         root_eruption: { main: 0x4d7c0f, accent: 0xa3e635 },
         eclipse_mist: { main: 0x3b0764, accent: 0xa855f7 },
         shadow_rift: { main: 0x581c87, accent: 0xf43f5e },
+        blizzard_gust: { main: 0x0284c7, accent: 0xe0f2fe },
       } as const;
       const palette = colorMap[h.kind];
 
@@ -3158,14 +3161,15 @@ export class ArenaRenderer {
             .roundRect(left + 4, h.y - fillH * 0.5, h.width - 8, fillH, 6)
             .fill({ color: palette.accent, alpha: 0.18 });
 
-          if (h.kind === 'sand_gust') {
+          if (h.kind === 'sand_gust' || h.kind === 'blizzard_gust') {
+            const chevronCol = h.kind === 'blizzard_gust' ? 0xe0f2fe : 0xfef08a;
             for (let row = -1; row <= 1; row++) {
               const cy = h.y + row * (h.height * 0.28);
               this.hazardsLayer
                 .moveTo(h.x - 28, cy - 8)
                 .lineTo(h.x, cy + 8)
                 .lineTo(h.x + 28, cy - 8)
-                .stroke({ color: 0xfef08a, width: 3, alpha: 0.72 * pulse });
+                .stroke({ color: chevronCol, width: 3, alpha: 0.78 * pulse });
             }
           }
         }
@@ -3285,14 +3289,15 @@ export class ArenaRenderer {
               .fill({ color: palette.accent, alpha: 0.75 * fade })
               .stroke({ color: INK, width: 1.5, alpha: 0.6 * fade });
           }
-          if (h.kind === 'sand_gust') {
+          if (h.kind === 'sand_gust' || h.kind === 'blizzard_gust') {
+            const streakCol = h.kind === 'blizzard_gust' ? 0xf0f9ff : 0xfef08a;
             for (let s = 0; s < 8; s++) {
               const sy = top + 14 + ((s * 24 + envTime * 190) % Math.max(30, h.height - 28));
               const sx = left + 24 + ((s * 61) % Math.max(40, h.width - 110));
               this.hazardsLayer
                 .moveTo(sx, sy)
                 .lineTo(sx + 58, sy + 18)
-                .stroke({ color: 0xfef08a, width: 2.8, alpha: 0.85 * fade });
+                .stroke({ color: streakCol, width: 2.8, alpha: 0.88 * fade });
             }
           }
         }

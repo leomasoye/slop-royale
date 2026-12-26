@@ -3,6 +3,7 @@ import {
   getCharacterDef,
   isStaticUnit,
   isUnitDrogonInferno,
+  isUnitFlying,
   isUnitLeoyTimeStop,
   isUnitPoisoned,
   isUnitShielded,
@@ -1385,15 +1386,17 @@ export class UnitSpriteFactory {
       }
     }
 
-    const isFlying = handle.def.targeting.layer === 'air';
+    const isFlying = isUnitFlying(unit);
     const nextZ = (isFlying ? 10000 : 0) + Math.round(unit.y);
     if (handle.container.zIndex !== nextZ) {
       handle.container.zIndex = nextZ;
     }
     const wingBeat = !isFrozen && isFlying ? Math.sin(elapsed * 8.5 + unit.x * 0.04) : 0;
     const hasSpritesheet = Boolean(handle.spritesheet && handle.mainSprite);
+    const dynamicFlyBoost =
+      isFlying && handle.def.targeting.layer === 'ground' ? -8 : 0;
     const baseY = isFlying
-      ? -16 + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
+      ? -16 + dynamicFlyBoost + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
       : hasSpritesheet
         ? 0
         : 2;
@@ -1758,6 +1761,28 @@ export class UnitSpriteFactory {
         handle.castAura
           .ellipse(0, 3, r * 1.1 * coilPulse, r * 0.52 * coilPulse)
           .stroke({ color: isPanther ? 0xa855f7 : 0xf59e0b, width: 2.2, alpha: 0.78 });
+      }
+
+      // Télégraphe de charge des Bouquetins (montée d'élan 0->3 s puis sprint givré)
+      const chargeDef = handle.def.behaviors?.charge;
+      if (chargeDef) {
+        if (unit.chargeReady) {
+          const rushPulse = 0.88 + 0.12 * Math.sin(elapsed * 20);
+          scaleX *= 1.08;
+          scaleY *= 0.93;
+          offsetY -= 1.5;
+          handle.castAura.visible = true;
+          handle.castAura
+            .ellipse(0, 3, r * 1.28 * rushPulse, r * 0.6 * rushPulse)
+            .fill({ color: 0x38bdf8, alpha: 0.16 })
+            .stroke({ color: 0xe0f2fe, width: 2.6, alpha: 0.92 });
+        } else if ((unit.chargeWalkTimer ?? 0) > 0.4) {
+          const prog = Math.min(1, (unit.chargeWalkTimer ?? 0) / Math.max(0.1, chargeDef.walkSec));
+          handle.castAura.visible = true;
+          handle.castAura
+            .ellipse(0, 3, r * (0.75 + prog * 0.42), r * (0.36 + prog * 0.2))
+            .stroke({ color: 0x93c5fd, width: 1.4 + prog * 1.1, alpha: 0.35 + prog * 0.45 });
+        }
       }
     } else if (unit.animState === 'attack') {
       const windupRatio =
@@ -2903,6 +2928,68 @@ export class UnitSpriteFactory {
           .circle(0, centerY, pulseR * 0.74)
           .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.85 });
       }
+    } else if (unit.defId === 'samael' && unit.ultTimer > 0) {
+      const pulse = 0.94 + 0.08 * Math.sin(elapsed * 9);
+      const vortexR = r * 1.65 * pulse;
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .ellipse(0, 12, vortexR, vortexR * 0.48)
+        .fill({ color: 0x0f172a, alpha: 0.24 })
+        .stroke({ color: 0x3b82f6, width: 2.2, alpha: 0.86 })
+        .ellipse(0, 12, vortexR * 0.68, vortexR * 0.32)
+        .stroke({ color: 0xe2e8f0, width: 1.6, alpha: 0.88 });
+      for (let i = 0; i < 4; i++) {
+        const a = elapsed * 3.1 + (Math.PI * 2 * i) / 4;
+        const ox = Math.cos(a) * vortexR * 0.92;
+        const oy = -visualH * 0.35 + Math.sin(a) * 10;
+        handle.ultOverlay
+          .poly([ox, oy - 4.5, ox + 3.8, oy - 1, ox + 2, oy + 4, ox - 3.5, oy + 2])
+          .fill({ color: i % 2 === 0 ? 0xe2e8f0 : 0x94a3b8, alpha: 0.95 })
+          .stroke({ color: 0x0f172a, width: 1.1 });
+      }
+    }
+
+    // Pierre en formation (passif de Samaël après 3s sans attaquer)
+    if (
+      unit.defId === 'samael' &&
+      (unit.stoneChargeRatio ?? 0) > 0 &&
+      handle.container.alpha > 0
+    ) {
+      const ratio = Math.max(0, Math.min(1, unit.stoneChargeRatio ?? 0));
+      const boulderR = 7.5 + ratio * 13.5;
+      const hoverY =
+        -visualH - 12 - ratio * 6 + Math.sin(elapsed * 4.5 + unit.x * 0.05) * 2.6;
+      const rot = elapsed * (1.2 + ratio * 1.4);
+      const pts: number[] = [];
+      const sides = 7;
+      for (let i = 0; i < sides; i++) {
+        const a = rot + (Math.PI * 2 * i) / sides;
+        const jag = i % 2 === 0 ? 1.0 : 0.84;
+        pts.push(Math.cos(a) * boulderR * jag, hoverY + Math.sin(a) * boulderR * jag);
+      }
+      handle.ultOverlay.visible = true;
+      handle.ultOverlay
+        .circle(0, hoverY, boulderR * 1.32)
+        .fill({ color: 0x1e3a8a, alpha: 0.16 + ratio * 0.18 })
+        .poly(pts)
+        .fill({ color: 0xcbd5e1, alpha: 0.97 })
+        .stroke({ color: 0x0f172a, width: 1.7 + ratio * 0.7 });
+      handle.ultOverlay
+        .poly([
+          -boulderR * 0.45,
+          hoverY - boulderR * 0.42,
+          boulderR * 0.35,
+          hoverY - boulderR * 0.52,
+          boulderR * 0.18,
+          hoverY + boulderR * 0.08,
+          -boulderR * 0.38,
+          hoverY + boulderR * 0.02,
+        ])
+        .fill({ color: 0xf8fafc, alpha: 0.85 })
+        .moveTo(-boulderR * 0.32, hoverY + boulderR * 0.12)
+        .lineTo(0, hoverY - boulderR * 0.06)
+        .lineTo(boulderR * 0.36, hoverY + boulderR * 0.24)
+        .stroke({ color: 0x1d4ed8, width: 1.4 + ratio * 0.8, alpha: 0.9 });
     }
 
     if (

@@ -7,7 +7,7 @@ import type {
 } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
 import { getPveStageDef } from '../pve/stages.js';
-import { applySlow, isStaticUnit, pushFx } from './state.js';
+import { applySlow, getUnitLayer, isStaticUnit, pushFx } from './state.js';
 import type { GameState, UnitState } from './types.js';
 
 /**
@@ -63,7 +63,7 @@ export function isUnitAffectedByHazard(
   if (rule.affectsTeam === 0 && unit.team !== 0) return false;
   if (rule.affectsTeam === 1 && unit.team !== 1) return false;
   const def = getCharacterDef(unit.defId);
-  if (rule.targetLayer === 'ground' && def.targeting.layer !== 'ground') {
+  if (rule.targetLayer === 'ground' && getUnitLayer(unit) !== 'ground') {
     return false;
   }
   return isPointInHazard(hazard, unit.x, unit.y, def.stats.hitRadius);

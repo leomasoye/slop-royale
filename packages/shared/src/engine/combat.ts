@@ -14,9 +14,11 @@ import { getPveStageDef } from '../pve/stages.js';
 import {
   applySlow,
   ensureUnitStats,
+  getUnitLayer,
   isBaseAssaultTowerShielded,
   isStaticUnit,
   isUnitFadingOut,
+  isUnitFlying,
   isUnitStealthed,
   isUnitSubmerged,
   pushFx,
@@ -224,7 +226,7 @@ export function acquireUnitTarget(
     );
     if (taunter) {
       const taunterDef = getCharacterDef(taunter.defId);
-      if (matchesTargetFilter(taunterDef.targeting.layer, def.targeting.targets)) {
+      if (matchesTargetFilter(getUnitLayer(taunter), def.targeting.targets)) {
         return {
           id: taunter.id,
           x: taunter.x,
@@ -253,7 +255,7 @@ export function acquireUnitTarget(
       continue;
     }
     const otherDef = getCharacterDef(other.defId);
-    if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
+    if (!matchesTargetFilter(getUnitLayer(other), def.targeting.targets)) {
       continue;
     }
 
@@ -480,7 +482,7 @@ export function findSecondaryTargetsInRange(
       continue;
     }
     const otherDef = getCharacterDef(other.defId);
-    if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
+    if (!matchesTargetFilter(getUnitLayer(other), def.targeting.targets)) {
       continue;
     }
     const centerDist = Math.hypot(other.x - unit.x, other.y - unit.y);
@@ -880,7 +882,7 @@ export function applyDamage(
         continue;
       }
       const otherDef = getCharacterDef(other.defId);
-      if (!matchesSplashFilter(otherDef.targeting.layer, targetFilter)) {
+      if (!matchesSplashFilter(getUnitLayer(other), targetFilter)) {
         continue;
       }
       const dist = Math.hypot(other.x - impactX, other.y - impactY);
@@ -1075,6 +1077,63 @@ export function stepUnitPounce(
   return false;
 }
 
+export function applyRadialKnockback(
+  state: GameState,
+  attackerTeam: TeamId,
+  centerX: number,
+  centerY: number,
+  radius: number,
+  knockbackDist: number,
+  knockbackDuration: number,
+  targetFilter: TargetFilter,
+  fallbackDirX?: number,
+  fallbackDirY?: number
+): void {
+  if (knockbackDist <= 0 || knockbackDuration <= 0) return;
+  const enemyTeam: TeamId = attackerTeam === 0 ? 1 : 0;
+  const speed = knockbackDist / Math.max(0.05, knockbackDuration);
+  for (const other of state.units) {
+    if (
+      other.team !== enemyTeam ||
+      other.hp <= 0 ||
+      isUnitSubmerged(other) ||
+      isStaticUnit(other.defId)
+    ) {
+      continue;
+    }
+    const otherDef = getCharacterDef(other.defId);
+    if (!matchesSplashFilter(getUnitLayer(other), targetFilter)) {
+      continue;
+    }
+    const dx = other.x - centerX;
+    const dy = other.y - centerY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > radius + otherDef.stats.hitRadius) continue;
+
+    let nx: number;
+    let ny: number;
+    if (dist > 4) {
+      nx = dx / dist;
+      ny = dy / dist;
+    } else if (
+      fallbackDirX !== undefined &&
+      fallbackDirY !== undefined &&
+      Math.hypot(fallbackDirX, fallbackDirY) > 0.001
+    ) {
+      const flen = Math.hypot(fallbackDirX, fallbackDirY);
+      nx = fallbackDirX / flen;
+      ny = fallbackDirY / flen;
+    } else {
+      nx = 0;
+      ny = attackerTeam === 0 ? -1 : 1;
+    }
+
+    other.knockbackTimer = Math.max(other.knockbackTimer, knockbackDuration);
+    other.knockbackVx = nx * speed;
+    other.knockbackVy = ny * speed;
+  }
+}
+
 export function stepUnitDash(
   state: GameState,
   unit: UnitState,
@@ -1126,7 +1185,7 @@ export function stepUnitDash(
       continue;
     }
     const otherDef = getCharacterDef(other.defId);
-    if (!matchesTargetFilter(otherDef.targeting.layer, def.targeting.targets)) {
+    if (!matchesTargetFilter(getUnitLayer(other), def.targeting.targets)) {
       continue;
     }
     const dist = distToSegment(other.x, other.y);
@@ -1803,12 +1862,25 @@ export function stepUnitInRangeAttack(
         }
 
         const baseProjId = def.behaviors.projectileId;
+        const stoneChargeCfg = def.behaviors.stoneCharge;
+        const stoneRatio =
+          stoneChargeCfg && (unit.stoneChargeRatio ?? 0) > 0
+            ? Math.max(0, Math.min(1, unit.stoneChargeRatio ?? 0))
+            : 0;
+        const useChargedBoulder = Boolean(stoneChargeCfg && stoneRatio > 0);
+        if (stoneChargeCfg) {
+          unit.stoneIdleTimer = 0;
+          unit.stoneChargeRatio = 0;
+        }
         for (let idx = 0; idx < targets.length; idx++) {
           const t = targets[idx]!;
           const isPoisonShot = usePoison && idx === 0;
+          const isBoulderShot = useChargedBoulder && idx === 0;
           const shotAngle = Math.atan2(t.y - unit.y, t.x - unit.x);
           const style: ProjectileState['style'] = isPoisonShot
             ? 'saasha_poison_arrow'
+            : isBoulderShot
+              ? 'samael_boulder'
             : baseProjId === 'saasha_arrow'
               ? 'saasha_arrow'
               : baseProjId === 'antonn_spear'
@@ -1853,10 +1925,18 @@ export function stepUnitInRangeAttack(
                                                       ? 'eclipse_bolt'
                                                       : baseProjId === 'batys_kunai'
                                                         ? 'batys_kunai'
-                                                        : 'tagi_orb';
+                                                        : baseProjId === 'snowball'
+                                                          ? 'snowball'
+                                                          : baseProjId === 'samael_shard'
+                                                            ? 'samael_shard'
+                                                            : 'tagi_orb';
           const speed =
-            baseProjId === 'batys_kunai'
+            isBoulderShot && stoneChargeCfg
+              ? stoneChargeCfg.projectileSpeed
+              : baseProjId === 'batys_kunai'
               ? 490
+              : baseProjId === 'samael_shard'
+                ? 440
               : baseProjId === 'saasha_arrow'
                 ? 430
               : baseProjId === 'dwarf_bolt'
@@ -1870,6 +1950,7 @@ export function stepUnitInRangeAttack(
                       : baseProjId === 'lantoin_bolt' || baseProjId === 'sand_quill'
                         ? 360
                         : baseProjId === 'elza_frost' ||
+                            baseProjId === 'snowball' ||
                             baseProjId === 'drogon_fireball' ||
                             baseProjId === 'leviathan_plasma' ||
                             baseProjId === 'eclipse_bolt'
@@ -1889,7 +1970,37 @@ export function stepUnitInRangeAttack(
           const baseDmg = effDamage;
           const dmg = isPoisonShot
             ? Math.round(baseDmg * (def.ultimate?.damageMultiplier ?? 1.4))
-            : baseDmg;
+            : isBoulderShot && stoneChargeCfg
+              ? Math.round(
+                  baseDmg *
+                    (stoneChargeCfg.minDamageMultiplier +
+                      (stoneChargeCfg.maxDamageMultiplier -
+                        stoneChargeCfg.minDamageMultiplier) *
+                        stoneRatio)
+                )
+              : baseDmg;
+          const projSplashRadius =
+            isBoulderShot && stoneChargeCfg
+              ? Math.round(
+                  stoneChargeCfg.minSplashRadius +
+                    (stoneChargeCfg.maxSplashRadius -
+                      stoneChargeCfg.minSplashRadius) *
+                      stoneRatio
+                )
+              : (def.behaviors.splashRadius ?? 0);
+          const projKnockbackDist =
+            isBoulderShot && stoneChargeCfg
+              ? Math.round(
+                  stoneChargeCfg.minKnockbackDist +
+                    (stoneChargeCfg.maxKnockbackDist -
+                      stoneChargeCfg.minKnockbackDist) *
+                      stoneRatio
+                )
+              : undefined;
+          const projKnockbackDuration =
+            isBoulderShot && stoneChargeCfg
+              ? stoneChargeCfg.knockbackDuration
+              : undefined;
           const hitPoison = def.behaviors.poisonOnHit;
 
           const proj: ProjectileState = {
@@ -1906,7 +2017,7 @@ export function stepUnitInRangeAttack(
             targetId: t.id,
             speed,
             damage: dmg,
-            splashRadius: def.behaviors.splashRadius ?? 0,
+            splashRadius: projSplashRadius,
             targetFilter: def.targeting.targets,
             fromUltimate: isPoisonShot,
             poisonDps: isPoisonShot
@@ -1919,14 +2030,19 @@ export function stepUnitInRangeAttack(
               : hitPoison?.duration,
             slowFactor: def.behaviors.slowEffect?.factor,
             slowDuration: def.behaviors.slowEffect?.duration,
+            ...(projKnockbackDist !== undefined
+              ? {
+                  knockbackDist: projKnockbackDist,
+                  knockbackDuration: projKnockbackDuration ?? 0.34,
+                  boulderScale: 0.72 + stoneRatio * 0.92,
+                }
+              : {}),
           };
           state.projectiles.push(proj);
         }
       } else if (unit.isBoss && !target.isTower) {
         const targetUnit = state.units.find((u) => u.id === target.id);
-        const targetIsAir = targetUnit
-          ? getCharacterDef(targetUnit.defId).targeting.layer === 'air'
-          : false;
+        const targetIsAir = targetUnit ? isUnitFlying(targetUnit) : false;
         const distNow = Math.max(
           0,
           Math.hypot(target.x - unit.x, target.y - unit.y) -
@@ -1980,6 +2096,14 @@ export function stepUnitInRangeAttack(
         }
       } else {
         let finalDamage = effDamage;
+        const charge = def.behaviors?.charge;
+        let isChargedImpact = false;
+        if (charge && unit.chargeReady) {
+          isChargedImpact = true;
+          unit.chargeReady = false;
+          unit.chargeWalkTimer = 0;
+          finalDamage = Math.round(finalDamage * charge.damageMultiplier);
+        }
         if (unit.stealthAmbushReady || (unit.stealthTimer ?? 0) > 0) {
           unit.stealthTimer = 0;
           if (unit.stealthAmbushReady) {
@@ -2024,6 +2148,45 @@ export function stepUnitInRangeAttack(
           unit.defId,
           { isProjectile: false, fromUltimate: leoyUlt }
         );
+        if (isChargedImpact && charge) {
+          pushFx(state, {
+            type: 'pounce_impact',
+            x: impactX,
+            y: impactY,
+            team: unit.team,
+            sourceDefId: unit.defId,
+            radius: 38,
+            color: '#93c5fd',
+          });
+          if (!target.isTower) {
+            const hitUnit = state.units.find((u) => u.id === target.id && u.hp > 0);
+            if (hitUnit && !isStaticUnit(hitUnit.defId) && !hitUnit.isBoss) {
+              const kbDist = charge.knockbackDist ?? 92;
+              const kbDur = charge.knockbackDuration ?? 0.34;
+              let kx = hitUnit.x - unit.x;
+              let ky = hitUnit.y - unit.y;
+              let kLen = Math.hypot(kx, ky);
+              if (kLen < 0.001) {
+                kx = 0;
+                ky = unit.team === 0 ? -1 : 1;
+                kLen = 1;
+              }
+              hitUnit.knockbackTimer = Math.max(hitUnit.knockbackTimer, kbDur);
+              hitUnit.knockbackVx = (kx / kLen) * (kbDist / kbDur);
+              hitUnit.knockbackVy = (ky / kLen) * (kbDist / kbDur);
+              hitUnit.isWindingUp = false;
+              hitUnit.windupTimer = 0;
+              hitUnit.chargeReady = false;
+              hitUnit.chargeWalkTimer = 0;
+            }
+          }
+        }
+        if (def.behaviors?.slowEffect && !target.isTower) {
+          const hitUnit = state.units.find((u) => u.id === target.id && u.hp > 0);
+          if (hitUnit) {
+            applySlow(hitUnit, def.behaviors.slowEffect.factor, def.behaviors.slowEffect.duration);
+          }
+        }
         if (def.behaviors?.lifestealRatio && def.behaviors.lifestealRatio > 0 && unit.hp > 0) {
           const prevHp = unit.hp;
           const healGain = Math.max(1, Math.round(finalDamage * def.behaviors.lifestealRatio));
@@ -2052,7 +2215,10 @@ export function stepUnitInRangeAttack(
     }
   } else if (unit.attackCooldown <= 0) {
     unit.isWindingUp = true;
-    unit.windupTimer = effAttackWindup;
+    unit.windupTimer =
+      def.behaviors?.charge && unit.chargeReady
+        ? Math.min(0.08, effAttackWindup)
+        : effAttackWindup;
   }
 }
 
@@ -2242,7 +2408,7 @@ export function stepProjectiles(state: GameState, dt: number): void {
           continue;
         }
         const uDef = getCharacterDef(u.defId);
-        if (!matchesTargetFilter(uDef.targeting.layer, proj.targetFilter)) continue;
+        if (!matchesTargetFilter(getUnitLayer(u), proj.targetFilter)) continue;
         const d = distToSegment(u.x, u.y, prevX, prevY, proj.x, proj.y);
         if (d <= pierceRadius + uDef.stats.hitRadius) {
           hitIds.push(u.id);
@@ -2396,6 +2562,21 @@ export function stepProjectiles(state: GameState, dt: number): void {
         proj.sourceDefId,
         { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
       );
+
+      if (proj.knockbackDist && proj.knockbackDist > 0) {
+        applyRadialKnockback(
+          state,
+          proj.team,
+          proj.targetX,
+          proj.targetY,
+          Math.max(proj.splashRadius, 28),
+          proj.knockbackDist,
+          proj.knockbackDuration ?? 0.34,
+          proj.targetFilter,
+          dx,
+          dy
+        );
+      }
 
       if (proj.slowFactor && proj.slowDuration && proj.targetId) {
         const hit = state.units.find(

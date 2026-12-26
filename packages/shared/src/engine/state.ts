@@ -18,7 +18,7 @@ import {
 import { getArenaDef, resolveArenaId } from '../arenas/registry.js';
 import type { ArenaId } from '../arenas/types.js';
 import { getCharacterDef } from '../characters/registry.js';
-import type { CharacterDef } from '../characters/types.js';
+import type { CharacterDef, TargetLayer } from '../characters/types.js';
 import { sanitizeEquippedSkins } from '../skins/registry.js';
 import { getPveStageDef } from '../pve/stages.js';
 import type { PveState } from '../pve/types.js';
@@ -94,6 +94,17 @@ export function createInitialUltimateCharges(
 export function isStaticUnit(defOrId: string | CharacterDef): boolean {
   const def = typeof defOrId === 'string' ? getCharacterDef(defOrId) : defOrId;
   return def.kind === 'building' || def.stats.moveSpeed <= 0;
+}
+
+export function isUnitFlying(unit: UnitState): boolean {
+  return (
+    getCharacterDef(unit.defId).targeting.layer === 'air' ||
+    (unit.flyingTimer ?? 0) > 0
+  );
+}
+
+export function getUnitLayer(unit: UnitState): TargetLayer {
+  return isUnitFlying(unit) ? 'air' : 'ground';
 }
 
 export function isUnitStealthed(unit: UnitState): boolean {

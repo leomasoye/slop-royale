@@ -105,7 +105,9 @@ function getLaunchCtaLabel(stage: PveStageView, serverOnline: boolean, isBusy: b
     case 'double_relic':
       return stage.doubleRelic?.relicDefId === 'abyss_lighthouse'
         ? 'Briser les Phares'
-        : 'Briser les Obélisques';
+        : stage.doubleRelic?.relicDefId === 'frost_obelisk'
+          ? 'Briser les Totems'
+          : 'Briser les Obélisques';
     case 'plant_hunt':
       return 'Éradiquer les Plantes';
     case 'base_assault':
@@ -740,6 +742,15 @@ export function PveTabView({
                 );
               })}
             </ol>
+
+            {activeChapter &&
+              !activeChapter.finalStageId &&
+              activeChapter.plannedStageCount &&
+              chapterStages.length < activeChapter.plannedStageCount && (
+                <div className="mt-2 rounded-xl border border-[#93C5FD]/40 bg-[#0A1E33]/85 px-3 py-2 text-[11px] text-[#BAE6FD] leading-snug">
+                  Niveaux {chapterStages.length + 1} à {activeChapter.plannedStageCount} (dont le Boss des Cimes) en cours de forge.
+                </div>
+              )}
           </section>
         )}
       </div>

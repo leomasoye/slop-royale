@@ -7,6 +7,7 @@ const CARD_ART_META: Record<string, { baseWidth: number; has512: boolean }> = {
   '/assets/cards/card-pauwl-abyssal-pirate.png': { baseWidth: 1024, has512: true },
   '/assets/cards/card-pauwl.png': { baseWidth: 512, has512: true },
   '/assets/cards/card-saasha-scarlet.png': { baseWidth: 1024, has512: true },
+  '/assets/cards/card-samael.png': { baseWidth: 1024, has512: true },
   '/assets/cards/card-yso-shadow-panther.png': { baseWidth: 1024, has512: true },
   '/assets/cards/card-yso.png': { baseWidth: 1024, has512: true },
 };

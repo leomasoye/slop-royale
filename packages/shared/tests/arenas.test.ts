@@ -24,7 +24,7 @@ function stepMany(state: ReturnType<typeof createInitialGameState>, steps: numbe
 }
 
 describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
-  it('exposes the 16 arenas (including 11 PvE arenas) and filters versus arenas properly', () => {
+  it('exposes the 17 arenas (including 12 PvE arenas) and filters versus arenas properly', () => {
     const all = getAllArenas();
     expect(all.map((a) => a.id)).toEqual([
       'royal_courtyard',
@@ -43,6 +43,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
       'arebola_grove',
       'dark_forest',
       'oscureov_abyss',
+      'snowy_peaks',
     ]);
 
     const versus = getSelectableVersusArenas();
@@ -55,6 +56,7 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(versus.map((a) => a.id)).not.toContain('kraken_maelstrom');
     expect(versus.map((a) => a.id)).not.toContain('leviathan_trench');
     expect(versus.map((a) => a.id)).not.toContain('toxic_jungle');
+    expect(versus.map((a) => a.id)).not.toContain('snowy_peaks');
     expect(versus).toHaveLength(4);
     expect(resolveVersusArenaId('training_camp')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('goblin_glade')).toBe('royal_courtyard');
@@ -65,17 +67,22 @@ describe('arenas, multi-bridge pathfinding, hazards & adaptive bot', () => {
     expect(resolveVersusArenaId('kraken_maelstrom')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('leviathan_trench')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('toxic_jungle')).toBe('royal_courtyard');
+    expect(resolveVersusArenaId('snowy_peaks')).toBe('royal_courtyard');
     expect(resolveVersusArenaId('frost_citadel')).toBe('frost_citadel');
     expect(getArenaBridges('frost_citadel')).toHaveLength(3);
     expect(getArenaBridges('training_camp')).toHaveLength(1);
     expect(getArenaBridges('desert_ruins')).toHaveLength(1);
     expect(getArenaBridges('abyss_archipelago')).toHaveLength(2);
     expect(getArenaBridges('toxic_jungle')).toHaveLength(2);
+    expect(getArenaBridges('snowy_peaks')).toHaveLength(2);
     expect(getArenaBridges('crystal_cavern')).toHaveLength(0);
     expect(ARENA_REGISTRY.volcano_caldera.bridges).toHaveLength(1);
     const jungle = getArenaDef('toxic_jungle');
     expect(jungle.riverKind).toBe('acid');
     expect(jungle.bridges.every((b) => b.width >= 66)).toBe(true);
+    const snowy = getArenaDef('snowy_peaks');
+    expect(snowy.riverKind).toBe('ice');
+    expect(snowy.bridges.every((b) => b.width >= 66)).toBe(true);
   });
 
   it('routes ground units across 1, 2, and 3 bridges including colossus units on narrow bridges', () => {

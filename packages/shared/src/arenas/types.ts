@@ -14,7 +14,8 @@ export type ArenaId =
   | 'toxic_jungle'
   | 'arebola_grove'
   | 'dark_forest'
-  | 'oscureov_abyss';
+  | 'oscureov_abyss'
+  | 'snowy_peaks';
 
 export type RiverKind = 'water' | 'lava' | 'ice' | 'void' | 'acid' | 'none';
 
@@ -39,7 +40,8 @@ export type ArenaHazardKind =
   | 'toxic_spore_cloud'
   | 'root_eruption'
   | 'eclipse_mist'
-  | 'shadow_rift';
+  | 'shadow_rift'
+  | 'blizzard_gust';
 
 export type ArenaHazardPhase = 'telegraph' | 'active' | 'expired';
 

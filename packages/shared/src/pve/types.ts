@@ -199,6 +199,12 @@ export type LeviathanPhase =
   | 'resurfacing'
   | 'staggered';
 
+export interface LeviathanCoilRef {
+  unitId: string;
+  x: number;
+  y: number;
+}
+
 export interface LeviathanBossState {
   phase: LeviathanPhase;
   phaseElapsed: number;
@@ -217,6 +223,8 @@ export interface LeviathanBossState {
   spine: Array<{ x: number; y: number; angle: number }>;
   shieldActive: boolean;
   enraged: boolean;
+  coils?: LeviathanCoilRef[];
+  coilTotalForShield?: number;
   surgeHitIds?: string[];
   shieldChannelRemaining?: number;
   shieldChannelDuration?: number;

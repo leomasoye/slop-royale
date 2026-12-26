@@ -1674,6 +1674,11 @@ export class VfxLayer {
         this.spawnShockwave(ev.x, ev.y, 26, 0xe2e8f0, 0.24);
         this.spawnShapedParticles(ev.x, ev.y, 10, 'slash_shard', 0x38bdf8, 0x94a3b8, [55, 140], 4.8, 0.3);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
+      } else if (ev.sourceDefId === 'samael') {
+        this.spawnShockwave(ev.x, ev.y, 52, 0x1e3a8a, 0.42);
+        this.spawnShockwave(ev.x, ev.y, 36, 0xe2e8f0, 0.32);
+        this.spawnShapedParticles(ev.x, ev.y - 12, 12, 'stone_chunk', 0xe2e8f0, 0x1e3a8a, [55, 145], 5.6, 0.42);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 3.5);
       } else {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 32) * 1.5, accent, 0.36);
         this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [55, 140], 5.0, 0.34);
@@ -1939,6 +1944,44 @@ export class VfxLayer {
       return;
     }
 
+    if (ev.type === 'samael_meteor') {
+      const r = ev.radius ?? 88;
+      // Traînée de météorite plongeant du ciel (bleu nuit & albâtre)
+      const streak = new PIXI.Graphics();
+      streak.position.set(ev.x, ev.y);
+      streak
+        .moveTo(-58, -280)
+        .lineTo(0, 0)
+        .stroke({ color: 0x1e3a8a, width: 34, alpha: 0.42 })
+        .moveTo(-58, -280)
+        .lineTo(0, 0)
+        .stroke({ color: 0x60a5fa, width: 16, alpha: 0.65 })
+        .moveTo(-58, -280)
+        .lineTo(0, 0)
+        .stroke({ color: 0xf8fafc, width: 6, alpha: 0.92 })
+        .circle(0, 0, 22)
+        .fill({ color: 0xcbd5e1, alpha: 0.95 })
+        .stroke({ color: INK, width: 2.8 });
+      streak.blendMode = 'add';
+      this.additiveEffectsLayer.addChild(streak);
+      this.slashes.push({ gfx: streak, age: 0, ttl: 0.44 });
+
+      this.spawnGlowFlash(ev.x, ev.y, 0x1d4ed8, 54, r * 2.4, 0.46, 0.78, 'glow');
+      this.spawnGlowFlash(ev.x, ev.y - 10, 0xf8fafc, 36, 130, 0.36, 0.96, 'flare', 2.4);
+      this.spawnShockwave(ev.x, ev.y, r * 1.15, 0x1e3a8a, 0.48);
+      this.spawnShockwave(ev.x, ev.y, r * 0.78, 0xe2e8f0, 0.34);
+      this.spawnDebris(ev.x, ev.y, 14, ev.team, 0.95, 0.95);
+      this.spawnShapedParticles(ev.x, ev.y, 18, 'stone_chunk', 0xe2e8f0, 0x1e3a8a, [85, 220], 6.8, 0.48);
+      this.spawnShapedParticles(ev.x, ev.y, 10, 'spark_diamond', 0x93c5fd, 0xf8fafc, [70, 175], 5.2, 0.38);
+      this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.round(r * 0.78), ev.team);
+      this.spawnComicImpactLines(ev.x, ev.y, 74, 0xe2e8f0);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 10.5);
+      this.addDirectionalKick(0, 1, 8.5);
+      this.triggerZoomPunch(0.028);
+      this.triggerHitstop(0.055);
+      return;
+    }
+
     if (ev.type === 'heal') {
       if (ev.isPassive) {
         this.spawnShockwave(ev.x, ev.y, ev.radius ?? 20, 0x38bdf8, 0.24);
@@ -2138,6 +2181,11 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 16, 'slash_shard', 0xfde68a, 0xd97706, [85, 210], 5.4, 0.42);
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.0);
         this.addDirectionalKick(0, 1, 5.2);
+      } else if (kind === 'blizzard_gust') {
+        this.spawnShockwave(ev.x, ev.y, r * 0.85, 0x38bdf8, 0.46);
+        this.spawnShapedParticles(ev.x, ev.y, 18, 'frost_crystal', 0xf0f9ff, 0x38bdf8, [90, 215], 5.2, 0.44);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4.6);
+        this.addDirectionalKick(0, 1, 4.8);
       } else if (kind === 'toxic_spore_cloud') {
         this.spawnShockwave(ev.x, ev.y, r, 0xa3e635, 0.44);
         this.spawnShockwave(ev.x, ev.y, r * 0.65, 0xc084fc, 0.32);
@@ -2730,6 +2778,58 @@ export class VfxLayer {
         this.projectilesGfx
           .circle(proj.x - dx * 6.2, proj.y - dy * 6.2, 2.0)
           .stroke({ color: 0x93c5fd, width: 1.4 });
+      } else if (proj.style === 'samael_shard') {
+        const nx = -dy;
+        const ny = dx;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x1e3a8a, width: 3.0, alpha: 0.55 });
+        this.projectilesGfx
+          .poly([
+            proj.x + dx * 8.5,
+            proj.y + dy * 8.5,
+            proj.x + nx * 4.2,
+            proj.y + ny * 4.2,
+            proj.x - dx * 6.0,
+            proj.y - dy * 6.0,
+            proj.x - nx * 4.2,
+            proj.y - ny * 4.2,
+          ])
+          .fill({ color: 0xe2e8f0 })
+          .stroke({ color: INK, width: 1.6 });
+        this.projectilesGfx
+          .moveTo(proj.x + dx * 5.5, proj.y + dy * 5.5)
+          .lineTo(proj.x - dx * 3.5, proj.y - dy * 3.5)
+          .stroke({ color: 0x3b82f6, width: 1.4, alpha: 0.85 });
+      } else if (proj.style === 'samael_boulder') {
+        const bScale = proj.boulderScale ?? 1.0;
+        const br = 11 * bScale;
+        const rot = state.elapsed * 5.2;
+        this.projectilesGfx
+          .moveTo(proj.x - dx * (22 * bScale), proj.y - dy * (22 * bScale))
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x1e3a8a, width: Math.max(5, br * 1.15), alpha: 0.36 })
+          .moveTo(proj.x - dx * (14 * bScale), proj.y - dy * (14 * bScale))
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0x93c5fd, width: Math.max(2.5, br * 0.45), alpha: 0.55 });
+        const pts: number[] = [];
+        for (let i = 0; i < 7; i++) {
+          const a = rot + (Math.PI * 2 * i) / 7;
+          const jag = i % 2 === 0 ? 1.0 : 0.82;
+          pts.push(proj.x + Math.cos(a) * br * jag, proj.y + Math.sin(a) * br * jag);
+        }
+        this.projectilesGfx
+          .poly(pts)
+          .fill({ color: 0xcbd5e1 })
+          .stroke({ color: INK, width: 2.2 });
+        this.projectilesGfx
+          .circle(proj.x - br * 0.22, proj.y - br * 0.24, br * 0.38)
+          .fill({ color: 0xf8fafc, alpha: 0.72 })
+          .moveTo(proj.x - br * 0.45, proj.y + br * 0.1)
+          .lineTo(proj.x, proj.y - br * 0.1)
+          .lineTo(proj.x + br * 0.42, proj.y + br * 0.25)
+          .stroke({ color: 0x1d4ed8, width: 1.8, alpha: 0.92 });
       } else if (proj.style === 'saasha_arrow' || proj.style === 'saasha_poison_arrow') {
         const isPoisonArrow = proj.style === 'saasha_poison_arrow';
         const nx = -dy;
@@ -3000,6 +3100,18 @@ export class VfxLayer {
           .circle(proj.x, proj.y, 4.6)
           .fill({ color: 0x0ac8b9 })
           .stroke({ color: INK, width: 1.4 });
+      } else if (proj.style === 'snowball') {
+        this.projectilesGfx
+          .moveTo(proj.x - dx * 13, proj.y - dy * 13)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xbae6fd, width: 4.2, alpha: 0.65, cap: 'round' });
+        this.projectilesGfx
+          .circle(proj.x, proj.y, 5.4)
+          .fill({ color: 0xf8fafc })
+          .stroke({ color: INK, width: 1.6 });
+        this.projectilesGfx
+          .circle(proj.x - 1.4, proj.y - 1.4, 2.0)
+          .fill({ color: 0xbae6fd, alpha: 0.9 });
       } else if (proj.style === 'elza_frost') {
         const nx = -dy;
         const ny = dx;

@@ -276,6 +276,14 @@ export function toDisplayState(
                     ...(canonical.pveState.leviathan.sweepEndAngle !== undefined
                       ? { sweepEndAngle: -canonical.pveState.leviathan.sweepEndAngle }
                       : {}),
+                    ...(canonical.pveState.leviathan.coils
+                      ? {
+                          coils: canonical.pveState.leviathan.coils.map((c) => ({
+                            ...c,
+                            y: ARENA_HEIGHT - c.y,
+                          })),
+                        }
+                      : {}),
                     spine: canonical.pveState.leviathan.spine.map((pt) => ({
                       ...pt,
                       y: ARENA_HEIGHT - pt.y,

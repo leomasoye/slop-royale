@@ -83,6 +83,11 @@ export interface UnitState {
   pounceTimer: number;
   pounceDuration: number;
   pounceWalkTimer: number;
+  chargeWalkTimer?: number;
+  chargeReady?: boolean;
+  flyingTimer?: number;
+  stoneIdleTimer?: number;
+  stoneChargeRatio?: number;
   knockbackTimer: number;
   knockbackVx: number;
   knockbackVy: number;
@@ -151,7 +156,10 @@ export interface ProjectileState {
     | 'thorn_volley'
     | 'dusk_orb'
     | 'eclipse_bolt'
-    | 'batys_kunai';
+    | 'batys_kunai'
+    | 'snowball'
+    | 'samael_shard'
+    | 'samael_boulder';
   isHeal?: boolean;
   spawnVortex?: {
     radius: number;
@@ -181,6 +189,9 @@ export interface ProjectileState {
   poisonDuration?: number;
   slowFactor?: number;
   slowDuration?: number;
+  knockbackDist?: number;
+  knockbackDuration?: number;
+  boulderScale?: number;
 }
 
 export interface FxEvent {
@@ -205,6 +216,7 @@ export interface FxEvent {
     | 'pauwl_dash'
     | 'eeve_blessing'
     | 'batys_clone'
+    | 'samael_meteor'
     | 'boss_roar'
     | 'wave_banner'
     | 'defensive_beam'

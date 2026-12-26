@@ -8,8 +8,10 @@ import {
 import { getArenaDef } from '../arenas/registry.js';
 import { getCharacterDef } from '../characters/registry.js';
 import {
+  getUnitLayer,
   isStaticUnit,
   isUnitFadingOut,
+  isUnitFlying,
   isUnitFrozenByTimeStop,
   isUnitSubmerged,
 } from './state.js';
@@ -151,7 +153,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
       active.push({
         unit: u,
         idx: i,
-        layer: def.targeting.layer,
+        layer: getUnitLayer(u),
         hitRadius: def.stats.hitRadius,
         immovable: isUnitFrozenByTimeStop(state, u) || isStaticUnit(def),
       });
@@ -227,7 +229,7 @@ export function resolveUnitSeparationAndBounds(state: GameState): void {
     u.x = Math.max(r + 8, Math.min(ARENA_WIDTH - r - 8, u.x));
     u.y = Math.max(r + 8, Math.min(ARENA_HEIGHT - r - 8, u.y));
 
-    if (def.targeting.layer === 'ground' && hasRiver && !isStaticUnit(def)) {
+    if (getUnitLayer(u) === 'ground' && hasRiver && !isStaticUnit(def)) {
       const inRiverBand = u.y > riverYMin - 2 && u.y < riverYMax + 2;
       if (inRiverBand && !isOnAnyBridgeX(u.x, r, bridges)) {
         let nearest = bridges[0];
@@ -297,7 +299,7 @@ export function stepUnitMovement(
     return;
   }
 
-  const isFlying = def.targeting.layer === 'air';
+  const isFlying = isUnitFlying(unit);
   const arena = getArenaDef(state.arenaId);
   const waypoint = getNavigationTarget(
     unit,
@@ -314,9 +316,13 @@ export function stepUnitMovement(
   const dist = Math.hypot(dx, dy);
 
   const stopDist = unit.isBoss && unit.targetId === 'rally_point' ? 14 : 0.5;
+  const charge = def.behaviors?.charge;
   if (dist > stopDist) {
+    const chargeMult = charge && unit.chargeReady ? charge.speedMultiplier : 1;
     const moveSpeedNow =
-      effMoveSpeed * (pounce && !targetIsTower ? pounce.sprintMultiplier : 1);
+      effMoveSpeed *
+      (pounce && !targetIsTower ? pounce.sprintMultiplier : 1) *
+      chargeMult;
     unit.vx = (dx / dist) * moveSpeedNow;
     unit.vy = (dy / dist) * moveSpeedNow;
     unit.x += unit.vx * dt;
@@ -330,6 +336,14 @@ export function stepUnitMovement(
       unit.facingLeft = unit.vx < 0;
     }
     unit.attackAngle = Math.atan2(dy, dx);
+
+    if (charge && !unit.chargeReady) {
+      unit.chargeWalkTimer = (unit.chargeWalkTimer ?? 0) + dt;
+      if (unit.chargeWalkTimer >= charge.walkSec) {
+        unit.chargeReady = true;
+        unit.chargeWalkTimer = charge.walkSec;
+      }
+    }
   } else {
     unit.vx = 0;
     unit.vy = 0;

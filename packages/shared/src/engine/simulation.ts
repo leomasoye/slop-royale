@@ -25,8 +25,10 @@ import {
 } from './movement.js';
 import {
   cleanupDeadUnits,
+  getUnitLayer,
   isUnitDrogonInferno,
   isUnitFadingOut,
+  isUnitFlying,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
   isUnitSubmerged,
@@ -47,11 +49,13 @@ export {
   canPlayCard,
   clampToDeployZone,
   createInitialGameState,
+  getUnitLayer,
   isInsideDeployZone,
   isStaticUnit,
   isTowerPoisoned,
   isUnitDrogonInferno,
   isUnitFadingOut,
+  isUnitFlying,
   isUnitFrozenByTimeStop,
   isUnitLeoyTimeStop,
   isUnitPoisoned,
@@ -172,6 +176,23 @@ export function stepSimulation(state: GameState, dt: number): void {
     unit.attackCooldown = Math.max(0, unit.attackCooldown - clampedDt);
     unit.bossSpikeCooldown = Math.max(0, (unit.bossSpikeCooldown ?? 0) - clampedDt);
     unit.ultTimer = Math.max(0, unit.ultTimer - clampedDt);
+    if ((unit.flyingTimer ?? 0) > 0) {
+      unit.flyingTimer = Math.max(0, (unit.flyingTimer ?? 0) - clampedDt);
+    }
+    const stoneDef = getCharacterDef(unit.defId).behaviors?.stoneCharge;
+    if (stoneDef) {
+      const nextIdle = (unit.stoneIdleTimer ?? 0) + clampedDt;
+      unit.stoneIdleTimer = nextIdle;
+      if (nextIdle >= stoneDef.delaySec) {
+        const extra = Math.min(stoneDef.maxChargeSec, nextIdle - stoneDef.delaySec);
+        unit.stoneChargeRatio = Math.max(
+          0.05,
+          Math.min(1, extra / Math.max(0.01, stoneDef.maxChargeSec))
+        );
+      } else {
+        unit.stoneChargeRatio = 0;
+      }
+    }
     unit.shieldTimer = Math.max(0, unit.shieldTimer - clampedDt);
     if (unit.shieldTimer <= 0 && unit.shieldHp > 0) {
       unit.shieldHp = 0;
@@ -317,7 +338,7 @@ export function stepSimulation(state: GameState, dt: number): void {
       state.units.some(
         (u) =>
           u.id === target.id &&
-          getCharacterDef(u.defId).targeting.layer === 'air'
+          isUnitFlying(u)
       );
     const effectiveRange = healTarget
       ? (def.behaviors?.healRange ?? def.stats.range)
@@ -349,6 +370,9 @@ export function stepSimulation(state: GameState, dt: number): void {
       effectiveDist <= effectiveRange
     ) {
       unit.pounceWalkTimer = 0;
+      if (!unit.chargeReady) {
+        unit.chargeWalkTimer = 0;
+      }
       if (unit.defId === 'antonn' && unit.ultAntonnReady) {
         unit.ultAntonnReady = false;
         triggerAntonnLightning(state, unit, target);

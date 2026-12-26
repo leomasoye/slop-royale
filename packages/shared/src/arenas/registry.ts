@@ -694,6 +694,47 @@ export const ARENA_REGISTRY: Record<ArenaId, ArenaDef> = {
       badgeLabel: 'Éclipse · Boss Final',
     },
   },
+
+  snowy_peaks: {
+    id: 'snowy_peaks',
+    name: 'Sommets Enneigés',
+    description:
+      'Un col alpin enneigé traversé par un torrent gelé, deux ponts de pierre givrée et des bourrasques glaciales.',
+    requiredTrophies: 0,
+    isTraining: false,
+    selectableInVersus: false,
+    riverYMin: 388,
+    riverYMax: 452,
+    riverKind: 'ice',
+    bridges: [
+      { id: 'left', x: 118, width: 82, yMin: 380, yMax: 460 },
+      { id: 'right', x: 422, width: 82, yMin: 380, yMax: 460 },
+    ],
+    hazards: [],
+    visualTheme: {
+      groundUrl: '/assets/arena/arena-snowy-peaks.png',
+      groundFallback: 0x2c4a6b,
+      groundAccent: 0x93c5fd,
+      bridgeUrl: '/assets/arena/bridge.png?v=3',
+      bridgeTint: 0xdbeafe,
+      bridgeStyle: 'stone',
+      riverColor: 0x38bdf8,
+      riverHighlight: 0xf0f9ff,
+      bankStyle: 'ice',
+      bankColor: 0x475569,
+      bankTopColor: 0xbae6fd,
+      towerBlueUrl: '/assets/arena/tower-blue.png?v=3',
+      towerRedUrl: '/assets/arena/tower-red.png?v=3',
+      borderOuter: 0x0a1929,
+      borderInner: 0x93c5fd,
+      ambientColors: [0xffffff, 0xe0f2fe, 0x93c5fd],
+      ambientVx: [-20, 14],
+      ambientVy: [26, 60],
+      rippleColor: 0xbae6fd,
+      accentHex: '#93C5FD',
+      badgeLabel: 'Sommets · PvE',
+    },
+  },
 };
 
 export function isValidArenaId(id: unknown): id is ArenaId {

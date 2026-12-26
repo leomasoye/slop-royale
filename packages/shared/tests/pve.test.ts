@@ -22,9 +22,9 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 10 chapters (including branching 3A/3B, 6A/6B, Final 7, and star-gated Bonus) and 38 stages unlocked cleanly', () => {
+  it('defines 10 chapters (including branching 3A/3B, 6A/6B, Final 7, and star-gated Bonus) and 43 stages unlocked cleanly', () => {
     expect(PVE_CHAPTERS).toHaveLength(10);
-    expect(PVE_STAGES).toHaveLength(38);
+    expect(PVE_STAGES).toHaveLength(43);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
     const world3a = PVE_STAGES.filter((s) => s.chapterId === 'desert_ruins');
@@ -176,9 +176,24 @@ describe('PvE campaign, wave defense & boss raid', () => {
     }
     expect(world5?.worldLabel).toBe('Monde 5');
     expect(world5?.title).toContain('Sommets Enneigés');
-    expect(world5?.comingSoon).toBe(true);
+    expect(world5?.comingSoon).toBeUndefined();
     expect(world5?.plannedStageCount).toBe(7);
-    expect(PVE_STAGES.filter((s) => s.chapterId === 'snowy_peaks')).toHaveLength(0);
+    const world5Stages = PVE_STAGES.filter((s) => s.chapterId === 'snowy_peaks');
+    expect(world5Stages).toHaveLength(5);
+    expect(world5Stages.map((s) => s.order)).toEqual([1, 2, 3, 4, 5]);
+    for (let i = 1; i < world5Stages.length; i++) {
+      const prev = world5Stages[i - 1]!;
+      const cur = world5Stages[i]!;
+      expect(cur.firstClearRewards.royalGold).toBeGreaterThan(
+        prev.firstClearRewards.royalGold
+      );
+      expect(cur.firstClearRewards.transcendentCrystals).toBeGreaterThan(
+        prev.firstClearRewards.transcendentCrystals
+      );
+      expect(cur.repeatRewards.royalGold).toBeGreaterThan(
+        prev.repeatRewards.royalGold
+      );
+    }
 
     // Upcoming branching World 6A/6B, Final World 7, and Bonus World
     const world6a = getPveChapterDef('ember_wastes');
@@ -1725,5 +1740,110 @@ describe('PvE campaign, wave defense & boss raid', () => {
       }
     }
     expect(sawStealth).toBe(true);
+  });
+
+  it('spawns interactive Leviathan dorsal coils in Phase 2/3 whose destruction shatters the Scale Shield and triggers Stagger', () => {
+    const state = createInitialGameState([['aleix', 'tagi', 'leoy', 'viktor'], []], {
+      pveStageId: 'abyss_archipelago_10',
+      shuffle: false,
+      arenaSeed: 4444,
+    });
+    const boss = state.units.find((u) => u.defId === 'leviathan')!;
+    const lv = state.pveState!.leviathan!;
+
+    // Trigger Phase 2 -> 1 Dorsal Coil spawns in mid-arena
+    boss.hp = Math.floor(boss.maxHp * 0.62);
+    stepSimulation(state, 0.05);
+    expect(lv.coils).toHaveLength(1);
+    const coilUnit = state.units.find((u) => u.id === lv.coils![0]!.unitId)!;
+    expect(coilUnit).toBeDefined();
+    expect(coilUnit.defId).toBe('leviathan_coil');
+
+    // Breaking the Dorsal Coil shatters Leviathan's Scale Shield, deals bonus counter-damage, and staggers him
+    const bossHpBeforeCoilBreak = boss.hp;
+    coilUnit.hp = 0;
+    stepSimulation(state, 0.05);
+    expect(boss.shieldHp).toBe(0);
+    expect(boss.hp).toBeLessThan(bossHpBeforeCoilBreak);
+    expect(lv.phase).toBe('staggered');
+  });
+
+  it('runs World 5 Snowy Peaks stages 1-5 with snow_goat 3s charge knockback, snowman_thrower snowball slow, and blizzard_gust', () => {
+    // 1. Unlocking World 5 after World 4 (toxic_jungle_8), while World 6A/6B stay locked (no World 5 boss yet)
+    const clearedWorld4 = new Set(['goblin_glade_5', 'crystal_cavern_7', 'desert_ruins_8', 'toxic_jungle_8']);
+    expect(isPveChapterUnlocked('snowy_peaks', clearedWorld4)).toBe(true);
+    expect(isPveStageUnlocked('snowy_peaks_1', clearedWorld4)).toBe(true);
+    expect(isPveStageUnlocked('snowy_peaks_2', clearedWorld4)).toBe(false);
+    expect(isPveChapterUnlocked('ember_wastes', clearedWorld4)).toBe(false);
+    expect(isPveChapterUnlocked('celestial_plains', clearedWorld4)).toBe(false);
+
+    // 2. snow_goat charges after 3s of walking, deals boosted damage + knockback on impact
+    const s1 = createInitialGameState([['al', 'aleix', 'tagi', 'leoy'], []], {
+      pveStageId: 'snowy_peaks_1',
+      shuffle: false,
+    });
+    expect(s1.arenaId).toBe('snowy_peaks');
+    const goat = spawnPveUnit(s1, 'snow_goat', 118, 120);
+    expect(goat.chargeReady).toBeFalsy();
+    for (let i = 0; i < 65; i++) {
+      stepSimulation(s1, 0.05);
+      if (goat.chargeReady) break;
+    }
+    expect(goat.chargeReady).toBe(true);
+
+    // Place Al in player deploy zone, then position charging goat directly in front -> boosted impact damage + knockback + charge reset
+    s1.players[0].cash = 10;
+    expect(playCard(s1, 0, 'al', 118, 520)).toBe(true);
+    for (let i = 0; i < 30; i++) stepSimulation(s1, 0.05);
+    const al = s1.units.find((u) => u.defId === 'al')!;
+    expect(al).toBeDefined();
+    goat.x = al.x;
+    goat.y = al.y - 36;
+    goat.chargeReady = true;
+    goat.attackCooldown = 0;
+    const alHpBefore = al.hp;
+    for (let i = 0; i < 12; i++) {
+      stepSimulation(s1, 0.05);
+      if (al.hp < alHpBefore) break;
+    }
+    expect(alHpBefore - al.hp).toBeGreaterThanOrEqual(200);
+    expect(al.knockbackTimer).toBeGreaterThan(0);
+    expect(goat.chargeReady).toBe(false);
+
+    // 3. snowman_thrower fires slowing 'snowball' projectiles
+    const s2 = createInitialGameState([['al', 'aleix', 'tagi', 'leoy'], []], {
+      pveStageId: 'snowy_peaks_2',
+      shuffle: false,
+    });
+    const snowman = spawnPveUnit(s2, 'snowman_thrower', 270, 440);
+    s2.players[0].cash = 10;
+    expect(playCard(s2, 0, 'al', 270, 560)).toBe(true);
+    let sawSnowball = false;
+    let sawSlow = false;
+    for (let i = 0; i < 60; i++) {
+      stepSimulation(s2, 0.05);
+      if (s2.projectiles.some((p) => p.style === 'snowball')) sawSnowball = true;
+      const ally = s2.units.find((u) => u.defId === 'al');
+      if (ally && ally.slowTimer > 0) sawSlow = true;
+      if (sawSnowball && sawSlow) break;
+    }
+    expect(sawSnowball).toBe(true);
+    expect(sawSlow).toBe(true);
+    expect(snowman.defId).toBe('snowman_thrower');
+
+    // 4. snowy_peaks_3 triggers blizzard_gust hazard
+    const s3 = createInitialGameState(undefined, {
+      pveStageId: 'snowy_peaks_3',
+      arenaSeed: 2026,
+    });
+    let sawBlizzardGust = false;
+    for (let i = 0; i < 320; i++) {
+      stepSimulation(s3, 0.05);
+      if (s3.hazards.some((h) => h.kind === 'blizzard_gust')) {
+        sawBlizzardGust = true;
+        break;
+      }
+    }
+    expect(sawBlizzardGust).toBe(true);
   });
 });
