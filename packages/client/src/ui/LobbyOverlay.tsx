@@ -44,6 +44,7 @@ import { RankedTabView } from './RankedTabView';
 import { SettingsModal } from './SettingsModal';
 import { ShopTabView } from './ShopTabView';
 import { TagiGuideOverlay } from './TagiGuideOverlay';
+import { TAGI_TEST_ANNOUNCEMENT } from './tagiAnnouncements';
 
 export type OnlineAction =
   | { kind: 'creating' }
@@ -197,6 +198,7 @@ export function LobbyOverlay({
   const [activeSheet, setActiveSheet] = useState<LobbySheetKind>(() =>
     initialJoinCode.trim() ? 'friend' : null
   );
+  const [testTagiNonce, setTestTagiNonce] = useState<number | null>(null);
   const [accountModalMode, setAccountModalMode] = useState<AccountModalMode | null>(
     null
   );
@@ -1051,6 +1053,7 @@ export function LobbyOverlay({
         serverStatus={serverStatus}
         onRetryServerCheck={onRetryServerCheck}
         onOpenAuthModal={(m) => setAccountModalMode(m)}
+        onTestTagi={() => setTestTagiNonce((n) => (n ?? 0) + 1)}
       />
 
       <ChampionSheetModal
@@ -1082,6 +1085,12 @@ export function LobbyOverlay({
 
       <TagiGuideOverlay
         suppressed={Boolean(activeSheet || inspectedCardId || accountModalMode)}
+        forcedAnnouncement={
+          testTagiNonce !== null
+            ? { ...TAGI_TEST_ANNOUNCEMENT, id: `tagi_test_noel_${testTagiNonce}` }
+            : null
+        }
+        onDismissForced={() => setTestTagiNonce(null)}
         onNavigateTab={(tab) => setActiveTab(tab)}
         onOpenSettings={() => setActiveSheet('settings')}
       />

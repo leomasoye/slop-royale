@@ -22,6 +22,7 @@ interface SettingsModalProps {
   serverStatus: 'checking' | 'online' | 'offline';
   onRetryServerCheck: () => void;
   onOpenAuthModal: (mode: AccountModalMode) => void;
+  onTestTagi?: () => void;
 }
 
 export function SettingsModal({
@@ -30,6 +31,7 @@ export function SettingsModal({
   serverStatus,
   onRetryServerCheck,
   onOpenAuthModal,
+  onTestTagi,
 }: SettingsModalProps) {
   const { profile, logout, startGuestSession } = useProfile();
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
@@ -320,6 +322,19 @@ export function SettingsModal({
             Le mode Éco réduit la résolution interne et les particules pour rester fluide sur les téléphones plus anciens.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            audioEngine.playUiConfirm();
+            onClose();
+            onTestTagi?.();
+          }}
+          className="w-full py-2.5 px-3 rounded-lg border border-[#61543f] bg-[#091522] hover:border-[#f7d18a] font-royal font-black text-[11px] uppercase text-[#fff5dd] cursor-pointer flex items-center justify-between gap-2 transition"
+        >
+          <span>Afficher Tagi</span>
+          <span className="text-[10px] text-[#f7d18a]">Tester</span>
+        </button>
       </section>
 
       {/* 2. Compte */}

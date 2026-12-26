@@ -1237,8 +1237,44 @@ a.mobile-bevel-panel:active:not(:disabled) {
   }
 }
 
+.tagi-overlay-backdrop {
+  background-color: rgba(3, 9, 20, 0.72);
+  padding-bottom: max(1.25rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+}
+
+.tagi-speech-bubble {
+  background-color: #f7e9cc;
+  background-image: linear-gradient(180deg, #fffaf0 0%, #f7e9cc 52%, #e9d2a2 100%);
+  border: 2px solid #c8aa6e;
+  color: #1d140a;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.78),
+    inset 0 2px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -3px 0 rgba(146, 101, 47, 0.32),
+    0 0 0 2px #140c05;
+  opacity: 1;
+}
+
+.tagi-name-badge {
+  background-color: #0f2134;
+  background-image: linear-gradient(180deg, #1b334b 0%, #081320 100%);
+  border: 1px solid #f7d18a;
+  color: #fff5dd;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8);
+}
+
+.tagi-secondary-btn {
+  background-color: #f3dfb8;
+  border: 1px solid rgba(155, 122, 70, 0.75);
+  color: #3a2611;
+}
+
+.tagi-secondary-btn:hover {
+  background-color: #ebd4a6;
+}
+
 .tagi-enter {
-  animation: tagi-enter 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: tagi-enter 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tagi-idle {
@@ -1250,7 +1286,7 @@ a.mobile-bevel-panel:active:not(:disabled) {
 }
 
 .tagi-bubble-pop {
-  animation: tagi-bubble-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: tagi-bubble-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tagi-halo-pulse {

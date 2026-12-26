@@ -11,6 +11,10 @@ import {
 interface TagiGuideOverlayProps {
   /** Suppresses showing Tagi while another blocking modal is open. */
   suppressed?: boolean;
+  /** Optional announcement forced to display (e.g. from Settings test button). */
+  forcedAnnouncement?: TagiAnnouncement | null;
+  /** Called once a forced announcement finishes closing. */
+  onDismissForced?: () => void;
   /** Optional callback if an announcement deep-links to a specific lobby tab. */
   onNavigateTab?: (tab: LobbyTabId) => void;
   /** Optional callback if an announcement deep-links to the Settings sheet. */
@@ -21,6 +25,8 @@ const CHAR_INTERVAL_MS = 20;
 
 export function TagiGuideOverlay({
   suppressed = false,
+  forcedAnnouncement = null,
+  onDismissForced,
   onNavigateTab,
   onOpenSettings,
 }: TagiGuideOverlayProps) {
@@ -32,7 +38,7 @@ export function TagiGuideOverlay({
   const [talkPulseKey, setTalkPulseKey] = useState(0);
   const [closing, setClosing] = useState(false);
 
-  const current = queue[0] ?? null;
+  const current = forcedAnnouncement ?? queue[0] ?? null;
   const activeLine = current?.lines[lineIndex] ?? null;
   const fullText = activeLine?.text ?? '';
   const isTyping = Boolean(activeLine && revealedChars < fullText.length);
@@ -65,7 +71,9 @@ export function TagiGuideOverlay({
       } else {
         audioEngine.playUiClose();
       }
-      markTagiAnnouncementSeen(current.id);
+      if (!current.transient) {
+        markTagiAnnouncementSeen(current.id);
+      }
       const targetTab = runAction ? current.actionTab : undefined;
       const targetSheet = runAction ? current.actionSheet : undefined;
 
@@ -77,7 +85,15 @@ export function TagiGuideOverlay({
         }
       };
 
-      if (queue.length <= 1) {
+      if (forcedAnnouncement) {
+        setClosing(true);
+        window.setTimeout(() => {
+          setLineIndex(0);
+          setClosing(false);
+          onDismissForced?.();
+          triggerAction();
+        }, 210);
+      } else if (queue.length <= 1) {
         setClosing(true);
         window.setTimeout(() => {
           setQueue([]);
@@ -93,7 +109,7 @@ export function TagiGuideOverlay({
         }
       }
     },
-    [current, closing, queue.length, onNavigateTab, onOpenSettings]
+    [current, closing, forcedAnnouncement, onDismissForced, queue.length, onNavigateTab, onOpenSettings]
   );
 
   const handleAdvance = useCallback(() => {
@@ -126,7 +142,7 @@ export function TagiGuideOverlay({
       aria-modal="true"
       aria-label="Message de Tagi"
       className={[
-        'fixed inset-0 z-[85] flex flex-col justify-end items-center px-3 pb-5 sm:pb-7 bg-[#030914]/65 backdrop-blur-[2px] transition-opacity duration-200 select-none',
+        'tagi-overlay-backdrop fixed inset-0 z-[85] flex flex-col justify-end items-center px-3 sm:pb-7 backdrop-blur-[2px] transition-opacity duration-200 select-none',
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100',
       ].join(' ')}
     >
@@ -134,7 +150,7 @@ export function TagiGuideOverlay({
         {/* Speech bubble positioned dynamically above Tagi */}
         <div
           key={`${current.id}-${lineIndex}`}
-          className="tagi-bubble-pop relative z-20 ml-6 sm:ml-8 mb-2 rounded-2xl border-2 border-[#c8aa6e] bg-gradient-to-b from-[#fffaf0] via-[#f7e9cc] to-[#e9d2a2] px-4 pt-3.5 pb-3 text-[#1d140a] shadow-[0_14px_34px_rgba(0,0,0,0.78),inset_0_2px_0_rgba(255,255,255,0.88),inset_0_-3px_0_rgba(146,101,47,0.32),0_0_0_2px_#140c05]"
+          className="tagi-bubble-pop tagi-speech-bubble relative z-20 ml-4 sm:ml-8 mb-2 rounded-2xl px-4 pt-3.5 pb-3"
         >
           {/* Dialogue text with typewriter effect */}
           <p className="min-h-[44px] text-[14px] sm:text-[15px] font-semibold leading-snug text-[#1f160b]">
@@ -150,7 +166,7 @@ export function TagiGuideOverlay({
                   e.stopPropagation();
                   dismissCurrent(false);
                 }}
-                className="rounded-lg border border-[#9b7a46]/70 bg-[#f6e7c7]/75 hover:bg-[#ebd4a6] px-3 py-1.5 font-royal text-[11px] font-extrabold uppercase tracking-wide text-[#3a2611] cursor-pointer shrink-0 transition"
+                className="tagi-secondary-btn rounded-lg px-3 py-1.5 font-royal text-[11px] font-extrabold uppercase tracking-wide cursor-pointer shrink-0 transition"
               >
                 {current.secondaryCtaLabel}
               </button>
@@ -176,7 +192,7 @@ export function TagiGuideOverlay({
           <svg
             aria-hidden="true"
             viewBox="0 0 28 20"
-            className="pointer-events-none absolute -bottom-[17px] left-10 w-7 h-5 drop-shadow-[0_4px_4px_rgba(0,0,0,0.45)]"
+            className="pointer-events-none absolute -bottom-[16px] left-10 w-7 h-5 drop-shadow-[0_4px_4px_rgba(0,0,0,0.45)]"
           >
             <path
               d="M2 0 L24 0 L8 18 Z"
@@ -208,7 +224,7 @@ export function TagiGuideOverlay({
               </div>
             </div>
 
-            <div className="relative -mt-3 mx-auto w-fit rounded-full border border-[#f7d18a] bg-gradient-to-b from-[#1b334b] to-[#081320] px-3 py-0.5 font-royal text-[11px] font-black uppercase tracking-[0.14em] text-[#fff5dd] shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
+            <div className="tagi-name-badge relative -mt-3 mx-auto w-fit rounded-full px-3 py-0.5 font-royal text-[11px] font-black uppercase tracking-[0.14em]">
               Tagi
             </div>
           </div>

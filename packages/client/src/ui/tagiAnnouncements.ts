@@ -19,7 +19,16 @@ export interface TagiAnnouncement {
   actionSheet?: 'settings';
   /** Set to false to retire an old announcement without deleting its history. */
   enabled?: boolean;
+  /** When true, do not persist this announcement ID in localStorage. */
+  transient?: boolean;
 }
+
+export const TAGI_TEST_ANNOUNCEMENT: TagiAnnouncement = {
+  id: 'tagi_test_noel',
+  lines: [{ text: 'Joyeux Noël !' }],
+  finalCtaLabel: 'Compris',
+  transient: true,
+};
 
 const SEEN_STORAGE_KEY = 'slop_royale_tagi_seen_v1';
 

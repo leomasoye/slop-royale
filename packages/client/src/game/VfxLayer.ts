@@ -12,9 +12,12 @@ import { audioEngine } from '../audio/AudioEngine';
 import {
   getEmberGlowTexture,
   getFirePlumeTexture,
+  getLightBeamTexture,
+  getRuneRingTexture,
   getShockwaveRingTexture,
   getSmokePuffTexture,
   getSoftGlowTexture,
+  getSolarCoreTexture,
   getStarFlareTexture,
 } from './GlowTextures';
 
@@ -196,6 +199,17 @@ interface GlowFlash {
   ttl: number;
 }
 
+interface LightProjectileVisual {
+  isUlt: boolean;
+  halo: PIXI.Sprite;
+  secondaryHalo: PIXI.Sprite | null;
+  beamOuter: PIXI.Sprite;
+  beamCore: PIXI.Sprite;
+  corona: PIXI.Sprite | null;
+  core: PIXI.Sprite;
+  flare: PIXI.Sprite;
+}
+
 export interface VfxUpdateResult {
   shakeX: number;
   shakeY: number;
@@ -241,6 +255,7 @@ export class VfxLayer {
   private impactLines: ImpactLines[] = [];
   private beams: DefensiveBeam[] = [];
   private glowFlashes: GlowFlash[] = [];
+  private lightProjectiles = new Map<string, LightProjectileVisual>();
 
   private lastFxId = 0;
   private shakeIntensity = 0;
@@ -360,6 +375,7 @@ export class VfxLayer {
     for (const il of this.impactLines) il.gfx.destroy();
     for (const b of this.beams) b.gfx.destroy();
     for (const gf of this.glowFlashes) this.releaseSprite(gf.sprite, true);
+    for (const lp of this.lightProjectiles.values()) this.releaseLightProjectile(lp);
 
     this.particles = [];
     this.shockwaves = [];
@@ -373,6 +389,145 @@ export class VfxLayer {
     this.impactLines = [];
     this.beams = [];
     this.glowFlashes = [];
+    this.lightProjectiles.clear();
+  }
+
+  private acquireLightProjectile(isUlt: boolean): LightProjectileVisual {
+    const halo = this.acquireSprite(getSoftGlowTexture(), true);
+    const secondaryHalo = isUlt ? this.acquireSprite(getSoftGlowTexture(), true) : null;
+    const beamOuter = this.acquireSprite(getLightBeamTexture(), true);
+    const beamCore = this.acquireSprite(getLightBeamTexture(), true);
+    beamOuter.anchor.set(0.80, 0.5);
+    beamCore.anchor.set(0.80, 0.5);
+    const corona = isUlt ? this.acquireSprite(getRuneRingTexture(), true) : null;
+    const core = this.acquireSprite(getSolarCoreTexture(), true);
+    const flare = this.acquireSprite(getStarFlareTexture(), true);
+    return {
+      isUlt,
+      halo,
+      secondaryHalo,
+      beamOuter,
+      beamCore,
+      corona,
+      core,
+      flare,
+    };
+  }
+
+  private releaseLightProjectile(vis: LightProjectileVisual): void {
+    this.releaseSprite(vis.halo, true);
+    if (vis.secondaryHalo) this.releaseSprite(vis.secondaryHalo, true);
+    this.releaseSprite(vis.beamOuter, true);
+    this.releaseSprite(vis.beamCore, true);
+    if (vis.corona) this.releaseSprite(vis.corona, true);
+    this.releaseSprite(vis.core, true);
+    this.releaseSprite(vis.flare, true);
+  }
+
+  private updateLightProjectile(
+    projId: string,
+    x: number,
+    y: number,
+    angle: number,
+    elapsed: number,
+    isUlt: boolean
+  ): void {
+    let vis = this.lightProjectiles.get(projId);
+    if (vis && vis.isUlt !== isUlt) {
+      this.releaseLightProjectile(vis);
+      vis = undefined;
+    }
+    if (!vis) {
+      vis = this.acquireLightProjectile(isUlt);
+      this.lightProjectiles.set(projId, vis);
+    }
+
+    const pulse = 1 + (isUlt ? 0.08 : 0.1) * Math.sin(elapsed * (isUlt ? 22 : 26));
+
+    if (isUlt) {
+      vis.halo.position.set(x, y);
+      vis.halo.tint = 0xf59e0b;
+      vis.halo.width = 112 * pulse;
+      vis.halo.height = 112 * pulse;
+      vis.halo.alpha = 0.62;
+
+      if (vis.secondaryHalo) {
+        vis.secondaryHalo.position.set(x, y);
+        vis.secondaryHalo.tint = 0x38bdf8;
+        vis.secondaryHalo.width = 82 * pulse;
+        vis.secondaryHalo.height = 82 * pulse;
+        vis.secondaryHalo.alpha = 0.28;
+      }
+
+      vis.beamOuter.position.set(x, y);
+      vis.beamOuter.rotation = angle;
+      vis.beamOuter.tint = 0xfacc15;
+      vis.beamOuter.width = 116;
+      vis.beamOuter.height = 46;
+      vis.beamOuter.alpha = 0.78;
+
+      vis.beamCore.position.set(x, y);
+      vis.beamCore.rotation = angle;
+      vis.beamCore.tint = 0xfffbeb;
+      vis.beamCore.width = 84;
+      vis.beamCore.height = 20;
+      vis.beamCore.alpha = 0.95;
+
+      if (vis.corona) {
+        vis.corona.position.set(x, y);
+        vis.corona.tint = 0xfef08a;
+        vis.corona.width = 54 * pulse;
+        vis.corona.height = 54 * pulse;
+        vis.corona.rotation = elapsed * 4.5;
+        vis.corona.alpha = 0.68;
+      }
+
+      vis.core.position.set(x, y);
+      vis.core.tint = 0xffffff;
+      vis.core.width = 44 * pulse;
+      vis.core.height = 44 * pulse;
+      vis.core.alpha = 1.0;
+
+      vis.flare.position.set(x, y);
+      vis.flare.tint = 0xfef9c3;
+      vis.flare.width = 76 * pulse;
+      vis.flare.height = 76 * pulse;
+      vis.flare.rotation = -elapsed * 3.4;
+      vis.flare.alpha = 0.96;
+    } else {
+      vis.halo.position.set(x, y);
+      vis.halo.tint = 0xf59e0b;
+      vis.halo.width = 36 * pulse;
+      vis.halo.height = 36 * pulse;
+      vis.halo.alpha = 0.48;
+
+      vis.beamOuter.position.set(x, y);
+      vis.beamOuter.rotation = angle;
+      vis.beamOuter.tint = 0xfacc15;
+      vis.beamOuter.width = 48;
+      vis.beamOuter.height = 18;
+      vis.beamOuter.alpha = 0.72;
+
+      vis.beamCore.position.set(x, y);
+      vis.beamCore.rotation = angle;
+      vis.beamCore.tint = 0xffffff;
+      vis.beamCore.width = 32;
+      vis.beamCore.height = 8;
+      vis.beamCore.alpha = 0.92;
+
+      vis.core.position.set(x, y);
+      vis.core.tint = 0xfffbeb;
+      vis.core.width = 18 * pulse;
+      vis.core.height = 18 * pulse;
+      vis.core.alpha = 0.98;
+
+      vis.flare.position.set(x, y);
+      vis.flare.tint = 0xfef08a;
+      vis.flare.width = 28 * pulse;
+      vis.flare.height = 28 * pulse;
+      vis.flare.rotation = elapsed * 5.2;
+      vis.flare.alpha = 0.82;
+    }
   }
 
   destroy(): void {
@@ -1413,11 +1568,25 @@ export class VfxLayer {
       }
 
       if (ev.sourceDefId === 'tagi') {
-        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.5, 0xfacc15, 0.36);
-        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.1, 0x0ac8b9, 0.28);
-        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfacc15, 42, 138, 0.38, 0.74, 'glow');
-        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfef08a, 34, 96, 0.3, 0.92, 'flare', 2.8);
-        this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [60, 145], 5.5, 0.35);
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.65, 0xfacc15, 0.38);
+        this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 30) * 1.2, 0xfffbeb, 0.3);
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0xf59e0b, 48, 162, 0.42, 0.68, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfffbeb, 38, 118, 0.32, 0.94, 'flare', 2.8);
+        for (let k = 0; k < 6; k++) {
+          const a = (Math.PI * 2 * k) / 6 + Math.random() * 0.35;
+          const dist = 16 + Math.random() * 14;
+          this.spawnGlowFlash(
+            ev.x + Math.cos(a) * dist,
+            ev.y - 16 + Math.sin(a) * dist * 0.65,
+            k % 2 === 0 ? 0xfef08a : 0xfffbeb,
+            10,
+            24,
+            0.24 + Math.random() * 0.1,
+            0.78,
+            'flare',
+            (Math.random() - 0.5) * 4
+          );
+        }
         this.shakeIntensity = Math.max(this.shakeIntensity, 4);
         this.triggerZoomPunch(0.014);
       } else if (ev.sourceDefId === 'viktor') {
@@ -2134,12 +2303,13 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 8, motif, accent, secondary, [70, 150], 5.5, 0.3);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.4);
       } else if (ev.sourceDefId === 'tagi') {
-        this.spawnShockwave(ev.x, ev.y, 22, 0x0ac8b9, 0.24);
-        this.spawnGlowFlash(ev.x, ev.y, 0xfacc15, 22, ev.isUltimate ? 110 : 62, 0.24, ev.isUltimate ? 0.8 : 0.52, 'glow');
+        this.spawnShockwave(ev.x, ev.y, ev.isUltimate ? 46 : 24, ev.isUltimate ? 0xfacc15 : 0xfef08a, ev.isUltimate ? 0.32 : 0.22);
+        this.spawnGlowFlash(ev.x, ev.y, 0xf59e0b, ev.isUltimate ? 32 : 20, ev.isUltimate ? 128 : 68, ev.isUltimate ? 0.34 : 0.22, ev.isUltimate ? 0.85 : 0.58, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y, 0xfffbeb, ev.isUltimate ? 34 : 18, ev.isUltimate ? 92 : 46, ev.isUltimate ? 0.26 : 0.16, ev.isUltimate ? 0.98 : 0.86, 'flare', ev.isUltimate ? 2.4 : 3.0);
         if (ev.isUltimate) {
-          this.spawnGlowFlash(ev.x, ev.y, 0xfef08a, 24, 76, 0.2, 0.9, 'flare', 2.4);
+          this.spawnShockwave(ev.x, ev.y, 64, 0xfffbeb, 0.28);
+          this.spawnGlowFlash(ev.x, ev.y, 0x38bdf8, 28, 96, 0.28, 0.34, 'glow');
         }
-        this.spawnShapedParticles(ev.x, ev.y, 6, motif, accent, secondary, [55, 125], 4.8, 0.25);
       } else if (ev.sourceDefId === 'antonn') {
         this.spawnGlowFlash(ev.x, ev.y, 0x38bdf8, 22, 72, 0.22, 0.58, 'glow');
         this.spawnGlowFlash(ev.x, ev.y, 0xfef08a, 18, 56, 0.16, 0.82, 'flare', 3.0);
@@ -2148,7 +2318,7 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 7, motif, accent, secondary, [55, 135], 4.8, 0.26);
       }
 
-      if (ev.isUltimate || (ev.value ?? 0) >= 220) {
+      if (ev.sourceDefId !== 'tagi' && (ev.isUltimate || (ev.value ?? 0) >= 220)) {
         const ultRing =
           skinVfx?.accentColor ??
           (ev.sourceDefId === 'saasha'
@@ -2160,14 +2330,16 @@ export class VfxLayer {
       }
 
       if (ev.isUltimate) {
-        const ultRing =
-          ev.sourceDefId === 'saasha'
-            ? 0x22c55e
-            : ev.sourceDefId === 'antonn'
-              ? 0x38bdf8
-              : 0xfacc15;
-        this.spawnShockwave(ev.x, ev.y, 44, ultRing, 0.3);
-        this.spawnShapedParticles(ev.x, ev.y, 10, motif, ultRing, 0xfef9c3, [80, 175], 6.0, 0.32);
+        if (ev.sourceDefId !== 'tagi') {
+          const ultRing =
+            ev.sourceDefId === 'saasha'
+              ? 0x22c55e
+              : ev.sourceDefId === 'antonn'
+                ? 0x38bdf8
+                : 0xfacc15;
+          this.spawnShockwave(ev.x, ev.y, 44, ultRing, 0.3);
+          this.spawnShapedParticles(ev.x, ev.y, 10, motif, ultRing, 0xfef9c3, [80, 175], 6.0, 0.32);
+        }
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
         this.triggerZoomPunch(0.016);
         this.triggerHitstop(0.03);
@@ -2357,6 +2529,7 @@ export class VfxLayer {
         this.trailCooldown -= dt;
       }
     }
+    const activeLightIds = new Set<string>();
     for (const proj of state.projectiles) {
       const angle = Math.atan2(proj.targetY - proj.y, proj.targetX - proj.x);
       const dx = Math.cos(angle);
@@ -2401,10 +2574,35 @@ export class VfxLayer {
             1.4,
             0.24
           );
+        } else if (proj.style === 'tagi_orb') {
+          this.spawnGlowFlash(proj.x - dx * 6, proj.y - dy * 6, 0xfacc15, 14, 24, 0.16, 0.36, 'glow');
+          if (Math.random() < 0.35) {
+            this.spawnGlowFlash(
+              proj.x - dx * 8 + (Math.random() - 0.5) * 6,
+              proj.y - dy * 8 + (Math.random() - 0.5) * 6,
+              0xfffbeb,
+              8,
+              14,
+              0.14,
+              0.62,
+              'flare',
+              (Math.random() - 0.5) * 6
+            );
+          }
         } else if (proj.style === 'tagi_ult_orb') {
-          this.spawnGlowFlash(proj.x - dx * 8, proj.y - dy * 8, 0xfacc15, 22, 42, 0.2, 0.48, 'glow');
-          if (Math.random() < 0.5) {
-            this.spawnShapedParticles(proj.x - dx * 10, proj.y - dy * 10, 1, 'spark_diamond', 0xfef08a, 0x0ac8b9, [18, 46], 4.2, 0.24);
+          this.spawnGlowFlash(proj.x - dx * 10, proj.y - dy * 10, 0xfacc15, 28, 54, 0.22, 0.52, 'glow');
+          if (Math.random() < 0.55) {
+            this.spawnGlowFlash(
+              proj.x - dx * 12 + (Math.random() - 0.5) * 14,
+              proj.y - dy * 12 + (Math.random() - 0.5) * 14,
+              0xfffbeb,
+              14,
+              26,
+              0.18,
+              0.78,
+              'flare',
+              (Math.random() - 0.5) * 5
+            );
           }
         } else if (proj.style === 'antonn_spear') {
           this.spawnShapedParticles(proj.x - dx * 10, proj.y - dy * 10, 1, 'lightning_arc', 0x38bdf8, 0xfef08a, [16, 42], 4.0, 0.18);
@@ -2503,25 +2701,12 @@ export class VfxLayer {
           .fill({ color: 0xdc2626 })
           .stroke({ color: INK, width: 1.6 });
         this.projectilesGfx.circle(proj.x, proj.y, 3.0).fill({ color: 0xfef9c3 });
+      } else if (proj.style === 'tagi_orb') {
+        activeLightIds.add(proj.id);
+        this.updateLightProjectile(proj.id, proj.x, proj.y, angle, state.elapsed, false);
       } else if (proj.style === 'tagi_ult_orb') {
-        const pulse = 1 + 0.1 * Math.sin(state.elapsed * 22);
-        this.projectilesGfx
-          .moveTo(proj.x - dx * 42, proj.y - dy * 42)
-          .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x0ac8b9, width: 24, alpha: 0.42 });
-        this.projectilesGfx
-          .moveTo(proj.x - dx * 30, proj.y - dy * 30)
-          .lineTo(proj.x, proj.y)
-          .stroke({ color: 0xfacc15, width: 12, alpha: 0.78 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 28 * pulse)
-          .fill({ color: 0xfacc15, alpha: 0.16 })
-          .stroke({ color: 0x0ac8b9, width: 3, alpha: 0.88 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 18 * pulse)
-          .fill({ color: 0xf59e0b })
-          .stroke({ color: INK, width: 2.5 });
-        this.projectilesGfx.circle(proj.x, proj.y, 9.5 * pulse).fill({ color: 0xfef9c3 });
+        activeLightIds.add(proj.id);
+        this.updateLightProjectile(proj.id, proj.x, proj.y, angle, state.elapsed, true);
       } else if (proj.style === 'batys_kunai') {
         const nx = -dy;
         const ny = dx;
@@ -2977,6 +3162,13 @@ export class VfxLayer {
           .fill({ color: 0xf59e0b })
           .stroke({ color: INK, width: 1.5 });
         this.projectilesGfx.circle(proj.x, proj.y, 2.4).fill({ color: 0xffffff });
+      }
+    }
+
+    for (const [id, vis] of this.lightProjectiles) {
+      if (!activeLightIds.has(id)) {
+        this.releaseLightProjectile(vis);
+        this.lightProjectiles.delete(id);
       }
     }
 

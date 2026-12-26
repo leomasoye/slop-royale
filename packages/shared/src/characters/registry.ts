@@ -622,8 +622,8 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       spriteFrontUrl: '/assets/units/unit-elza-front.png',
       spriteBackUrl: '/assets/units/unit-elza-back.png',
       spritesheet: '/assets/characters/elza/sheet.json?v=4',
-      scale: 0.86,
-      visualHeightPx: 48,
+      scale: 0.78,
+      visualHeightPx: 41,
       placeholder: {
         color: '#7dd3fc',
         accent: '#1e3a8a',

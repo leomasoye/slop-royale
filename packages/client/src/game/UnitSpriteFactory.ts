@@ -1796,10 +1796,12 @@ export class UnitSpriteFactory {
                             : handle.def.id === 'yso'
                               ? (unit.skinId === 'yso_shadow_panther' ? 0xa855f7 : 0xf59e0b)
                               : 0xfacc15;
-        handle.castAura.visible = true;
-        handle.castAura
-          .circle(0, -r * 0.55, r * (0.9 + windupRatio * 0.45))
-          .stroke({ color: auraColor, width: 2.2, alpha: 0.35 + windupRatio * 0.5 });
+        if (!(hasSpritesheet && handle.def.id === 'tagi')) {
+          handle.castAura.visible = true;
+          handle.castAura
+            .circle(0, -r * 0.55, r * (0.9 + windupRatio * 0.45))
+            .stroke({ color: auraColor, width: 2.2, alpha: 0.35 + windupRatio * 0.5 });
+        }
 
         // Télégraphe de tir ultime chargé : halo doux + étoile lumineuse (zéro trait droit)
         if (unit.ultTagiReady || unit.ultAntonnReady || unit.ultSaashaReady) {

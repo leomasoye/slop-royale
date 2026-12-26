@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 
-const ATLAS_SIZE = 512;
+const ATLAS_W = 512;
+const ATLAS_H = 640;
 const TEX_SIZE = 128;
 const LARGE_TEX_SIZE = 256;
 
@@ -15,6 +16,8 @@ let shockwaveRingTex: PIXI.Texture | null = null;
 let emberGlowTex: PIXI.Texture | null = null;
 let vortexSwirlTex: PIXI.Texture | null = null;
 let blizzardMistTex: PIXI.Texture | null = null;
+let lightBeamTex: PIXI.Texture | null = null;
+let solarCoreTex: PIXI.Texture | null = null;
 
 function withTile(
   ctx: CanvasRenderingContext2D,
@@ -305,20 +308,76 @@ function drawBlizzardMist(ctx: CanvasRenderingContext2D, size: number): void {
   }
 }
 
+function drawLightBeam(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const cy = h * 0.5;
+  const headX = w * 0.80;
+
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft outer tapered comet tail + optical head bloom (oriented along +X)
+  const drawLayer = (tailStart: number, headR: number, alpha: number) => {
+    ctx.save();
+    const grad = ctx.createLinearGradient(tailStart, cy, headX + headR, cy);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+    grad.addColorStop(0.32, `rgba(255, 255, 255, ${alpha * 0.16})`);
+    grad.addColorStop(0.68, `rgba(255, 255, 255, ${alpha * 0.58})`);
+    grad.addColorStop(0.86, `rgba(255, 255, 255, ${alpha})`);
+    grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(tailStart, cy);
+    ctx.quadraticCurveTo(headX - headR * 1.4, cy - headR * 0.92, headX, cy - headR * 0.72);
+    ctx.quadraticCurveTo(headX + headR * 1.05, cy, headX, cy + headR * 0.72);
+    ctx.quadraticCurveTo(headX - headR * 1.4, cy + headR * 0.92, tailStart, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  drawLayer(w * 0.02, h * 0.44, 0.62);
+  drawLayer(w * 0.18, h * 0.24, 0.88);
+  drawLayer(w * 0.36, h * 0.12, 1.0);
+
+  // Soft optical flare centered at headX
+  const headGlow = ctx.createRadialGradient(headX, cy, 0, headX, cy, h * 0.46);
+  headGlow.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  headGlow.addColorStop(0.24, 'rgba(255, 255, 255, 0.82)');
+  headGlow.addColorStop(0.55, 'rgba(255, 255, 255, 0.24)');
+  headGlow.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = headGlow;
+  ctx.beginPath();
+  ctx.arc(headX, cy, h * 0.46, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSolarCore(ctx: CanvasRenderingContext2D, size: number): void {
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.24, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.38, 'rgba(255, 255, 255, 0.86)');
+  grad.addColorStop(0.58, 'rgba(255, 255, 255, 0.36)');
+  grad.addColorStop(0.80, 'rgba(255, 255, 255, 0.08)');
+  grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+}
+
 /**
- * Generates all 10 procedural VFX textures inside a single 512x512 atlas
+ * Generates all 12 procedural VFX textures inside a single 512x640 atlas
  * so PixiJS uses 1 TextureSource and batches additive/normal sprites efficiently.
  * Layout:
  *   Row 0 (y=0,   h=256): vortexSwirl (0,0), blizzardMist (256,0)
  *   Row 1 (y=256, h=128): softGlow (0), starFlare (128), runeRing (256), softShadow (384)
  *   Row 2 (y=384, h=128): firePlume (0), smokePuff (128), shockwaveRing (256), emberGlow (384)
+ *   Row 3 (y=512, h=128): lightBeam (0,512, 256x128), solarCore (256,512, 128x128)
  */
 function ensureAtlas(): PIXI.TextureSource {
   if (atlasSource) return atlasSource;
 
   const canvas = document.createElement('canvas');
-  canvas.width = ATLAS_SIZE;
-  canvas.height = ATLAS_SIZE;
+  canvas.width = ATLAS_W;
+  canvas.height = ATLAS_H;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Could not acquire 2D context for procedural glow texture atlas');
@@ -337,6 +396,16 @@ function ensureAtlas(): PIXI.TextureSource {
   withTile(ctx, 256, 384, TEX_SIZE, drawShockwaveRing);
   withTile(ctx, 384, 384, TEX_SIZE, drawEmberGlow);
 
+  ctx.save();
+  ctx.translate(0, 512);
+  ctx.beginPath();
+  ctx.rect(0, 0, LARGE_TEX_SIZE, TEX_SIZE);
+  ctx.clip();
+  drawLightBeam(ctx, LARGE_TEX_SIZE, TEX_SIZE);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
+  withTile(ctx, 256, 512, TEX_SIZE, drawSolarCore);
+
   const source = new PIXI.ImageSource({ resource: canvas });
   source.scaleMode = 'linear';
   atlasSource = source;
@@ -353,6 +422,9 @@ function ensureAtlas(): PIXI.TextureSource {
   smokePuffTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(128, 384, TEX_SIZE, TEX_SIZE) });
   shockwaveRingTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(256, 384, TEX_SIZE, TEX_SIZE) });
   emberGlowTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(384, 384, TEX_SIZE, TEX_SIZE) });
+
+  lightBeamTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(0, 512, LARGE_TEX_SIZE, TEX_SIZE) });
+  solarCoreTex = new PIXI.Texture({ source, frame: new PIXI.Rectangle(256, 512, TEX_SIZE, TEX_SIZE) });
 
   return source;
 }
@@ -420,4 +492,16 @@ export function getVortexSwirlTexture(): PIXI.Texture {
 export function getBlizzardMistTexture(): PIXI.Texture {
   if (!blizzardMistTex) ensureAtlas();
   return blizzardMistTex!;
+}
+
+/** Tapered optical light comet beam oriented along +X (256x128, head around x=0.80). */
+export function getLightBeamTexture(): PIXI.Texture {
+  if (!lightBeamTex) ensureAtlas();
+  return lightBeamTex!;
+}
+
+/** Saturated incandescent solar core with smooth exponential halo falloff (128x128). */
+export function getSolarCoreTexture(): PIXI.Texture {
+  if (!solarCoreTex) ensureAtlas();
+  return solarCoreTex!;
 }
