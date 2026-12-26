@@ -766,14 +766,19 @@ export class GameRoomCore {
 
   private startTickLoop(): void {
     this.stopTickLoop();
+    let lastTickAt = Date.now();
     this.tickInterval = setInterval(() => {
       if (this.disposed || !this.state) {
         this.stopTickLoop();
         return;
       }
 
+      const now = Date.now();
+      const dtSec = Math.max(0.01, Math.min(0.12, (now - lastTickAt) / 1000));
+      lastTickAt = now;
+
       if (this.state.status === 'playing') {
-        stepSimulation(this.state, TICK_MS / 1000);
+        stepSimulation(this.state, dtSec);
         this.broadcastState('SNAPSHOT');
 
         if ((this.state.status as MatchStatus) === 'finished') {

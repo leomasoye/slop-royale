@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: only dark;
+}
+
 html,
 body,
 #root {

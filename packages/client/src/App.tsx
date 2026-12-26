@@ -40,6 +40,8 @@ import { OnlineRoomModal } from './ui/OnlineRoomModal';
 import { PveHudBanner } from './ui/PveHudBanner';
 import { UltimateBar } from './ui/UltimateBar';
 
+const SHOW_PERF_OVERLAY = false;
+
 const DIFFICULTY_BADGES: Record<BotDifficulty, { label: string; colorClass: string }> = {
   chill: { label: 'Écuyer', colorClass: 'text-[#0AC8B9]' },
   normal: { label: 'Chevalier', colorClass: 'text-[#0AC8B9]' },
@@ -174,6 +176,7 @@ export default function App() {
   }, [equippedSkins]);
 
   const arenaContainerRef = useRef<HTMLDivElement | null>(null);
+  const perfOverlayRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<ArenaRenderer | null>(null);
   const gameStateRef = useRef<GameState>(
     createInitialGameState([activeDeck, generateBotDeck('normal', activeDeck)], {
@@ -485,19 +488,64 @@ export default function App() {
     let lastStatus: MatchStatus = gameStateRef.current.status;
     let lastHudSnapshot: HudSnapshot = extractHud(gameStateRef.current);
 
+    let perfWindowStart = lastTime;
+    let perfFrames = 0;
+    let perfMaxFrameMs = 0;
+    let perfSumStepMs = 0;
+    let perfSumSyncMs = 0;
+    let perfSumVfxMs = 0;
+
     const loop = (now: number) => {
       if (!mounted) return;
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawFrameMs = Math.max(0, now - lastTime);
+      const dt = Math.min(0.05, rawFrameMs / 1000);
       lastTime = now;
 
       const currentMode = modeRef.current;
+      const tStep0 = SHOW_PERF_OVERLAY ? performance.now() : 0;
       const state =
         currentMode === 'online'
           ? getOnlineRenderState(now)
           : stepLocalFrame(currentMode, dt);
+      const stepMs = SHOW_PERF_OVERLAY ? performance.now() - tStep0 : 0;
 
       syncPreview(renderer, state.status === 'playing');
+      const tSync0 = SHOW_PERF_OVERLAY ? performance.now() : 0;
       renderer.sync(state, dt);
+      const syncMs = SHOW_PERF_OVERLAY ? performance.now() - tSync0 : 0;
+
+      if (SHOW_PERF_OVERLAY) {
+        perfFrames += 1;
+        if (rawFrameMs > perfMaxFrameMs) perfMaxFrameMs = rawFrameMs;
+        perfSumStepMs += stepMs;
+        perfSumSyncMs += syncMs;
+        perfSumVfxMs += renderer.lastVfxMs;
+
+        const perfElapsed = now - perfWindowStart;
+        if (perfElapsed >= 250) {
+          if (perfOverlayRef.current) {
+            const fps = Math.round((perfFrames * 1000) / perfElapsed);
+            const avgFrame = perfElapsed / Math.max(1, perfFrames);
+            const avgStep = perfSumStepMs / Math.max(1, perfFrames);
+            const avgSync = perfSumSyncMs / Math.max(1, perfFrames);
+            const avgVfx = perfSumVfxMs / Math.max(1, perfFrames);
+            const modeTag =
+              currentMode === 'online'
+                ? state.pveState
+                  ? 'pve-online'
+                  : 'pvp-online'
+                : currentMode;
+            perfOverlayRef.current.textContent =
+              `${fps} FPS · dt ${avgFrame.toFixed(1)}ms (max ${perfMaxFrameMs.toFixed(0)}) · step ${avgStep.toFixed(1)} · sync ${avgSync.toFixed(1)} (vfx ${avgVfx.toFixed(1)}) · U:${state.units.length} P:${state.projectiles.length} · ${modeTag} ${renderer.isUsing3D() ? '3D' : '2D'}`;
+          }
+          perfWindowStart = now;
+          perfFrames = 0;
+          perfMaxFrameMs = 0;
+          perfSumStepMs = 0;
+          perfSumSyncMs = 0;
+          perfSumVfxMs = 0;
+        }
+      }
 
       if (state.status === 'finished' && lastStatus !== 'finished') {
         clearSelectionOnFinish();
@@ -1076,6 +1124,14 @@ export default function App() {
 
       {/* Canvas PixiJS de l'arène + Indicateurs de phase */}
       <div className="flex-1 min-h-0 w-full relative">
+        {SHOW_PERF_OVERLAY && (
+          <div
+            ref={perfOverlayRef}
+            className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-30 rounded bg-black/75 border border-white/15 px-2 py-0.5 font-mono text-[10px] leading-tight text-[#76e8c6] whitespace-nowrap"
+          >
+            perf…
+          </div>
+        )}
         <main
           ref={arenaContainerRef}
           onPointerDown={(e) => {

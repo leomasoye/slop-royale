@@ -268,6 +268,7 @@ export class ArenaRenderer {
   private hazardsDrawn = false;
   private portalsDrawn = false;
   private timeStopDrawn = false;
+  public lastVfxMs = 0;
 
   private towerVisuals: [TowerVisual | null, TowerVisual | null] = [null, null];
   private unitHandles = new Map<string, UnitVisualHandle>();
@@ -312,6 +313,10 @@ export class ArenaRenderer {
 
   getArenaId(): ArenaId {
     return this.arenaId;
+  }
+
+  isUsing3D(): boolean {
+    return this.use3DMode;
   }
 
   triggerInvalidPlacementFeedback(x: number, y: number): void {
@@ -2617,7 +2622,9 @@ export class ArenaRenderer {
     }
 
     // VFX + hitstop + micro screen-shake + micro-zoom + flash ciel
+    const tVfx0 = performance.now();
     const vfxRes = this.vfxLayer.update(state, dt, frozenByHitstop);
+    this.lastVfxMs = performance.now() - tVfx0;
     if (vfxRes.hitstopSec > 0) {
       this.hitstopTimer = Math.max(this.hitstopTimer, vfxRes.hitstopSec);
     }

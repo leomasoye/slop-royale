@@ -1,9 +1,10 @@
 import type { GameState } from '@slop-royale/shared';
 
 const MAX_BUFFER_ENTRIES = 12;
-const BASE_INTERP_DELAY_MS = 75;
-const MAX_INTERP_DELAY_MS = 180;
-const OFFSET_SNAP_THRESHOLD_MS = 400;
+const BASE_INTERP_DELAY_MS = 100;
+const MAX_INTERP_DELAY_MS = 200;
+const MAX_EXTRAPOLATION_SEC = 0.08;
+const OFFSET_SNAP_THRESHOLD_MS = 180;
 
 interface BufferedSnapshot {
   state: GameState;
@@ -76,7 +77,10 @@ export class StateInterpolator {
     ) {
       this.serverTimeOffsetMs = measuredOffset;
     } else {
-      this.serverTimeOffsetMs = this.serverTimeOffsetMs * 0.95 + measuredOffset * 0.05;
+      // Track downward clock drift quickly so renderServerSec never permanently outruns latest.elapsed
+      const diff = measuredOffset - this.serverTimeOffsetMs;
+      const weight = diff < 0 ? 0.35 : 0.08;
+      this.serverTimeOffsetMs += diff * weight;
     }
 
     this.lastReceivedAt = now;
@@ -110,6 +114,22 @@ export class StateInterpolator {
       const fxEvents = collectFxEvents(this.entries, len - 1);
       if (this.entries.length > 2) {
         this.entries.splice(0, this.entries.length - 2);
+      }
+      const extraSec = Math.min(
+        MAX_EXTRAPOLATION_SEC,
+        Math.max(0, renderServerSec - latest.state.elapsed)
+      );
+      if (extraSec > 0.001 && latest.state.units.length > 0) {
+        const units = latest.state.units.map((u) =>
+          u.animState === 'walk' && u.hp > 0 && (u.vx !== 0 || u.vy !== 0)
+            ? { ...u, x: u.x + u.vx * extraSec, y: u.y + u.vy * extraSec }
+            : u
+        );
+        return {
+          ...latest.state,
+          units,
+          fxEvents,
+        };
       }
       return fxEvents.length === latest.state.fxEvents.length
         ? latest.state
