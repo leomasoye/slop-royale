@@ -332,34 +332,93 @@ def _transform_skin_pixels(
         em_strength = 1.6
 
     elif skin_id == "al_homeland_bastion":
-        # Preserve head skin & brown hair; silver steel armor + royal blue plates + gold trim
-        is_head = z_norm > 0.78
-        is_armor = (~is_head) & (~is_skin)
-        is_blue = is_armor & (s > 0.20)
-        is_gold = is_armor & (h > 0.08) & (h < 0.16) & (lum[..., 0] > 0.42)
-        silver = np.stack([
-            np.clip(0.30 + lum[..., 0] * 0.48, 0.0, 0.78),
-            np.clip(0.34 + lum[..., 0] * 0.52, 0.0, 0.82),
-            np.clip(0.42 + lum[..., 0] * 0.54, 0.0, 0.88),
+        # Faithful Paladin / Bastion look matching card-al-homeland-bastion.png:
+        # Smoothly segmented (zero speckled noise!) silver-steel armor, forged-gold straps/rivets,
+        # rich royal sapphire-blue surcoat & under-tunic, warm natural flesh & chestnut hair.
+        # Restrict head mask strictly to the central head column (r_xy < 0.34) so raised pauldrons stay 100% silver-steel!
+        head_col = 1.0 - _smoothstep(0.24, 0.34, r_xy)
+        head_w = _smoothstep(0.76, 0.82, z_norm) * head_col
+
+        # Warm flesh detector (face & muscular bare biceps) with smooth feathering
+        warm_hue_w = _smoothstep(0.015, 0.035, h) * (1.0 - _smoothstep(0.095, 0.125, h))
+        skin_sat_w = _smoothstep(0.24, 0.36, s) * (1.0 - _smoothstep(0.68, 0.78, s))
+        skin_val_w = _smoothstep(0.32, 0.44, v)
+        skin_w = np.clip(warm_hue_w * skin_sat_w * skin_val_w, 0.0, 1.0)
+
+        # Base AL steel armor (pauldrons, gauntlets, greaves, belt buckle): low saturation cool grey
+        steel_sat_w = 1.0 - _smoothstep(0.11, 0.21, s)
+        steel_val_w = _smoothstep(0.18, 0.30, v)
+        steel_w = np.clip(steel_sat_w * steel_val_w * (1.0 - head_w) * (1.0 - skin_w), 0.0, 1.0)
+
+        # Leather cross-straps & belt (warm orange-brown on torso/waist) -> Forged Royal Gold trim!
+        strap_hue_w = _smoothstep(0.015, 0.04, h) * (1.0 - _smoothstep(0.095, 0.12, h))
+        strap_sat_w = _smoothstep(0.30, 0.44, s)
+        strap_val_w = _smoothstep(0.14, 0.24, v) * (1.0 - _smoothstep(0.46, 0.58, v))
+        strap_zone = _smoothstep(0.34, 0.42, z_norm) * (1.0 - _smoothstep(0.72, 0.78, z_norm))
+        gold_strap_w = np.clip(strap_hue_w * strap_sat_w * strap_val_w * strap_zone * (1.0 - skin_w) * (1.0 - steel_w), 0.0, 1.0)
+
+        # Raised bright steel studs / bevel edges -> subtle forged gold rivets
+        gold_rivet_w = np.clip(steel_w * _smoothstep(0.60, 0.72, lum[..., 0]) * _smoothstep(0.42, 0.56, z_norm), 0.0, 1.0) * 0.75
+
+        # Remaining body fabric (dark olive tunic, pants, loincloth) -> Deep Royal Sapphire Blue!
+        tunic_w = np.clip((1.0 - head_w) * (1.0 - skin_w) * (1.0 - steel_w) * (1.0 - gold_strap_w), 0.0, 1.0)
+
+        # Preserve sculpted AO/crevices via smooth contrast curve on original luminance
+        l0 = lum[..., 0]
+        l_steel = np.clip(np.power(np.clip(l0, 0.0, 1.0), 0.82), 0.0, 1.0)
+        l_cloth = np.clip(np.power(np.clip(l0 * 1.35 + 0.06, 0.0, 1.0), 0.88), 0.0, 1.0)
+
+        # 1. Polished Paladin Silver-Steel (bright crisp cool silver with slate-blue shadow recesses)
+        paladin_silver = np.stack([
+            np.clip(0.24 + l_steel * 0.62, 0.0, 0.88),
+            np.clip(0.30 + l_steel * 0.62, 0.0, 0.91),
+            np.clip(0.40 + l_steel * 0.58, 0.0, 0.96),
         ], axis=-1)
-        royal_blue = np.stack([
-            np.clip(0.05 + lum[..., 0] * 0.20, 0.0, 0.28),
-            np.clip(0.18 + lum[..., 0] * 0.34, 0.0, 0.52),
-            np.clip(0.46 + lum[..., 0] * 0.46, 0.0, 0.88),
+
+        # 2. Rich Royal Sapphire-Cobalt Paladin Surcoat & Trousers (deep navy shadows, vibrant cobalt midtones)
+        paladin_blue = np.stack([
+            np.clip(0.04 + l_cloth * 0.16, 0.0, 0.26),
+            np.clip(0.14 + l_cloth * 0.34, 0.0, 0.54),
+            np.clip(0.38 + l_cloth * 0.54, 0.0, 0.92),
         ], axis=-1)
-        gold = np.stack([
-            np.clip(0.55 + lum[..., 0] * 0.36, 0.0, 0.90),
-            np.clip(0.38 + lum[..., 0] * 0.28, 0.0, 0.68),
-            np.clip(0.08 + lum[..., 0] * 0.12, 0.0, 0.22),
+
+        # 3. Forged Royal Gold (harness straps, belt trim & pauldron studs)
+        paladin_gold = np.stack([
+            np.clip(0.48 + l_cloth * 0.44, 0.0, 0.92),
+            np.clip(0.34 + l_cloth * 0.34, 0.0, 0.72),
+            np.clip(0.08 + l_cloth * 0.14, 0.0, 0.24),
         ], axis=-1)
-        out = np.where((is_armor & (~is_blue))[..., None], silver, out)
-        out = np.where(is_blue[..., None], royal_blue, out)
-        out = np.where(is_gold[..., None], gold, out)
-        crest = (z_norm > 0.52) & (z_norm < 0.68) & (y_norm < -0.22) & (r_xy < 0.22) & is_blue
-        emissive = np.where(crest[..., None], np.array([0.22, 0.74, 0.97], dtype=np.float32), 0.0)
-        em_strength = 0.55
-        metallic_ov = 0.36
-        roughness_ov = 0.42
+
+        # 4. Enriched warm chestnut hair on top of head (fixes flat grey hair sheen on base AL)
+        hair_mask = head_w * (1.0 - skin_w) * _smoothstep(0.80, 0.86, z_norm)
+        warm_hair = np.stack([
+            np.clip(0.18 + l0 * 0.36, 0.0, 0.52),
+            np.clip(0.10 + l0 * 0.22, 0.0, 0.32),
+            np.clip(0.05 + l0 * 0.11, 0.0, 0.17),
+        ], axis=-1)
+
+        # Compose smoothly with zero hard noisy borders
+        out = rgb.copy()
+        out = out * (1.0 - tunic_w[..., None]) + paladin_blue * tunic_w[..., None]
+        out = out * (1.0 - steel_w[..., None]) + paladin_silver * steel_w[..., None]
+        gold_total = np.clip(gold_strap_w + gold_rivet_w, 0.0, 1.0)
+        out = out * (1.0 - gold_total[..., None]) + paladin_gold * gold_total[..., None]
+        out = out * (1.0 - hair_mask[..., None]) + warm_hair * hair_mask[..., None]
+
+        # Subtle luminous Hextech sky-blue Bastion emblem glow on front chest plate
+        crest_w = (
+            _smoothstep(0.53, 0.58, z_norm)
+            * (1.0 - _smoothstep(0.64, 0.69, z_norm))
+            * (1.0 - _smoothstep(-0.26, -0.14, y_norm))
+            * (1.0 - _smoothstep(0.10, 0.19, r_xy))
+            * (1.0 - skin_w)
+        )
+        crest_cyan = np.array([0.28, 0.82, 1.0], dtype=np.float32)
+        out = out * (1.0 - crest_w[..., None] * 0.72) + crest_cyan * (crest_w[..., None] * 0.72)
+        emissive = crest_cyan * crest_w[..., None]
+        em_strength = 0.85
+        metallic_ov = 0.26
+        roughness_ov = 0.44
 
     elif skin_id == "yso_shadow_panther":
         # Sleek obsidian-black shadow panther with glowing amethyst-purple stripes & eyes

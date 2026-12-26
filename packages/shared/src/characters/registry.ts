@@ -111,7 +111,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       spriteFrontAttackUrl: '/assets/units/unit-leoy-front-attack.png?v=2',
       spriteBackWalkUrl: '/assets/units/unit-leoy-back-walk.png?v=2',
       spriteBackAttackUrl: '/assets/units/unit-leoy-back-attack.png?v=2',
-      spritesheet: '/assets/characters/leoy/sheet.json?v=5',
+      spritesheet: '/assets/characters/leoy/sheet.json?v=6',
       scale: 1.12,
       visualHeightPx: 64,
       placeholder: {
@@ -555,7 +555,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-lantoin.png',
       spriteFrontUrl: '/assets/units/unit-lantoin-front.png',
       spriteBackUrl: '/assets/units/unit-lantoin-back.png',
-      spritesheet: '/assets/characters/lantoin/sheet.json?v=4',
+      spritesheet: '/assets/characters/lantoin/sheet.json?v=5',
       scale: 1.02,
       visualHeightPx: 58,
       placeholder: {
@@ -990,6 +990,7 @@ export const CHARACTER_REGISTRY: Record<string, CharacterDef> = {
       cardArt: '/assets/cards/card-samael.png',
       spriteFrontUrl: '/assets/units/unit-samael-front.png',
       spriteBackUrl: '/assets/units/unit-samael-back.png',
+      spritesheet: '/assets/characters/samael/sheet.json?v=1',
       scale: 1.18,
       visualHeightPx: 76,
       placeholder: {

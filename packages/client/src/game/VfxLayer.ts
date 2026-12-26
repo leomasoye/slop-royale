@@ -952,20 +952,28 @@ export class VfxLayer {
         .stroke({ color: hi, width: 1.8, cap: 'round' });
       gfx.rotation = (Math.random() - 0.5) * 1.2;
     } else if (kind === 'leoy_ult') {
+      // Lame plasma bleu électrique surchargée (Vide Statique) : double croissant azur/cyan + cœur blanc éblouissant + éclairs
       gfx
-        .arc(0, 0, 29, -Math.PI * 0.85, Math.PI * 0.35)
-        .stroke({ color: 0xa855f7, width: 7.5 })
-        .arc(0, 0, 29, -Math.PI * 0.72, Math.PI * 0.25)
-        .stroke({ color: 0xfacc15, width: 3.5 })
-        .arc(0, 0, 22, Math.PI * 0.15, Math.PI * 1.15)
-        .stroke({ color: 0xe0e7ff, width: 3 });
+        .arc(0, 0, 34, -Math.PI * 0.92, Math.PI * 0.42)
+        .stroke({ color: 0x0284c7, width: 11.5, cap: 'round', alpha: 0.72 })
+        .arc(0, 0, 32, -Math.PI * 0.85, Math.PI * 0.36)
+        .stroke({ color: 0x38bdf8, width: 7.5, cap: 'round' })
+        .arc(0, 0, 31, -Math.PI * 0.78, Math.PI * 0.28)
+        .stroke({ color: 0xf0f9ff, width: 3.4, cap: 'round' })
+        .arc(0, 0, 23, Math.PI * 0.12, Math.PI * 1.18)
+        .stroke({ color: 0x7dd3fc, width: 4.0, cap: 'round', alpha: 0.92 })
+        .arc(0, 0, 23, Math.PI * 0.22, Math.PI * 1.05)
+        .stroke({ color: 0xa855f7, width: 1.8, cap: 'round', alpha: 0.78 });
       gfx.rotation = (Math.random() - 0.5) * 1.6;
     } else if (kind === 'leoy') {
+      // Éclat d'épée bleue lumineuse
       gfx
-        .arc(0, 0, 22, -Math.PI * 0.75, Math.PI * 0.25)
-        .stroke({ color: 0x38bdf8, width: 6 })
-        .arc(0, 0, 22, -Math.PI * 0.65, Math.PI * 0.15)
-        .stroke({ color: 0xe0f2fe, width: 2.5 });
+        .arc(0, 0, 25, -Math.PI * 0.80, Math.PI * 0.30)
+        .stroke({ color: 0x0284c7, width: 8.5, cap: 'round', alpha: 0.55 })
+        .arc(0, 0, 24, -Math.PI * 0.75, Math.PI * 0.25)
+        .stroke({ color: 0x38bdf8, width: 5.5, cap: 'round' })
+        .arc(0, 0, 23, -Math.PI * 0.65, Math.PI * 0.15)
+        .stroke({ color: 0xf0f9ff, width: 2.5, cap: 'round' });
       gfx.rotation = (Math.random() - 0.5) * 1.4;
     } else if (kind === 'yso') {
       const ysoMain = primaryColor ?? 0xf59e0b;
@@ -1615,13 +1623,14 @@ export class VfxLayer {
         this.triggerZoomPunch(0.018);
         if (fb?.hitstopSec) this.triggerHitstop(fb.hitstopSec);
       } else if (ev.sourceDefId === 'leoy') {
-        this.spawnGlowFlash(ev.x, ev.y - 16, 0xa855f7, 64, 240, 0.46, 0.72, 'glow');
-        this.spawnGlowFlash(ev.x, ev.y - 16, 0xfef08a, 44, 150, 0.32, 0.9, 'flare', 2.2);
-        this.spawnShockwave(ev.x, ev.y, 420, 0xa855f7, 0.58);
-        this.spawnShockwave(ev.x, ev.y, 320, 0xe0e7ff, 0.46);
-        this.spawnShockwave(ev.x, ev.y, 210, 0xfacc15, 0.36);
-        this.spawnShapedParticles(ev.x, ev.y, 18, motif, 0xc084fc, 0xfacc15, [90, 210], 6.0, 0.46);
-        this.spawnShapedParticles(ev.x, ev.y, 10, 'spark_diamond', 0xfef08a, 0xe0e7ff, [65, 160], 5.0, 0.38);
+        this.spawnGlowFlash(ev.x, ev.y - 18, 0x0284c7, 68, 255, 0.48, 0.82, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 18, 0x7dd3fc, 48, 175, 0.36, 0.96, 'flare', 2.6);
+        this.spawnShockwave(ev.x, ev.y, 420, 0x38bdf8, 0.58);
+        this.spawnShockwave(ev.x, ev.y, 320, 0xe0f2fe, 0.46);
+        this.spawnShockwave(ev.x, ev.y, 210, 0xa855f7, 0.36);
+        this.spawnShapedParticles(ev.x, ev.y, 18, motif, 0x38bdf8, 0xe0f2fe, [95, 220], 6.2, 0.46);
+        this.spawnShapedParticles(ev.x, ev.y, 12, 'lightning_arc', 0x7dd3fc, 0xffffff, [75, 185], 5.4, 0.38);
+        this.spawnShapedParticles(ev.x, ev.y, 8, 'spark_diamond', 0xc084fc, 0x38bdf8, [65, 160], 4.8, 0.36);
         this.shakeIntensity = Math.max(this.shakeIntensity, 8);
         this.triggerZoomPunch(0.026);
         this.triggerHitstop(fb?.hitstopSec ?? 0.04);
@@ -2322,17 +2331,30 @@ export class VfxLayer {
 
       if (ev.sourceDefId === 'leoy') {
         this.spawnSlash(ev.x, ev.y, ev.isUltimate ? 'leoy_ult' : 'leoy');
+        if (ev.isUltimate) {
+          this.spawnGlowFlash(ev.x, ev.y, 0x38bdf8, 28, 96, 0.24, 0.76, 'glow');
+          this.spawnGlowFlash(ev.x, ev.y, 0xe0f2fe, 18, 62, 0.18, 0.92, 'flare', 2.8);
+          this.spawnShapedParticles(ev.x, ev.y, 7, 'lightning_arc', 0x38bdf8, 0xf0f9ff, [75, 175], 5.4, 0.28);
+        } else {
+          this.spawnGlowFlash(ev.x, ev.y, 0x38bdf8, 16, 48, 0.16, 0.48, 'glow');
+        }
         this.spawnShapedParticles(
           ev.x,
           ev.y,
-          ev.isUltimate ? 9 : 6,
+          ev.isUltimate ? 10 : 6,
           motif,
-          ev.isUltimate ? 0xc084fc : 0x0ac8b9,
-          0xfef08a,
-          [60, 145],
-          ev.isUltimate ? 5.4 : 4.6,
+          ev.isUltimate ? 0x38bdf8 : 0x38bdf8,
+          ev.isUltimate ? 0xe0f2fe : 0x7dd3fc,
+          [60, 155],
+          ev.isUltimate ? 5.6 : 4.6,
           0.26
         );
+      } else if (ev.sourceDefId === 'lantoin') {
+        this.spawnGlowFlash(ev.x, ev.y, 0x10b981, 20, 62, 0.22, 0.58, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y, 0xfef08a, 14, 42, 0.18, 0.78, 'flare', 2.4);
+        this.spawnShockwave(ev.x, ev.y, 24, 0x34d399, 0.22);
+        this.spawnShapedParticles(ev.x, ev.y, 6, 'sanctuary_petal', 0x34d399, 0xfef08a, [45, 115], 4.8, 0.28);
+        this.spawnShapedParticles(ev.x, ev.y, 4, 'spark_diamond', 0xfef08a, 0xffffff, [40, 100], 3.8, 0.24);
       } else if (ev.sourceDefId === 'viktor') {
         this.spawnSlash(ev.x, ev.y, 'viktor');
         this.spawnShapedParticles(ev.x, ev.y, 5, motif, accent, secondary, [65, 130], 4.2, 0.22);
@@ -3058,48 +3080,154 @@ export class VfxLayer {
           .fill({ color: 0xfef08a })
           .stroke({ color: INK, width: 1.8 });
       } else if (proj.style === 'lantoin_vortex_orb') {
-        const pulse = 1 + 0.12 * Math.sin(state.elapsed * 24);
+        const nx = -dy;
+        const ny = dx;
+        const pulse = 1 + 0.12 * Math.sin(state.elapsed * 22);
+        const rot = state.elapsed * 5.6;
+        // Double sillage émeraude & or en spirale
         this.projectilesGfx
-          .moveTo(proj.x - dx * 34, proj.y - dy * 34)
+          .moveTo(proj.x - dx * 42, proj.y - dy * 42)
           .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x10b981, width: 18, alpha: 0.48 });
-        this.projectilesGfx
-          .moveTo(proj.x - dx * 24, proj.y - dy * 24)
+          .stroke({ color: 0x059669, width: 20, alpha: 0.36, cap: 'round' })
+          .moveTo(proj.x - dx * 30, proj.y - dy * 30)
           .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x5eead4, width: 8, alpha: 0.8 });
+          .stroke({ color: 0x34d399, width: 10, alpha: 0.72, cap: 'round' })
+          .moveTo(proj.x - dx * 20, proj.y - dy * 20)
+          .lineTo(proj.x, proj.y)
+          .stroke({ color: 0xfef08a, width: 3.6, alpha: 0.92, cap: 'round' });
+        // Halo lumineux + étoile sacrée dorée en rotation
         this.projectilesGfx
-          .circle(proj.x, proj.y, 19 * pulse)
+          .circle(proj.x, proj.y, 21 * pulse)
           .fill({ color: 0x10b981, alpha: 0.2 })
-          .stroke({ color: 0xfef08a, width: 2.6, alpha: 0.9 });
+          .stroke({ color: 0xfef08a, width: 2.4, alpha: 0.92 });
+        const starPts: number[] = [];
+        for (let i = 0; i < 8; i++) {
+          const a = rot + (Math.PI * i) / 4;
+          const sr = i % 2 === 0 ? 18 * pulse : 7.5 * pulse;
+          starPts.push(proj.x + Math.cos(a) * sr, proj.y + Math.sin(a) * sr);
+        }
         this.projectilesGfx
-          .circle(proj.x, proj.y, 12 * pulse)
-          .fill({ color: 0x0ac8b9 })
-          .stroke({ color: INK, width: 2.2 });
-        this.projectilesGfx.circle(proj.x, proj.y, 5.5 * pulse).fill({ color: 0xfef9c3 });
+          .poly(starPts)
+          .fill({ color: 0xfef08a, alpha: 0.75 })
+          .circle(proj.x, proj.y, 11.5 * pulse)
+          .fill({ color: 0x10b981 })
+          .stroke({ color: INK, width: 2.0 })
+          .circle(proj.x, proj.y, 5.5 * pulse)
+          .fill({ color: 0xfef9c3 });
+        // 2 pétales runiques orbitaux
+        for (let k = 0; k < 2; k++) {
+          const wa = state.elapsed * 9 + k * Math.PI;
+          const ox = proj.x - dx * 12 + nx * Math.sin(wa) * 14;
+          const oy = proj.y - dy * 12 + ny * Math.sin(wa) * 14;
+          this.projectilesGfx
+            .circle(ox, oy, 3.0)
+            .fill({ color: k === 0 ? 0xfef08a : 0x6ee7b7, alpha: 0.95 });
+        }
       } else if (proj.style === 'lantoin_heal') {
+        const nx = -dy;
+        const ny = dx;
+        const wave = Math.sin(state.elapsed * 18 + proj.x * 0.08) * 5.5;
+        const pulse = 1 + 0.1 * Math.sin(state.elapsed * 16);
+        // Double ruban soyeux émeraude et or
         this.projectilesGfx
-          .moveTo(proj.x - dx * 18, proj.y - dy * 18)
-          .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x34d399, width: 6, alpha: 0.55 });
+          .moveTo(proj.x - dx * 26, proj.y - dy * 26)
+          .quadraticCurveTo(
+            proj.x - dx * 13 + nx * wave,
+            proj.y - dy * 13 + ny * wave,
+            proj.x,
+            proj.y
+          )
+          .stroke({ color: 0x34d399, width: 7.5, alpha: 0.45, cap: 'round' })
+          .moveTo(proj.x - dx * 22, proj.y - dy * 22)
+          .quadraticCurveTo(
+            proj.x - dx * 11 - nx * wave,
+            proj.y - dy * 11 - ny * wave,
+            proj.x,
+            proj.y
+          )
+          .stroke({ color: 0xfef08a, width: 3.0, alpha: 0.85, cap: 'round' });
+        // Orbe de lanterne de soin dorée + halo rayonnant
         this.projectilesGfx
-          .circle(proj.x, proj.y, 9)
-          .fill({ color: 0x10b981, alpha: 0.25 })
-          .stroke({ color: 0xfef08a, width: 2 });
-        this.projectilesGfx
-          .circle(proj.x, proj.y, 5.2)
+          .circle(proj.x, proj.y, 11.5 * pulse)
+          .fill({ color: 0x10b981, alpha: 0.22 })
+          .stroke({ color: 0xfef08a, width: 1.8, alpha: 0.9 })
+          .poly([
+            proj.x + dx * 7.5,
+            proj.y + dy * 7.5,
+            proj.x + nx * 4.5,
+            proj.y + ny * 4.5,
+            proj.x - dx * 6.5,
+            proj.y - dy * 6.5,
+            proj.x - nx * 4.5,
+            proj.y - ny * 4.5,
+          ])
           .fill({ color: 0x4ade80 })
-          .stroke({ color: INK, width: 1.5 });
-        this.projectilesGfx.circle(proj.x, proj.y, 2.2).fill({ color: 0xffffff });
+          .stroke({ color: INK, width: 1.4 })
+          .circle(proj.x, proj.y, 2.8)
+          .fill({ color: 0xffffff });
       } else if (proj.style === 'lantoin_bolt') {
+        const nx = -dy;
+        const ny = dx;
+        const wave = Math.sin(state.elapsed * 22 + proj.y * 0.1) * 4.8;
+        const rot = state.elapsed * 8.5;
+        // Sillage comète magique émeraude + filament doré ondulant
         this.projectilesGfx
-          .moveTo(proj.x - dx * 16, proj.y - dy * 16)
+          .moveTo(proj.x - dx * 28, proj.y - dy * 28)
           .lineTo(proj.x, proj.y)
-          .stroke({ color: 0x10b981, width: 5, alpha: 0.6 });
-        this.projectilesGfx.circle(proj.x, proj.y, 7.5).stroke({ color: 0xfef08a, width: 1.8 });
+          .stroke({ color: 0x059669, width: 9.5, alpha: 0.34, cap: 'round' })
+          .moveTo(proj.x - dx * 22, proj.y - dy * 22)
+          .quadraticCurveTo(
+            proj.x - dx * 11 + nx * wave,
+            proj.y - dy * 11 + ny * wave,
+            proj.x,
+            proj.y
+          )
+          .stroke({ color: 0x34d399, width: 4.8, alpha: 0.78, cap: 'round' })
+          .moveTo(proj.x - dx * 18, proj.y - dy * 18)
+          .quadraticCurveTo(
+            proj.x - dx * 9 - nx * wave,
+            proj.y - dy * 9 - ny * wave,
+            proj.x,
+            proj.y
+          )
+          .stroke({ color: 0xfef08a, width: 2.2, alpha: 0.92, cap: 'round' });
+        // Couronne runique dorée + cristal émeraude élancé encré + cœur incandescent
         this.projectilesGfx
-          .circle(proj.x, proj.y, 4.6)
-          .fill({ color: 0x0ac8b9 })
-          .stroke({ color: INK, width: 1.4 });
+          .circle(proj.x, proj.y, 10.5)
+          .fill({ color: 0x10b981, alpha: 0.2 })
+          .stroke({ color: 0xfef08a, width: 1.6, alpha: 0.85 })
+          .poly([
+            proj.x + dx * 10.5,
+            proj.y + dy * 10.5,
+            proj.x + nx * 5.0,
+            proj.y + ny * 5.0,
+            proj.x - dx * 7.5,
+            proj.y - dy * 7.5,
+            proj.x - nx * 5.0,
+            proj.y - ny * 5.0,
+          ])
+          .fill({ color: 0x10b981 })
+          .stroke({ color: INK, width: 1.6 })
+          .poly([
+            proj.x + dx * 6.2,
+            proj.y + dy * 6.2,
+            proj.x + nx * 2.4,
+            proj.y + ny * 2.4,
+            proj.x - dx * 4.2,
+            proj.y - dy * 4.2,
+            proj.x - nx * 2.4,
+            proj.y - ny * 2.4,
+          ])
+          .fill({ color: 0xfef9c3 });
+        // Étincelles satellites en rotation
+        for (let k = 0; k < 2; k++) {
+          const sa = rot + k * Math.PI;
+          const sx = proj.x + Math.cos(sa) * 9.5;
+          const sy = proj.y + Math.sin(sa) * 9.5;
+          this.projectilesGfx
+            .circle(sx, sy, 2.0)
+            .fill({ color: k === 0 ? 0xfef08a : 0x6ee7b7, alpha: 0.92 });
+        }
       } else if (proj.style === 'snowball') {
         this.projectilesGfx
           .moveTo(proj.x - dx * 13, proj.y - dy * 13)

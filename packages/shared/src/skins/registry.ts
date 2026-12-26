@@ -129,7 +129,7 @@ export const SKIN_REGISTRY: Record<string, SkinDef> = {
     spriteAsset: '/assets/units/unit-al-homeland-bastion-front.png',
     spriteFrontUrl: '/assets/units/unit-al-homeland-bastion-front.png',
     spriteBackUrl: '/assets/units/unit-al-homeland-bastion-back.png',
-    spritesheet: '/assets/characters/al/skins/al_homeland_bastion/sheet.json?v=2',
+    spritesheet: '/assets/characters/al/skins/al_homeland_bastion/sheet.json?v=3',
     acquisition: 'shop',
     price: {
       currency: 'transcendent_crystals',

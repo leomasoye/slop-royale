@@ -1427,9 +1427,13 @@ export class UnitSpriteFactory {
           handle.def.id === 'lantoin' ||
           handle.def.id === 'eeve' ||
           handle.def.id === 'batys' ||
+          handle.def.id === 'samael' ||
           handle.def.id === 'viktor'
         ) {
-          this.triggerUltCast(handle, handle.def.id === 'al' ? 0.88 : 0.78);
+          this.triggerUltCast(
+            handle,
+            handle.def.id === 'samael' ? 1.05 : handle.def.id === 'al' ? 0.88 : 0.78
+          );
         }
       }
       handle.wasAntonnUltReady = unit.ultAntonnReady;
@@ -2022,26 +2026,31 @@ export class UnitSpriteFactory {
         handle.flashSprite.alpha = 0.78;
       } else if (hasSpritesheet && !isFrozen) {
         const isHeroCastingUlt = handle.ultCastTimer > 0;
+        const isLeoyUltActive = isUnitLeoyTimeStop(unit);
         const isHeroUltReady =
           (unit.defId === 'tagi' && unit.ultTagiReady) ||
           (unit.defId === 'antonn' && unit.ultAntonnReady) ||
           (unit.defId === 'saasha' && unit.ultSaashaReady);
         const isHighWindup = unit.isWindingUp && windupRatioForLight > 0.45;
-        if (isHeroCastingUlt || isHeroUltReady || isHighWindup) {
+        if (isLeoyUltActive || isHeroCastingUlt || isHeroUltReady || isHighWindup) {
           const rimColor =
-            handle.def.id === 'antonn'
+            isLeoyUltActive
               ? 0x38bdf8
-              : handle.def.id === 'aleix'
-                ? 0x4ade80
-                : handle.def.feedback?.accentColor ?? 0xfacc15;
-          const pulseAmt = 0.5 + 0.5 * Math.sin(elapsed * (isHeroCastingUlt ? 18 : 7));
+              : handle.def.id === 'antonn'
+                ? 0x38bdf8
+                : handle.def.id === 'aleix'
+                  ? 0x4ade80
+                  : handle.def.feedback?.accentColor ?? 0xfacc15;
+          const pulseAmt = 0.5 + 0.5 * Math.sin(elapsed * (isLeoyUltActive || isHeroCastingUlt ? 18 : 7));
           handle.flashSprite.visible = true;
           handle.flashSprite.tint = rimColor;
-          handle.flashSprite.alpha = isHeroCastingUlt
-            ? 0.24 + 0.16 * pulseAmt
-            : isHeroUltReady
-              ? 0.14 + 0.12 * pulseAmt
-              : 0.12 + (windupRatioForLight - 0.45) * 0.34;
+          handle.flashSprite.alpha = isLeoyUltActive
+            ? 0.22 + 0.16 * pulseAmt
+            : isHeroCastingUlt
+              ? 0.24 + 0.16 * pulseAmt
+              : isHeroUltReady
+                ? 0.14 + 0.12 * pulseAmt
+                : 0.12 + (windupRatioForLight - 0.45) * 0.34;
         } else {
           handle.flashSprite.visible = false;
         }
@@ -2533,59 +2542,92 @@ export class UnitSpriteFactory {
       }
     } else if (isUnitLeoyTimeStop(unit)) {
       const centerY = -r * 0.92;
-      const pulse = 0.92 + 0.12 * Math.sin(elapsed * 10);
+      const pulse = 0.94 + 0.12 * Math.sin(elapsed * 12);
       if (hasSpritesheet) {
         const gg = this.ensureGroundGlow(handle, isFlying);
         gg.visible = true;
-        gg.tint = 0xa855f7;
-        gg.width = r * 4.4 * pulse;
-        gg.height = r * 2.2 * pulse;
-        gg.alpha = 0.44;
+        gg.tint = 0x0284c7;
+        gg.width = r * 4.8 * pulse;
+        gg.height = r * 2.4 * pulse;
+        gg.alpha = 0.52;
 
         const rr = this.ensureRuneRing(handle, isFlying);
         rr.visible = true;
-        rr.tint = 0xfacc15;
-        rr.width = r * 3.1 * pulse;
-        rr.height = r * 1.62 * pulse;
-        rr.rotation = elapsed * 2.0;
-        rr.alpha = 0.8;
+        rr.tint = 0x7dd3fc;
+        rr.width = r * 3.35 * pulse;
+        rr.height = r * 1.72 * pulse;
+        rr.rotation = elapsed * 2.6;
+        rr.alpha = 0.88;
 
         const ag = this.ensureAuraGlow(handle, r);
         ag.visible = true;
-        ag.tint = 0xa855f7;
+        ag.tint = 0x38bdf8;
         ag.position.set(0, centerY);
-        ag.width = r * 3.3 * pulse;
-        ag.height = r * 3.3 * pulse;
-        ag.alpha = 0.32;
+        ag.width = r * 3.8 * pulse;
+        ag.height = r * 3.8 * pulse;
+        ag.alpha = 0.44;
+
+        const fag = this.ensureFrontAuraGlow(handle);
+        fag.visible = true;
+        fag.tint = 0x7dd3fc;
+        fag.position.set(
+          Math.cos(unit.attackAngle) * r * 0.55,
+          centerY + Math.sin(unit.attackAngle) * r * 0.25
+        );
+        fag.width = r * 2.5 * pulse;
+        fag.height = r * 2.5 * pulse;
+        fag.alpha = 0.34;
 
         const fl = this.ensureFlareSprite(handle);
         fl.visible = true;
-        fl.tint = 0xe0e7ff;
-        fl.position.set(0, centerY - r * 0.3);
-        fl.width = r * 1.85 * pulse;
-        fl.height = r * 1.85 * pulse;
-        fl.rotation = -elapsed * 2.8;
-        fl.alpha = 0.82;
+        fl.tint = 0xe0f2fe;
+        fl.position.set(
+          Math.cos(unit.attackAngle) * r * 0.95,
+          centerY - r * 0.25 + Math.sin(unit.attackAngle) * r * 0.35
+        );
+        fl.width = r * 2.45 * pulse;
+        fl.height = r * 2.45 * pulse;
+        fl.rotation = -elapsed * 4.2;
+        fl.alpha = 0.96;
       } else {
-        const auraR = r * (1.52 + 0.1 * Math.sin(elapsed * 10));
+        const auraR = r * (1.56 + 0.1 * Math.sin(elapsed * 12));
         handle.ultOverlay.visible = true;
         handle.ultOverlay
           .circle(0, centerY, auraR)
-          .fill({ color: 0xa855f7, alpha: 0.16 })
-          .stroke({ color: 0xe0e7ff, width: 2.4, alpha: 0.92 })
+          .fill({ color: 0x0284c7, alpha: 0.2 })
+          .stroke({ color: 0x38bdf8, width: 2.6, alpha: 0.95 })
           .circle(0, centerY, auraR * 0.78)
-          .stroke({ color: 0xfacc15, width: 1.8, alpha: 0.85 });
+          .stroke({ color: 0xe0f2fe, width: 1.8, alpha: 0.9 });
       }
+      // 3 arcs électriques bleu plasma + 4 éclats orbitaux autour de l'épée surchargée de Léoy
       handle.ultOverlay.visible = true;
-      const orbR = r * (1.42 + 0.1 * Math.sin(elapsed * 10));
+      for (let k = 0; k < 3; k++) {
+        const baseA = elapsed * 4.8 + (Math.PI * 2 * k) / 3;
+        const a2 = baseA + 1.15;
+        const rx = r * 1.38;
+        const ry = r * 1.02;
+        drawElectricArc(
+          handle.ultOverlay,
+          Math.cos(baseA) * rx,
+          centerY + Math.sin(baseA) * ry,
+          Math.cos(a2) * rx,
+          centerY + Math.sin(a2) * ry,
+          5.8,
+          elapsed * 22 + k * 5.3,
+          k % 2 === 0 ? 0x38bdf8 : 0xe0f2fe,
+          2.4,
+          0.92
+        );
+      }
+      const orbR = r * (1.46 + 0.1 * Math.sin(elapsed * 12));
       for (let i = 0; i < 4; i++) {
-        const a = elapsed * 3.8 + (Math.PI / 2) * i;
+        const a = elapsed * 4.4 + (Math.PI / 2) * i;
         const rx = Math.cos(a) * orbR;
         const ry = centerY + Math.sin(a) * orbR * 0.78;
         handle.ultOverlay
-          .poly([rx, ry - 4.5, rx + 4, ry, rx, ry + 4.5, rx - 4, ry])
-          .fill({ color: i % 2 === 0 ? 0xfacc15 : 0xc084fc })
-          .stroke({ color: 0xffffff, width: 1 });
+          .poly([rx, ry - 5, rx + 4.2, ry, rx, ry + 5, rx - 4.2, ry])
+          .fill({ color: i % 2 === 0 ? 0x38bdf8 : 0xe0f2fe })
+          .stroke({ color: 0x0284c7, width: 1 });
       }
     } else if (unit.defId === 'saasha' && unit.ultSaashaReady) {
       const centerY = -r * 0.9;
@@ -2931,13 +2973,50 @@ export class UnitSpriteFactory {
     } else if (unit.defId === 'samael' && unit.ultTimer > 0) {
       const pulse = 0.94 + 0.08 * Math.sin(elapsed * 9);
       const vortexR = r * 1.65 * pulse;
+      if (hasSpritesheet) {
+        const gg = this.ensureGroundGlow(handle, isFlying);
+        gg.visible = true;
+        gg.tint = 0x1d4ed8;
+        gg.width = r * 4.2 * pulse;
+        gg.height = r * 2.1 * pulse;
+        gg.alpha = 0.36;
+
+        const rr = this.ensureRuneRing(handle, isFlying);
+        rr.visible = true;
+        rr.tint = 0x93c5fd;
+        rr.width = r * 3.1 * pulse;
+        rr.height = r * 1.55 * pulse;
+        rr.rotation = elapsed * 2.1;
+        rr.alpha = 0.76;
+
+        const ag = this.ensureAuraGlow(handle, r);
+        ag.visible = true;
+        ag.tint = 0x3b82f6;
+        ag.position.set(0, -visualH * 0.45);
+        ag.width = r * 3.6 * pulse;
+        ag.height = r * 3.6 * pulse;
+        ag.alpha = 0.28;
+
+        if (handle.ultCastTimer > 0) {
+          const fl = this.ensureFlareSprite(handle);
+          fl.visible = true;
+          fl.tint = 0xe2e8f0;
+          fl.position.set(0, -visualH * 0.65);
+          fl.width = r * 2.6 * pulse;
+          fl.height = r * 2.6 * pulse;
+          fl.rotation = elapsed * 2.8;
+          fl.alpha = 0.85;
+        }
+      }
       handle.ultOverlay.visible = true;
-      handle.ultOverlay
-        .ellipse(0, 12, vortexR, vortexR * 0.48)
-        .fill({ color: 0x0f172a, alpha: 0.24 })
-        .stroke({ color: 0x3b82f6, width: 2.2, alpha: 0.86 })
-        .ellipse(0, 12, vortexR * 0.68, vortexR * 0.32)
-        .stroke({ color: 0xe2e8f0, width: 1.6, alpha: 0.88 });
+      if (!hasSpritesheet) {
+        handle.ultOverlay
+          .ellipse(0, 12, vortexR, vortexR * 0.48)
+          .fill({ color: 0x0f172a, alpha: 0.24 })
+          .stroke({ color: 0x3b82f6, width: 2.2, alpha: 0.86 })
+          .ellipse(0, 12, vortexR * 0.68, vortexR * 0.32)
+          .stroke({ color: 0xe2e8f0, width: 1.6, alpha: 0.88 });
+      }
       for (let i = 0; i < 4; i++) {
         const a = elapsed * 3.1 + (Math.PI * 2 * i) / 4;
         const ox = Math.cos(a) * vortexR * 0.92;

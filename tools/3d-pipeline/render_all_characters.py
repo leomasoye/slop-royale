@@ -27,12 +27,13 @@ ROSTER = [
     ("saasha", "bow"),
     ("antonn", "spear"),
     ("al", "none"),
-    ("lantoin", "none"),
+    ("lantoin", "staff"),
     ("elza", "none"),
     ("yso", "none"),
     ("pauwl", "dual_axes"),
     ("eeve", "none"),
     ("batys", "kunai"),
+    ("samael", "none"),
 ]
 
 

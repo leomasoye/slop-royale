@@ -115,7 +115,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--weapon",
         default="none",
-        choices=["none", "spear", "greatsword", "sword", "kunai", "bow", "daggers", "dual_axes", "auto"],
+        choices=["none", "spear", "greatsword", "sword", "kunai", "bow", "daggers", "dual_axes", "staff", "auto"],
         help="Attach stylized rigid weapon(s) to hand bone(s) (or 'auto' = weapon.glb)",
     )
     parser.add_argument(
@@ -982,27 +982,42 @@ def build_leoy_sword(scene: bpy.types.Scene, clash_style: bool = False) -> Tuple
     if clash_style:
         steel_mat = make_stylized_material(
             "LeoyHextechBlade",
-            (0.08, 0.56, 0.94, 1.0),
-            metallic=0.2,
-            roughness=0.28,
+            (0.08, 0.56, 0.98, 1.0),
+            metallic=0.18,
+            roughness=0.24,
             emission_color=(0.12, 0.68, 1.0, 1.0),
-            emission_strength=1.15,
+            emission_strength=1.55,
         )
         edge_mat = make_stylized_material(
             "LeoyHextechCore",
-            (0.55, 0.96, 1.0, 1.0),
-            metallic=0.1,
-            roughness=0.20,
-            emission_color=(0.55, 0.96, 1.0, 1.0),
-            emission_strength=2.2,
+            (0.65, 0.97, 1.0, 1.0),
+            metallic=0.08,
+            roughness=0.18,
+            emission_color=(0.60, 0.96, 1.0, 1.0),
+            emission_strength=3.0,
         )
         gold_mat = make_stylized_material("LeoyGold", (0.86, 0.60, 0.14, 1.0), metallic=0.40, roughness=0.36)
         grip_mat = make_stylized_material("LeoyObsidianGrip", (0.09, 0.10, 0.14, 1.0), metallic=0.05, roughness=0.72)
     else:
-        steel_mat = make_stylized_material("LeoySteel", (0.34, 0.42, 0.54, 1.0), metallic=0.35, roughness=0.42)
-        edge_mat = make_stylized_material("LeoyEdge", (0.58, 0.72, 0.88, 1.0), metallic=0.35, roughness=0.36)
-        gold_mat = make_stylized_material("LeoyGold", (0.82, 0.56, 0.12, 1.0), metallic=0.40, roughness=0.38)
-        grip_mat = make_stylized_material("LeoyGrip", (0.14, 0.22, 0.42, 1.0), metallic=0.0, roughness=0.72)
+        # Luminous electric sky-blue enchanted blade matching card-leoy.png
+        steel_mat = make_stylized_material(
+            "LeoyAzureBlade",
+            (0.08, 0.52, 0.96, 1.0),
+            metallic=0.22,
+            roughness=0.26,
+            emission_color=(0.10, 0.64, 1.0, 1.0),
+            emission_strength=1.45,
+        )
+        edge_mat = make_stylized_material(
+            "LeoyPlasmaCore",
+            (0.68, 0.97, 1.0, 1.0),
+            metallic=0.08,
+            roughness=0.16,
+            emission_color=(0.62, 0.96, 1.0, 1.0),
+            emission_strength=3.0,
+        )
+        gold_mat = make_stylized_material("LeoyGold", (0.86, 0.60, 0.14, 1.0), metallic=0.42, roughness=0.34)
+        grip_mat = make_stylized_material("LeoyGrip", (0.08, 0.14, 0.28, 1.0), metallic=0.05, roughness=0.68)
 
     def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
         obj.parent = weapon_root
@@ -1087,6 +1102,107 @@ def build_leoy_sword(scene: bpy.types.Scene, clash_style: bool = False) -> Tuple
     ridge.scale = ridge_scale
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     add_part(ridge, edge_mat)
+
+    # Glowing sky-blue Hextech crystal gem set into the crossguard center
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.048, location=(0.0, 0.0, 0.15))
+    gem = bpy.context.active_object
+    gem.scale = (1.0, 1.35, 1.0)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    add_part(gem, edge_mat)
+
+    return weapon_root, parts
+
+
+def build_lantoin_staff(scene: bpy.types.Scene) -> Tuple[bpy.types.Object, List[bpy.types.Object]]:
+    """Build Lantoin's sculpted Sanctuary Golden Lantern Magic Staff aligned along local +Z (matching card-lantoin.png)."""
+    weapon_root = bpy.data.objects.new("WEAPON_STAFF", None)
+    scene.collection.objects.link(weapon_root)
+    parts: List[bpy.types.Object] = []
+
+    wood_mat = make_stylized_material("LantoinStaffWood", (0.28, 0.16, 0.08, 1.0), metallic=0.0, roughness=0.66)
+    gold_mat = make_stylized_material("LantoinStaffGold", (0.88, 0.64, 0.16, 1.0), metallic=0.48, roughness=0.30)
+    jade_orb_mat = make_stylized_material(
+        "LantoinLanternEmerald",
+        (0.18, 0.92, 0.54, 1.0),
+        metallic=0.05,
+        roughness=0.18,
+        emission_color=(0.24, 0.98, 0.58, 1.0),
+        emission_strength=2.8,
+    )
+    core_mat = make_stylized_material(
+        "LantoinLanternCore",
+        (0.98, 0.96, 0.68, 1.0),
+        metallic=0.0,
+        roughness=0.12,
+        emission_color=(1.0, 0.95, 0.64, 1.0),
+        emission_strength=3.6,
+    )
+
+    def add_part(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
+        obj.parent = weapon_root
+        if obj.data.materials:
+            obj.data.materials[0] = mat
+        else:
+            obj.data.materials.append(mat)
+        parts.append(obj)
+        return obj
+
+    # Hand grip is at z=0.0; shaft extends downward to z=-0.52 and upward to lantern collar at z=+0.74
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.036, depth=1.24, location=(0.0, 0.0, 0.10))
+    add_part(bpy.context.active_object, wood_mat)
+
+    # Golden butt-cap & decorative grip bands
+    bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.046, radius2=0.014, depth=0.12, location=(0.0, 0.0, -0.56))
+    cap = bpy.context.active_object
+    cap.rotation_euler = Euler((math.pi, 0.0, 0.0), "XYZ")
+    add_part(cap, gold_mat)
+
+    for rz in (-0.18, 0.18, 0.56):
+        bpy.ops.mesh.primitive_torus_add(
+            major_segments=12,
+            minor_segments=6,
+            major_radius=0.044,
+            minor_radius=0.011,
+            location=(0.0, 0.0, rz),
+        )
+        add_part(bpy.context.active_object, gold_mat)
+
+    # Flared forged-gold lantern cradle base (z=0.72..0.82)
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.052, radius2=0.155, depth=0.14, location=(0.0, 0.0, 0.74))
+    add_part(bpy.context.active_object, gold_mat)
+
+    # Glowing emerald-jade lantern crystal orb + bright golden inner core (z=0.95)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=0.112, location=(0.0, 0.0, 0.95))
+    orb = bpy.context.active_object
+    orb.scale = (1.0, 1.0, 1.18)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    add_part(orb, jade_orb_mat)
+
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.064, location=(0.0, 0.0, 0.95))
+    add_part(bpy.context.active_object, core_mat)
+
+    # 4 golden vertical lantern cage pillars framing the glowing emerald orb
+    for i in range(4):
+        ang = math.radians(45.0 + i * 90.0)
+        px = math.cos(ang) * 0.132
+        py = math.sin(ang) * 0.132
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.018, depth=0.30, location=(px, py, 0.96))
+        add_part(bpy.context.active_object, gold_mat)
+
+    # Golden lantern upper eaves & pointed roof spire (z=1.12..1.34)
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.175, radius2=0.036, depth=0.16, location=(0.0, 0.0, 1.18))
+    add_part(bpy.context.active_object, gold_mat)
+
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=0.044, location=(0.0, 0.0, 1.29))
+    add_part(bpy.context.active_object, gold_mat)
+
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.032, radius2=0.005, depth=0.11, location=(0.0, 0.0, 1.36))
+    add_part(bpy.context.active_object, gold_mat)
+
+    # Scale cleanly to match Lantoin's heroic proportions
+    for p in parts:
+        p.location *= 0.88
+        p.scale *= 0.88
 
     return weapon_root, parts
 
@@ -1390,6 +1506,9 @@ def build_or_load_weapon(
         r1, p1 = build_berserker_axe(scene, "WEAPON_AXE_R", skin_id=skin_id)
         r2, p2 = build_berserker_axe(scene, "WEAPON_AXE_L", skin_id=skin_id)
         return [(r1, "RightHand"), (r2, "LeftHand")], p1 + p2
+    if weapon_mode == "staff":
+        r, p = build_lantoin_staff(scene)
+        return [(r, "RightHand")], p
     if weapon_mode == "auto" and search_dir.is_dir():
         glb = search_dir / "weapon.glb"
         if glb.exists():
@@ -1476,7 +1595,7 @@ def update_weapon_transform(
     # Extract real anatomical fist grip axis: from ring/pinky knuckle toward index knuckle (thumb side = tip)
     # Bypass unstable finger knuckle vectors on dual_axes (Pauwl) and sword (Leoy) so weapons never clip torso
     ring_bone = next((b for b in arm.pose.bones if b.name.endswith(f"{side}HandRing1")), None)
-    if weapon_mode not in ("dual_axes", "sword") and idx_bone is not None and ring_bone is not None:
+    if weapon_mode not in ("dual_axes", "sword", "staff") and idx_bone is not None and ring_bone is not None:
         spear_z = ((arm.matrix_world @ idx_bone.head) - (arm.matrix_world @ ring_bone.head)).normalized()
         bone_mat = arm.matrix_world @ hand.matrix
         up_ref = bone_mat.to_3x3().normalized().col[2].copy()
@@ -1490,7 +1609,7 @@ def update_weapon_transform(
             (spear_x.z, spear_y.z, spear_z.z),
         ))
         final_mat = rot_mat.to_4x4()
-    elif weapon_mode in ("sword", "dual_axes", "daggers"):
+    elif weapon_mode in ("sword", "dual_axes", "daggers", "staff"):
         # Anatomically safe weapon orientation with anti-penetration guard away from torso/shoulders
         chest_bone = next((b for b in arm.pose.bones if b.name.endswith("Spine2")), None) or next((b for b in arm.pose.bones if b.name.endswith("Spine1")), None) or next((b for b in arm.pose.bones if b.name.endswith("Hips")), None)
         chest_pos = (arm.matrix_world @ chest_bone.head) if chest_bone is not None else Vector((0.0, 0.0, world_head.z))
@@ -1528,6 +1647,27 @@ def update_weapon_transform(
             blade_x = edge_ortho.normalized()
             blade_y = blade_z.cross(blade_x).normalized()
             blade_x = blade_y.cross(blade_z).normalized()
+        elif weapon_mode == "staff":
+            up_z = Vector((0.0, 0.0, 1.0))
+            if anim_name in ("idle", "walk"):
+                # Held gracefully upright & angled slightly forward-outward so the glowing lantern shines clearly
+                blade_z = (up_z * 0.88 + forward_dir * 0.34 + out_xy * 0.24).normalized()
+                grip_pos = grip_pos + out_xy * 0.03 + forward_dir * 0.02
+            elif anim_name == "ult":
+                # Follows the forearm dynamically skyward on summon, then sweeps forward on release
+                blade_z = (up_z * 0.56 + forearm_dir * 0.72 + forward_dir * 0.24 + out_xy * 0.14).normalized()
+                grip_pos = grip_pos + out_xy * 0.02
+            elif anim_name == "death":
+                blade_z = (forearm_dir * 0.85 + out_xy * 0.35).normalized()
+            else:
+                # Attack cast: follows forearm sweep cleanly forward-upward so the lantern aims straight at the target
+                blade_z = (up_z * 0.42 + forearm_dir * 0.78 + forward_dir * 0.28 + out_xy * 0.16).normalized()
+                if blade_z.dot(to_body_xy) > 0.08:
+                    blade_z = (blade_z - to_body_xy * (blade_z.dot(to_body_xy) + 0.20) + out_xy * 0.28).normalized()
+                grip_pos = grip_pos + out_xy * 0.025
+            ref_vec = forward_dir if abs(blade_z.dot(forward_dir)) < 0.90 else up_z
+            blade_x = ref_vec.cross(blade_z).normalized()
+            blade_y = blade_z.cross(blade_x).normalized()
         else:
             if anim_name in ("idle", "walk"):
                 blade_z = (forearm_dir * 0.45 + forward_dir * 0.65 + out_xy * 0.50).normalized()
