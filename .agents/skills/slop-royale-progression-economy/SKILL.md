@@ -44,8 +44,8 @@ Tous les coffres sont à **ouverture instantanée** (aucun timer bloquant) et ti
 - **Clé de Choix (`choice_key`)** : applicable aux coffres standards (cumulable avec `upgrade_key`). Garantit **1 troupe déjà débloquée** avec le plus gros lot de copies tiré.
 - **Clé de Cristal (`crystal_key`)** : **seule possibilité** d'ouvrir un Coffre de Cristal (`tier === 'crystal'`). Les modificateurs `upgrade_key` et `choice_key` sont interdits sur ce palier.
 - **Chances de drop de clé dans les coffres** (tirage indépendant `${baseSeed}:keydrop`) :
-  - `wooden`: **4 %**, `silver`: **7 %**, `gold`: **12 %**, `obsidian`: **18 %**, `legendary`: **30 %**, `crystal`: **0 %**.
-  - Répartition pondérée : `upgrade_key` **45 %**, `choice_key` **35 %**, `crystal_key` **20 %**.
+  - Clés standards (`upgrade_key` / `choice_key`, 50/50) : `wooden` **2 %**, `silver` **4 %**, `gold` **8 %**, `obsidian` **16 %**, `legendary` **32 %**, `crystal` **0 %**.
+  - Clé de Cristal (`crystal_key`, ×0,1) : `wooden` **0,2 %**, `silver` **0,4 %**, `gold` **0,8 %**, `obsidian` **1,6 %**, `legendary` **3,2 %**, `crystal` **0 %**.
 
 ## 4. Clés d'Idempotence `reward_ledger`
 

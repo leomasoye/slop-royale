@@ -11,7 +11,11 @@ import {
 import { SESSION_COOKIE_NAME } from '../src/auth/cookies.js';
 import { handleAuthOrProfileRequest } from '../src/auth/routes.js';
 import type { Env } from '../src/env.js';
-import { rollChestRewards } from '../src/progression/loot.js';
+import {
+  CHEST_CRYSTAL_KEY_DROP_CHANCE,
+  CHEST_KEY_DROP_CHANCE,
+  rollChestRewards,
+} from '../src/progression/loot.js';
 import { handleProgressionRequest } from '../src/progression/routes.js';
 import {
   claimDailyWoodenChest,
@@ -625,6 +629,23 @@ describe('progression & chest routes', () => {
   });
 
   it('rolls bonus keys independently from base chest loot and never on crystal chests', () => {
+    expect(CHEST_KEY_DROP_CHANCE).toEqual({
+      wooden: 0.02,
+      silver: 0.04,
+      gold: 0.08,
+      obsidian: 0.16,
+      legendary: 0.32,
+      crystal: 0,
+    });
+    expect(CHEST_CRYSTAL_KEY_DROP_CHANCE).toEqual({
+      wooden: 0.002,
+      silver: 0.004,
+      gold: 0.008,
+      obsidian: 0.016,
+      legendary: 0.032,
+      crystal: 0,
+    });
+
     const ownedCards = new Set(STARTER_CARD_IDS);
     const fixedBase = () => 0.4;
 
@@ -633,25 +654,42 @@ describe('progression & chest routes', () => {
       return () => vals[idx++ % vals.length]!;
     };
 
+    // Obsidian: crystalChance = 0.016, stdChance = 0.16 (crystal + std = 0.176)
+    const crystalKeyLoot = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.01]),
+    });
+    expect(crystalKeyLoot.bonusKey).toBe('crystal_key');
+
     const upLoot = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
-      keyDropRng: makeSeqRng([0.05, 0.1]),
+      keyDropRng: makeSeqRng([0.02, 0.2]),
     });
     expect(upLoot.bonusKey).toBe('upgrade_key');
 
     const choiceLoot = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
-      keyDropRng: makeSeqRng([0.05, 0.6]),
+      keyDropRng: makeSeqRng([0.02, 0.7]),
     });
     expect(choiceLoot.bonusKey).toBe('choice_key');
 
-    const crystalKeyLoot = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
-      keyDropRng: makeSeqRng([0.05, 0.9]),
+    const obsNoDrop = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.2]),
     });
-    expect(crystalKeyLoot.bonusKey).toBe('crystal_key');
+    expect(obsNoDrop.bonusKey).toBeNull();
 
-    const noDropLoot = rollChestRewards('wooden', ownedCards, fixedBase, new Set(), {
-      keyDropRng: makeSeqRng([0.9]),
+    // Wooden: crystalChance = 0.002, stdChance = 0.02 (crystal + std = 0.022)
+    const woodCrystal = rollChestRewards('wooden', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.001]),
     });
-    expect(noDropLoot.bonusKey).toBeNull();
+    expect(woodCrystal.bonusKey).toBe('crystal_key');
+
+    const woodStd = rollChestRewards('wooden', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.01, 0.2]),
+    });
+    expect(woodStd.bonusKey).toBe('upgrade_key');
+
+    const woodNoDrop = rollChestRewards('wooden', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.03]),
+    });
+    expect(woodNoDrop.bonusKey).toBeNull();
 
     const crystalChestLoot = rollChestRewards('crystal', ownedCards, fixedBase, new Set(), {
       keyDropRng: makeSeqRng([0.0, 0.0]),
@@ -762,7 +800,7 @@ describe('progression & chest routes', () => {
         chestOptions: { useUpgradeKey: true, chosenCardId: 'tagi' },
         keyDropRng: (() => {
           let i = 0;
-          const seq = [0.01, 0.1];
+          const seq = [0.02, 0.1];
           return () => seq[i++ % seq.length]!;
         })(),
       }

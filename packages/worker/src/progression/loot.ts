@@ -32,19 +32,32 @@ export interface RollChestModifiers {
   upgradeExtraRng?: () => number;
 }
 
+export const CRYSTAL_KEY_DROP_MULTIPLIER = 0.1;
+
 export const CHEST_KEY_DROP_CHANCE: Record<ChestTier, number> = {
-  wooden: 0.04,
-  silver: 0.07,
-  gold: 0.12,
-  obsidian: 0.18,
-  legendary: 0.3,
+  wooden: 0.02,
+  silver: 0.04,
+  gold: 0.08,
+  obsidian: 0.16,
+  legendary: 0.32,
   crystal: 0,
 };
 
-export const KEY_DROP_WEIGHTS: readonly { itemId: KeyItemId; weight: number }[] = [
-  { itemId: 'upgrade_key', weight: 45 },
-  { itemId: 'choice_key', weight: 35 },
-  { itemId: 'crystal_key', weight: 20 },
+export const CHEST_CRYSTAL_KEY_DROP_CHANCE: Record<ChestTier, number> = {
+  wooden: 0.002,
+  silver: 0.004,
+  gold: 0.008,
+  obsidian: 0.016,
+  legendary: 0.032,
+  crystal: 0,
+};
+
+export const STANDARD_KEY_DROP_WEIGHTS: readonly {
+  itemId: Exclude<KeyItemId, 'crystal_key'>;
+  weight: number;
+}[] = [
+  { itemId: 'upgrade_key', weight: 50 },
+  { itemId: 'choice_key', weight: 50 },
 ] as const;
 
 interface ChestTierConfig {
@@ -220,16 +233,24 @@ function pickCrystalChestSkin(
 }
 
 function rollBonusKey(tier: ChestTier, rng: () => number): KeyItemId | null {
-  const chance = CHEST_KEY_DROP_CHANCE[tier] ?? 0;
-  if (chance <= 0 || rng() >= chance) return null;
+  const stdChance = CHEST_KEY_DROP_CHANCE[tier] ?? 0;
+  if (stdChance <= 0) return null;
 
-  const total = KEY_DROP_WEIGHTS.reduce((sum, entry) => sum + entry.weight, 0);
-  let roll = rng() * total;
-  for (const entry of KEY_DROP_WEIGHTS) {
-    roll -= entry.weight;
-    if (roll <= 0) return entry.itemId;
+  const crystalChance = stdChance * CRYSTAL_KEY_DROP_MULTIPLIER;
+  const roll = rng();
+  if (roll < crystalChance) {
+    return 'crystal_key';
   }
-  return KEY_DROP_WEIGHTS[KEY_DROP_WEIGHTS.length - 1]!.itemId;
+  if (roll < crystalChance + stdChance) {
+    const total = STANDARD_KEY_DROP_WEIGHTS.reduce((sum, entry) => sum + entry.weight, 0);
+    let pick = rng() * total;
+    for (const entry of STANDARD_KEY_DROP_WEIGHTS) {
+      pick -= entry.weight;
+      if (pick <= 0) return entry.itemId;
+    }
+    return STANDARD_KEY_DROP_WEIGHTS[STANDARD_KEY_DROP_WEIGHTS.length - 1]!.itemId;
+  }
+  return null;
 }
 
 /**
