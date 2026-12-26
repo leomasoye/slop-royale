@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CHEST_TIER_LABELS,
   PVE_CHAPTERS,
@@ -39,6 +39,7 @@ import { PveUpcomingWorldPanel } from './PveUpcomingWorldPanel';
 import { WorldArt } from './WorldArt';
 
 interface PveTabViewProps {
+  isActive?: boolean;
   activeDeck: string[];
   serverStatus: 'checking' | 'online' | 'offline';
   isBusy: boolean;
@@ -158,6 +159,10 @@ function shortWorldKey(ch: PveChapterView): string {
   if (ch.id === 'abyss_archipelago') return '3B';
   if (ch.id === 'toxic_jungle') return '4';
   if (ch.id === 'snowy_peaks') return '5';
+  if (ch.id === 'ember_wastes') return '6A';
+  if (ch.id === 'celestial_plains') return '6B';
+  if (ch.id === 'stellar_universe') return '7';
+  if (ch.isBonus || ch.id === 'astral_sanctum') return '★';
   return String(ch.order);
 }
 
@@ -274,7 +279,23 @@ function buildOfflinePveData(): PveStagesResponse {
   };
 }
 
+function readCachedPveData(): PveStagesResponse | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PVE_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PveStagesResponse> | null;
+    if (parsed && Array.isArray(parsed.chapters) && Array.isArray(parsed.stages)) {
+      return parsed as PveStagesResponse;
+    }
+  } catch {
+    // Ignore storage/parse errors
+  }
+  return null;
+}
+
 export function PveTabView({
+  isActive = true,
   activeDeck,
   serverStatus,
   isBusy,
@@ -286,12 +307,15 @@ export function PveTabView({
 }: PveTabViewProps) {
   const { profile, equippedSkins, refreshProfile } = useProfile();
   const playerLevel = profile?.level ?? 1;
-  const [data, setData] = useState<PveStagesResponse | null>(null);
-  const [energyState, setEnergyState] = useState<PveEnergyState | null>(null);
+  const [data, setData] = useState<PveStagesResponse | null>(() => readCachedPveData());
+  const [energyState, setEnergyState] = useState<PveEnergyState | null>(
+    () => readCachedPveData()?.energy ?? null
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [usingOfflineFallback, setUsingOfflineFallback] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => readCachedPveData() === null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const hasAutoSelectedChapterRef = useRef(Boolean(initialChapterId));
   const [selectedChapterId, setSelectedChapterId] = useState<string>(
     initialChapterId ?? 'goblin_glade'
   );
@@ -305,8 +329,9 @@ export function PveTabView({
   const isOfflineMode = serverStatus === 'offline' || usingOfflineFallback;
 
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
-    setLoading(true);
+    setLoading((prev) => (data ? false : prev));
     setLoadError(null);
 
     if (serverStatus === 'offline') {
@@ -346,8 +371,10 @@ export function PveTabView({
           initialChapterId &&
           res.chapters.some((c) => c.id === initialChapterId);
         if (hasPreferredChapter && initialChapterId) {
+          hasAutoSelectedChapterRef.current = true;
           setSelectedChapterId(initialChapterId);
-        } else {
+        } else if (!hasAutoSelectedChapterRef.current) {
+          hasAutoSelectedChapterRef.current = true;
           const nextTarget =
             res.stages.find((s) => s.unlocked && !s.cleared) ??
             [...res.stages].reverse().find((s) => s.unlocked) ??
@@ -376,7 +403,7 @@ export function PveTabView({
     return () => {
       active = false;
     };
-  }, [initialChapterId, profile?.id, profile?.xp, refreshProfile, serverStatus]);
+  }, [isActive, initialChapterId, profile?.id, profile?.xp, refreshProfile, serverStatus]);
 
   const liveEnergy: PveEnergyState | null = (() => {
     if (!energyState) return null;
@@ -391,20 +418,23 @@ export function PveTabView({
   const hasEnoughEnergy = liveEnergy ? liveEnergy.energy >= PVE_ENERGY_COST : true;
 
   useEffect(() => {
-    if (!energyState || isEnergyFull) return;
+    if (!isActive || !energyState || isEnergyFull) return;
+    setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [energyState, isEnergyFull]);
+  }, [isActive, energyState, isEnergyFull]);
 
   const chapters = data?.chapters ?? [];
   const allStages = data?.stages ?? [];
+  const totalStars = data?.totalStars ?? 0;
+  const maxStars = data?.maxStars ?? PVE_STAGES.length * 3;
   const clearedStageIds = new Set(
     allStages.filter((s) => s.cleared).map((s) => s.id)
   );
   const resolveChapterUnlocked = (ch: PveChapterView): boolean =>
     typeof ch.unlocked === 'boolean'
       ? ch.unlocked
-      : isPveChapterUnlocked(ch.id, clearedStageIds);
+      : isPveChapterUnlocked(ch.id, clearedStageIds, totalStars);
 
   const activeChapter =
     chapters.find((c) => c.id === selectedChapterId) ?? chapters[0];
@@ -580,6 +610,8 @@ export function PveTabView({
             chapter={activeChapter}
             allChapters={chapters}
             allStages={allStages}
+            totalStars={totalStars}
+            maxStars={maxStars}
             unlocked={isChapterUnlocked}
             onSelectChapter={handleSelectChapter}
           />
@@ -718,6 +750,11 @@ export function PveTabView({
         onClose={() => setAtlasOpen(false)}
         title="Atlas des mondes"
         kicker="Campagne PvE"
+        headerRight={
+          <span className="inline-flex items-center gap-1 rounded-md border border-[#c8aa6e]/70 bg-[#091522] px-2 py-1 font-royal text-[11px] font-black text-[#f7d18a] tabular-nums">
+            ★ {totalStars}/{maxStars}
+          </span>
+        }
       >
         <div className="grid grid-cols-2 gap-2.5">
           {chapters.map((ch) => {
@@ -726,6 +763,7 @@ export function PveTabView({
             const chStars = chStages.reduce((acc, s) => acc + s.bestStars, 0);
             const chMaxStars = Math.max(3, chStages.length * 3);
             const isSelected = ch.id === activeChapter?.id;
+            const spanFull = Boolean(ch.isFinalWorld || ch.isBonus);
 
             return (
               <button
@@ -734,10 +772,15 @@ export function PveTabView({
                 aria-pressed={isSelected}
                 onClick={() => handleSelectChapter(ch.id)}
                 className={[
-                  'relative flex min-h-[108px] flex-col justify-end overflow-hidden rounded-tl-2xl rounded-tr-[28px] rounded-br-xl rounded-bl-md border bg-[#102437] p-2.5 text-left transition cursor-pointer',
+                  'relative flex flex-col justify-end overflow-hidden rounded-tl-2xl rounded-tr-[28px] rounded-br-xl rounded-bl-md border bg-[#102437] p-2.5 text-left transition cursor-pointer',
+                  spanFull ? 'col-span-2 min-h-[104px]' : 'min-h-[108px]',
                   isSelected
                     ? 'border-[#76e8c6] ring-1 ring-[#76e8c6]'
-                    : 'border-[#836a48] hover:border-[#f7d18a]',
+                    : ch.isBonus
+                      ? 'border-[#facc15]/80 hover:border-[#fef08a]'
+                      : ch.isFinalWorld
+                        ? 'border-[#c084fc]/80 hover:border-[#e9d5ff]'
+                        : 'border-[#836a48] hover:border-[#f7d18a]',
                 ].join(' ')}
               >
                 <WorldArt
@@ -748,20 +791,56 @@ export function PveTabView({
                   aria-hidden="true"
                   className="absolute inset-0 bg-[linear-gradient(0deg,#081520_0%,#081520d9_48%,transparent_90%)]"
                 />
-                <span className="absolute top-2 left-2 grid size-6 place-items-center rounded-full border border-[#cba672] bg-[#091522] font-royal text-[10px] font-black text-[#f7d18a]">
-                  {shortWorldKey(ch)}
-                </span>
+                <div className="absolute top-2 inset-x-2 flex items-center justify-between gap-1.5">
+                  <span
+                    className="grid size-6 place-items-center rounded-full border bg-[#091522] font-royal text-[10px] font-black shrink-0"
+                    style={{
+                      borderColor: ch.isBonus || ch.isFinalWorld ? ch.accentHex : '#cba672',
+                      color: ch.isBonus || ch.isFinalWorld ? ch.accentHex : '#f7d18a',
+                    }}
+                  >
+                    {shortWorldKey(ch)}
+                  </span>
+                  {(ch.branchLabel || ch.isFinalWorld || ch.isBonus) && (
+                    <span
+                      className="rounded px-1.5 py-0.5 bg-[#091522]/90 border font-royal text-[8.5px] font-black uppercase tracking-wider"
+                      style={{
+                        borderColor: `${ch.accentHex}88`,
+                        color: ch.accentHex,
+                      }}
+                    >
+                      {ch.isBonus
+                        ? 'Bonus Étoiles'
+                        : ch.isFinalWorld
+                          ? 'Monde Final'
+                          : ch.branchLabel}
+                    </span>
+                  )}
+                </div>
                 <span className="relative font-royal text-xs sm:text-[13px] leading-tight font-black text-[#fff5dd]">
                   {shortChapterTitle(ch.title)}
                 </span>
                 <span className="relative mt-0.5 flex items-center gap-1 text-[11px] font-bold text-[#f7d18a] tabular-nums">
-                  {!chUnlocked ? (
+                  {ch.isBonus ? (
+                    <>
+                      <MenuIcon name={chUnlocked ? 'sparkles' : 'lock'} size={12} />
+                      <span>
+                        {typeof ch.unlockRequiresStars === 'number'
+                          ? `★ ${totalStars}/${ch.unlockRequiresStars}`
+                          : 'Seuil ★ à définir'}
+                      </span>
+                    </>
+                  ) : !chUnlocked ? (
                     <>
                       <MenuIcon name="lock" size={12} />
                       <span>Verrouillé</span>
                     </>
                   ) : chStages.length === 0 ? (
-                    <span>Bientôt</span>
+                    <span>
+                      {ch.plannedStageCount
+                        ? `${ch.plannedStageCount} niv. · Bientôt`
+                        : 'Bientôt'}
+                    </span>
                   ) : (
                     <span>
                       ★ {chStars}/{chMaxStars}

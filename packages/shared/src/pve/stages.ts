@@ -83,11 +83,68 @@ export const PVE_CHAPTERS: readonly PveChapterDef[] = [
     worldLabel: 'Monde 5',
     title: 'Chapitre V — Sommets Enneigés',
     subtitle:
-      'Gravissez les crêtes glacées, survivez au blizzard et affrontez les gardiens des cimes',
+      'Bravez les chèvres chargeuses, les bonhommes de neige givrants et le gardien des cimes',
     accentHex: '#93C5FD',
     unlockRequiresAnyChapterIds: ['toxic_jungle'],
     unlockHint:
-      'Terminez le Monde 4 (Jungle Toxique) pour débloquer les Sommets Enneigés.',
+      'Terminez le Monde 4 (Jungle Toxique · Niveau 8) pour débloquer les Sommets Enneigés.',
+    comingSoon: true,
+    plannedStageCount: 7,
+  },
+  {
+    id: 'ember_wastes',
+    order: 7,
+    worldLabel: 'Monde 6A',
+    branchLabel: 'Voie A',
+    title: 'Chapitre VI-A — Terres de Feu',
+    subtitle:
+      'Descendez dans les failles volcaniques et les terres infernales où règnent la braise et la mort',
+    accentHex: '#F97316',
+    unlockRequiresAnyChapterIds: ['snowy_peaks'],
+    unlockHint:
+      'Terminez les Sommets Enneigés (Monde 5 · Niveau 7) pour débloquer les 2 voies du Monde 6.',
+    comingSoon: true,
+  },
+  {
+    id: 'celestial_plains',
+    order: 8,
+    worldLabel: 'Monde 6B',
+    branchLabel: 'Voie B',
+    title: 'Chapitre VI-B — Plaines Lumineuses',
+    subtitle:
+      'Élevez-vous au-dessus de la mer de nuages et affrontez les gardiens des plaines célestes',
+    accentHex: '#FDE047',
+    unlockRequiresAnyChapterIds: ['snowy_peaks'],
+    unlockHint:
+      'Terminez les Sommets Enneigés (Monde 5 · Niveau 7) pour débloquer les 2 voies du Monde 6.',
+    comingSoon: true,
+  },
+  {
+    id: 'stellar_universe',
+    order: 9,
+    worldLabel: 'Monde Final 7',
+    title: 'Chapitre Final — Univers Stellaire',
+    subtitle:
+      'Tous les mondes conquis, franchissez le voile cosmique pour l’ultime épreuve parmi les étoiles',
+    accentHex: '#C084FC',
+    isFinalWorld: true,
+    unlockRequiresAllChapterIds: ['ember_wastes', 'celestial_plains'],
+    unlockHint:
+      'Terminez tous les mondes précédents (Terres de Feu 6A et Plaines Lumineuses 6B) pour ouvrir l’Univers Stellaire.',
+    comingSoon: true,
+  },
+  {
+    id: 'astral_sanctum',
+    order: 10,
+    worldLabel: 'Monde Bonus',
+    title: 'Monde Bonus — Sanctuaire des Étoiles',
+    subtitle:
+      'Un défi secret réservé aux conquérants ayant réuni assez d’étoiles à travers toute la campagne',
+    accentHex: '#FACC15',
+    isBonus: true,
+    unlockRequiresStars: null,
+    unlockHint:
+      'Déblocable à partir d’un seuil d’étoiles de campagne (seuil à définir).',
     comingSoon: true,
   },
 ] as const;
@@ -3485,10 +3542,22 @@ export function isPveChapterCompleted(
 
 export function isPveChapterUnlocked(
   chapterId: string,
-  clearedStageIds: ReadonlySet<string>
+  clearedStageIds: ReadonlySet<string>,
+  totalStars = 0
 ): boolean {
   const chapter = getPveChapterDef(chapterId);
   if (!chapter) return false;
+  if (chapter.isBonus) {
+    if (typeof chapter.unlockRequiresStars === 'number') {
+      return totalStars >= chapter.unlockRequiresStars;
+    }
+    return false;
+  }
+  if (chapter.unlockRequiresAllChapterIds?.length) {
+    return chapter.unlockRequiresAllChapterIds.every((reqId) =>
+      isPveChapterCompleted(reqId, clearedStageIds)
+    );
+  }
   if (chapter.unlockRequiresAnyChapterIds?.length) {
     return chapter.unlockRequiresAnyChapterIds.some((reqId) =>
       isPveChapterCompleted(reqId, clearedStageIds)

@@ -475,7 +475,10 @@ export default function App() {
 
     const arenaId: ArenaId = mode === 'training' ? 'training_camp' : activeArenaId;
     const force2D = mode === 'pve_offline' || Boolean(gameStateRef.current.pveState);
-    const renderer = new ArenaRenderer(arenaId, { force2D });
+    const renderer = new ArenaRenderer(arenaId, {
+      force2D,
+      initialState: gameStateRef.current,
+    });
     rendererRef.current = renderer;
     let mounted = true;
     setArenaMounting(true);

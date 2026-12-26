@@ -65,8 +65,8 @@ export function ArenaSelector({
                 src={`/assets/arenas/arena-banner-${arena.id}.webp`}
                 alt=""
                 aria-hidden="true"
-                loading="lazy"
-                decoding="async"
+                loading="eager"
+                decoding="sync"
                 className={[
                   'pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity',
                   isSelected ? 'opacity-55' : 'opacity-35',

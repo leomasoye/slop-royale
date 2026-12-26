@@ -471,6 +471,10 @@ export interface PveChapterDef {
   accentHex: string;
   unlockRequiresStageId?: string;
   unlockRequiresAnyChapterIds?: readonly string[];
+  unlockRequiresAllChapterIds?: readonly string[];
+  unlockRequiresStars?: number | null;
+  isFinalWorld?: boolean;
+  isBonus?: boolean;
   finalStageId?: string;
   unlockHint?: string;
   comingSoon?: boolean;

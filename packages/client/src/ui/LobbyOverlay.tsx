@@ -19,6 +19,7 @@ import { useProfile } from '../context/ProfileContext';
 import { fetchQuestsApi } from '../net/questsApi';
 import { InstallBanner } from '../pwa/InstallBanner';
 import { extractRoomCode } from '../utils/clipboard';
+import { scheduleLobbyImageWarmup } from '../utils/imagePreloader';
 import { AccountAuthModal, type AccountModalMode } from './AccountAuthModal';
 import { ArenaSelector } from './ArenaSelector';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
@@ -167,12 +168,28 @@ export function LobbyOverlay({
   const [activeTab, setActiveTabState] = useState<LobbyTabId>(
     navState?.activeTab ?? 'battle'
   );
+  const [mountedTabs, setMountedTabs] = useState<ReadonlySet<LobbyTabId>>(
+    () => new Set<LobbyTabId>([navState?.activeTab ?? 'battle'])
+  );
   const [battleMode, setBattleModeState] = useState<'online' | 'ai'>(
     navState?.battleMode ?? 'online'
   );
   const [soloSubTab, setSoloSubTabState] = useState<'ai' | 'training'>(
     navState?.soloSubTab ?? 'ai'
   );
+
+  useEffect(() => {
+    setMountedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
+
+  useEffect(() => {
+    scheduleLobbyImageWarmup(activeDeck, equippedSkins);
+  }, [activeDeck, equippedSkins]);
 
   const setActiveTab = useCallback(
     (nextTab: LobbyTabId) => {
@@ -349,8 +366,15 @@ export function LobbyOverlay({
         battleNotifCount={pendingChestsCount + claimableQuestsCount}
         notice={notice}
       >
-        {activeTab === 'battle' && (
-          <div className="flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto mobile-scroll pr-0.5">
+        {mountedTabs.has('battle') && (
+          <div
+            aria-hidden={activeTab !== 'battle'}
+            className={
+              activeTab === 'battle'
+                ? 'flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto mobile-scroll pr-0.5 ui-view-enter'
+                : 'hidden'
+            }
+          >
             <ScreenHeading title="Bataille" />
 
             {/* Accès rapides Coffres & Quêtes */}
@@ -896,34 +920,65 @@ export function LobbyOverlay({
           </div>
         )}
 
-        {activeTab === 'cards' && (
-          <CardsTabView
-            onDeckUpdated={onDeckUpdated}
-            onOpenShop={() => setActiveTab('shop')}
-            onNotify={showNotice}
-            initialReplacementSlot={cardsInitialReplacementSlot}
-          />
+        {mountedTabs.has('cards') && (
+          <div
+            aria-hidden={activeTab !== 'cards'}
+            className={
+              activeTab === 'cards'
+                ? 'flex flex-1 min-h-0 flex-col gap-2 sm:gap-2.5 ui-view-enter'
+                : 'hidden'
+            }
+          >
+            <CardsTabView
+              isActive={activeTab === 'cards'}
+              onDeckUpdated={onDeckUpdated}
+              onOpenShop={() => setActiveTab('shop')}
+              onNotify={showNotice}
+              initialReplacementSlot={cardsInitialReplacementSlot}
+            />
+          </div>
         )}
 
-        {activeTab === 'shop' && <ShopTabView />}
+        {mountedTabs.has('shop') && (
+          <div
+            aria-hidden={activeTab !== 'shop'}
+            className={
+              activeTab === 'shop'
+                ? 'flex flex-1 min-h-0 flex-col gap-2 sm:gap-2.5 ui-view-enter'
+                : 'hidden'
+            }
+          >
+            <ShopTabView isActive={activeTab === 'shop'} />
+          </div>
+        )}
 
-        {activeTab === 'pve' && (
-          <PveTabView
-            activeDeck={activeDeck}
-            serverStatus={serverStatus}
-            isBusy={isBusy}
-            pveError={pveError ?? null}
-            initialChapterId={navState?.pveChapterId ?? null}
-            focusStageId={navState?.pveFocusStageId ?? null}
-            onSelectChapterId={(chapterId) => {
-              onChangeNavState?.((prev) => ({
-                ...prev,
-                pveChapterId: chapterId,
-                pveFocusStageId: null,
-              }));
-            }}
-            onStartPveStage={onStartPveStage}
-          />
+        {mountedTabs.has('pve') && (
+          <div
+            aria-hidden={activeTab !== 'pve'}
+            className={
+              activeTab === 'pve'
+                ? 'flex flex-1 min-h-0 flex-col gap-2 sm:gap-2.5 ui-view-enter'
+                : 'hidden'
+            }
+          >
+            <PveTabView
+              isActive={activeTab === 'pve'}
+              activeDeck={activeDeck}
+              serverStatus={serverStatus}
+              isBusy={isBusy}
+              pveError={pveError ?? null}
+              initialChapterId={navState?.pveChapterId ?? null}
+              focusStageId={navState?.pveFocusStageId ?? null}
+              onSelectChapterId={(chapterId) => {
+                onChangeNavState?.((prev) => ({
+                  ...prev,
+                  pveChapterId: chapterId,
+                  pveFocusStageId: null,
+                }));
+              }}
+              onStartPveStage={onStartPveStage}
+            />
+          </div>
         )}
       </LobbyShell>
 

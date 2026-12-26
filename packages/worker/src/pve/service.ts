@@ -437,7 +437,7 @@ export async function getPlayerPveStages(
 
   const chapters: PveChapterView[] = PVE_CHAPTERS.map((chapter) => ({
     ...chapter,
-    unlocked: isPveChapterUnlocked(chapter.id, clearedIds),
+    unlocked: isPveChapterUnlocked(chapter.id, clearedIds, totalStars),
     completed: isPveChapterCompleted(chapter.id, clearedIds),
   }));
 

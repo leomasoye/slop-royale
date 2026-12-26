@@ -76,6 +76,8 @@ export function LobbyShell({
             <img
               src="/assets/ui/game-icon.png"
               alt="Slop Royale"
+              loading="eager"
+              decoding="sync"
               className="h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 shrink-0 rounded-lg border border-[#d3a459] shadow-[0_2px_6px_rgba(0,0,0,0.75)]"
             />
           </div>
@@ -137,6 +139,7 @@ export function LobbyShell({
                   alt={profile?.displayName ?? 'Profil'}
                   badge={avatarVisual.badge}
                   sizes="36px"
+                  fetchPriority="high"
                   fallbackClassName="text-[10px]"
                 />
               </div>
@@ -149,9 +152,9 @@ export function LobbyShell({
           </div>
         </header>
 
-        {/* Zone centrale de contenu (chaque vue gère son propre scroll fluide) */}
+        {/* Zone centrale de contenu (les onglets restent montés pour 0 latence au switch) */}
         <main className="relative z-10 flex flex-1 min-h-0 w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top_right,#17415955,transparent_62%)] px-2.5 py-2 min-[380px]:px-3.5 min-[380px]:py-2.5 sm:px-5 sm:py-3.5">
-          <div key={activeTab} className="flex flex-1 min-h-0 flex-col gap-2 sm:gap-2.5 ui-view-enter">
+          <div className="flex flex-1 min-h-0 flex-col gap-2 sm:gap-2.5">
             {children}
           </div>
         </main>

@@ -22,8 +22,8 @@ import {
 } from '../src/index.js';
 
 describe('PvE campaign, wave defense & boss raid', () => {
-  it('defines 6 chapters (including branching World 3A & 3B, complete 8 stages of World 4, and upcoming World 5) and 38 stages unlocked cleanly', () => {
-    expect(PVE_CHAPTERS).toHaveLength(6);
+  it('defines 10 chapters (including branching 3A/3B, 6A/6B, Final 7, and star-gated Bonus) and 38 stages unlocked cleanly', () => {
+    expect(PVE_CHAPTERS).toHaveLength(10);
     expect(PVE_STAGES).toHaveLength(38);
     const world1 = PVE_STAGES.filter((s) => s.chapterId === 'goblin_glade');
     const world2 = PVE_STAGES.filter((s) => s.chapterId === 'crystal_cavern');
@@ -177,7 +177,24 @@ describe('PvE campaign, wave defense & boss raid', () => {
     expect(world5?.worldLabel).toBe('Monde 5');
     expect(world5?.title).toContain('Sommets Enneigés');
     expect(world5?.comingSoon).toBe(true);
+    expect(world5?.plannedStageCount).toBe(7);
     expect(PVE_STAGES.filter((s) => s.chapterId === 'snowy_peaks')).toHaveLength(0);
+
+    // Upcoming branching World 6A/6B, Final World 7, and Bonus World
+    const world6a = getPveChapterDef('ember_wastes');
+    const world6b = getPveChapterDef('celestial_plains');
+    const world7 = getPveChapterDef('stellar_universe');
+    const bonusWorld = getPveChapterDef('astral_sanctum');
+    expect(world6a?.worldLabel).toBe('Monde 6A');
+    expect(world6b?.worldLabel).toBe('Monde 6B');
+    expect(world7?.isFinalWorld).toBe(true);
+    expect(world7?.unlockRequiresAllChapterIds).toEqual(['ember_wastes', 'celestial_plains']);
+    expect(bonusWorld?.isBonus).toBe(true);
+    expect(bonusWorld?.unlockRequiresStars).toBeNull();
+    expect(isPveChapterUnlocked('ember_wastes', cleared)).toBe(false);
+    expect(isPveChapterUnlocked('celestial_plains', cleared)).toBe(false);
+    expect(isPveChapterUnlocked('stellar_universe', cleared)).toBe(false);
+    expect(isPveChapterUnlocked('astral_sanctum', cleared, 999)).toBe(false);
 
     // Worlds 4 & 5 are initially locked; clearing desert_ruins_4 does not complete World 3A or unlock World 4
     expect(isPveChapterUnlocked('toxic_jungle', cleared)).toBe(false);

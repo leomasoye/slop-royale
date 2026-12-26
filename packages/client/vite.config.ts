@@ -99,9 +99,14 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,jpg,webp,svg,json,webmanifest}'],
-        globIgnores: ['**/assets/characters/**'],
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        globPatterns: ['**/*.{js,css,html,ico,png,jpg,webp,svg,webmanifest}'],
+        globIgnores: [
+          '**/assets/characters/**',
+          '**/assets/arena/**',
+          '**/assets/units/*.{png,webp}',
+          '**/assets/cards/*.png',
+        ],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         dontCacheBustURLsMatching: /-[a-zA-Z0-9_-]{8,}\.(?:js|css)$/,
         cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/health/, /^\/auth/],
@@ -122,13 +127,55 @@ export default defineConfig({
             },
           },
           {
+            urlPattern: /\/assets\/arena\/.*\.(?:webp|png)(?:\?.*)?$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'slop-royale-arena-v2',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /\/assets\/units\/.*\.(?:webp|png)(?:\?.*)?$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'slop-royale-units-v2',
+              expiration: {
+                maxEntries: 200,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /\/assets\/cards\/.*\.(?:webp|png)(?:\?.*)?$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'slop-royale-cards-v2',
+              expiration: {
+                maxEntries: 140,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
             urlPattern: /\/assets\/characters\/.*\.(?:json|webp|png)(?:\?.*)?$/i,
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'character-spritesheets-v1',
+              cacheName: 'character-spritesheets-v2',
               expiration: {
-                maxEntries: 40,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
+                maxEntries: 80,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
               },
             },
           },

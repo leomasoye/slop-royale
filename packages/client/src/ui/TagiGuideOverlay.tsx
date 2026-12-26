@@ -215,12 +215,20 @@ export function TagiGuideOverlay({
 
             <div key={talkPulseKey} className="tagi-talk-hop">
               <div className="tagi-idle relative">
-                <img
-                  src="/assets/units/unit-tagi-front.png"
-                  alt="Tagi"
-                  draggable={false}
-                  className="relative w-32 h-auto sm:w-36 object-contain drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] no-touch-callout"
-                />
+                <picture className="block">
+                  <source
+                    type="image/webp"
+                    srcSet="/assets/units/thumbs/unit-tagi-front-384.webp"
+                  />
+                  <img
+                    src="/assets/units/unit-tagi-front.png"
+                    alt="Tagi"
+                    draggable={false}
+                    loading="eager"
+                    decoding="sync"
+                    className="relative w-32 h-auto sm:w-36 object-contain drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] no-touch-callout"
+                  />
+                </picture>
               </div>
             </div>
 

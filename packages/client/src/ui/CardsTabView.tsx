@@ -113,6 +113,7 @@ function decksEqual(a: string[][], b: string[][]): boolean {
 }
 
 interface CardsTabViewProps {
+  isActive?: boolean;
   onDeckUpdated?: (nextActiveDeck: string[]) => void;
   onOpenShop?: () => void;
   onNotify?: (message: string) => void;
@@ -120,6 +121,7 @@ interface CardsTabViewProps {
 }
 
 export function CardsTabView({
+  isActive = true,
   onDeckUpdated,
   onOpenShop,
   onNotify,
@@ -381,6 +383,18 @@ export function CardsTabView({
   };
 
   useEffect(() => {
+    if (!isActive) {
+      if (pendingPointerRef.current?.holdTimer != null) {
+        window.clearTimeout(pendingPointerRef.current.holdTimer);
+      }
+      pendingPointerRef.current = null;
+      if (activeDragRef.current) {
+        activeDragRef.current = null;
+        setActiveDrag(null);
+      }
+      return;
+    }
+
     const onPointerMove = (e: PointerEvent) => {
       const pending = pendingPointerRef.current;
       const current = activeDragRef.current;

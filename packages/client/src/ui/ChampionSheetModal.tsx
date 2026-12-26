@@ -15,6 +15,7 @@ import {
 import { audioEngine } from '../audio/AudioEngine';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardPortrait } from './CardPortrait';
+import { resolveUnitPreviewWebpUrl } from '../utils/imageAssets';
 import { RoyalGoldIcon } from './CurrencyIcons';
 import { MenuIcon, RoyalSheetModal, SegmentedControl } from './MobileMenuPrimitives';
 import { RarityCrest } from './RarityCrest';
@@ -412,12 +413,22 @@ export function ChampionSheetModal({
                     <RarityCrest rarity={skin.rarity} size="xs" />
                   </div>
                   <div className="size-11 rounded-lg bg-[#07121e] border border-[#61543f] grid place-items-center shrink-0">
-                    <img
-                      src={skin.spriteFrontUrl}
-                      alt={`${skin.name} en jeu`}
-                      className="w-9 h-9 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
-                      draggable={false}
-                    />
+                    <picture className="contents">
+                      {resolveUnitPreviewWebpUrl(skin.spriteFrontUrl) && (
+                        <source
+                          type="image/webp"
+                          srcSet={resolveUnitPreviewWebpUrl(skin.spriteFrontUrl)}
+                        />
+                      )}
+                      <img
+                        src={skin.spriteFrontUrl}
+                        alt={`${skin.name} en jeu`}
+                        loading="eager"
+                        decoding="sync"
+                        className="w-9 h-9 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+                        draggable={false}
+                      />
+                    </picture>
                   </div>
                 </div>
 

@@ -18,6 +18,7 @@ import {
   fetchShopApi,
 } from '../net/shopApi';
 import { CardPortrait } from './CardPortrait';
+import { resolveUnitPreviewWebpUrl } from '../utils/imageAssets';
 import { ChestKeyPrepModal } from './ChestKeyPrepModal';
 import { ChestOpeningModal } from './ChestOpeningModal';
 import {
@@ -55,7 +56,7 @@ function formatCountdown(targetMs: number, nowMs: number): string {
     .padStart(2, '0')}`;
 }
 
-export function ShopTabView() {
+export function ShopTabView({ isActive = true }: { isActive?: boolean }) {
   const {
     profile,
     equippedSkins,
@@ -70,12 +71,14 @@ export function ShopTabView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [lastFetchedAt, setLastFetchedAt] = useState(0);
 
   const loadShop = useCallback(async () => {
     setError(null);
     try {
       const data = await fetchShopApi();
       setShop(data);
+      setLastFetchedAt(Date.now());
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Impossible de charger la boutique.'
@@ -86,13 +89,18 @@ export function ShopTabView() {
   }, []);
 
   useEffect(() => {
-    void loadShop();
-  }, [loadShop]);
+    if (!isActive) return;
+    if (lastFetchedAt === 0 || Date.now() - lastFetchedAt > 30_000) {
+      void loadShop();
+    }
+  }, [isActive, lastFetchedAt, loadShop]);
 
   useEffect(() => {
+    if (!isActive) return;
+    setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [isActive]);
 
   const handleBuyDaily = async (slotIndex: number) => {
     if (busyKey) return;
@@ -457,12 +465,22 @@ export function ShopTabView() {
                               title="Aperçu en combat"
                               className="absolute top-1.5 right-1.5 size-8 rounded-full bg-[radial-gradient(circle_at_35%_30%,#1e3a52_0%,#091522_72%,#050c17_100%)] border border-[#c8aa6e]/80 shadow-[inset_0_1px_0_rgba(245,234,210,0.35),0_3px_8px_rgba(0,0,0,0.85)] grid place-items-center"
                             >
-                              <img
-                                src={skin.spriteFrontUrl}
-                                alt={`${skin.shortLabel} en jeu`}
-                                className="w-6 h-6 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]"
-                                draggable={false}
-                              />
+                              <picture className="contents">
+                                {resolveUnitPreviewWebpUrl(skin.spriteFrontUrl) && (
+                                  <source
+                                    type="image/webp"
+                                    srcSet={resolveUnitPreviewWebpUrl(skin.spriteFrontUrl)}
+                                  />
+                                )}
+                                <img
+                                  src={skin.spriteFrontUrl}
+                                  alt={`${skin.shortLabel} en jeu`}
+                                  loading="eager"
+                                  decoding="sync"
+                                  className="w-6 h-6 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]"
+                                  draggable={false}
+                                />
+                              </picture>
                             </div>
                           </div>
 

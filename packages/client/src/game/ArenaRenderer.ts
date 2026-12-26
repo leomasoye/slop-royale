@@ -12,6 +12,7 @@ import {
   getArenaDef,
   getCharacterDef,
   getPveEnemyDefs,
+  getPveStageDef,
   isInsideDeployZone,
   isStaticUnit,
   isTowerPoisoned,
@@ -30,6 +31,7 @@ import {
   resolveGraphicsProfile,
   type GraphicsProfile,
 } from '../storage/graphicsStorage';
+import { toCombatWebpUrl } from '../utils/imageAssets';
 import { audioEngine } from '../audio/AudioEngine';
 import { ArebolaRenderer } from './ArebolaRenderer';
 import { KrakenRenderer } from './KrakenRenderer';
@@ -199,6 +201,7 @@ export class ArenaRenderer {
   private readonly arenaDef: ArenaDef;
   private readonly use3DMode: boolean;
   private readonly graphicsProfile: GraphicsProfile;
+  private readonly initialState: GameState | null;
   private app: PIXI.Application | null = null;
   private world = new PIXI.Container();
   private waterTiling: PIXI.TilingSprite | null = null;
@@ -293,11 +296,12 @@ export class ArenaRenderer {
 
   constructor(
     arenaId: ArenaId = 'royal_courtyard',
-    options?: { force2D?: boolean }
+    options?: { force2D?: boolean; initialState?: GameState }
   ) {
     this.arenaId = arenaId;
     this.arenaDef = getArenaDef(arenaId);
     this.graphicsProfile = resolveGraphicsProfile();
+    this.initialState = options?.initialState ?? null;
     const isPveArena = !this.arenaDef.selectableInVersus && !this.arenaDef.isTraining;
     this.use3DMode = !isPveArena && !options?.force2D && is3DModeEnabled();
     this.vfxLayer = new VfxLayer(this.graphicsProfile.particleBudgetScale);
@@ -415,7 +419,174 @@ export class ArenaRenderer {
     }
   }
 
-  private async preloadAssets(): Promise<void> {
+  private async loadTextureAliased(
+    originalUrl: string,
+    maxAniso: number
+  ): Promise<PIXI.Texture | null> {
+    const cached = PIXI.Assets.get<PIXI.Texture>(originalUrl);
+    if (cached && cached.width > 0) return cached;
+
+    const webpUrl = toCombatWebpUrl(originalUrl);
+    const data = {
+      autoGenerateMipmaps: true,
+      scaleMode: 'linear' as const,
+      mipmapFilter: 'nearest' as const,
+      maxAnisotropy: maxAniso,
+    };
+
+    let tex: PIXI.Texture | null = null;
+    try {
+      tex = await PIXI.Assets.load<PIXI.Texture>(
+        webpUrl !== originalUrl
+          ? { alias: [originalUrl], src: webpUrl, data }
+          : { src: originalUrl, data }
+      );
+    } catch {
+      if (webpUrl !== originalUrl) {
+        try {
+          tex = await PIXI.Assets.load<PIXI.Texture>({ src: originalUrl, data });
+        } catch {
+          return null;
+        }
+      }
+    }
+
+    if (tex?.source) {
+      tex.source.autoGenerateMipmaps = true;
+      tex.source.scaleMode = 'linear';
+      tex.source.mipmapFilter = 'nearest';
+      tex.source.maxAnisotropy = maxAniso;
+      tex.source.updateMipmaps();
+    }
+    return tex;
+  }
+
+  private collectUnitSpriteUrlsForDef(defId: string, skinId?: string | null): string[] {
+    try {
+      const def = getCharacterDef(defId);
+      const base = [
+        def.visuals.spriteUrl,
+        def.visuals.spriteFrontUrl,
+        def.visuals.spriteBackUrl,
+        def.visuals.spriteFrontWalkUrl,
+        def.visuals.spriteFrontAttackUrl,
+        def.visuals.spriteBackWalkUrl,
+        def.visuals.spriteBackAttackUrl,
+      ];
+      if (skinId) {
+        const skinUrls = resolveUnitSpriteUrls(defId, skinId);
+        base.push(
+          skinUrls.frontUrl,
+          skinUrls.backUrl,
+          skinUrls.frontWalkUrl,
+          skinUrls.frontAttackUrl,
+          skinUrls.backWalkUrl,
+          skinUrls.backAttackUrl
+        );
+      }
+      return base.filter((u): u is string => Boolean(u));
+    } catch {
+      return [];
+    }
+  }
+
+  private collectPveStageEnemyIds(stageId: string): Set<string> {
+    const ids = new Set<string>();
+    const stage = getPveStageDef(stageId);
+    if (!stage) return ids;
+
+    const addSpawns = (spawns?: readonly { defId: string }[]) => {
+      if (!spawns) return;
+      for (const sp of spawns) ids.add(sp.defId);
+    };
+
+    for (const id of stage.enemyPreviewIds) ids.add(id);
+    if (stage.waves) {
+      for (const w of stage.waves) addSpawns(w.spawns);
+    }
+    if (stage.boss) {
+      ids.add(stage.boss.defId);
+      for (const ph of stage.boss.phases) addSpawns(ph.spawns);
+      if (stage.boss.hpDropSpawn) ids.add(stage.boss.hpDropSpawn.defId);
+      if (stage.boss.enragedMinionPool) {
+        for (const id of stage.boss.enragedMinionPool) ids.add(id);
+      }
+      if (stage.boss.bossBehavior === 'sandworm') ids.add('shailud_segment');
+      if (stage.boss.bossBehavior === 'kraken') ids.add('kraken_tentacle');
+      if (stage.boss.bossBehavior === 'arebola') ids.add('arebola_pod');
+      if (stage.boss.bossBehavior === 'oscureov') ids.add('oscureov_clone');
+    }
+    if (stage.baseAssault) {
+      for (const g of stage.baseAssault.garrisonCycle) addSpawns(g.spawns);
+      for (const dw of stage.baseAssault.defenseWaves) addSpawns(dw.spawns);
+      if (stage.baseAssault.guardRelics) {
+        ids.add(stage.baseAssault.guardRelics.relicDefId);
+        addSpawns(stage.baseAssault.guardRelics.shieldBrokenBurstSpawns);
+      }
+    }
+    if (stage.survival) {
+      for (const ph of stage.survival.phases) addSpawns(ph.spawns);
+    }
+    if (stage.doubleRelic) {
+      ids.add(stage.doubleRelic.relicDefId);
+      for (const g of stage.doubleRelic.garrisonCycle) addSpawns(g.spawns);
+      addSpawns(stage.doubleRelic.enragedBurstSpawns);
+    }
+    if (stage.plantHunt) {
+      ids.add(stage.plantHunt.plantDefId);
+      for (const p of stage.plantHunt.plants) addSpawns(p.escortSpawns);
+      for (const h of stage.plantHunt.hordeCycle) addSpawns(h.spawns);
+    }
+
+    // Include death-spawned minions transitively (e.g. crystal_golem -> crystal_golem_mite)
+    const queue = Array.from(ids);
+    while (queue.length > 0) {
+      const id = queue.pop()!;
+      try {
+        const def = getCharacterDef(id);
+        const childId = def.behaviors?.spawnOnDeath?.id;
+        if (childId && !ids.has(childId)) {
+          ids.add(childId);
+          queue.push(childId);
+        }
+      } catch {
+        // ignore unknown id
+      }
+    }
+
+    return ids;
+  }
+
+  private warmUrlsInBackground(urls: readonly string[], concurrency = 4): void {
+    const pending = urls.filter((url) => {
+      if (this.loadedSkinUrls.has(url)) return false;
+      const cached = PIXI.Assets.get<PIXI.Texture>(url);
+      if (cached && cached.width > 0) {
+        this.loadedSkinUrls.add(url);
+        return false;
+      }
+      this.loadedSkinUrls.add(url);
+      return true;
+    });
+    if (pending.length === 0) return;
+
+    const maxAniso = this.graphicsProfile.maxAnisotropy;
+    let idx = 0;
+    const worker = async () => {
+      while (!this.destroyed && idx < pending.length) {
+        const url = pending[idx++];
+        if (url) {
+          await this.loadTextureAliased(url, maxAniso);
+        }
+      }
+    };
+    const count = Math.min(concurrency, pending.length);
+    for (let i = 0; i < count; i++) {
+      void worker();
+    }
+  }
+
+  private async preloadAssets(): Promise<string[]> {
     if (PIXI.loadTextures?.config) {
       PIXI.loadTextures.config.preferWorkers = false;
     }
@@ -429,58 +600,80 @@ export class ArenaRenderer {
       this.resolveArenaAssetUrl(theme.towerRedUrl),
     ].filter((u): u is string => Boolean(u));
 
-    const unitDefs =
-      !this.arenaDef.selectableInVersus && !this.arenaDef.isTraining
+    const isPveArena = !this.arenaDef.selectableInVersus && !this.arenaDef.isTraining;
+    const criticalUrls: string[] = [...arenaUrls];
+    const backgroundUrls: string[] = [];
+
+    if (this.initialState) {
+      const criticalDefIds = new Set<string>();
+      const skinEntries: Array<[string, string]> = [];
+
+      for (const player of this.initialState.players) {
+        for (const id of player.deck) criticalDefIds.add(id);
+        for (const id of player.hand) criticalDefIds.add(id);
+        for (const id of player.queue) criticalDefIds.add(id);
+        for (const [cardId, skinId] of Object.entries(player.equippedSkins ?? {})) {
+          criticalDefIds.add(cardId);
+          skinEntries.push([cardId, skinId]);
+        }
+      }
+      for (const unit of this.initialState.units) {
+        criticalDefIds.add(unit.defId);
+        if (unit.skinId) skinEntries.push([unit.defId, unit.skinId]);
+      }
+
+      if (this.initialState.pveState?.stageId) {
+        for (const enemyId of this.collectPveStageEnemyIds(this.initialState.pveState.stageId)) {
+          criticalDefIds.add(enemyId);
+        }
+      } else if (isPveArena) {
+        for (const enemy of getPveEnemyDefs()) {
+          criticalDefIds.add(enemy.id);
+        }
+      } else {
+        // In versus/online mode, warm remaining roster in background right after arena renders
+        for (const c of getAllCharacters()) {
+          if (!criticalDefIds.has(c.id)) {
+            backgroundUrls.push(...this.collectUnitSpriteUrlsForDef(c.id));
+          }
+        }
+      }
+
+      for (const defId of criticalDefIds) {
+        criticalUrls.push(...this.collectUnitSpriteUrlsForDef(defId));
+      }
+      for (const [cardId, skinId] of skinEntries) {
+        criticalUrls.push(...this.collectUnitSpriteUrlsForDef(cardId, skinId));
+      }
+    } else {
+      const unitDefs = isPveArena
         ? [...getAllCharacters(), ...getPveEnemyDefs()]
         : getAllCharacters();
-    const unitUrls = unitDefs.flatMap((c) =>
-      [
-        c.visuals.spriteUrl,
-        c.visuals.spriteFrontUrl,
-        c.visuals.spriteBackUrl,
-        c.visuals.spriteFrontWalkUrl,
-        c.visuals.spriteFrontAttackUrl,
-        c.visuals.spriteBackWalkUrl,
-        c.visuals.spriteBackAttackUrl,
-      ].filter((u): u is string => Boolean(u))
-    );
+      for (const c of unitDefs) {
+        criticalUrls.push(...this.collectUnitSpriteUrlsForDef(c.id));
+      }
+    }
 
-    const leviathanExtraUrls =
-      this.arenaDef.id === 'leviathan_trench'
-        ? [
-            '/assets/units/unit-leviathan-front.png?v=3',
-            '/assets/units/unit-leviathan-segment.png?v=2',
-            '/assets/units/unit-leviathan-tail.png?v=2',
-          ]
-        : [];
+    if (this.arenaDef.id === 'leviathan_trench') {
+      criticalUrls.push(
+        '/assets/units/unit-leviathan-front.png?v=3',
+        '/assets/units/unit-leviathan-segment.png?v=2',
+        '/assets/units/unit-leviathan-tail.png?v=2'
+      );
+    }
 
-    const allUrls = Array.from(new Set([...arenaUrls, ...unitUrls, ...leviathanExtraUrls]));
+    const uniqueCriticalUrls = Array.from(new Set(criticalUrls));
+    for (const url of uniqueCriticalUrls) {
+      this.loadedSkinUrls.add(url);
+    }
+
     warmGlowTextures();
     const maxAniso = this.graphicsProfile.maxAnisotropy;
     await Promise.all(
-      allUrls.map(async (url) => {
-        try {
-          const tex = await PIXI.Assets.load<PIXI.Texture>({
-            src: url,
-            data: {
-              autoGenerateMipmaps: true,
-              scaleMode: 'linear',
-              mipmapFilter: 'nearest',
-              maxAnisotropy: maxAniso,
-            },
-          });
-          if (tex?.source) {
-            tex.source.autoGenerateMipmaps = true;
-            tex.source.scaleMode = 'linear';
-            tex.source.mipmapFilter = 'nearest';
-            tex.source.maxAnisotropy = maxAniso;
-            tex.source.updateMipmaps();
-          }
-        } catch {
-          // Tolère l'échec individuel pour préserver le fallback
-        }
-      })
+      uniqueCriticalUrls.map((url) => this.loadTextureAliased(url, maxAniso))
     );
+
+    return Array.from(new Set(backgroundUrls));
   }
 
   async mount(container: HTMLElement): Promise<void> {
@@ -504,7 +697,7 @@ export class ArenaRenderer {
       return;
     }
 
-    await this.preloadAssets();
+    const backgroundUrls = await this.preloadAssets();
     if (this.destroyed) {
       app.destroy(true, { children: true });
       return;
@@ -520,6 +713,11 @@ export class ArenaRenderer {
 
     this.buildArenaLayers();
     app.stage.addChild(this.world);
+
+    // Pré-chargement non-bloquant du reste du roster 2D après affichage immédiat de l'arène
+    if (backgroundUrls.length > 0) {
+      this.warmUrlsInBackground(backgroundUrls, 4);
+    }
 
     // Pré-chargement non-bloquant des cartes de départ (uniquement en Mode 3D)
     if (this.use3DMode) {
@@ -1290,7 +1488,6 @@ export class ArenaRenderer {
       }
     }
     for (const unit of state.units) {
-      if (!unit.skinId) continue;
       const urls = resolveUnitSpriteUrls(unit.defId, unit.skinId);
       queueUrl(urls.frontUrl);
       queueUrl(urls.backUrl);
@@ -1302,27 +1499,7 @@ export class ArenaRenderer {
 
     const maxAniso = this.graphicsProfile.maxAnisotropy;
     for (const url of urlsToLoad) {
-      void PIXI.Assets.load<PIXI.Texture>({
-        src: url,
-        data: {
-          autoGenerateMipmaps: true,
-          scaleMode: 'linear',
-          mipmapFilter: 'nearest',
-          maxAnisotropy: maxAniso,
-        },
-      })
-        .then((tex) => {
-          if (tex?.source) {
-            tex.source.autoGenerateMipmaps = true;
-            tex.source.scaleMode = 'linear';
-            tex.source.mipmapFilter = 'nearest';
-            tex.source.maxAnisotropy = maxAniso;
-            tex.source.updateMipmaps();
-          }
-        })
-        .catch(() => {
-          // Tolère l'échec individuel pour préserver le sprite par défaut
-        });
+      void this.loadTextureAliased(url, maxAniso);
     }
   }
 
@@ -1530,21 +1707,13 @@ export class ArenaRenderer {
 
           if (url && this.ghostLoadingDefId !== cardId) {
             this.ghostLoadingDefId = cardId;
-            void PIXI.Assets.load<PIXI.Texture>({
-              src: url,
-              data: {
-                autoGenerateMipmaps: true,
-                scaleMode: 'linear',
-                mipmapFilter: 'linear',
-                maxAnisotropy: 8,
-              },
-            })
-              .catch(() => {})
-              .finally(() => {
+            void this.loadTextureAliased(url, this.graphicsProfile.maxAnisotropy).finally(
+              () => {
                 if (this.ghostLoadingDefId === cardId) {
                   this.ghostLoadingDefId = null;
                 }
-              });
+              }
+            );
           }
         }
       }

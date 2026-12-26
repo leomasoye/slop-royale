@@ -7,6 +7,10 @@ const PALETTES: readonly [string, string, string, string][] = [
   ['#164758', '#75b6b6', '#182f43', '#ffe4a9'], // 3: abyss_archipelago
   ['#294a31', '#b2ba63', '#182e2b', '#e1ef9c'], // 4: toxic_jungle
   ['#3c5471', '#a6c8d8', '#233951', '#edf6ff'], // 5: snowy_peaks
+  ['#3a0e14', '#c2410c', '#1c070a', '#fb923c'], // 6: ember_wastes (Volcan / Enfer)
+  ['#2563a8', '#fde68a', '#1e3a6d', '#fffbeb'], // 7: celestial_plains (Nuages / Paradis)
+  ['#120b2e', '#581c87', '#080518', '#e9d5ff'], // 8: stellar_universe (Univers Stellaire)
+  ['#1f1738', '#926227', '#0d091c', '#fef08a'], // 9: astral_sanctum (Monde Bonus Étoiles)
 ];
 
 const CHAPTER_SCENE_INDEX: Record<string, number> = {
@@ -16,6 +20,10 @@ const CHAPTER_SCENE_INDEX: Record<string, number> = {
   abyss_archipelago: 3,
   toxic_jungle: 4,
   snowy_peaks: 5,
+  ember_wastes: 6,
+  celestial_plains: 7,
+  stellar_universe: 8,
+  astral_sanctum: 9,
 };
 
 function Pine({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
@@ -197,6 +205,200 @@ const SCENES: readonly ReactNode[] = [
       stroke="#cadae5"
     />
   </>,
+  // 6: ember_wastes (Terres de Feu — volcan, rivière de magma et braises)
+  <>
+    <path
+      d="m0 144 62-44 38 14 58-68 42 46 60-64 36 8 44 66 80-22v110H0Z"
+      fill="#381115"
+      stroke="#f97316"
+      strokeWidth="1.2"
+    />
+    <path
+      d="m246 42 14-14 36 8 12 18-18-4-16 6-14-6Z"
+      fill="#fde047"
+      opacity=".88"
+    />
+    <path
+      d="M258 40q-6 34 8 64t-18 52q-28 16-66 34h46q28-14 48-34t10-60q-8-26 6-52Z"
+      fill="#fb923c"
+    />
+    <path
+      d="M266 44q-4 32 6 58t-18 50q-22 14-46 38h20q22-16 38-36t8-56q-6-24 2-52Z"
+      fill="#fef08a"
+      opacity=".85"
+    />
+    <path
+      d="M0 156q78-18 144 4t134-6q56-16 142 6v30H0Z"
+      fill="#230b0f"
+      stroke="#ea580c"
+      strokeWidth="1"
+    />
+    <path
+      d="M22 174q52-10 96 2t92-4m74 8q54-12 110 2"
+      fill="none"
+      stroke="#fb923c"
+      strokeWidth="2.2"
+      opacity=".8"
+    />
+    {[
+      [78, 72, 2.2],
+      [134, 52, 1.8],
+      [210, 44, 2.6],
+      [318, 56, 2],
+      [364, 84, 2.4],
+      [182, 86, 1.6],
+    ].map(([x, y, r]) => (
+      <circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill="#fef08a" opacity=".88" />
+    ))}
+  </>,
+  // 7: celestial_plains (Plaines Lumineuses — mer de nuages dorés & arches célestes)
+  <>
+    <path
+      d="M295 0 218 190h38L318 0Zm40 0-34 190h26L360 0Zm-106 0-92 190h30L256 0Z"
+      fill="#fef9c3"
+      opacity=".16"
+    />
+    <path
+      d="M0 132q34-28 76-14 34-30 82-10 42-24 88 2 44-28 94-4 40-18 80 8v76H0Z"
+      fill="#e0f2fe"
+      opacity=".82"
+    />
+    <path
+      d="M212 118v-42h14v42m24 0v-52h16v52m26 0v-42h14v42m-80-42h96l-48-24Z"
+      fill="#fef3c7"
+      stroke="#d97706"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M0 154q42-24 88-8 38-22 84-2 46-22 96 4 42-20 88-2 32-12 64 4v40H0Z"
+      fill="#fffbeb"
+    />
+    <path
+      d="M24 166q64-12 124 2t128-4q58-10 120 4"
+      fill="none"
+      stroke="#f59e0b"
+      strokeWidth="1.2"
+      opacity=".5"
+    />
+    {[
+      [96, 52],
+      [158, 38],
+      [348, 46],
+      [390, 74],
+    ].map(([x, y]) => (
+      <path
+        key={`${x}-${y}`}
+        d={`M${x} ${y! - 6}l2 4 4 2-4 2-2 4-2-4-4-2 4-2Z`}
+        fill="#fffbeb"
+        opacity=".9"
+      />
+    ))}
+  </>,
+  // 8: stellar_universe (Univers Stellaire — nébuleuse, planète à anneaux & constellations)
+  <>
+    <ellipse
+      cx="148"
+      cy="104"
+      rx="135"
+      ry="44"
+      transform="rotate(-14 148 104)"
+      fill="#a855f7"
+      opacity=".24"
+    />
+    <ellipse
+      cx="315"
+      cy="128"
+      rx="115"
+      ry="36"
+      transform="rotate(12 315 128)"
+      fill="#38bdf8"
+      opacity=".2"
+    />
+    <circle cx="308" cy="76" r="28" fill="#3b0764" stroke="#e9d5ff" strokeWidth="1.4" />
+    <ellipse
+      cx="308"
+      cy="78"
+      rx="58"
+      ry="13"
+      transform="rotate(-18 308 78)"
+      fill="none"
+      stroke="#f0abfc"
+      strokeWidth="2.4"
+      opacity=".88"
+    />
+    <path
+      d="M52 132 104 88l62 20 52-46 58 26M104 88l18-48 76 14"
+      fill="none"
+      stroke="#c084fc"
+      strokeWidth="1.1"
+      strokeDasharray="3 4"
+      opacity=".78"
+    />
+    {[
+      [52, 132, 3.2],
+      [104, 88, 3.8],
+      [166, 108, 2.8],
+      [218, 62, 3.4],
+      [276, 88, 2.6],
+      [122, 40, 2.8],
+      [198, 54, 2.4],
+      [376, 44, 3],
+      [392, 134, 2.4],
+      [82, 162, 2.2],
+    ].map(([x, y, r]) => (
+      <circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill="#fef9c3" />
+    ))}
+    <path
+      d="M0 166q96-24 196-6t224-12v42H0Z"
+      fill="#0d0724"
+      stroke="#a855f7"
+      strokeWidth="1"
+    />
+  </>,
+  // 9: astral_sanctum (Monde Bonus — sanctuaire doré des étoiles)
+  <>
+    <path
+      d="M210 18 228 66l52 6-39 34 11 50-42-26-42 26 11-50-39-34 52-6Z"
+      fill="#facc15"
+      opacity=".18"
+      stroke="#fef08a"
+      strokeWidth="1.4"
+    />
+    <circle
+      cx="210"
+      cy="92"
+      r="64"
+      fill="none"
+      stroke="#f7d18a"
+      strokeWidth="1.2"
+      strokeDasharray="4 6"
+      opacity=".55"
+    />
+    <path
+      d="M52 190V96h24v94m268 0V96h24v94M38 96h52l-26-22Zm292 0h52l-26-22Z"
+      fill="#261c3d"
+      stroke="#f7d18a"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M0 162q105-22 210-4t210-4v36H0Z"
+      fill="#120c24"
+      stroke="#facc15"
+      strokeWidth="1.2"
+    />
+    {[
+      [118, 46],
+      [304, 48],
+      [152, 134],
+      [272, 132],
+    ].map(([x, y]) => (
+      <path
+        key={`${x}-${y}`}
+        d={`M${x} ${y! - 7}l2.2 4.8 4.8 2.2-4.8 2.2-2.2 4.8-2.2-4.8-4.8-2.2 4.8-2.2Z`}
+        fill="#fef08a"
+      />
+    ))}
+  </>,
 ];
 
 const WORLD_IMAGES: Record<string, string> = {
@@ -224,8 +426,8 @@ export function WorldArt({
         src={imageSrc}
         alt=""
         aria-hidden="true"
-        loading="lazy"
-        decoding="async"
+        loading="eager"
+        decoding="sync"
         className={`${className} object-cover`}
       />
     );

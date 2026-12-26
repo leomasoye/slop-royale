@@ -72,13 +72,29 @@ describe('PvE routes, unlock gating & idempotent rewards', () => {
     );
     expect(stagesRes?.status).toBe(200);
     const stagesBody = (await stagesRes!.json()) as PveStagesResponse;
-    expect(stagesBody.chapters).toHaveLength(6);
+    expect(stagesBody.chapters).toHaveLength(10);
     expect(stagesBody.stages).toHaveLength(38);
     expect(stagesBody.chapters.find((c) => c.id === 'toxic_jungle')).toMatchObject({
       unlocked: false,
       completed: false,
     });
     expect(stagesBody.chapters.find((c) => c.id === 'snowy_peaks')).toMatchObject({
+      unlocked: false,
+      completed: false,
+    });
+    expect(stagesBody.chapters.find((c) => c.id === 'ember_wastes')).toMatchObject({
+      unlocked: false,
+      completed: false,
+    });
+    expect(stagesBody.chapters.find((c) => c.id === 'celestial_plains')).toMatchObject({
+      unlocked: false,
+      completed: false,
+    });
+    expect(stagesBody.chapters.find((c) => c.id === 'stellar_universe')).toMatchObject({
+      unlocked: false,
+      completed: false,
+    });
+    expect(stagesBody.chapters.find((c) => c.id === 'astral_sanctum')).toMatchObject({
       unlocked: false,
       completed: false,
     });
