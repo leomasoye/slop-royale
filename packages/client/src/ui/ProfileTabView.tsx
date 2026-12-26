@@ -4,6 +4,7 @@ import {
   getAllCharacters,
   getLeagueForTrophies,
   getPlayerXpProgress,
+  getTotalKeyCount,
   getTowerMaxHpForPlayerLevel,
   resolveAvatarVisual,
 } from '@slop-royale/shared';
@@ -20,6 +21,7 @@ import { MenuIcon } from './MobileMenuPrimitives';
 interface ProfileTabViewProps {
   activeDeckSlot: number;
   onOpenAuthModal: (mode: AccountModalMode) => void;
+  onOpenInventory?: () => void;
   onOpenQuests: () => void;
   onOpenRanked?: () => void;
   onOpenSettings?: () => void;
@@ -28,6 +30,7 @@ interface ProfileTabViewProps {
 
 export function ProfileTabView({
   onOpenAuthModal,
+  onOpenInventory,
   onOpenQuests,
   onOpenRanked,
   onOpenSettings,
@@ -242,6 +245,42 @@ export function ProfileTabView({
               </div>
             </div>
           )}
+
+          {/* Raccourci Inventaire (Coffres, Clés & Ressources) */}
+          {onOpenInventory && (() => {
+            const totalKeys = getTotalKeyCount(profile.inventory);
+            const chestsReady =
+              (!profile.dailyChest.claimedToday ? 1 : 0) +
+              profile.unopenedChests.length;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  onOpenInventory();
+                }}
+                className="w-full mobile-bevel-panel px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <span className="flex items-center gap-2 font-royal font-black text-xs uppercase text-[#f7d18a]">
+                  <MenuIcon name="chest" size={16} />
+                  <span>Inventaire</span>
+                </span>
+                <span className="flex items-center gap-2 text-[10.5px] font-royal font-bold tabular-nums">
+                  {chestsReady > 0 && (
+                    <span className="text-[#f7d18a]">
+                      {chestsReady} coffre{chestsReady > 1 ? 's' : ''}
+                    </span>
+                  )}
+                  {totalKeys > 0 && (
+                    <span className="text-[#67e8f9]">
+                      {totalKeys} clé{totalKeys > 1 ? 's' : ''}
+                    </span>
+                  )}
+                  <MenuIcon name="right" size={15} className="text-[#b8c6d0]" />
+                </span>
+              </button>
+            );
+          })()}
 
           {/* Raccourcis Quêtes & Classé */}
           <div className={onOpenRanked ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1'}>

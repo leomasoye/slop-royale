@@ -2535,6 +2535,52 @@ class SlopAudioEngine {
     });
   }
 
+  playKeyUse(): void {
+    this.vibrate(14);
+    if (!this.canPlay('key_use', 90)) return;
+    // Cliquetis métallique de serrure + tintement cristallin
+    this.playNoiseBurst({
+      busKind: 'hero',
+      noise: 'white',
+      filterType: 'bandpass',
+      freqStart: jitter(2200, 0.06),
+      freqEnd: 920,
+      q: 3.1,
+      duration: 0.075,
+      gain: 0.13,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(784, 0.03),
+      ratios: [1, 1.5, 2.0, 2.6],
+      duration: 0.22,
+      gain: 0.085,
+      delay: 0.025,
+    });
+  }
+
+  playKeyDropReveal(): void {
+    this.vibrate([14, 24, 18]);
+    if (this.playSample('chest_reveal_new', { gainScale: 1.05 })) return;
+    if (!this.canPlay('key_drop_reveal', 120)) return;
+    // Carillon arcanique de découverte d'une clé rare
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(880, 0.02),
+      ratios: [1, 1.25, 1.5, 2.0, 3.0],
+      duration: 0.58,
+      gain: 0.11,
+    });
+    this.playMetallicPartials({
+      busKind: 'hero',
+      fundamental: jitter(1174, 0.02),
+      ratios: [1, 1.5, 2.0],
+      duration: 0.44,
+      gain: 0.085,
+      delay: 0.11,
+    });
+  }
+
   playChestOpen(tier: ChestTier): void {
     const isLegendary = tier === 'legendary';
     this.vibrate(isLegendary ? [22, 30, 38] : 24);

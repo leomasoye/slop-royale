@@ -1,6 +1,7 @@
 import {
   CARD_MAX_LEVEL,
   CHARACTER_REGISTRY,
+  KEY_ITEM_IDS,
   LEAGUES,
   PLAYER_LEVEL_MILESTONE_CHESTS,
   QUICK_DAILY_REWARD_CAP,
@@ -11,23 +12,31 @@ import {
   calculateRankedTrophyDeltas,
   canUpgradeCard,
   getCardUpgradeCost,
+  getInventoryItemCount,
   getLeagueById,
   getLeagueForTrophies,
   getLeagueIndex,
   getPlayerLevelFromXp,
   getSkinDef,
+  isValidInventoryItemId,
   type ArenaId,
   type CardUpgradeCost,
+  type ChestAppliedKeys,
   type ChestCardReward,
+  type ChestKeyDropReward,
+  type ChestOpenOptions,
   type ChestOpenReward,
   type ChestSkinReward,
   type ChestTier,
   type DailyChestStatus,
+  type InventoryItemId,
+  type KeyItemId,
   type LeagueDef,
   type MatchOutcome,
   type MatchRewardPayload,
   type PlayerCardState,
   type PlayerChestState,
+  type PlayerInventoryItem,
   type PlayerMatchStats,
   type RoomMode,
   type TeamId,
@@ -75,6 +84,287 @@ interface PlayerChestRow {
 
 interface DailyClaimRow {
   claimed_at: number;
+}
+
+interface PlayerItemRow {
+  user_id: string;
+  item_id: string;
+  quantity: number;
+  updated_at: number;
+}
+
+export interface ChestOpenCallOptions {
+  now?: number;
+  rng?: () => number;
+  keyDropRng?: () => number;
+  upgradeExtraRng?: () => number;
+  chestOptions?: ChestOpenOptions;
+}
+
+function isMissingPlayerItemsTableError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('no such table') && msg.includes('player_items');
+}
+
+function isCheckConstraintError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toUpperCase();
+  return msg.includes('CHECK');
+}
+
+export async function ensurePlayerItemsTable(db: D1Database): Promise<void> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS player_items (
+        user_id TEXT NOT NULL,
+        item_id TEXT NOT NULL CHECK (item_id IN ('upgrade_key', 'choice_key', 'crystal_key')),
+        quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, item_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      )`
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE INDEX IF NOT EXISTS idx_player_items_user ON player_items(user_id)`
+    )
+    .run();
+}
+
+export async function loadPlayerInventory(
+  db: D1Database,
+  userId: string
+): Promise<PlayerInventoryItem[]> {
+  const query = () =>
+    db
+      .prepare(
+        `SELECT user_id, item_id, quantity, updated_at
+         FROM player_items
+         WHERE user_id = ?`
+      )
+      .bind(userId)
+      .all<PlayerItemRow>();
+
+  let res: D1Result<PlayerItemRow>;
+  try {
+    res = await query();
+  } catch (err) {
+    if (!isMissingPlayerItemsTableError(err)) throw err;
+    await ensurePlayerItemsTable(db);
+    res = await query();
+  }
+
+  const orderIndex = new Map<string, number>(
+    KEY_ITEM_IDS.map((id, idx) => [id, idx])
+  );
+
+  return (res.results ?? [])
+    .filter((row) => isValidInventoryItemId(row.item_id) && row.quantity > 0)
+    .map((row) => ({
+      itemId: row.item_id as InventoryItemId,
+      quantity: row.quantity,
+      updatedAt: row.updated_at,
+    }))
+    .sort(
+      (a, b) =>
+        (orderIndex.get(a.itemId) ?? 99) - (orderIndex.get(b.itemId) ?? 99)
+    );
+}
+
+export async function grantPlayerItem(
+  db: D1Database,
+  userId: string,
+  itemId: InventoryItemId,
+  quantity: number,
+  source: string,
+  idempotencyKey: string,
+  nowMs = Date.now()
+): Promise<{ granted: boolean; itemId: InventoryItemId; quantity: number }> {
+  const safeQty = Math.max(1, Math.floor(quantity));
+  if (!isValidInventoryItemId(itemId)) {
+    throw new Error(`Invalid inventory itemId: ${String(itemId)}`);
+  }
+
+  const payloadJson = JSON.stringify({ itemId, quantity: safeQty, source });
+
+  const runBatch = () =>
+    db.batch([
+      db
+        .prepare(
+          `INSERT INTO reward_ledger (
+            idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+          ) VALUES (?, ?, ?, 0, 0, 0, ?, ?)`
+        )
+        .bind(idempotencyKey, userId, `grant_item:${source}`, payloadJson, nowMs),
+      db
+        .prepare(
+          `INSERT INTO player_items (user_id, item_id, quantity, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, item_id) DO UPDATE SET
+             quantity = quantity + excluded.quantity,
+             updated_at = excluded.updated_at`
+        )
+        .bind(userId, itemId, safeQty, nowMs),
+    ]);
+
+  try {
+    await runBatch();
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return { granted: false, itemId, quantity: 0 };
+    }
+    if (isMissingPlayerItemsTableError(err)) {
+      await ensurePlayerItemsTable(db);
+      try {
+        await runBatch();
+      } catch (retryErr) {
+        if (isUniqueConstraintError(retryErr)) {
+          return { granted: false, itemId, quantity: 0 };
+        }
+        throw retryErr;
+      }
+    } else {
+      throw err;
+    }
+  }
+
+  return { granted: true, itemId, quantity: safeQty };
+}
+
+interface ResolvedChestKeyPlan {
+  consumedKeys: KeyItemId[];
+  appliedKeys: ChestAppliedKeys;
+  useUpgradeKey: boolean;
+  chosenCardId: string | null;
+}
+
+function validateAndResolveChestKeyPlan(
+  tier: ChestTier,
+  chestOptions: ChestOpenOptions | undefined,
+  ownedCardIds: ReadonlySet<string>,
+  inventory: readonly PlayerInventoryItem[]
+): ProgressionServiceResult<ResolvedChestKeyPlan> {
+  const wantUpgrade = chestOptions?.useUpgradeKey === true;
+  const rawChosen =
+    typeof chestOptions?.chosenCardId === 'string' && chestOptions.chosenCardId.trim().length > 0
+      ? chestOptions.chosenCardId.trim()
+      : null;
+
+  if (tier === 'crystal') {
+    if (wantUpgrade || rawChosen) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Le Coffre de Cristal s’ouvre uniquement avec une Clé de Cristal.',
+      };
+    }
+    if (getInventoryItemCount(inventory, 'crystal_key') < 1) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Une Clé de Cristal est requise pour ouvrir ce Coffre de Cristal.',
+      };
+    }
+    return {
+      ok: true,
+      value: {
+        consumedKeys: ['crystal_key'],
+        appliedKeys: { crystalKey: true },
+        useUpgradeKey: false,
+        chosenCardId: null,
+      },
+    };
+  }
+
+  const consumedKeys: KeyItemId[] = [];
+  const appliedKeys: ChestAppliedKeys = {};
+
+  if (wantUpgrade) {
+    if (getInventoryItemCount(inventory, 'upgrade_key') < 1) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Tu ne possèdes pas de Clé d’Amélioration.',
+      };
+    }
+    consumedKeys.push('upgrade_key');
+    appliedKeys.upgradeKey = true;
+  }
+
+  let chosenCardId: string | null = null;
+  if (rawChosen) {
+    if (!CHARACTER_REGISTRY[rawChosen]) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Champion invalide.',
+      };
+    }
+    if (!ownedCardIds.has(rawChosen)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Tu dois d’abord débloquer ce champion pour utiliser une Clé de Choix.',
+      };
+    }
+    if (getInventoryItemCount(inventory, 'choice_key') < 1) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Tu ne possèdes pas de Clé de Choix.',
+      };
+    }
+    consumedKeys.push('choice_key');
+    appliedKeys.choiceKeyCardId = rawChosen;
+    chosenCardId = rawChosen;
+  }
+
+  return {
+    ok: true,
+    value: {
+      consumedKeys,
+      appliedKeys,
+      useUpgradeKey: wantUpgrade,
+      chosenCardId,
+    },
+  };
+}
+
+function buildChestItemStatements(
+  db: D1Database,
+  userId: string,
+  consumedKeys: readonly KeyItemId[],
+  bonusKey: KeyItemId | null,
+  nowMs: number
+): D1PreparedStatement[] {
+  const statements: D1PreparedStatement[] = [];
+  // Decrement consumed keys FIRST so CHECK (quantity >= 0) prevents double-spend races
+  // while still allowing a chest to drop the same key type it consumed.
+  for (const keyId of consumedKeys) {
+    statements.push(
+      db
+        .prepare(
+          `UPDATE player_items
+           SET quantity = quantity - 1, updated_at = ?
+           WHERE user_id = ? AND item_id = ?`
+        )
+        .bind(nowMs, userId, keyId)
+    );
+  }
+  if (bonusKey) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO player_items (user_id, item_id, quantity, updated_at)
+           VALUES (?, ?, 1, ?)
+           ON CONFLICT(user_id, item_id) DO UPDATE SET
+             quantity = quantity + 1,
+             updated_at = excluded.updated_at`
+        )
+        .bind(userId, bonusKey, nowMs)
+    );
+  }
+  return statements;
 }
 
 export interface PlayerMatchProgression {
@@ -327,7 +617,7 @@ function buildCardRewardStatements(
   db: D1Database,
   userId: string,
   existingMap: Map<string, PlayerCardState>,
-  rolledCards: readonly { cardId: string; copies: number }[],
+  rolledCards: readonly { cardId: string; copies: number; isChosen?: boolean }[],
   nowMs: number
 ): { statements: D1PreparedStatement[]; cardRewards: ChestCardReward[] } {
   const statements: D1PreparedStatement[] = [];
@@ -358,6 +648,7 @@ function buildCardRewardStatements(
         isNewUnlock: true,
         totalCopies: extraCopies,
         level: 1,
+        ...(drop.isChosen ? { isChosen: true } : {}),
       });
     } else {
       const nextCopies = existing.copies + drop.copies;
@@ -377,6 +668,7 @@ function buildCardRewardStatements(
         isNewUnlock: false,
         totalCopies: nextCopies,
         level: existing.level,
+        ...(drop.isChosen ? { isChosen: true } : {}),
       });
     }
   }
@@ -387,7 +679,7 @@ function buildCardRewardStatements(
 export async function previewDailyWoodenChest(
   db: D1Database,
   userId: string,
-  options?: { now?: number; rng?: () => number }
+  options?: ChestOpenCallOptions
 ): Promise<ProgressionServiceResult<{ reward: ChestOpenReward }>> {
   const nowMs = options?.now ?? Date.now();
   const claimDate = getUtcDateString(nowMs);
@@ -395,7 +687,7 @@ export async function previewDailyWoodenChest(
 
   await ensureStarterCards(db, userId, nowMs);
 
-  const [userRow, existingCards, existingClaim] = await Promise.all([
+  const [userRow, existingCards, inventory, existingClaim] = await Promise.all([
     db
       .prepare(
         'SELECT id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?'
@@ -403,6 +695,7 @@ export async function previewDailyWoodenChest(
       .bind(userId)
       .first<UserProgressionRow>(),
     loadPlayerCards(db, userId),
+    loadPlayerInventory(db, userId),
     db
       .prepare(
         `SELECT claimed_at FROM player_daily_claims
@@ -423,12 +716,33 @@ export async function previewDailyWoodenChest(
     };
   }
 
-  const rng =
-    options?.rng ??
-    (await createDeterministicChestRng(`daily-wooden:${userId}:${claimDate}`));
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
-  const loot = rollChestRewards('wooden', ownedSet, rng);
+  const keyPlan = validateAndResolveChestKeyPlan(
+    'wooden',
+    options?.chestOptions,
+    ownedSet,
+    inventory
+  );
+  if (!keyPlan.ok) return keyPlan;
+
+  const baseSeed = `daily-wooden:${userId}:${claimDate}`;
+  const [rng, keyDropRng, upgradeExtraRng] = await Promise.all([
+    options?.rng ? Promise.resolve(options.rng) : createDeterministicChestRng(baseSeed),
+    options?.keyDropRng
+      ? Promise.resolve(options.keyDropRng)
+      : createDeterministicChestRng(`${baseSeed}:keydrop`),
+    options?.upgradeExtraRng
+      ? Promise.resolve(options.upgradeExtraRng)
+      : createDeterministicChestRng(`${baseSeed}:upgrade`),
+  ]);
+
+  const loot = rollChestRewards('wooden', ownedSet, rng, new Set(), {
+    upgradeKey: keyPlan.value.useUpgradeKey,
+    chosenCardId: keyPlan.value.chosenCardId,
+    keyDropRng,
+    upgradeExtraRng,
+  });
   const { cardRewards } = buildCardRewardStatements(
     db,
     userId,
@@ -436,6 +750,9 @@ export async function previewDailyWoodenChest(
     loot.cards,
     nowMs
   );
+  const bonusKey: ChestKeyDropReward | null = loot.bonusKey
+    ? { itemId: loot.bonusKey, quantity: 1 }
+    : null;
 
   return {
     ok: true,
@@ -449,6 +766,8 @@ export async function previewDailyWoodenChest(
         xp: loot.xp,
         cards: cardRewards,
         skin: null,
+        bonusKey,
+        appliedKeys: keyPlan.value.appliedKeys,
         idempotencyKey,
       },
     },
@@ -458,18 +777,15 @@ export async function previewDailyWoodenChest(
 export async function claimDailyWoodenChest(
   db: D1Database,
   userId: string,
-  options?: { now?: number; rng?: () => number }
+  options?: ChestOpenCallOptions
 ): Promise<ProgressionServiceResult<{ reward: ChestOpenReward; grantedMilestoneChests: PlayerChestState[] }>> {
   const nowMs = options?.now ?? Date.now();
   const claimDate = getUtcDateString(nowMs);
   const idempotencyKey = `daily-wooden:${userId}:${claimDate}`;
-  const rng =
-    options?.rng ??
-    (await createDeterministicChestRng(`daily-wooden:${userId}:${claimDate}`));
 
   await ensureStarterCards(db, userId, nowMs);
 
-  const [userRow, existingCards, existingClaim] = await Promise.all([
+  const [userRow, existingCards, inventory, existingClaim] = await Promise.all([
     db
       .prepare(
         'SELECT id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?'
@@ -477,6 +793,7 @@ export async function claimDailyWoodenChest(
       .bind(userId)
       .first<UserProgressionRow>(),
     loadPlayerCards(db, userId),
+    loadPlayerInventory(db, userId),
     db
       .prepare(
         `SELECT claimed_at FROM player_daily_claims
@@ -499,8 +816,35 @@ export async function claimDailyWoodenChest(
 
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
-  const loot = rollChestRewards('wooden', ownedSet, rng);
+  const keyPlan = validateAndResolveChestKeyPlan(
+    'wooden',
+    options?.chestOptions,
+    ownedSet,
+    inventory
+  );
+  if (!keyPlan.ok) return keyPlan;
+
+  const baseSeed = `daily-wooden:${userId}:${claimDate}`;
+  const [rng, keyDropRng, upgradeExtraRng] = await Promise.all([
+    options?.rng ? Promise.resolve(options.rng) : createDeterministicChestRng(baseSeed),
+    options?.keyDropRng
+      ? Promise.resolve(options.keyDropRng)
+      : createDeterministicChestRng(`${baseSeed}:keydrop`),
+    options?.upgradeExtraRng
+      ? Promise.resolve(options.upgradeExtraRng)
+      : createDeterministicChestRng(`${baseSeed}:upgrade`),
+  ]);
+
+  const loot = rollChestRewards('wooden', ownedSet, rng, new Set(), {
+    upgradeKey: keyPlan.value.useUpgradeKey,
+    chosenCardId: keyPlan.value.chosenCardId,
+    keyDropRng,
+    upgradeExtraRng,
+  });
   const chestId = crypto.randomUUID();
+  const bonusKey: ChestKeyDropReward | null = loot.bonusKey
+    ? { itemId: loot.bonusKey, quantity: 1 }
+    : null;
 
   const nextXp = userRow.xp + loot.xp;
   const nextLevel = getPlayerLevelFromXp(nextXp);
@@ -514,54 +858,65 @@ export async function claimDailyWoodenChest(
     loot.cards,
     nowMs
   );
+  const itemStatements = buildChestItemStatements(
+    db,
+    userId,
+    keyPlan.value.consumedKeys,
+    loot.bonusKey,
+    nowMs
+  );
 
   const payloadJson = JSON.stringify({
     chestId,
     tier: 'wooden',
     source: 'daily_free',
     cards: loot.cards,
+    bonusKey: loot.bonusKey,
+    appliedKeys: keyPlan.value.appliedKeys,
   });
 
-  const batch: D1PreparedStatement[] = [
-    db
-      .prepare(
-        `INSERT INTO player_daily_claims (user_id, claim_type, claim_date, claimed_at)
-         VALUES (?, 'daily_wooden', ?, ?)`
-      )
-      .bind(userId, claimDate, nowMs),
-    db
-      .prepare(
-        `INSERT INTO reward_ledger (
-          idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
-        ) VALUES (?, ?, 'daily_wooden_chest', ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        idempotencyKey,
-        userId,
-        loot.royalGold,
-        loot.transcendentCrystals,
-        loot.xp,
-        payloadJson,
-        nowMs
-      ),
-    db
-      .prepare(
-        `INSERT INTO player_chests (id, user_id, tier, source, created_at, opened_at)
-         VALUES (?, ?, 'wooden', 'daily_free', ?, ?)`
-      )
-      .bind(chestId, userId, nowMs, nowMs),
-    db
-      .prepare(
-        `UPDATE users
-         SET royal_gold = ?, transcendent_crystals = ?, xp = ?, level = ?, updated_at = ?
-         WHERE id = ?`
-      )
-      .bind(nextGold, nextCrystals, nextXp, nextLevel, nowMs, userId),
-    ...cardStatements,
-  ];
+  const runBatch = () =>
+    db.batch([
+      db
+        .prepare(
+          `INSERT INTO player_daily_claims (user_id, claim_type, claim_date, claimed_at)
+           VALUES (?, 'daily_wooden', ?, ?)`
+        )
+        .bind(userId, claimDate, nowMs),
+      db
+        .prepare(
+          `INSERT INTO reward_ledger (
+            idempotency_key, user_id, reason, delta_gold, delta_crystals, delta_xp, payload_json, created_at
+          ) VALUES (?, ?, 'daily_wooden_chest', ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          idempotencyKey,
+          userId,
+          loot.royalGold,
+          loot.transcendentCrystals,
+          loot.xp,
+          payloadJson,
+          nowMs
+        ),
+      db
+        .prepare(
+          `INSERT INTO player_chests (id, user_id, tier, source, created_at, opened_at)
+           VALUES (?, ?, 'wooden', 'daily_free', ?, ?)`
+        )
+        .bind(chestId, userId, nowMs, nowMs),
+      db
+        .prepare(
+          `UPDATE users
+           SET royal_gold = ?, transcendent_crystals = ?, xp = ?, level = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(nextGold, nextCrystals, nextXp, nextLevel, nowMs, userId),
+      ...cardStatements,
+      ...itemStatements,
+    ]);
 
   try {
-    await db.batch(batch);
+    await runBatch();
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       return {
@@ -570,7 +925,37 @@ export async function claimDailyWoodenChest(
         error: 'Tu as déjà ouvert ton Coffre en Bois quotidien aujourd’hui.',
       };
     }
-    throw err;
+    if (isCheckConstraintError(err)) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Clé insuffisante ou déjà utilisée.',
+      };
+    }
+    if (isMissingPlayerItemsTableError(err)) {
+      await ensurePlayerItemsTable(db);
+      try {
+        await runBatch();
+      } catch (retryErr) {
+        if (isUniqueConstraintError(retryErr)) {
+          return {
+            ok: false,
+            status: 409,
+            error: 'Tu as déjà ouvert ton Coffre en Bois quotidien aujourd’hui.',
+          };
+        }
+        if (isCheckConstraintError(retryErr)) {
+          return {
+            ok: false,
+            status: 409,
+            error: 'Clé insuffisante ou déjà utilisée.',
+          };
+        }
+        throw retryErr;
+      }
+    } else {
+      throw err;
+    }
   }
 
   const grantedMilestoneChests = await grantMilestoneChestsForLevelRange(
@@ -593,6 +978,8 @@ export async function claimDailyWoodenChest(
         xp: loot.xp,
         cards: cardRewards,
         skin: null,
+        bonusKey,
+        appliedKeys: keyPlan.value.appliedKeys,
         idempotencyKey,
       },
       grantedMilestoneChests,
@@ -604,7 +991,7 @@ export async function previewPlayerChest(
   db: D1Database,
   userId: string,
   chestId: string,
-  options?: { now?: number; rng?: () => number }
+  options?: ChestOpenCallOptions
 ): Promise<ProgressionServiceResult<{ reward: ChestOpenReward }>> {
   const nowMs = options?.now ?? Date.now();
 
@@ -614,7 +1001,7 @@ export async function previewPlayerChest(
 
   await ensureStarterCards(db, userId, nowMs);
 
-  const [userRow, chestRow, existingCards] = await Promise.all([
+  const [userRow, chestRow, existingCards, inventory] = await Promise.all([
     db
       .prepare(
         'SELECT id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?'
@@ -630,6 +1017,7 @@ export async function previewPlayerChest(
       .bind(chestId, userId)
       .first<PlayerChestRow>(),
     loadPlayerCards(db, userId),
+    loadPlayerInventory(db, userId),
   ]);
 
   if (!userRow) {
@@ -642,19 +1030,37 @@ export async function previewPlayerChest(
     return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
   }
 
-  const idempotencyKey = `chest-open:${userId}:${chestId}`;
-  const rng =
-    options?.rng ??
-    (await createDeterministicChestRng(
-      `chest:${userId}:${chestRow.id}:${chestRow.created_at}`
-    ));
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
-  const ownedSkinSet =
+  const keyPlan = validateAndResolveChestKeyPlan(
+    chestRow.tier,
+    options?.chestOptions,
+    ownedSet,
+    inventory
+  );
+  if (!keyPlan.ok) return keyPlan;
+
+  const idempotencyKey = `chest-open:${userId}:${chestId}`;
+  const baseSeed = `chest:${userId}:${chestRow.id}:${chestRow.created_at}`;
+  const [rng, keyDropRng, upgradeExtraRng, ownedSkinIds] = await Promise.all([
+    options?.rng ? Promise.resolve(options.rng) : createDeterministicChestRng(baseSeed),
+    options?.keyDropRng
+      ? Promise.resolve(options.keyDropRng)
+      : createDeterministicChestRng(`${baseSeed}:keydrop`),
+    options?.upgradeExtraRng
+      ? Promise.resolve(options.upgradeExtraRng)
+      : createDeterministicChestRng(`${baseSeed}:upgrade`),
     chestRow.tier === 'crystal' || chestRow.tier === 'legendary'
-      ? new Set(await loadPlayerOwnedSkinIds(db, userId))
-      : new Set<string>();
-  const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet);
+      ? loadPlayerOwnedSkinIds(db, userId)
+      : Promise.resolve<string[]>([]),
+  ]);
+  const ownedSkinSet = new Set(ownedSkinIds);
+  const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet, {
+    upgradeKey: keyPlan.value.useUpgradeKey,
+    chosenCardId: keyPlan.value.chosenCardId,
+    keyDropRng,
+    upgradeExtraRng,
+  });
   const { cardRewards } = buildCardRewardStatements(
     db,
     userId,
@@ -671,6 +1077,9 @@ export async function previewPlayerChest(
           isDuplicate: ownedSkinSet.has(loot.skinId),
         }
       : null;
+  const bonusKey: ChestKeyDropReward | null = loot.bonusKey
+    ? { itemId: loot.bonusKey, quantity: 1 }
+    : null;
 
   return {
     ok: true,
@@ -684,6 +1093,8 @@ export async function previewPlayerChest(
         xp: loot.xp,
         cards: cardRewards,
         skin: skinReward,
+        bonusKey,
+        appliedKeys: keyPlan.value.appliedKeys,
         idempotencyKey,
       },
     },
@@ -694,7 +1105,7 @@ export async function openPlayerChest(
   db: D1Database,
   userId: string,
   chestId: string,
-  options?: { now?: number; rng?: () => number }
+  options?: ChestOpenCallOptions
 ): Promise<ProgressionServiceResult<{ reward: ChestOpenReward; grantedMilestoneChests: PlayerChestState[] }>> {
   const nowMs = options?.now ?? Date.now();
 
@@ -704,7 +1115,7 @@ export async function openPlayerChest(
 
   await ensureStarterCards(db, userId, nowMs);
 
-  const [userRow, chestRow, existingCards] = await Promise.all([
+  const [userRow, chestRow, existingCards, inventory] = await Promise.all([
     db
       .prepare(
         'SELECT id, xp, level, royal_gold, transcendent_crystals FROM users WHERE id = ?'
@@ -720,6 +1131,7 @@ export async function openPlayerChest(
       .bind(chestId, userId)
       .first<PlayerChestRow>(),
     loadPlayerCards(db, userId),
+    loadPlayerInventory(db, userId),
   ]);
 
   if (!userRow) {
@@ -732,20 +1144,38 @@ export async function openPlayerChest(
     return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
   }
 
-  const rng =
-    options?.rng ??
-    (await createDeterministicChestRng(
-      `chest:${userId}:${chestRow.id}:${chestRow.created_at}`
-    ));
-
-  const idempotencyKey = `chest-open:${userId}:${chestId}`;
   const cardMap = new Map(existingCards.map((c) => [c.cardId, { ...c }]));
   const ownedSet = new Set(cardMap.keys());
-  const ownedSkinSet =
+  const keyPlan = validateAndResolveChestKeyPlan(
+    chestRow.tier,
+    options?.chestOptions,
+    ownedSet,
+    inventory
+  );
+  if (!keyPlan.ok) return keyPlan;
+
+  const baseSeed = `chest:${userId}:${chestRow.id}:${chestRow.created_at}`;
+  const [rng, keyDropRng, upgradeExtraRng, ownedSkinIds] = await Promise.all([
+    options?.rng ? Promise.resolve(options.rng) : createDeterministicChestRng(baseSeed),
+    options?.keyDropRng
+      ? Promise.resolve(options.keyDropRng)
+      : createDeterministicChestRng(`${baseSeed}:keydrop`),
+    options?.upgradeExtraRng
+      ? Promise.resolve(options.upgradeExtraRng)
+      : createDeterministicChestRng(`${baseSeed}:upgrade`),
     chestRow.tier === 'crystal' || chestRow.tier === 'legendary'
-      ? new Set(await loadPlayerOwnedSkinIds(db, userId))
-      : new Set<string>();
-  const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet);
+      ? loadPlayerOwnedSkinIds(db, userId)
+      : Promise.resolve<string[]>([]),
+  ]);
+
+  const idempotencyKey = `chest-open:${userId}:${chestId}`;
+  const ownedSkinSet = new Set(ownedSkinIds);
+  const loot = rollChestRewards(chestRow.tier, ownedSet, rng, ownedSkinSet, {
+    upgradeKey: keyPlan.value.useUpgradeKey,
+    chosenCardId: keyPlan.value.chosenCardId,
+    keyDropRng,
+    upgradeExtraRng,
+  });
 
   const skinDef = loot.skinId ? getSkinDef(loot.skinId) : undefined;
   const skinReward: ChestSkinReward | null =
@@ -756,6 +1186,9 @@ export async function openPlayerChest(
           isDuplicate: ownedSkinSet.has(loot.skinId),
         }
       : null;
+  const bonusKey: ChestKeyDropReward | null = loot.bonusKey
+    ? { itemId: loot.bonusKey, quantity: 1 }
+    : null;
 
   const nextXp = userRow.xp + loot.xp;
   const nextLevel = getPlayerLevelFromXp(nextXp);
@@ -769,6 +1202,13 @@ export async function openPlayerChest(
     loot.cards,
     nowMs
   );
+  const itemStatements = buildChestItemStatements(
+    db,
+    userId,
+    keyPlan.value.consumedKeys,
+    loot.bonusKey,
+    nowMs
+  );
 
   const payloadJson = JSON.stringify({
     chestId,
@@ -776,6 +1216,8 @@ export async function openPlayerChest(
     source: chestRow.source,
     cards: loot.cards,
     skinId: skinReward?.skinId ?? null,
+    bonusKey: loot.bonusKey,
+    appliedKeys: keyPlan.value.appliedKeys,
   });
 
   const runBatch = () =>
@@ -826,6 +1268,7 @@ export async function openPlayerChest(
               ),
           ]
         : []),
+      ...itemStatements,
     ]);
 
   try {
@@ -834,14 +1277,31 @@ export async function openPlayerChest(
     if (isUniqueConstraintError(err)) {
       return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
     }
+    if (isCheckConstraintError(err)) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Clé insuffisante ou déjà utilisée.',
+      };
+    }
     const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-    if (skinReward && msg.includes('no such table') && msg.includes('player_skins')) {
-      await ensureShopTables(db);
+    const missingSkins = skinReward && msg.includes('no such table') && msg.includes('player_skins');
+    const missingItems = isMissingPlayerItemsTableError(err);
+    if (missingSkins || missingItems) {
+      if (missingSkins) await ensureShopTables(db);
+      if (missingItems) await ensurePlayerItemsTable(db);
       try {
         await runBatch();
       } catch (retryErr) {
         if (isUniqueConstraintError(retryErr)) {
           return { ok: false, status: 409, error: 'Ce coffre a déjà été ouvert.' };
+        }
+        if (isCheckConstraintError(retryErr)) {
+          return {
+            ok: false,
+            status: 409,
+            error: 'Clé insuffisante ou déjà utilisée.',
+          };
         }
         throw retryErr;
       }
@@ -870,6 +1330,8 @@ export async function openPlayerChest(
         xp: loot.xp,
         cards: cardRewards,
         skin: skinReward,
+        bonusKey,
+        appliedKeys: keyPlan.value.appliedKeys,
         idempotencyKey,
       },
       grantedMilestoneChests,

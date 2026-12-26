@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type {
   CardUpgradeResponse,
+  ChestOpenOptions,
   ChestOpenResponse,
   ChestOpenReward,
   EquipSkinResponse,
@@ -76,10 +77,10 @@ interface ProfileContextValue {
   login: (input: { identifier: string; password: string }) => Promise<PlayerProfile>;
   logout: () => Promise<void>;
   startGuestSession: () => Promise<PlayerProfile>;
-  previewDailyChest: () => Promise<{ reward: ChestOpenReward }>;
-  claimDailyChest: () => Promise<ChestOpenResponse>;
-  previewChest: (chestId: string) => Promise<{ reward: ChestOpenReward }>;
-  openChest: (chestId: string) => Promise<ChestOpenResponse>;
+  previewDailyChest: (options?: ChestOpenOptions) => Promise<{ reward: ChestOpenReward }>;
+  claimDailyChest: (options?: ChestOpenOptions) => Promise<ChestOpenResponse>;
+  previewChest: (chestId: string, options?: ChestOpenOptions) => Promise<{ reward: ChestOpenReward }>;
+  openChest: (chestId: string, options?: ChestOpenOptions) => Promise<ChestOpenResponse>;
   upgradeCard: (cardId: string) => Promise<CardUpgradeResponse>;
   equipSkin: (cardId: string, skinId: string | null) => Promise<EquipSkinResponse>;
   applyProfileSnapshot: (nextProfile: PlayerProfile) => void;
@@ -255,23 +256,29 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     return guest;
   }, [applyServerProfile]);
 
-  const previewDailyChest = useCallback(async () => {
-    return previewDailyChestApi();
+  const previewDailyChest = useCallback(async (options?: ChestOpenOptions) => {
+    return previewDailyChestApi(options);
   }, []);
 
-  const claimDailyChest = useCallback(async () => {
-    const res = await claimDailyChestApi();
-    applyServerProfile(res.profile);
-    return res;
-  }, [applyServerProfile]);
+  const claimDailyChest = useCallback(
+    async (options?: ChestOpenOptions) => {
+      const res = await claimDailyChestApi(options);
+      applyServerProfile(res.profile);
+      return res;
+    },
+    [applyServerProfile]
+  );
 
-  const previewChest = useCallback(async (chestId: string) => {
-    return previewChestApi(chestId);
-  }, []);
+  const previewChest = useCallback(
+    async (chestId: string, options?: ChestOpenOptions) => {
+      return previewChestApi(chestId, options);
+    },
+    []
+  );
 
   const openChest = useCallback(
-    async (chestId: string) => {
-      const res = await openChestApi(chestId);
+    async (chestId: string, options?: ChestOpenOptions) => {
+      const res = await openChestApi(chestId, options);
       applyServerProfile(res.profile);
       return res;
     },

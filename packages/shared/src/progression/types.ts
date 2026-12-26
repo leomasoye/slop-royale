@@ -1,6 +1,29 @@
 import type { PlayerProfile } from '../profile.js';
+import type { InventoryItemId, KeyItemId } from './items.js';
 
 export type ChestTier = 'wooden' | 'silver' | 'gold' | 'obsidian' | 'crystal' | 'legendary';
+
+export interface PlayerInventoryItem {
+  itemId: InventoryItemId;
+  quantity: number;
+  updatedAt: number;
+}
+
+export interface ChestOpenOptions {
+  useUpgradeKey?: boolean;
+  chosenCardId?: string | null;
+}
+
+export interface ChestKeyDropReward {
+  itemId: KeyItemId;
+  quantity: number;
+}
+
+export interface ChestAppliedKeys {
+  upgradeKey?: boolean;
+  choiceKeyCardId?: string | null;
+  crystalKey?: boolean;
+}
 
 export interface PlayerCardState {
   cardId: string;
@@ -29,6 +52,7 @@ export interface ChestCardReward {
   isNewUnlock: boolean;
   totalCopies: number;
   level: number;
+  isChosen?: boolean;
 }
 
 export interface ChestSkinReward {
@@ -46,6 +70,8 @@ export interface ChestOpenReward {
   xp: number;
   cards: ChestCardReward[];
   skin?: ChestSkinReward | null;
+  bonusKey?: ChestKeyDropReward | null;
+  appliedKeys?: ChestAppliedKeys;
   idempotencyKey: string;
 }
 

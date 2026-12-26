@@ -1,5 +1,6 @@
 import type {
   CardUpgradeResponse,
+  ChestOpenOptions,
   ChestOpenResponse,
   ProgressionSnapshotResponse,
 } from '@slop-royale/shared';
@@ -65,6 +66,56 @@ function enforceRateLimit(
     );
   }
   return null;
+}
+
+async function parseChestOpenOptions(
+  request: Request
+): Promise<{ ok: true; value: ChestOpenOptions } | { ok: false; error: string }> {
+  let rawText = '';
+  try {
+    rawText = await request.text();
+  } catch {
+    return { ok: false, error: 'Corps de requête invalide.' };
+  }
+  if (!rawText || rawText.trim().length === 0) {
+    return { ok: true, value: {} };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, error: 'JSON invalide.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Options de coffre invalides.' };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const out: ChestOpenOptions = {};
+
+  if (obj.useUpgradeKey !== undefined) {
+    if (typeof obj.useUpgradeKey !== 'boolean') {
+      return { ok: false, error: 'Paramètre useUpgradeKey invalide.' };
+    }
+    out.useUpgradeKey = obj.useUpgradeKey;
+  }
+
+  if (obj.chosenCardId !== undefined && obj.chosenCardId !== null) {
+    if (typeof obj.chosenCardId !== 'string') {
+      return { ok: false, error: 'Paramètre chosenCardId invalide.' };
+    }
+    const trimmed = obj.chosenCardId.trim();
+    if (trimmed.length === 0 || trimmed.length > 40) {
+      return { ok: false, error: 'Identifiant de champion invalide.' };
+    }
+    out.chosenCardId = trimmed;
+  } else if (obj.chosenCardId === null) {
+    out.chosenCardId = null;
+  }
+
+  return { ok: true, value: out };
 }
 
 /**
@@ -147,7 +198,14 @@ async function routeProgressionRequest(
     const limited = enforceRateLimit(request, env, isHttps, `prog:daily:${ip}`, 30);
     if (limited) return limited;
 
-    const res = await previewDailyWoodenChest(env.DB, session.userId);
+    const opts = await parseChestOpenOptions(request);
+    if (!opts.ok) {
+      return jsonError(request, env, isHttps, 400, opts.error);
+    }
+
+    const res = await previewDailyWoodenChest(env.DB, session.userId, {
+      chestOptions: opts.value,
+    });
     if (!res.ok) {
       return jsonError(request, env, isHttps, res.status, res.error);
     }
@@ -162,7 +220,14 @@ async function routeProgressionRequest(
     const limited = enforceRateLimit(request, env, isHttps, `prog:daily:${ip}`, 15);
     if (limited) return limited;
 
-    const res = await claimDailyWoodenChest(env.DB, session.userId);
+    const opts = await parseChestOpenOptions(request);
+    if (!opts.ok) {
+      return jsonError(request, env, isHttps, 400, opts.error);
+    }
+
+    const res = await claimDailyWoodenChest(env.DB, session.userId, {
+      chestOptions: opts.value,
+    });
     if (!res.ok) {
       return jsonError(request, env, isHttps, res.status, res.error);
     }
@@ -184,8 +249,15 @@ async function routeProgressionRequest(
     const limited = enforceRateLimit(request, env, isHttps, `prog:open:${ip}`, 40);
     if (limited) return limited;
 
+    const opts = await parseChestOpenOptions(request);
+    if (!opts.ok) {
+      return jsonError(request, env, isHttps, 400, opts.error);
+    }
+
     const chestId = decodeURIComponent(previewMatch[1]!);
-    const res = await previewPlayerChest(env.DB, session.userId, chestId);
+    const res = await previewPlayerChest(env.DB, session.userId, chestId, {
+      chestOptions: opts.value,
+    });
     if (!res.ok) {
       return jsonError(request, env, isHttps, res.status, res.error);
     }
@@ -201,8 +273,15 @@ async function routeProgressionRequest(
     const limited = enforceRateLimit(request, env, isHttps, `prog:open:${ip}`, 30);
     if (limited) return limited;
 
+    const opts = await parseChestOpenOptions(request);
+    if (!opts.ok) {
+      return jsonError(request, env, isHttps, 400, opts.error);
+    }
+
     const chestId = decodeURIComponent(openMatch[1]!);
-    const res = await openPlayerChest(env.DB, session.userId, chestId);
+    const res = await openPlayerChest(env.DB, session.userId, chestId, {
+      chestOptions: opts.value,
+    });
     if (!res.ok) {
       return jsonError(request, env, isHttps, res.status, res.error);
     }

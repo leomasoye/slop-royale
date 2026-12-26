@@ -1,5 +1,6 @@
 import type {
   CardUpgradeResponse,
+  ChestOpenOptions,
   ChestOpenResponse,
   ChestOpenReward,
   ProgressionSnapshotResponse,
@@ -71,38 +72,46 @@ export async function fetchProgressionApi(): Promise<ProgressionSnapshotResponse
   });
 }
 
-export async function previewDailyChestApi(): Promise<{ reward: ChestOpenReward }> {
+export async function previewDailyChestApi(
+  options?: ChestOpenOptions
+): Promise<{ reward: ChestOpenReward }> {
   return requestProgressionJson<{ reward: ChestOpenReward }>('/api/chests/daily/preview', {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(options ?? {}),
   });
 }
 
-export async function claimDailyChestApi(): Promise<ChestOpenResponse> {
+export async function claimDailyChestApi(
+  options?: ChestOpenOptions
+): Promise<ChestOpenResponse> {
   return requestProgressionJson<ChestOpenResponse>('/api/chests/daily/claim', {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(options ?? {}),
   });
 }
 
 export async function previewChestApi(
-  chestId: string
+  chestId: string,
+  options?: ChestOpenOptions
 ): Promise<{ reward: ChestOpenReward }> {
   return requestProgressionJson<{ reward: ChestOpenReward }>(
     `/api/chests/${encodeURIComponent(chestId)}/preview`,
     {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(options ?? {}),
     }
   );
 }
 
-export async function openChestApi(chestId: string): Promise<ChestOpenResponse> {
+export async function openChestApi(
+  chestId: string,
+  options?: ChestOpenOptions
+): Promise<ChestOpenResponse> {
   return requestProgressionJson<ChestOpenResponse>(
     `/api/chests/${encodeURIComponent(chestId)}/open`,
     {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(options ?? {}),
     }
   );
 }

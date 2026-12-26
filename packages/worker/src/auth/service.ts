@@ -20,6 +20,7 @@ import {
   grantChest,
   loadDailyChestStatus,
   loadPlayerCards,
+  loadPlayerInventory,
   loadUnopenedChests,
 } from '../progression/service.js';
 import {
@@ -123,7 +124,7 @@ export async function loadUserProfile(
 
   await ensureStarterCards(db, userId);
 
-  const [deckResult, cards, dailyChest, unopenedChests, ownedSkinIds] = await Promise.all([
+  const [deckResult, cards, inventory, dailyChest, unopenedChests, ownedSkinIds] = await Promise.all([
     db
       .prepare(
         `SELECT slot_index, cards_json, is_active
@@ -134,6 +135,7 @@ export async function loadUserProfile(
       .bind(userId)
       .all<DeckRow>(),
     loadPlayerCards(db, userId),
+    loadPlayerInventory(db, userId),
     loadDailyChestStatus(db, userId),
     loadUnopenedChests(db, userId),
     loadPlayerOwnedSkinIds(db, userId),
@@ -176,6 +178,7 @@ export async function loadUserProfile(
     royalGold: userRow.royal_gold,
     transcendentCrystals: userRow.transcendent_crystals,
     cards,
+    inventory,
     dailyChest,
     unopenedChests,
     ownedSkinIds,

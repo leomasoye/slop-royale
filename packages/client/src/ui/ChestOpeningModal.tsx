@@ -2,15 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CHEST_TIER_LABELS,
+  INVENTORY_ITEM_REGISTRY,
   formatChestSourceLabel,
   getCharacterDef,
   getSkinDef,
   type ChestOpenReward,
+  type KeyItemId,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { CardPortrait } from './CardPortrait';
 import {
   ChestIcon,
+  KeyIcon,
   RoyalGoldIcon,
   TranscendentCrystalIcon,
 } from './CurrencyIcons';
@@ -30,6 +33,7 @@ type RevealItem =
       cardId: string;
       copies: number;
       isNewUnlock: boolean;
+      isChosen: boolean;
       totalCopies: number;
       level: number;
     }
@@ -39,6 +43,11 @@ type RevealItem =
       skinId: string;
       characterId: string;
       isDuplicate: boolean;
+    }
+  | {
+      kind: 'key';
+      itemId: KeyItemId;
+      quantity: number;
     };
 
 export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModalProps) {
@@ -54,6 +63,7 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
         cardId: card.cardId,
         copies: card.copies,
         isNewUnlock: card.isNewUnlock,
+        isChosen: Boolean(card.isChosen),
         totalCopies: card.totalCopies,
         level: card.level,
       });
@@ -67,6 +77,13 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
         skinId: reward.skin.skinId,
         characterId: reward.skin.characterId,
         isDuplicate: reward.skin.isDuplicate,
+      });
+    }
+    if (reward.bonusKey) {
+      list.push({
+        kind: 'key',
+        itemId: reward.bonusKey.itemId,
+        quantity: reward.bonusKey.quantity,
       });
     }
     return list;
@@ -92,8 +109,11 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
 
   const playSoundForItem = (item: RevealItem | undefined) => {
     if (!item) return;
-    if (item.kind === 'card') {
-      audioEngine.playChestCardReveal(item.isNewUnlock);
+    if (item.kind === 'key') {
+      audioEngine.playKeyDropReveal();
+      triggerCelebrationBurst(undefined, undefined, 'cyan');
+    } else if (item.kind === 'card') {
+      audioEngine.playChestCardReveal(item.isNewUnlock || item.isChosen);
     } else if (item.kind === 'skin') {
       audioEngine.playChestCardReveal(!item.isDuplicate);
     } else if (item.kind === 'crystals') {
@@ -191,11 +211,39 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
           </div>
           <h2
             className={`font-royal font-black text-lg uppercase tracking-wider ${
-              reward.tier === 'legendary' ? 'text-[#FACC15]' : 'text-[#FAF0D7]'
+              reward.tier === 'legendary'
+                ? 'text-[#FACC15]'
+                : reward.tier === 'crystal'
+                  ? 'text-[#A5F3FC]'
+                  : 'text-[#FAF0D7]'
             }`}
           >
             {CHEST_TIER_LABELS[reward.tier]}
           </h2>
+          {(reward.appliedKeys?.upgradeKey ||
+            reward.appliedKeys?.choiceKeyCardId ||
+            reward.appliedKeys?.crystalKey) && (
+            <div className="flex flex-wrap items-center justify-center gap-1 pt-0.5">
+              {reward.appliedKeys?.upgradeKey && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#2D2207] border border-[#FACC15]/75 font-royal font-black text-[9px] uppercase text-[#FACC15]">
+                  <KeyIcon itemId="upgrade_key" className="w-3 h-3" />
+                  Boosté +50 %
+                </span>
+              )}
+              {reward.appliedKeys?.choiceKeyCardId && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#082E3A] border border-[#34D399]/75 font-royal font-black text-[9px] uppercase text-[#6EE7B7]">
+                  <KeyIcon itemId="choice_key" className="w-3 h-3" />
+                  Choix : {getCharacterDef(reward.appliedKeys.choiceKeyCardId).name}
+                </span>
+              )}
+              {reward.appliedKeys?.crystalKey && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1A1033] border border-[#22D3EE]/75 font-royal font-black text-[9px] uppercase text-[#A5F3FC]">
+                  <KeyIcon itemId="crystal_key" className="w-3 h-3" />
+                  Clé de Cristal
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Scène centrale */}
@@ -265,12 +313,22 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
                 const def = getCharacterDef(currentItem.cardId);
                 return (
                   <div className="flex flex-col items-center gap-2">
-                    <div className="relative w-32 h-40 rounded-xl p-1.5 flex flex-col justify-between royal-card-frame">
-                      {currentItem.isNewUnlock && (
+                    <div
+                      className={`relative w-32 h-40 rounded-xl p-1.5 flex flex-col justify-between royal-card-frame ${
+                        currentItem.isChosen
+                          ? 'border-[#34D399] shadow-[0_0_20px_rgba(52,211,153,0.32)]'
+                          : ''
+                      }`}
+                    >
+                      {currentItem.isChosen ? (
+                        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full bg-[#064E3B] border border-[#34D399] font-royal font-black text-[9px] uppercase text-[#D1FAE5] whitespace-nowrap shadow">
+                          Choix garanti
+                        </span>
+                      ) : currentItem.isNewUnlock ? (
                         <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded-full bg-[#0A323C] border border-[#0AC8B9] font-royal font-black text-[9px] uppercase text-[#CDFAFA] whitespace-nowrap shadow">
                           Nouveau !
                         </span>
-                      )}
+                      ) : null}
                       <div className="relative flex-1 min-h-0 rounded overflow-hidden border border-[#785A28]/70 bg-[#060D1A]">
                         <CardPortrait
                           cardArt={def.visuals.cardArt}
@@ -331,6 +389,40 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
                   </div>
                 );
               })()}
+
+              {currentItem.kind === 'key' && (() => {
+                const keyDef = INVENTORY_ITEM_REGISTRY[currentItem.itemId];
+                return (
+                  <div
+                    className="royal-parchment rounded-2xl px-6 py-5 flex flex-col items-center gap-2"
+                    style={{
+                      borderColor: keyDef.borderHex,
+                      boxShadow: `0 0 28px ${keyDef.accentHex}38`,
+                    }}
+                  >
+                    <span
+                      className="px-2.5 py-0.5 rounded-full font-royal font-black text-[9px] uppercase tracking-wider border"
+                      style={{
+                        backgroundColor: keyDef.bgHex,
+                        borderColor: keyDef.accentHex,
+                        color: keyDef.accentHex,
+                      }}
+                    >
+                      Clé trouvée !
+                    </span>
+                    <KeyIcon itemId={currentItem.itemId} className="w-16 h-16" />
+                    <div
+                      className="font-royal font-black text-base uppercase text-center"
+                      style={{ color: keyDef.accentHex }}
+                    >
+                      +{currentItem.quantity} {keyDef.name}
+                    </div>
+                    <div className="text-[11px] text-[#E2E8F0] text-center max-w-[220px] leading-snug">
+                      {keyDef.shortEffect}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -378,9 +470,11 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
                         </div>
                         <div className="font-royal font-bold text-[10px] text-[#FACC15] tabular-nums">
                           +{c.copies}{' '}
-                          {c.isNewUnlock && (
+                          {c.isChosen ? (
+                            <span className="text-[#34D399] uppercase">· Choix</span>
+                          ) : c.isNewUnlock ? (
                             <span className="text-[#0AC8B9] uppercase">· Nouveau</span>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -407,6 +501,29 @@ export function ChestOpeningModal({ reward, onClaim, onClose }: ChestOpeningModa
                       </div>
                       <div className="font-royal font-bold text-[10px] text-[#22D3EE] uppercase">
                         {reward.skin.isDuplicate ? 'Skin déjà possédé' : 'Nouveau skin débloqué !'}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {reward.bonusKey && (() => {
+                const keyDef = INVENTORY_ITEM_REGISTRY[reward.bonusKey.itemId];
+                return (
+                  <div
+                    className="rounded-xl p-2 flex items-center gap-2.5 royal-card-frame"
+                    style={{ borderColor: keyDef.accentHex }}
+                  >
+                    <KeyIcon itemId={reward.bonusKey.itemId} className="w-10 h-10 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="font-royal font-black text-[11px] uppercase truncate"
+                        style={{ color: keyDef.accentHex }}
+                      >
+                        +{reward.bonusKey.quantity} {keyDef.name}
+                      </div>
+                      <div className="text-[10px] text-[#E2E8F0] truncate">
+                        {keyDef.shortEffect}
                       </div>
                     </div>
                   </div>

@@ -3,7 +3,6 @@ import {
   CHEST_TIER_LABELS,
   getCharacterDef,
   resolveCardPortraitArt,
-  type ChestOpenReward,
   type PurchasableChestTier,
   type ShopSkinCatalogItem,
   type ShopSnapshotResponse,
@@ -11,6 +10,7 @@ import {
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
+import { useChestOpener } from '../hooks/useChestOpener';
 import {
   buyDailyOfferApi,
   buyShopChestApi,
@@ -18,6 +18,7 @@ import {
   fetchShopApi,
 } from '../net/shopApi';
 import { CardPortrait } from './CardPortrait';
+import { ChestKeyPrepModal } from './ChestKeyPrepModal';
 import { ChestOpeningModal } from './ChestOpeningModal';
 import {
   ChestIcon,
@@ -59,9 +60,8 @@ export function ShopTabView() {
     profile,
     equippedSkins,
     applyProfileSnapshot,
-    previewChest,
-    openChest,
   } = useProfile();
+  const chestOpener = useChestOpener();
   const { triggerCelebrationBurst } = useRewardFeedback();
   const [subTab, setSubTab] = useState<ShopSubTab>('daily');
   const [shop, setShop] = useState<ShopSnapshotResponse | null>(null);
@@ -69,10 +69,6 @@ export function ShopTabView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [openingChest, setOpeningChest] = useState<{
-    chestId: string;
-    reward: ChestOpenReward;
-  } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadShop = useCallback(async () => {
@@ -134,12 +130,7 @@ export function ShopTabView() {
       setShop(res.shop);
       audioEngine.playShopPurchase();
       triggerCelebrationBurst(undefined, undefined, 'gold');
-      try {
-        const preview = await previewChest(res.chest.id);
-        setOpeningChest({ chestId: res.chest.id, reward: preview.reward });
-      } catch {
-        setNotice(`${CHEST_TIER_LABELS[tier]} ajouté à tes coffres !`);
-      }
+      await chestOpener.requestOpenChest(res.chest);
     } catch (err) {
       audioEngine.playUiError();
       setError(err instanceof Error ? err.message : 'Achat impossible.');
@@ -533,13 +524,24 @@ export function ShopTabView() {
         ) : null}
       </div>
 
-      {openingChest && (
+      {chestOpener.pendingPrep && profile && (
+        <ChestKeyPrepModal
+          tier={chestOpener.pendingPrep.tier}
+          source={chestOpener.pendingPrep.source}
+          inventory={profile.inventory}
+          ownedCards={profile.cards}
+          equippedSkins={equippedSkins}
+          busy={chestOpener.busyKey !== null}
+          onConfirm={(opts) => void chestOpener.confirmPrep(opts)}
+          onClose={chestOpener.closePrep}
+        />
+      )}
+
+      {chestOpener.activeChest && (
         <ChestOpeningModal
-          reward={openingChest.reward}
-          onClaim={async () => {
-            await openChest(openingChest.chestId);
-          }}
-          onClose={() => setOpeningChest(null)}
+          reward={chestOpener.activeChest.reward}
+          onClaim={chestOpener.claimActiveChest}
+          onClose={chestOpener.closeActiveChest}
         />
       )}
     </>

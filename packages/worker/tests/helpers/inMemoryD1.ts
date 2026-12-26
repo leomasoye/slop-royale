@@ -195,6 +195,15 @@ export class InMemoryD1 {
       purchased_at: number;
     }
   >();
+  playerItems = new Map<
+    string,
+    {
+      user_id: string;
+      item_id: string;
+      quantity: number;
+      updated_at: number;
+    }
+  >();
 
   prepare(sql: string): D1PreparedStatement {
     const db = this;
@@ -254,6 +263,7 @@ export class InMemoryD1 {
       playerSkins: cloneMap(this.playerSkins),
       playerEquippedSkins: cloneMap(this.playerEquippedSkins),
       playerShopDailyPurchases: cloneMap(this.playerShopDailyPurchases),
+      playerItems: cloneMap(this.playerItems),
     };
 
     const out: D1Result<T>[] = [];
@@ -289,6 +299,7 @@ export class InMemoryD1 {
       this.playerSkins = snap.playerSkins;
       this.playerEquippedSkins = snap.playerEquippedSkins;
       this.playerShopDailyPurchases = snap.playerShopDailyPurchases;
+      this.playerItems = snap.playerItems;
       throw err;
     }
   }
@@ -1396,6 +1407,65 @@ export class InMemoryD1 {
         offer_id,
         purchased_at,
       });
+      return { results: [] };
+    }
+
+    // Phase 10: Player items (keys & consumables)
+    if (
+      sql.startsWith('CREATE TABLE IF NOT EXISTS player_items') ||
+      sql.startsWith('CREATE INDEX IF NOT EXISTS idx_player_items_user')
+    ) {
+      return { results: [] };
+    }
+
+    if (sql.startsWith('SELECT user_id, item_id, quantity, updated_at FROM player_items WHERE user_id = ?')) {
+      const userId = params[0] as string;
+      const rows = Array.from(this.playerItems.values())
+        .filter((r) => r.user_id === userId)
+        .map((r) => ({ ...r }));
+      return { results: rows };
+    }
+
+    if (sql.startsWith('INSERT INTO player_items (user_id, item_id, quantity, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT')) {
+      const [user_id, item_id, updated_at] = params as [string, string, number];
+      const key = `${user_id}:${item_id}`;
+      const existing = this.playerItems.get(key);
+      if (existing) {
+        existing.quantity += 1;
+        existing.updated_at = updated_at;
+      } else {
+        this.playerItems.set(key, { user_id, item_id, quantity: 1, updated_at });
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('INSERT INTO player_items (user_id, item_id, quantity, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT')) {
+      const [user_id, item_id, quantity, updated_at] = params as [
+        string,
+        string,
+        number,
+        number,
+      ];
+      const key = `${user_id}:${item_id}`;
+      const existing = this.playerItems.get(key);
+      if (existing) {
+        existing.quantity += quantity;
+        existing.updated_at = updated_at;
+      } else {
+        this.playerItems.set(key, { user_id, item_id, quantity, updated_at });
+      }
+      return { results: [] };
+    }
+
+    if (sql.startsWith('UPDATE player_items SET quantity = quantity - 1, updated_at = ? WHERE user_id = ? AND item_id = ?')) {
+      const [updated_at, user_id, item_id] = params as [number, string, string];
+      const key = `${user_id}:${item_id}`;
+      const existing = this.playerItems.get(key);
+      if (!existing || existing.quantity - 1 < 0) {
+        throw new Error('CHECK constraint failed: player_items.quantity >= 0');
+      }
+      existing.quantity -= 1;
+      existing.updated_at = updated_at;
       return { results: [] };
     }
 

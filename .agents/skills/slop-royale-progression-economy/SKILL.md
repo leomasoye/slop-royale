@@ -36,7 +36,16 @@ Tous les coffres sont à **ouverture instantanée** (aucun timer bloquant) et ti
 - **`silver`** : 90–150 Or Royal, 35 % de 2–4 Cristaux, 25 XP, 3 cartes (9–13 copies totales).
 - **`gold`** : 220–340 Or Royal, 70 % de 4–8 Cristaux, 55 XP, 3–4 cartes (18–26 copies totales).
 - **`obsidian`** : 480–720 Or Royal, 100 % de 10–18 Cristaux, 120 XP, 4 cartes (32–44 copies totales).
-- **`crystal`** *(non obtenable pour le moment)* : 300–450 Or Royal, 0 % de Cristaux Transcendants, 80 XP, 3 cartes (20–28 copies totales), + 1 skin aléatoire en fin d'ouverture (priorité aux skins non possédés).
+- **`crystal`** *(non obtenable pour le moment)* : 300–450 Or Royal, 0 % de Cristaux Transcendants, 80 XP, 3 cartes (20–28 copies totales), + 1 skin aléatoire en fin d'ouverture (priorité aux skins non possédés). **Requiert obligatoirement 1 `crystal_key` pour s'ouvrir.**
+
+## 3 bis. Clés Royales & Inventaire (`items.ts`, `player_items`)
+
+- **Clé d’Amélioration (`upgrade_key`)** : applicable aux coffres standards (`wooden`..`legendary`, y compris le coffre quotidien). Donne **+50 % Or Royal, +50 % copies, +50 % XP, +50 % Cristaux (si > 0) et +1 slot carte bonus**.
+- **Clé de Choix (`choice_key`)** : applicable aux coffres standards (cumulable avec `upgrade_key`). Garantit **1 troupe déjà débloquée** avec le plus gros lot de copies tiré.
+- **Clé de Cristal (`crystal_key`)** : **seule possibilité** d'ouvrir un Coffre de Cristal (`tier === 'crystal'`). Les modificateurs `upgrade_key` et `choice_key` sont interdits sur ce palier.
+- **Chances de drop de clé dans les coffres** (tirage indépendant `${baseSeed}:keydrop`) :
+  - `wooden`: **4 %**, `silver`: **7 %**, `gold`: **12 %**, `obsidian`: **18 %**, `legendary`: **30 %**, `crystal`: **0 %**.
+  - Répartition pondérée : `upgrade_key` **45 %**, `choice_key` **35 %**, `crystal_key` **20 %**.
 
 ## 4. Clés d'Idempotence `reward_ledger`
 

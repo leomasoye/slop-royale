@@ -5,6 +5,7 @@ import type {
   DailyChestStatus,
   PlayerCardState,
   PlayerChestState,
+  PlayerInventoryItem,
 } from './progression/types.js';
 
 export const DECK_SLOT_COUNT = 3;
@@ -35,6 +36,7 @@ export interface PlayerProfile {
   royalGold: number;
   transcendentCrystals: number;
   cards: PlayerCardState[];
+  inventory: PlayerInventoryItem[];
   dailyChest: DailyChestStatus;
   unopenedChests: PlayerChestState[];
   ownedSkinIds: string[];

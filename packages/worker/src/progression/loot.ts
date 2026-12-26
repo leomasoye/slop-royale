@@ -1,14 +1,19 @@
 import {
+  CHARACTER_REGISTRY,
+  UPGRADE_KEY_BONUS_SLOTS,
+  UPGRADE_KEY_LOOT_MULTIPLIER,
   getAllCharacters,
   getAllSkins,
   type CharacterDef,
   type ChestTier,
+  type KeyItemId,
   type SkinDef,
 } from '@slop-royale/shared';
 
 export interface RolledChestCard {
   cardId: string;
   copies: number;
+  isChosen?: boolean;
 }
 
 export interface RolledChestLoot {
@@ -17,7 +22,30 @@ export interface RolledChestLoot {
   xp: number;
   cards: RolledChestCard[];
   skinId: string | null;
+  bonusKey: KeyItemId | null;
 }
+
+export interface RollChestModifiers {
+  upgradeKey?: boolean;
+  chosenCardId?: string | null;
+  keyDropRng?: () => number;
+  upgradeExtraRng?: () => number;
+}
+
+export const CHEST_KEY_DROP_CHANCE: Record<ChestTier, number> = {
+  wooden: 0.04,
+  silver: 0.07,
+  gold: 0.12,
+  obsidian: 0.18,
+  legendary: 0.3,
+  crystal: 0,
+};
+
+export const KEY_DROP_WEIGHTS: readonly { itemId: KeyItemId; weight: number }[] = [
+  { itemId: 'upgrade_key', weight: 45 },
+  { itemId: 'choice_key', weight: 35 },
+  { itemId: 'crystal_key', weight: 20 },
+] as const;
 
 interface ChestTierConfig {
   goldMin: number;
@@ -191,6 +219,19 @@ function pickCrystalChestSkin(
   return pool[idx] ?? null;
 }
 
+function rollBonusKey(tier: ChestTier, rng: () => number): KeyItemId | null {
+  const chance = CHEST_KEY_DROP_CHANCE[tier] ?? 0;
+  if (chance <= 0 || rng() >= chance) return null;
+
+  const total = KEY_DROP_WEIGHTS.reduce((sum, entry) => sum + entry.weight, 0);
+  let roll = rng() * total;
+  for (const entry of KEY_DROP_WEIGHTS) {
+    roll -= entry.weight;
+    if (roll <= 0) return entry.itemId;
+  }
+  return KEY_DROP_WEIGHTS[KEY_DROP_WEIGHTS.length - 1]!.itemId;
+}
+
 /**
  * Generates server-side chest rewards using CSPRNG by default.
  */
@@ -198,22 +239,26 @@ export function rollChestRewards(
   tier: ChestTier,
   ownedCardIds: ReadonlySet<string>,
   rng: () => number = cryptoRng,
-  ownedSkinIds: ReadonlySet<string> = new Set()
+  ownedSkinIds: ReadonlySet<string> = new Set(),
+  modifiers?: RollChestModifiers
 ): RolledChestLoot {
   const cfg = CHEST_LOOT_CONFIG[tier];
   const allChars = getAllCharacters();
-  const royalGold = randInt(cfg.goldMin, cfg.goldMax, rng);
-  const transcendentCrystals =
+  const baseGold = randInt(cfg.goldMin, cfg.goldMax, rng);
+  const baseCrystals =
     rng() < cfg.crystalChance
       ? randInt(cfg.crystalsMin, cfg.crystalsMax, rng)
       : 0;
-  const xp = cfg.xp;
+  const baseXp = cfg.xp;
 
   const slotCount = Math.min(
     allChars.length,
     randInt(cfg.slotsMin, cfg.slotsMax, rng)
   );
-  const totalCopies = Math.max(slotCount, randInt(cfg.copiesMin, cfg.copiesMax, rng));
+  const baseTotalCopies = Math.max(
+    slotCount,
+    randInt(cfg.copiesMin, cfg.copiesMax, rng)
+  );
 
   const pickedCards: CharacterDef[] = [];
   const usedIds = new Set<string>();
@@ -225,11 +270,7 @@ export function rollChestRewards(
     pickedCards.push(chosen);
   }
 
-  const copyShares = distributeCopies(pickedCards.length, totalCopies, rng);
-  const cards: RolledChestCard[] = pickedCards.map((c, idx) => ({
-    cardId: c.id,
-    copies: copyShares[idx] ?? 1,
-  }));
+  let copyShares = distributeCopies(pickedCards.length, baseTotalCopies, rng);
 
   const skinId =
     tier === 'crystal' || tier === 'legendary'
@@ -239,11 +280,78 @@ export function rollChestRewards(
   const duplicateSkinCompensation =
     tier === 'legendary' && skinId !== null && ownedSkinIds.has(skinId) ? 25 : 0;
 
+  // Apply independent bonus key roll (never affected by upgradeKey/chosenCardId modifiers)
+  const keyRng = modifiers?.keyDropRng ?? rng;
+  const bonusKey = rollBonusKey(tier, keyRng);
+
+  let royalGold = baseGold;
+  let transcendentCrystals = baseCrystals;
+  let xp = baseXp;
+
+  // Apply Upgrade Key modifier (+50% gold/crystals/xp/copies + 1 bonus card slot)
+  const canApplyStandardModifiers = tier !== 'crystal';
+  if (canApplyStandardModifiers && modifiers?.upgradeKey === true) {
+    const extraRng = modifiers.upgradeExtraRng ?? rng;
+    royalGold = Math.round(baseGold * UPGRADE_KEY_LOOT_MULTIPLIER);
+    transcendentCrystals =
+      baseCrystals > 0 ? Math.round(baseCrystals * UPGRADE_KEY_LOOT_MULTIPLIER) : 0;
+    xp = Math.round(baseXp * UPGRADE_KEY_LOOT_MULTIPLIER);
+
+    for (let i = 0; i < UPGRADE_KEY_BONUS_SLOTS; i++) {
+      if (pickedCards.length >= allChars.length) break;
+      const bonusCard = pickCardFromPool(allChars, usedIds, ownedCardIds, extraRng);
+      if (!bonusCard) break;
+      usedIds.add(bonusCard.id);
+      pickedCards.push(bonusCard);
+    }
+
+    const boostedTotalCopies = Math.max(
+      pickedCards.length,
+      Math.round(baseTotalCopies * UPGRADE_KEY_LOOT_MULTIPLIER)
+    );
+    copyShares = distributeCopies(pickedCards.length, boostedTotalCopies, extraRng);
+  }
+
+  // Apply Choice Key modifier (guarantee chosen card with the highest copy count)
+  const chosenCardId =
+    canApplyStandardModifiers &&
+    modifiers?.chosenCardId &&
+    CHARACTER_REGISTRY[modifiers.chosenCardId]
+      ? modifiers.chosenCardId
+      : null;
+
+  if (chosenCardId && pickedCards.length > 0) {
+    let chosenIdx = pickedCards.findIndex((c) => c.id === chosenCardId);
+    if (chosenIdx < 0) {
+      chosenIdx = pickedCards.length - 1;
+      pickedCards[chosenIdx] = CHARACTER_REGISTRY[chosenCardId]!;
+    }
+
+    let maxIdx = 0;
+    for (let i = 1; i < copyShares.length; i++) {
+      if ((copyShares[i] ?? 0) > (copyShares[maxIdx] ?? 0)) {
+        maxIdx = i;
+      }
+    }
+    if (maxIdx !== chosenIdx) {
+      const tmp = copyShares[chosenIdx]!;
+      copyShares[chosenIdx] = copyShares[maxIdx]!;
+      copyShares[maxIdx] = tmp;
+    }
+  }
+
+  const cards: RolledChestCard[] = pickedCards.map((c, idx) => ({
+    cardId: c.id,
+    copies: copyShares[idx] ?? 1,
+    ...(chosenCardId && c.id === chosenCardId ? { isChosen: true } : {}),
+  }));
+
   return {
     royalGold,
     transcendentCrystals: transcendentCrystals + duplicateSkinCompensation,
     xp,
     cards,
     skinId,
+    bonusKey,
   };
 }

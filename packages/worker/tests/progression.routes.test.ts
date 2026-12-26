@@ -17,6 +17,7 @@ import {
   claimDailyWoodenChest,
   getPlayerMatchProgression,
   grantChest,
+  grantPlayerItem,
   openPlayerChest,
   previewPlayerChest,
   upgradePlayerCard,
@@ -507,7 +508,7 @@ describe('progression & chest routes', () => {
     expect(goldLoot.skinId).toBeNull();
   });
 
-  it('grants the rolled skin and 0 crystals when opening a crystal chest via route', async () => {
+  it('requires a crystal key to open a crystal chest, blocks modifier keys, and consumes the key', async () => {
     const granted = await grantChest(
       db as unknown as D1Database,
       userId,
@@ -518,6 +519,65 @@ describe('progression & chest routes', () => {
     expect(granted.granted).toBe(true);
     const chestId = granted.chest!.id;
 
+    // Without crystal_key: preview and open fail with 400
+    const noKeyPreview = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/preview`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: '{}',
+      }),
+      env
+    );
+    expect(noKeyPreview?.status).toBe(400);
+
+    const noKeyOpen = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/open`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: '{}',
+      }),
+      env
+    );
+    expect(noKeyOpen?.status).toBe(400);
+
+    // Grant 1 crystal_key + 1 upgrade_key
+    await grantPlayerItem(
+      db as unknown as D1Database,
+      userId,
+      'crystal_key',
+      1,
+      'test',
+      `test:crystal_key:${userId}`
+    );
+    await grantPlayerItem(
+      db as unknown as D1Database,
+      userId,
+      'upgrade_key',
+      1,
+      'test',
+      `test:upgrade_key_on_crystal:${userId}`
+    );
+
+    // Modifier keys are forbidden on crystal chests
+    const badModifier = await handleProgressionRequest(
+      new Request(`https://sloproyale.gg/api/chests/${chestId}/open`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+        },
+        body: JSON.stringify({ useUpgradeKey: true }),
+      }),
+      env
+    );
+    expect(badModifier?.status).toBe(400);
+
     const previewRes = await handleProgressionRequest(
       new Request(`https://sloproyale.gg/api/chests/${chestId}/preview`, {
         method: 'POST',
@@ -525,6 +585,7 @@ describe('progression & chest routes', () => {
           Origin: 'https://sloproyale.gg',
           Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
         },
+        body: '{}',
       }),
       env
     );
@@ -536,6 +597,8 @@ describe('progression & chest routes', () => {
     expect(previewBody.reward.transcendentCrystals).toBe(0);
     expect(previewBody.reward.skin).toBeTruthy();
     expect(previewBody.reward.skin?.isDuplicate).toBe(false);
+    expect(previewBody.reward.appliedKeys?.crystalKey).toBe(true);
+    expect(previewBody.reward.bonusKey).toBeNull();
 
     const openRes = await handleProgressionRequest(
       new Request(`https://sloproyale.gg/api/chests/${chestId}/open`, {
@@ -544,6 +607,7 @@ describe('progression & chest routes', () => {
           Origin: 'https://sloproyale.gg',
           Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
         },
+        body: '{}',
       }),
       env
     );
@@ -552,5 +616,206 @@ describe('progression & chest routes', () => {
     expect(openBody.reward.transcendentCrystals).toBe(0);
     expect(openBody.reward.skin?.skinId).toBe(previewBody.reward.skin?.skinId);
     expect(openBody.profile.ownedSkinIds).toContain(openBody.reward.skin!.skinId);
+    expect(
+      openBody.profile.inventory.find((i) => i.itemId === 'crystal_key')
+    ).toBeUndefined();
+    expect(
+      openBody.profile.inventory.find((i) => i.itemId === 'upgrade_key')?.quantity
+    ).toBe(1);
+  });
+
+  it('rolls bonus keys independently from base chest loot and never on crystal chests', () => {
+    const ownedCards = new Set(STARTER_CARD_IDS);
+    const fixedBase = () => 0.4;
+
+    const makeSeqRng = (vals: number[]) => {
+      let idx = 0;
+      return () => vals[idx++ % vals.length]!;
+    };
+
+    const upLoot = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.05, 0.1]),
+    });
+    expect(upLoot.bonusKey).toBe('upgrade_key');
+
+    const choiceLoot = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.05, 0.6]),
+    });
+    expect(choiceLoot.bonusKey).toBe('choice_key');
+
+    const crystalKeyLoot = rollChestRewards('obsidian', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.05, 0.9]),
+    });
+    expect(crystalKeyLoot.bonusKey).toBe('crystal_key');
+
+    const noDropLoot = rollChestRewards('wooden', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.9]),
+    });
+    expect(noDropLoot.bonusKey).toBeNull();
+
+    const crystalChestLoot = rollChestRewards('crystal', ownedCards, fixedBase, new Set(), {
+      keyDropRng: makeSeqRng([0.0, 0.0]),
+    });
+    expect(crystalChestLoot.bonusKey).toBeNull();
+  });
+
+  it('applies upgrade_key and choice_key individually and combined, and allows self-drop', async () => {
+    const granted = await grantChest(
+      db as unknown as D1Database,
+      userId,
+      'gold',
+      'test_keys',
+      `test:gold-keys:${userId}`
+    );
+    const chestId = granted.chest!.id;
+
+    // Without keys: using upgrade_key or choice_key fails with 400
+    const noUpKey = await previewPlayerChest(
+      db as unknown as D1Database,
+      userId,
+      chestId,
+      { chestOptions: { useUpgradeKey: true } }
+    );
+    expect(noUpKey.ok).toBe(false);
+    if (!noUpKey.ok) expect(noUpKey.status).toBe(400);
+
+    // Grant 1 upgrade_key + 1 choice_key
+    await grantPlayerItem(
+      db as unknown as D1Database,
+      userId,
+      'upgrade_key',
+      1,
+      'test',
+      `test:up:${userId}`
+    );
+    await grantPlayerItem(
+      db as unknown as D1Database,
+      userId,
+      'choice_key',
+      1,
+      'test',
+      `test:ch:${userId}`
+    );
+
+    // Choice key on an unowned card is rejected with 403
+    const lockedChoice = await previewPlayerChest(
+      db as unknown as D1Database,
+      userId,
+      chestId,
+      { chestOptions: { chosenCardId: 'drogon' } }
+    );
+    expect(lockedChoice.ok).toBe(false);
+    if (!lockedChoice.ok) expect(lockedChoice.status).toBe(403);
+
+    // Baseline preview without keys
+    const basePreview = await previewPlayerChest(
+      db as unknown as D1Database,
+      userId,
+      chestId
+    );
+    expect(basePreview.ok).toBe(true);
+    if (!basePreview.ok) return;
+    const baseTotalCopies = basePreview.value.reward.cards.reduce(
+      (s, c) => s + c.copies,
+      0
+    );
+
+    // Combined preview: upgrade_key + choice_key on owned 'tagi'
+    const comboPreview = await previewPlayerChest(
+      db as unknown as D1Database,
+      userId,
+      chestId,
+      { chestOptions: { useUpgradeKey: true, chosenCardId: 'tagi' } }
+    );
+    expect(comboPreview.ok).toBe(true);
+    if (!comboPreview.ok) return;
+
+    expect(comboPreview.value.reward.royalGold).toBe(
+      Math.round(basePreview.value.reward.royalGold * 1.5)
+    );
+    expect(comboPreview.value.reward.xp).toBe(
+      Math.round(basePreview.value.reward.xp * 1.5)
+    );
+    expect(comboPreview.value.reward.cards.length).toBe(
+      basePreview.value.reward.cards.length + 1
+    );
+    const comboTotalCopies = comboPreview.value.reward.cards.reduce(
+      (s, c) => s + c.copies,
+      0
+    );
+    expect(comboTotalCopies).toBe(Math.round(baseTotalCopies * 1.5));
+
+    const chosenEntry = comboPreview.value.reward.cards.find((c) => c.cardId === 'tagi');
+    expect(chosenEntry?.isChosen).toBe(true);
+    const maxCopies = Math.max(...comboPreview.value.reward.cards.map((c) => c.copies));
+    expect(chosenEntry?.copies).toBe(maxCopies);
+
+    // Bonus key roll stays identical regardless of modifiers
+    expect(comboPreview.value.reward.bonusKey).toEqual(basePreview.value.reward.bonusKey);
+
+    // Open with same options while forcing a self-drop of upgrade_key (1 - 1 + 1 = 1)
+    const opened = await openPlayerChest(
+      db as unknown as D1Database,
+      userId,
+      chestId,
+      {
+        chestOptions: { useUpgradeKey: true, chosenCardId: 'tagi' },
+        keyDropRng: (() => {
+          let i = 0;
+          const seq = [0.01, 0.1];
+          return () => seq[i++ % seq.length]!;
+        })(),
+      }
+    );
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    expect(opened.value.reward.bonusKey).toEqual({ itemId: 'upgrade_key', quantity: 1 });
+    expect(db.playerItems.get(`${userId}:upgrade_key`)?.quantity).toBe(1);
+    expect(db.playerItems.get(`${userId}:choice_key`)?.quantity).toBe(0);
+  });
+
+  it('exposes player inventory in /api/progression and supports keys on daily chest', async () => {
+    await grantPlayerItem(
+      db as unknown as D1Database,
+      userId,
+      'upgrade_key',
+      2,
+      'test',
+      `test:daily-up:${userId}`
+    );
+
+    const progRes = await handleProgressionRequest(
+      new Request('https://sloproyale.gg/api/progression', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${userToken}` },
+      }),
+      env
+    );
+    expect(progRes?.status).toBe(200);
+    const prog = (await progRes!.json()) as ProgressionSnapshotResponse;
+    expect(prog.profile.inventory).toHaveLength(1);
+    expect(prog.profile.inventory[0]).toMatchObject({
+      itemId: 'upgrade_key',
+      quantity: 2,
+    });
+
+    const dailyRes = await handleProgressionRequest(
+      new Request('https://sloproyale.gg/api/chests/daily/claim', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://sloproyale.gg',
+          Cookie: `${SESSION_COOKIE_NAME}=${userToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ useUpgradeKey: true }),
+      }),
+      env
+    );
+    expect(dailyRes?.status).toBe(200);
+    const dailyBody = (await dailyRes!.json()) as ChestOpenResponse;
+    expect(dailyBody.reward.appliedKeys?.upgradeKey).toBe(true);
+    const remainingUpKeys =
+      dailyBody.profile.inventory.find((i) => i.itemId === 'upgrade_key')?.quantity ?? 0;
+    const droppedUp = dailyBody.reward.bonusKey?.itemId === 'upgrade_key' ? 1 : 0;
+    expect(remainingUpKeys).toBe(1 + droppedUp);
   });
 });

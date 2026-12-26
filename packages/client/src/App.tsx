@@ -9,10 +9,8 @@ import {
   getPveStageDef,
   type ArenaId,
   type BotDifficulty,
-  type ChestOpenReward,
   type GameState,
   type MatchStatus,
-  type PlayerChestState,
   type TeamId,
 } from '@slop-royale/shared';
 import { ArenaRenderer } from './game/ArenaRenderer';
@@ -23,12 +21,14 @@ import {
 } from './storage/graphicsStorage';
 import { extractHud, type HudSnapshot, type MatchMode } from './hooks/matchTypes';
 import { useArenaInput } from './hooks/useArenaInput';
+import { useChestOpener } from './hooks/useChestOpener';
 import { useLocalMatch } from './hooks/useLocalMatch';
 import { useOnlineMatch } from './hooks/useOnlineMatch';
 import { useProfile } from './context/ProfileContext';
 import { reportSoloQuestApi } from './net/questsApi';
 import { AudioToggleButton } from './ui/AudioToggleButton';
 import { CashBar } from './ui/CashBar';
+import { ChestKeyPrepModal } from './ui/ChestKeyPrepModal';
 import { ChestOpeningModal } from './ui/ChestOpeningModal';
 import { DeckBar } from './ui/DeckBar';
 import { DeckBuilderModal } from './ui/DeckBuilderModal';
@@ -143,8 +143,6 @@ export default function App() {
     saveDecks,
     upgradeCard,
     equipSkin,
-    previewChest,
-    openChest,
     refreshProfile,
   } = useProfile();
   const [arenaMounting, setArenaMounting] = useState(false);
@@ -156,13 +154,16 @@ export default function App() {
     pveChapterId: null,
     pveFocusStageId: null,
   });
-  const [openingChestPending, setOpeningChestPending] = useState<{
-    chestId: string;
-    reward: ChestOpenReward;
-  } | null>(null);
-  const [openingChestId, setOpeningChestId] = useState<string | null>(null);
   const [openedRewardChestIds, setOpenedRewardChestIds] = useState<string[]>([]);
   const [forfeitConfirmOpen, setForfeitConfirmOpen] = useState(false);
+
+  const rewardChestOpener = useChestOpener({
+    onChestOpened: (chestId) => {
+      setOpenedRewardChestIds((prev) =>
+        prev.includes(chestId) ? prev : [...prev, chestId]
+      );
+    },
+  });
 
   const activeDeck = deckStore.decks[deckStore.activeIndex]!;
   const activeDeckRef = useRef<string[]>(activeDeck);
@@ -238,7 +239,8 @@ export default function App() {
     clearInputRef.current();
     setShowEndModal(false);
     setOpenedRewardChestIds([]);
-    setOpeningChestPending(null);
+    rewardChestOpener.closeActiveChest();
+    rewardChestOpener.closePrep();
     setActiveArenaId(displayState.arenaId);
     setMode('online');
     modeRef.current = 'online';
@@ -345,7 +347,8 @@ export default function App() {
     leaveOnlineSession(wasOnline);
     setForfeitConfirmOpen(false);
     setShowEndModal(false);
-    setOpeningChestPending(null);
+    rewardChestOpener.closeActiveChest();
+    rewardChestOpener.closePrep();
     setScreen('lobby');
     if (wasOnline) {
       void refreshProfile();
@@ -367,7 +370,8 @@ export default function App() {
     clearInputState();
     leaveOnlineSession(true);
     setShowEndModal(false);
-    setOpeningChestPending(null);
+    rewardChestOpener.closeActiveChest();
+    rewardChestOpener.closePrep();
     setScreen('lobby');
     void refreshProfile();
     onlineMatch.handleStartRankedMatch();
@@ -411,7 +415,8 @@ export default function App() {
           setMode('pve_offline');
           modeRef.current = 'pve_offline';
           setShowEndModal(false);
-          setOpeningChestPending(null);
+          rewardChestOpener.closeActiveChest();
+          rewardChestOpener.closePrep();
           setScreen('arena');
         }
         return;
@@ -429,27 +434,14 @@ export default function App() {
         onlineMatch.leaveOnlineSession(true);
       }
       setShowEndModal(false);
-      setOpeningChestPending(null);
+      rewardChestOpener.closeActiveChest();
+      rewardChestOpener.closePrep();
       if (onlineMatch.serverStatus === 'online' && profile) {
         setScreen('lobby');
       }
       launchPveStage(stageId);
     },
     [clearInputState, launchPveStage, onlineMatch, profile]
-  );
-
-  const handleOpenRewardChest = useCallback(
-    async (chest: PlayerChestState) => {
-      if (openingChestId) return;
-      setOpeningChestId(chest.id);
-      try {
-        const res = await previewChest(chest.id);
-        setOpeningChestPending({ chestId: chest.id, reward: res.reward });
-      } finally {
-        setOpeningChestId(null);
-      }
-    },
-    [previewChest, openingChestId]
   );
 
   const handleActivateUltimate = useCallback(
@@ -614,8 +606,8 @@ export default function App() {
 
   // Duck la musique pendant l'ouverture d'un coffre
   useEffect(() => {
-    audioEngine.setChestDuck(Boolean(openingChestPending));
-  }, [openingChestPending]);
+    audioEngine.setChestDuck(Boolean(rewardChestOpener.activeChest));
+  }, [rewardChestOpener.activeChest]);
 
   // Précharge les sons de combat et joue le cor d'ouverture à chaque nouveau match
   useEffect(() => {
@@ -1201,9 +1193,9 @@ export default function App() {
           roomMode={onlineMatch.roomMode}
           matchReward={onlineMatch.matchReward}
           openedChestIds={openedRewardChestIds}
-          openingChestId={openingChestId}
+          openingChestId={rewardChestOpener.busyKey}
           onOpenRewardChest={(chest) => {
-            void handleOpenRewardChest(chest);
+            void rewardChestOpener.requestOpenChest(chest);
           }}
           onQueueRankedAgain={handleQueueRankedAgain}
           pveState={hudState.pveState}
@@ -1291,18 +1283,24 @@ export default function App() {
         </div>
       )}
 
-      {openingChestPending && (
+      {rewardChestOpener.pendingPrep && profile && (
+        <ChestKeyPrepModal
+          tier={rewardChestOpener.pendingPrep.tier}
+          source={rewardChestOpener.pendingPrep.source}
+          inventory={profile.inventory}
+          ownedCards={profile.cards}
+          equippedSkins={equippedSkins}
+          busy={rewardChestOpener.busyKey !== null}
+          onConfirm={(opts) => void rewardChestOpener.confirmPrep(opts)}
+          onClose={rewardChestOpener.closePrep}
+        />
+      )}
+
+      {rewardChestOpener.activeChest && (
         <ChestOpeningModal
-          reward={openingChestPending.reward}
-          onClaim={async () => {
-            await openChest(openingChestPending.chestId);
-            setOpenedRewardChestIds((prev) =>
-              prev.includes(openingChestPending.chestId)
-                ? prev
-                : [...prev, openingChestPending.chestId]
-            );
-          }}
-          onClose={() => setOpeningChestPending(null)}
+          reward={rewardChestOpener.activeChest.reward}
+          onClaim={rewardChestOpener.claimActiveChest}
+          onClose={rewardChestOpener.closeActiveChest}
         />
       )}
 

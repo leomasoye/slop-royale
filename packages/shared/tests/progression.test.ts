@@ -2,25 +2,32 @@ import { describe, expect, it } from 'vitest';
 import {
   CARD_MAX_LEVEL,
   DECK_SIZE,
+  INVENTORY_ITEM_REGISTRY,
+  KEY_ITEM_IDS,
   NORMALIZED_CARD_LEVEL,
   PLAYER_MAX_LEVEL,
   PLAYER_XP_THRESHOLDS,
   STARTER_CARD_IDS,
   canUpgradeCard,
   createInitialGameState,
+  getAllKeyItemDefs,
   getCardStatMultiplier,
   getCardUpgradeCost,
   getCharacterDef,
   getExpectedCardLevelForPlayerLevel,
+  getInventoryItemCount,
   getPlayerLevelFromXp,
   getPlayerXpProgress,
   getScaledCharacterStats,
+  getTotalKeyCount,
   getTowerDamageForPlayerLevel,
   getTowerMaxHpForPlayerLevel,
   isValidDeck,
+  isValidInventoryItemId,
   playCard,
   sanitizeDeck,
   stepSimulation,
+  toKeyCounts,
 } from '../src/index.js';
 
 describe('progression & scaling', () => {
@@ -141,5 +148,30 @@ describe('progression & scaling', () => {
     for (let i = 0; i < 20; i++) stepSimulation(normalizedState, 0.05);
     expect(normalizedState.units[0]?.level).toBe(NORMALIZED_CARD_LEVEL);
     expect(normalizedState.units[0]?.maxHp).toBe(tagi.stats.hp);
+  });
+
+  it('registers keys and computes inventory counts accurately', () => {
+    expect(KEY_ITEM_IDS).toEqual(['upgrade_key', 'choice_key', 'crystal_key']);
+    expect(getAllKeyItemDefs()).toHaveLength(3);
+    expect(isValidInventoryItemId('upgrade_key')).toBe(true);
+    expect(isValidInventoryItemId('choice_key')).toBe(true);
+    expect(isValidInventoryItemId('crystal_key')).toBe(true);
+    expect(isValidInventoryItemId('unknown_item')).toBe(false);
+    expect(INVENTORY_ITEM_REGISTRY.crystal_key.mandatoryForCrystal).toBe(true);
+
+    const inv = [
+      { itemId: 'upgrade_key' as const, quantity: 2, updatedAt: 100 },
+      { itemId: 'crystal_key' as const, quantity: 1, updatedAt: 200 },
+    ];
+    expect(getInventoryItemCount(inv, 'upgrade_key')).toBe(2);
+    expect(getInventoryItemCount(inv, 'choice_key')).toBe(0);
+    expect(getInventoryItemCount(inv, 'crystal_key')).toBe(1);
+    expect(toKeyCounts(inv)).toEqual({
+      upgrade_key: 2,
+      choice_key: 0,
+      crystal_key: 1,
+    });
+    expect(getTotalKeyCount(inv)).toBe(3);
+    expect(getTotalKeyCount(null)).toBe(0);
   });
 });

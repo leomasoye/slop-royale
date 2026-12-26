@@ -59,6 +59,7 @@ slop royale/
   - `0006_quests.sql` : tables `player_quest_progress`, `player_quest_claims` (`schema_version = '0006_quests'`).
   - `0007_shop_skins.sql` : tables `player_skins`, `player_equipped_skins`, `player_shop_daily_purchases` (`schema_version = '0007_shop_skins'`).
   - `0008_legendary_chest.sql` : extension de la contrainte `CHECK` de `player_chests` pour `'crystal'` et `'legendary'` (`schema_version = '0008_legendary_chest'`).
+  - `0010_player_items.sql` : table `player_items` (clés royales `upgrade_key`, `choice_key`, `crystal_key` avec contrainte `CHECK (quantity >= 0)`, `schema_version = '0010_player_items'`).
 - `src/progression/` :
   - `loot.ts` : tables de loot pondérées (`wooden`, `silver`, `gold`, `obsidian`) via `crypto.getRandomValues`.
   - `service.ts` : `claimDailyWoodenChest`, `openPlayerChest`, `upgradePlayerCard`, `grantChest`, `getPlayerMatchProgression`, `finalizeMatch` (idempotent via `match:<roomCode>:<matchSeq>`, trophées/ligues/coffres/cristaux de promotion en `ranked`, bonus journalier plafonné en `quick`).

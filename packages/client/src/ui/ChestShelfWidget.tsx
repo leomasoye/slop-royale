@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import {
   CHEST_TIER_LABELS,
   formatChestSourceLabel,
-  type ChestOpenReward,
+  toKeyCounts,
 } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
 import { useProfile } from '../context/ProfileContext';
+import { useChestOpener } from '../hooks/useChestOpener';
+import { ChestKeyPrepModal } from './ChestKeyPrepModal';
 import { ChestOpeningModal } from './ChestOpeningModal';
-import { ChestIcon } from './CurrencyIcons';
+import { ChestIcon, KeyIcon } from './CurrencyIcons';
+import { MenuIcon } from './MobileMenuPrimitives';
 
 function formatCountdownMs(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -17,24 +20,21 @@ function formatCountdownMs(ms: number): string {
   return `${h}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`;
 }
 
-export function ChestShelfWidget({ embedded = false }: { embedded?: boolean } = {}) {
+export function ChestShelfWidget({
+  embedded = false,
+  onInspectKeys,
+}: {
+  embedded?: boolean;
+  onInspectKeys?: () => void;
+} = {}) {
   const {
     status,
     profile,
+    equippedSkins,
     retryBootstrap,
     startGuestSession,
-    previewDailyChest,
-    claimDailyChest,
-    previewChest,
-    openChest,
   } = useProfile();
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [activeChest, setActiveChest] = useState<{
-    kind: 'daily' | 'chest';
-    chestId?: string;
-    reward: ChestOpenReward;
-  } | null>(null);
+  const opener = useChestOpener();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const claimedToday = profile?.dailyChest.claimedToday ?? false;
@@ -96,38 +96,9 @@ export function ChestShelfWidget({ embedded = false }: { embedded?: boolean } = 
     );
   }
 
-  const handleClaimDaily = async () => {
-    if (busyKey) return;
-    setError(null);
-    setBusyKey('daily');
-    try {
-      const res = await previewDailyChest();
-      setActiveChest({ kind: 'daily', reward: res.reward });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Impossible d’ouvrir le coffre quotidien.'
-      );
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleOpenChest = async (chestId: string) => {
-    if (busyKey) return;
-    setError(null);
-    setBusyKey(chestId);
-    try {
-      const res = await previewChest(chestId);
-      setActiveChest({ kind: 'chest', chestId, reward: res.reward });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Impossible d’ouvrir ce coffre.');
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
   const remainingMs = Math.max(0, nextResetAt - nowMs);
   const unopened = profile.unopenedChests;
+  const keyCounts = toKeyCounts(profile.inventory);
 
   return (
     <>
@@ -159,14 +130,14 @@ export function ChestShelfWidget({ embedded = false }: { embedded?: boolean } = 
           ) : (
             <button
               type="button"
-              disabled={busyKey !== null}
+              disabled={opener.busyKey !== null}
               onClick={() => {
                 audioEngine.playUiClick();
-                void handleClaimDaily();
+                void opener.requestOpenDaily();
               }}
               className="mobile-crown-btn px-3.5 py-1.5 font-royal font-black text-[11px] uppercase shrink-0 cursor-pointer disabled:opacity-60"
             >
-              {busyKey === 'daily' ? '…' : 'Ouvrir'}
+              {opener.busyKey === 'daily' ? '…' : 'Ouvrir'}
             </button>
           )}
         </div>
@@ -178,46 +149,98 @@ export function ChestShelfWidget({ embedded = false }: { embedded?: boolean } = 
               Réserve ({unopened.length})
             </div>
             <div className="divide-y divide-[#61543f]/40">
-              {unopened.map((chest) => (
-                <div
-                  key={chest.id}
-                  className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ChestIcon tier={chest.tier} className="w-9 h-9 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-royal font-black text-xs text-[#fff5dd] truncate">
-                        {CHEST_TIER_LABELS[chest.tier]}
-                      </div>
-                      <div className="text-[10.5px] text-[#76e8c6] truncate">
-                        {formatChestSourceLabel(chest.source)}
+              {unopened.map((chest) => {
+                const isCrystal = chest.tier === 'crystal';
+                const hasCrystalKey = keyCounts.crystal_key >= 1;
+
+                return (
+                  <div
+                    key={chest.id}
+                    className={[
+                      'py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2',
+                      isCrystal ? 'rounded-lg bg-[#0c2234]/75 px-2 -mx-1 my-1 border border-[#22D3EE]/50' : '',
+                    ].join(' ')}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ChestIcon tier={chest.tier} className="w-9 h-9 shrink-0" />
+                      <div className="min-w-0">
+                        <div
+                          className={[
+                            'font-royal font-black text-xs truncate',
+                            isCrystal ? 'text-[#A5F3FC]' : 'text-[#fff5dd]',
+                          ].join(' ')}
+                        >
+                          {CHEST_TIER_LABELS[chest.tier]}
+                        </div>
+                        {isCrystal ? (
+                          <div
+                            className={[
+                              'inline-flex items-center gap-1 text-[10.5px] font-bold tabular-nums',
+                              hasCrystalKey ? 'text-[#67E8F9]' : 'text-[#FB7185]',
+                            ].join(' ')}
+                          >
+                            <KeyIcon itemId="crystal_key" className="w-3.5 h-3.5 shrink-0" />
+                            <span>Clé de Cristal : {keyCounts.crystal_key}/1</span>
+                          </div>
+                        ) : (
+                          <div className="text-[10.5px] text-[#76e8c6] truncate">
+                            {formatChestSourceLabel(chest.source)}
+                          </div>
+                        )}
                       </div>
                     </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    disabled={busyKey !== null}
-                    onClick={() => {
-                      audioEngine.playUiClick();
-                      void handleOpenChest(chest.id);
-                    }}
-                    className="mobile-crown-btn px-3 py-1.5 font-royal font-black text-[10.5px] uppercase shrink-0 cursor-pointer"
-                  >
-                    {busyKey === chest.id ? '…' : 'Ouvrir'}
-                  </button>
-                </div>
-              ))}
+                    {isCrystal && !hasCrystalKey ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioEngine.playUiClick();
+                          if (onInspectKeys) {
+                            onInspectKeys();
+                          } else {
+                            void opener.requestOpenChest(chest);
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#231124] border border-[#FB7185]/65 font-royal font-bold text-[10px] uppercase text-[#FFE4E6] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <MenuIcon name="lock" size={11} />
+                        <span>Clé requise</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={opener.busyKey !== null}
+                        onClick={() => {
+                          audioEngine.playUiClick();
+                          void opener.requestOpenChest(chest);
+                        }}
+                        className="mobile-crown-btn px-3 py-1.5 font-royal font-black text-[10.5px] uppercase shrink-0 cursor-pointer inline-flex items-center gap-1"
+                      >
+                        {isCrystal && (
+                          <KeyIcon itemId="crystal_key" className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {opener.busyKey === chest.id
+                            ? '…'
+                            : isCrystal
+                              ? 'Ouvrir (1)'
+                              : 'Ouvrir'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {error && (
+        {opener.error && (
           <div className="royal-crimson-banner rounded-lg px-2.5 py-1.5 text-[11px] font-semibold flex items-center justify-between gap-2">
-            <span>{error}</span>
+            <span>{opener.error}</span>
             <button
               type="button"
-              onClick={() => setError(null)}
+              onClick={() => opener.setError(null)}
               aria-label="Fermer l'erreur"
               className="font-bold px-1 cursor-pointer"
             >
@@ -227,17 +250,24 @@ export function ChestShelfWidget({ embedded = false }: { embedded?: boolean } = 
         )}
       </div>
 
-      {activeChest && (
+      {opener.pendingPrep && (
+        <ChestKeyPrepModal
+          tier={opener.pendingPrep.tier}
+          source={opener.pendingPrep.source}
+          inventory={profile.inventory}
+          ownedCards={profile.cards}
+          equippedSkins={equippedSkins}
+          busy={opener.busyKey !== null}
+          onConfirm={(opts) => void opener.confirmPrep(opts)}
+          onClose={opener.closePrep}
+        />
+      )}
+
+      {opener.activeChest && (
         <ChestOpeningModal
-          reward={activeChest.reward}
-          onClaim={async () => {
-            if (activeChest.kind === 'daily') {
-              await claimDailyChest();
-            } else if (activeChest.chestId) {
-              await openChest(activeChest.chestId);
-            }
-          }}
-          onClose={() => setActiveChest(null)}
+          reward={opener.activeChest.reward}
+          onClaim={opener.claimActiveChest}
+          onClose={opener.closeActiveChest}
         />
       )}
     </>

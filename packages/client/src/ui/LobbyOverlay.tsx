@@ -5,6 +5,7 @@ import {
   getAverageDeckCost,
   getCharacterDef,
   getLeagueForTrophies,
+  getTotalKeyCount,
   isValidDeck,
   resolveCardPortraitArt,
   type ArenaId,
@@ -23,8 +24,8 @@ import { ArenaSelector } from './ArenaSelector';
 import { BronzeCoinIcon } from './BronzeCoinIcon';
 import { CardsTabView } from './CardsTabView';
 import { ChampionSheetModal } from './ChampionSheetModal';
-import { ChestShelfWidget } from './ChestShelfWidget';
 import { ChestIcon } from './CurrencyIcons';
+import { InventoryModalView } from './InventoryModalView';
 import { LeagueBadge } from './LeagueBadge';
 import { LobbyShell, type LobbyTabId } from './LobbyShell';
 import {
@@ -291,6 +292,7 @@ export function LobbyOverlay({
   const pendingChestsCount = profile
     ? (!profile.dailyChest.claimedToday ? 1 : 0) + profile.unopenedChests.length
     : 0;
+  const totalKeysCount = getTotalKeyCount(profile?.inventory);
   const dailyReady = Boolean(profile && !profile.dailyChest.claimedToday);
   const claimableQuestsCount = questsSummary?.claimableCount ?? 0;
   const dailyQuestsDone = questsSummary
@@ -370,12 +372,16 @@ export function LobbyOverlay({
                 <div className="flex items-center gap-2 min-w-0">
                   <ChestIcon tier="wooden" className="w-6 h-6 shrink-0" />
                   <span className="font-royal text-xs font-black uppercase text-[#fff5dd] truncate">
-                    Coffres
+                    Inventaire
                   </span>
                 </div>
                 {pendingChestsCount > 0 ? (
                   <span className="font-royal text-[10.5px] font-black uppercase text-[#f7d18a] shrink-0 tabular-nums">
                     {dailyReady ? 'Gratuit' : `${pendingChestsCount}`}
+                  </span>
+                ) : totalKeysCount > 0 ? (
+                  <span className="font-royal text-[10px] font-bold uppercase text-[#67e8f9] shrink-0 tabular-nums">
+                    {totalKeysCount} clé{totalKeysCount > 1 ? 's' : ''}
                   </span>
                 ) : (
                   <span className="font-royal text-[10px] font-bold uppercase text-[#b8c6d0] shrink-0">
@@ -986,10 +992,10 @@ export function LobbyOverlay({
       <RoyalSheetModal
         open={activeSheet === 'chests'}
         onClose={() => setActiveSheet(null)}
-        title="Trésor & Coffres"
-        kicker="Ouverture instantanée"
+        title="Inventaire"
+        kicker="Coffres, Clés & Ressources"
       >
-        <ChestShelfWidget embedded />
+        <InventoryModalView />
       </RoyalSheetModal>
 
       <RoyalSheetModal
@@ -1032,6 +1038,7 @@ export function LobbyOverlay({
           embedded
           activeDeckSlot={activeDeckSlot}
           onOpenAuthModal={(m) => setAccountModalMode(m)}
+          onOpenInventory={() => setActiveSheet('chests')}
           onOpenQuests={() => setActiveSheet('quests')}
           onOpenRanked={() => setActiveSheet('ranked')}
           onOpenSettings={() => setActiveSheet('settings')}
