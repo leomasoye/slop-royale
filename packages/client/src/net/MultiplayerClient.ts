@@ -21,6 +21,7 @@ export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecti
 
   export interface ServerHealthResult {
     online: boolean;
+    reason?: 'browser_offline' | 'timeout' | 'server_error' | 'unreachable';
     runtime?: 'cloudflare' | 'node';
     activeRooms?: number;
     queueSize?: number;
@@ -108,43 +109,76 @@ export function clearStoredSession(): void {
   saveStoredSession(null);
 }
 
-export async function checkServerHealth(timeoutMs = 3500): Promise<ServerHealthResult> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(`${resolveApiBase()}/health`, {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'include',
-      signal: controller.signal,
-    });
-    if (!res.ok) return { online: false };
-    const data = (await res.json()) as {
-      ok?: boolean;
-      runtime?: 'cloudflare' | 'node';
-      activeRooms?: number;
-      queueSize?: number;
-      quickQueueSize?: number;
-      rankedQueueSize?: number;
-      lanIps?: string[];
-    };
-    if (data?.ok !== true) return { online: false };
-    return {
-      online: true,
-      runtime: data.runtime,
-      activeRooms: typeof data.activeRooms === 'number' ? data.activeRooms : undefined,
-      queueSize: typeof data.queueSize === 'number' ? data.queueSize : undefined,
-      quickQueueSize:
-        typeof data.quickQueueSize === 'number' ? data.quickQueueSize : undefined,
-      rankedQueueSize:
-        typeof data.rankedQueueSize === 'number' ? data.rankedQueueSize : undefined,
-      lanIps: Array.isArray(data.lanIps) ? data.lanIps : undefined,
-    };
-  } catch {
-    return { online: false };
-  } finally {
-    window.clearTimeout(timer);
+export async function checkServerHealth(
+  timeoutMs = 4500,
+  retries = 1
+): Promise<ServerHealthResult> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { online: false, reason: 'browser_offline' };
   }
+
+  let lastReason: ServerHealthResult['reason'] = 'unreachable';
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${resolveApiBase()}/health`, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'include',
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        lastReason = res.status >= 500 ? 'server_error' : 'unreachable';
+        if (res.status >= 500 && attempt < retries) {
+          await new Promise((r) => window.setTimeout(r, 600));
+          continue;
+        }
+        return { online: false, reason: lastReason };
+      }
+      const data = (await res.json()) as {
+        ok?: boolean;
+        runtime?: 'cloudflare' | 'node';
+        activeRooms?: number;
+        queueSize?: number;
+        quickQueueSize?: number;
+        rankedQueueSize?: number;
+        lanIps?: string[];
+      };
+      if (data?.ok !== true) {
+        lastReason = 'server_error';
+        if (attempt < retries) {
+          await new Promise((r) => window.setTimeout(r, 600));
+          continue;
+        }
+        return { online: false, reason: lastReason };
+      }
+      return {
+        online: true,
+        runtime: data.runtime,
+        activeRooms: typeof data.activeRooms === 'number' ? data.activeRooms : undefined,
+        queueSize: typeof data.queueSize === 'number' ? data.queueSize : undefined,
+        quickQueueSize:
+          typeof data.quickQueueSize === 'number' ? data.quickQueueSize : undefined,
+        rankedQueueSize:
+          typeof data.rankedQueueSize === 'number' ? data.rankedQueueSize : undefined,
+        lanIps: Array.isArray(data.lanIps) ? data.lanIps : undefined,
+      };
+    } catch (err) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { online: false, reason: 'browser_offline' };
+      }
+      lastReason =
+        err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'unreachable';
+      if (attempt < retries) {
+        await new Promise((r) => window.setTimeout(r, 600));
+        continue;
+      }
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+  return { online: false, reason: lastReason };
 }
 
 export async function createRoomApi(

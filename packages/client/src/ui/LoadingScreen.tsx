@@ -28,15 +28,17 @@ export function LoadingScreen({
   active,
   message = 'Préparation de la cour royale…',
   progress,
-  delayMs = 380,
-  minVisibleMs = 450,
-  fadeOutMs = 260,
+  delayMs = 0,
+  minVisibleMs = 180,
+  fadeOutMs = 180,
 }: LoadingScreenProps) {
-  const [phase, setPhase] = useState<'hidden' | 'visible' | 'fading'>('hidden');
+  const [phase, setPhase] = useState<'hidden' | 'visible' | 'fading'>(() =>
+    active && delayMs === 0 ? 'visible' : 'hidden'
+  );
   const [tipIndex, setTipIndex] = useState(() =>
     Math.floor(Math.random() * LOADING_TIPS.length)
   );
-  const shownAtRef = useRef<number>(0);
+  const shownAtRef = useRef<number>(active && delayMs === 0 ? performance.now() : 0);
 
   useEffect(() => {
     let delayTimer: number | undefined;
@@ -45,11 +47,17 @@ export function LoadingScreen({
 
     if (active) {
       if (phase === 'hidden') {
-        delayTimer = window.setTimeout(() => {
+        if (delayMs <= 0) {
           shownAtRef.current = performance.now();
           setTipIndex(Math.floor(Math.random() * LOADING_TIPS.length));
           setPhase('visible');
-        }, delayMs);
+        } else {
+          delayTimer = window.setTimeout(() => {
+            shownAtRef.current = performance.now();
+            setTipIndex(Math.floor(Math.random() * LOADING_TIPS.length));
+            setPhase('visible');
+          }, delayMs);
+        }
       } else if (phase === 'fading') {
         setPhase('visible');
       }

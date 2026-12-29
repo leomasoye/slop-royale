@@ -64,3 +64,14 @@ createRoot(document.getElementById('root')!).render(
     </ProfileProvider>
   </StrictMode>
 );
+
+if (typeof window !== 'undefined') {
+  window.requestAnimationFrame(() => {
+    const splash = document.getElementById('boot-splash');
+    if (splash) {
+      splash.style.opacity = '0';
+      splash.style.pointerEvents = 'none';
+      window.setTimeout(() => splash.remove(), 200);
+    }
+  });
+}

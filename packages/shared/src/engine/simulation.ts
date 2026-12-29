@@ -179,7 +179,8 @@ export function stepSimulation(state: GameState, dt: number): void {
     if ((unit.flyingTimer ?? 0) > 0) {
       unit.flyingTimer = Math.max(0, (unit.flyingTimer ?? 0) - clampedDt);
     }
-    const stoneDef = getCharacterDef(unit.defId).behaviors?.stoneCharge;
+    const def = getCharacterDef(unit.defId);
+    const stoneDef = def.behaviors?.stoneCharge;
     if (stoneDef) {
       const nextIdle = (unit.stoneIdleTimer ?? 0) + clampedDt;
       unit.stoneIdleTimer = nextIdle;
@@ -229,7 +230,6 @@ export function stepSimulation(state: GameState, dt: number): void {
     // Régénération passive hors combat (ex: Eeve après 2s sans subir de dégâts)
     stepUnitPassiveSelfHeal(state, unit, clampedDt);
 
-    const def = getCharacterDef(unit.defId);
     const scaled = getScaledCharacterStats(def, unit.level);
     const leoyUlt = isUnitLeoyTimeStop(unit);
     const drogonUlt = isUnitDrogonInferno(unit);

@@ -63,6 +63,10 @@ export function useOnlineMatch({
   onMatchRewards,
 }: UseOnlineMatchOptions) {
   const [serverStatus, setServerStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [serverErrorReason, setServerErrorReason] = useState<string | null>(null);
+  const [isBrowserOffline, setIsBrowserOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
   const [lanIps, setLanIps] = useState<string[]>([]);
   const [queueSize, setQueueSize] = useState(0);
   const [quickQueueSize, setQuickQueueSize] = useState(0);
@@ -104,36 +108,102 @@ export function useOnlineMatch({
   const onMatchRewardsRef = useRef(onMatchRewards);
   onMatchRewardsRef.current = onMatchRewards;
 
-  const refreshServerHealth = useCallback(async () => {
-    setServerStatus((prev) => (prev === 'online' ? prev : 'checking'));
-    const res = await checkServerHealth();
-    setServerStatus(res.online ? 'online' : 'offline');
-    if (res.lanIps) {
-      setLanIps(res.lanIps);
-    }
-    setQueueSize(res.queueSize ?? 0);
-    setQuickQueueSize(res.quickQueueSize ?? 0);
-    setRankedQueueSize(res.rankedQueueSize ?? 0);
-  }, []);
+  const serverStatusRef = useRef(serverStatus);
+  serverStatusRef.current = serverStatus;
 
-  useEffect(() => {
-    if (screen !== 'lobby') return;
-    let active = true;
-    setServerStatus('checking');
-    void checkServerHealth().then((res) => {
-      if (!active) return;
+  const mapServerErrorReason = useCallback(
+    (reason?: 'browser_offline' | 'timeout' | 'server_error' | 'unreachable'): string => {
+      switch (reason) {
+        case 'browser_offline':
+          return 'Connexion internet perdue. Le mode hors ligne reste disponible.';
+        case 'timeout':
+          return 'Le serveur met trop de temps à répondre. Nouvelle tentative en cours…';
+        case 'server_error':
+        case 'unreachable':
+        default:
+          return 'Serveur temporairement injoignable. Tes actions en ligne sont suspendues.';
+      }
+    },
+    []
+  );
+
+  const applyHealthResult = useCallback(
+    (res: Awaited<ReturnType<typeof checkServerHealth>>) => {
       setServerStatus(res.online ? 'online' : 'offline');
+      setServerErrorReason(res.online ? null : mapServerErrorReason(res.reason));
+      setIsBrowserOffline(
+        res.reason === 'browser_offline' ||
+          (typeof navigator !== 'undefined' && navigator.onLine === false)
+      );
       if (res.lanIps) {
         setLanIps(res.lanIps);
       }
       setQueueSize(res.queueSize ?? 0);
       setQuickQueueSize(res.quickQueueSize ?? 0);
       setRankedQueueSize(res.rankedQueueSize ?? 0);
+    },
+    [mapServerErrorReason]
+  );
+
+  const refreshServerHealth = useCallback(async () => {
+    const wasOnline = serverStatusRef.current === 'online';
+    if (!wasOnline) {
+      setServerStatus('checking');
+    }
+    const res = await checkServerHealth(4500, wasOnline ? 1 : 1);
+    applyHealthResult(res);
+  }, [applyHealthResult]);
+
+  useEffect(() => {
+    if (screen !== 'lobby') return;
+    let active = true;
+    const wasOnline = serverStatusRef.current === 'online';
+    if (!wasOnline) {
+      setServerStatus('checking');
+    }
+    void checkServerHealth(4500, 1).then((res) => {
+      if (!active) return;
+      applyHealthResult(res);
     });
     return () => {
       active = false;
     };
-  }, [screen]);
+  }, [screen, applyHealthResult]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsBrowserOffline(false);
+      if (screen === 'lobby') {
+        void refreshServerHealth();
+      }
+    };
+    const handleOffline = () => {
+      setIsBrowserOffline(true);
+      setServerStatus('offline');
+      setServerErrorReason('Connexion internet perdue. Le mode hors ligne reste disponible.');
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && screen === 'lobby') {
+        void refreshServerHealth();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [screen, refreshServerHealth]);
+
+  useEffect(() => {
+    if (screen !== 'lobby' || serverStatus !== 'offline' || isBrowserOffline) return;
+    const id = window.setInterval(() => {
+      void refreshServerHealth();
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [screen, serverStatus, isBrowserOffline, refreshServerHealth]);
 
   const ensureMpClient = useCallback((): MultiplayerClient => {
     if (mpClientRef.current) return mpClientRef.current;
@@ -515,6 +585,8 @@ export function useOnlineMatch({
 
   return {
     serverStatus,
+    serverErrorReason,
+    isBrowserOffline,
     lanIps,
     queueSize,
     quickQueueSize,
@@ -542,6 +614,7 @@ export function useOnlineMatch({
     matchReward,
     activePveStageId,
     pveLaunchError,
+    setPveLaunchError,
     storedSession,
     initialJoinCode,
     localTeamRef,

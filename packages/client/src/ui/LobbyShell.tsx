@@ -77,7 +77,7 @@ export function LobbyShell({
               src="/assets/ui/game-icon.png"
               alt="Slop Royale"
               loading="eager"
-              decoding="sync"
+              decoding="async"
               className="h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 shrink-0 rounded-lg border border-[#d3a459] shadow-[0_2px_6px_rgba(0,0,0,0.75)]"
             />
           </div>
@@ -131,9 +131,9 @@ export function LobbyShell({
                 audioEngine.playUiClick();
                 onOpenProfile();
               }}
-              className="relative mobile-bevel-panel grid size-9 min-[380px]:size-10 shrink-0 place-items-center p-0.5 cursor-pointer"
+              className="relative mobile-bevel-panel flex items-center justify-center size-9 min-[380px]:size-10 shrink-0 p-[3px] cursor-pointer"
             >
-              <div className="w-full h-full rounded-[6px] overflow-hidden bg-[#091522]">
+              <div className="w-full h-full min-w-0 min-h-0 overflow-hidden bg-[#091522] rounded-tl-[12px] rounded-tr-[2px] rounded-br-[12px] rounded-bl-[2px]">
                 <CardPortrait
                   cardArt={avatarVisual.cardArt}
                   alt={profile?.displayName ?? 'Profil'}
@@ -144,7 +144,7 @@ export function LobbyShell({
                 />
               </div>
               {profile && (
-                <span className="absolute -bottom-1 -right-1 rounded-[3px] bg-[#091522] border border-[#d3a459] px-1 font-royal text-[8.5px] font-black text-[#fff5dd] leading-tight tabular-nums">
+                <span className="absolute -bottom-1 -right-1 z-10 rounded-[3px] bg-[#091522] border border-[#d3a459] px-1 font-royal text-[8.5px] font-black text-[#fff5dd] leading-tight tabular-nums">
                   {profile.level}
                 </span>
               )}

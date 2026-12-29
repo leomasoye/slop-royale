@@ -41,7 +41,7 @@ export function CardPortrait({
         alt={alt}
         draggable={false}
         loading="eager"
-        decoding="sync"
+        decoding="async"
         fetchPriority={fetchPriority}
         onContextMenu={(e) => e.preventDefault()}
         style={{

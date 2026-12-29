@@ -22,6 +22,8 @@ import {
 } from './GlowTextures';
 
 const INK = 0x1a0f07;
+const BOULDER_PTS_SCRATCH: number[] = new Array(14);
+const STAR_PTS_SCRATCH: number[] = new Array(16);
 const BASE_MAX_DECALS = 16;
 const BASE_MAX_GLOW_FLASHES = 36;
 const BASE_MAX_BURSTS = 64;
@@ -2835,14 +2837,14 @@ export class VfxLayer {
           .moveTo(proj.x - dx * (14 * bScale), proj.y - dy * (14 * bScale))
           .lineTo(proj.x, proj.y)
           .stroke({ color: 0x93c5fd, width: Math.max(2.5, br * 0.45), alpha: 0.55 });
-        const pts: number[] = [];
         for (let i = 0; i < 7; i++) {
           const a = rot + (Math.PI * 2 * i) / 7;
           const jag = i % 2 === 0 ? 1.0 : 0.82;
-          pts.push(proj.x + Math.cos(a) * br * jag, proj.y + Math.sin(a) * br * jag);
+          BOULDER_PTS_SCRATCH[i * 2] = proj.x + Math.cos(a) * br * jag;
+          BOULDER_PTS_SCRATCH[i * 2 + 1] = proj.y + Math.sin(a) * br * jag;
         }
         this.projectilesGfx
-          .poly(pts)
+          .poly(BOULDER_PTS_SCRATCH)
           .fill({ color: 0xcbd5e1 })
           .stroke({ color: INK, width: 2.2 });
         this.projectilesGfx
@@ -3100,14 +3102,14 @@ export class VfxLayer {
           .circle(proj.x, proj.y, 21 * pulse)
           .fill({ color: 0x10b981, alpha: 0.2 })
           .stroke({ color: 0xfef08a, width: 2.4, alpha: 0.92 });
-        const starPts: number[] = [];
         for (let i = 0; i < 8; i++) {
           const a = rot + (Math.PI * i) / 4;
           const sr = i % 2 === 0 ? 18 * pulse : 7.5 * pulse;
-          starPts.push(proj.x + Math.cos(a) * sr, proj.y + Math.sin(a) * sr);
+          STAR_PTS_SCRATCH[i * 2] = proj.x + Math.cos(a) * sr;
+          STAR_PTS_SCRATCH[i * 2 + 1] = proj.y + Math.sin(a) * sr;
         }
         this.projectilesGfx
-          .poly(starPts)
+          .poly(STAR_PTS_SCRATCH)
           .fill({ color: 0xfef08a, alpha: 0.75 })
           .circle(proj.x, proj.y, 11.5 * pulse)
           .fill({ color: 0x10b981 })

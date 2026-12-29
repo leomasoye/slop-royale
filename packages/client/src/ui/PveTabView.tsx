@@ -47,7 +47,8 @@ interface PveTabViewProps {
   initialChapterId?: string | null;
   focusStageId?: string | null;
   onSelectChapterId?: (chapterId: string) => void;
-  onStartPveStage: (stageId: string) => void;
+  onStartPveStage: (stageId: string, options?: { offlinePractice?: boolean }) => void;
+  onRetryServerCheck?: () => void;
 }
 
 const SKIN_RARITY_LABELS: Record<SkinRarity, string> = {
@@ -306,6 +307,7 @@ export function PveTabView({
   focusStageId = null,
   onSelectChapterId,
   onStartPveStage,
+  onRetryServerCheck,
 }: PveTabViewProps) {
   const { profile, equippedSkins, refreshProfile } = useProfile();
   const playerLevel = profile?.level ?? 1;
@@ -315,6 +317,7 @@ export function PveTabView({
   );
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [usingOfflineFallback, setUsingOfflineFallback] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [loading, setLoading] = useState(() => readCachedPveData() === null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const hasAutoSelectedChapterRef = useRef(Boolean(initialChapterId));
@@ -328,19 +331,34 @@ export function PveTabView({
   const [buyEnergyError, setBuyEnergyError] = useState<string | null>(null);
   const [buyEnergySuccess, setBuyEnergySuccess] = useState<string | null>(null);
 
-  const isOfflineMode = serverStatus === 'offline' || usingOfflineFallback;
+  const isOfflineMode = usingOfflineFallback;
+  const isConnectionUnavailable = serverStatus === 'offline' || Boolean(loadError);
 
   useEffect(() => {
     if (!isActive) return;
+    if (usingOfflineFallback) {
+      const offlineData = buildOfflinePveData();
+      setData(offlineData);
+      setEnergyState(offlineData.energy);
+      setLoadError(null);
+      setLoading(false);
+      if (
+        initialChapterId &&
+        offlineData.chapters.some((c) => c.id === initialChapterId)
+      ) {
+        setSelectedChapterId(initialChapterId);
+      }
+      return;
+    }
+
     let active = true;
     setLoading((prev) => (data ? false : prev));
     setLoadError(null);
 
     if (serverStatus === 'offline') {
-      const offlineData = buildOfflinePveData();
-      setData(offlineData);
-      setEnergyState(offlineData.energy);
-      setUsingOfflineFallback(true);
+      setLoadError(
+        'Serveur injoignable : la campagne PvE ne peut pas être synchronisée pour le moment.'
+      );
       setLoading(false);
       return;
     }
@@ -349,6 +367,7 @@ export function PveTabView({
       .then((res) => {
         if (!active) return;
         setUsingOfflineFallback(false);
+        setLoadError(null);
         setData(res);
         try {
           window.localStorage.setItem(PVE_CACHE_STORAGE_KEY, JSON.stringify(res));
@@ -388,16 +407,9 @@ export function PveTabView({
       })
       .catch(() => {
         if (!active) return;
-        const offlineData = buildOfflinePveData();
-        setData(offlineData);
-        setEnergyState(offlineData.energy);
-        setUsingOfflineFallback(true);
-        if (
-          initialChapterId &&
-          offlineData.chapters.some((c) => c.id === initialChapterId)
-        ) {
-          setSelectedChapterId(initialChapterId);
-        }
+        setLoadError(
+          'Impossible de synchroniser la campagne PvE avec le serveur. Vérifie ta connexion.'
+        );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -405,7 +417,16 @@ export function PveTabView({
     return () => {
       active = false;
     };
-  }, [isActive, initialChapterId, profile?.id, profile?.xp, refreshProfile, serverStatus]);
+  }, [
+    isActive,
+    initialChapterId,
+    profile?.id,
+    profile?.xp,
+    refreshProfile,
+    serverStatus,
+    usingOfflineFallback,
+    retryNonce,
+  ]);
 
   const liveEnergy: PveEnergyState | null = (() => {
     if (!energyState) return null;
@@ -581,8 +602,67 @@ export function PveTabView({
       {/* Corps défilant : étapes du voyage ou panneau Monde à venir */}
       <div className="flex-1 min-h-0 overflow-y-auto mobile-scroll pr-1 space-y-2.5 pb-1">
         {isOfflineMode && (
-          <div className="rounded-xl border border-[#0AC8B9]/45 bg-[#0A2536]/80 px-3 py-2 text-[11px] text-[#CDFAFA] leading-snug">
-            Mode hors ligne : joue librement sans dépenser d’énergie. Les récompenses, étoiles et quêtes nécessitent une connexion.
+          <div
+            role="status"
+            className="rounded-xl border border-[#F59E0B]/65 bg-[#2A1B08]/90 px-3 py-2 flex flex-col gap-1.5"
+          >
+            <p className="text-[11px] text-[#FEF3C7] leading-snug">
+              Mode hors ligne actif : pratique libre sans énergie. Les récompenses, étoiles et quêtes ne sont pas enregistrées.
+            </p>
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  setUsingOfflineFallback(false);
+                  setRetryNonce((n) => n + 1);
+                  onRetryServerCheck?.();
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-[#F59E0B]/75 bg-[#091522] px-2.5 py-1 font-royal text-[10px] font-black uppercase text-[#FDE68A] hover:border-[#FEF3C7] cursor-pointer"
+              >
+                <MenuIcon name="refresh" size={12} />
+                <span>Reconnecter</span>
+              </button>
+            </div>
+          </div>
+        )}
+        {!loading && !isOfflineMode && isConnectionUnavailable && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#F59E0B]/70 bg-[#2A1B08]/95 px-3 py-2.5 flex flex-col gap-2"
+          >
+            <p className="text-[11px] text-[#FEF3C7] leading-snug">
+              {loadError ??
+                'Serveur injoignable : la campagne PvE ne peut pas être synchronisée pour le moment.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  setRetryNonce((n) => n + 1);
+                  onRetryServerCheck?.();
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-[#F59E0B]/75 bg-[#091522] px-2.5 py-1 font-royal text-[10px] font-black uppercase text-[#FDE68A] hover:border-[#FEF3C7] cursor-pointer"
+              >
+                <MenuIcon name="refresh" size={12} />
+                <span>Réessayer</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playUiClick();
+                  const offlineData = buildOfflinePveData();
+                  setData(offlineData);
+                  setEnergyState(offlineData.energy);
+                  setLoadError(null);
+                  setUsingOfflineFallback(true);
+                }}
+                className="rounded-md border border-[#0AC8B9]/65 bg-[#0A2536] px-2.5 py-1 font-royal text-[10px] font-black uppercase text-[#76E8C6] hover:border-[#76E8C6] cursor-pointer"
+              >
+                Mode hors ligne (Pratique)
+              </button>
+            </div>
           </div>
         )}
         {!loading && activeChapter && !isChapterUnlocked && (
@@ -598,12 +678,6 @@ export function PveTabView({
         {loading && (
           <div className="mobile-bevel-panel p-5 text-center text-xs text-[#b8c6d0]">
             Chargement de la campagne PvE…
-          </div>
-        )}
-
-        {!loading && loadError && (
-          <div className="royal-crimson-banner rounded-xl px-3 py-2 text-xs font-semibold">
-            {loadError}
           </div>
         )}
 
@@ -1071,7 +1145,7 @@ export function PveTabView({
                   audioEngine.playUiConfirm();
                   const id = briefingStage.id;
                   setBriefingStageId(null);
-                  onStartPveStage(id);
+                  onStartPveStage(id, { offlinePractice: isOfflineMode });
                 }}
                 className={[
                   'w-full min-h-[44px] px-4 inline-flex items-center justify-center gap-2 font-royal font-black text-sm uppercase tracking-wider',

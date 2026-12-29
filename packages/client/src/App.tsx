@@ -143,6 +143,7 @@ export default function App() {
     deckStore,
     ownedSkinIds,
     equippedSkins,
+    retryBootstrap,
     saveDecks,
     upgradeCard,
     equipSkin,
@@ -256,6 +257,7 @@ export default function App() {
     setActiveArenaId(displayState.arenaId);
     setMode('online');
     modeRef.current = 'online';
+    setArenaMounting(true);
     setScreen('arena');
     setMatchKey((k) => k + 1);
     setHudState(extractHud(displayState));
@@ -399,8 +401,14 @@ export default function App() {
     localMatch.resetTrainingMatch(cardLevels, profile?.level ?? 1);
   }, [localMatch, profile]);
 
+  useEffect(() => {
+    if (onlineMatch.serverStatus === 'online' && profileStatus === 'offline') {
+      void retryBootstrap();
+    }
+  }, [onlineMatch.serverStatus, profileStatus, retryBootstrap]);
+
   const launchPveStage = useCallback(
-    (stageId: string) => {
+    (stageId: string, options?: { offlinePractice?: boolean }) => {
       const stageDef = getPveStageDef(stageId);
       if (stageDef) {
         setLobbyNav((prev) => ({
@@ -410,7 +418,7 @@ export default function App() {
           pveFocusStageId: stageDef.id,
         }));
       }
-      if (onlineMatch.serverStatus !== 'online' || !profile) {
+      if (options?.offlinePractice) {
         const cardLevels: Record<string, number> = {};
         if (profile?.cards) {
           for (const c of profile.cards) {
@@ -429,17 +437,29 @@ export default function App() {
           setShowEndModal(false);
           rewardChestOpener.closeActiveChest();
           rewardChestOpener.closePrep();
+          setArenaMounting(true);
           setScreen('arena');
         }
         return;
       }
+      if (onlineMatch.serverStatus !== 'online' || !profile) {
+        void onlineMatch.refreshServerHealth();
+        if (profileStatus === 'offline') {
+          void retryBootstrap();
+        }
+        onlineMatch.setPveLaunchError(
+          'Serveur injoignable. Réessaie dans un instant ou active explicitement le mode hors ligne (pratique sans récompenses).'
+        );
+        return;
+      }
       void onlineMatch.handleStartPveStage(stageId);
     },
-    [localMatch, onlineMatch, profile]
+    [localMatch, onlineMatch, profile, profileStatus, retryBootstrap]
   );
 
   const handleLaunchPveStage = useCallback(
     (stageId: string) => {
+      const wasOfflinePve = modeRef.current === 'pve_offline';
       audioEngine.setTimeStop(false);
       clearInputState();
       if (modeRef.current === 'online') {
@@ -448,10 +468,10 @@ export default function App() {
       setShowEndModal(false);
       rewardChestOpener.closeActiveChest();
       rewardChestOpener.closePrep();
-      if (onlineMatch.serverStatus === 'online' && profile) {
+      if (onlineMatch.serverStatus === 'online' && profile && !wasOfflinePve) {
         setScreen('lobby');
       }
-      launchPveStage(stageId);
+      launchPveStage(stageId, wasOfflinePve ? { offlinePractice: true } : undefined);
     },
     [clearInputState, launchPveStage, onlineMatch, profile]
   );
@@ -482,12 +502,6 @@ export default function App() {
     rendererRef.current = renderer;
     let mounted = true;
     setArenaMounting(true);
-
-    void renderer.mount(arenaContainerRef.current).finally(() => {
-      if (mounted) {
-        setArenaMounting(false);
-      }
-    });
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -572,7 +586,13 @@ export default function App() {
       rafId = requestAnimationFrame(loop);
     };
 
-    rafId = requestAnimationFrame(loop);
+    void renderer.mount(arenaContainerRef.current).finally(() => {
+      if (!mounted) return;
+      lastTime = performance.now();
+      perfWindowStart = lastTime;
+      setArenaMounting(false);
+      rafId = requestAnimationFrame(loop);
+    });
 
     return () => {
       mounted = false;
@@ -765,6 +785,7 @@ export default function App() {
             setMode('solo');
             modeRef.current = 'solo';
             localMatch.resetSoloMatch(localMatch.difficulty, localMatch.selectedArenaId);
+            setArenaMounting(true);
             setScreen('arena');
           }}
           onStartTraining={() => {
@@ -778,6 +799,7 @@ export default function App() {
             setMode('training');
             modeRef.current = 'training';
             startTrainingWithProfileLevels();
+            setArenaMounting(true);
             setScreen('arena');
           }}
           onStartQuickMatch={onlineMatch.handleStartQuickMatch}
@@ -787,6 +809,8 @@ export default function App() {
           onCreateOnlineRoom={() => onlineMatch.handleCreateOnlineRoom(localMatch.selectedArenaId)}
           onJoinOnlineRoom={onlineMatch.handleJoinOnlineRoom}
           serverStatus={onlineMatch.serverStatus}
+          serverErrorReason={onlineMatch.serverErrorReason}
+          isBrowserOffline={onlineMatch.isBrowserOffline}
           queueSize={onlineMatch.queueSize}
           quickQueueSize={onlineMatch.quickQueueSize}
           rankedQueueSize={onlineMatch.rankedQueueSize}

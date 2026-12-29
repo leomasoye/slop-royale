@@ -175,7 +175,7 @@ interface AfterimageItem {
 }
 
 interface AmbientMote {
-  gfx: PIXI.Graphics;
+  sprite: PIXI.Sprite;
   x: number;
   y: number;
   vx: number;
@@ -264,10 +264,16 @@ export class ArenaRenderer {
   private seenProjectileIds = new Set<string>();
   private seenPendingDeployIds = new Set<string>();
   private seenTelegraphHazardIds = new Set<string>();
+  private checkedSpritesheetKeys = new Set<string>();
+  private sandwormWasActive = false;
+  private krakenWasActive = false;
+  private leviathanWasActive = false;
+  private arebolaWasActive = false;
+  private oscureovWasActive = false;
   private loadingSpritesheets = new Set<string>();
   private spritesheetQueue: string[] = [];
   private activeSpritesheetLoads = 0;
-  private readonly maxConcurrentSpritesheetLoads = 2;
+  private readonly maxConcurrentSpritesheetLoads = 1;
   private previewActive = false;
   private previewCardId: string | null = null;
   private previewPos: { x: number; y: number } | null = null;
@@ -389,19 +395,32 @@ export class ArenaRenderer {
   private enqueueActiveSpritesheets(state: GameState): void {
     if (!this.use3DMode) return;
     if (this.previewCardId) {
-      try {
-        this.enqueueSpritesheet(getCharacterDef(this.previewCardId).visuals.spritesheet);
-      } catch {
-        // Ignorer carte inconnue
+      const key = `preview:${this.previewCardId}`;
+      if (!this.checkedSpritesheetKeys.has(key)) {
+        this.checkedSpritesheetKeys.add(key);
+        try {
+          this.enqueueSpritesheet(getCharacterDef(this.previewCardId).visuals.spritesheet);
+        } catch {
+          // Ignorer carte inconnue
+        }
       }
     }
     for (const player of state.players) {
-      for (const [cardId, skinId] of Object.entries(player.equippedSkins ?? {})) {
+      const skins = player.equippedSkins;
+      if (!skins) continue;
+      for (const cardId in skins) {
+        const skinId = skins[cardId];
+        const key = `${cardId}:${skinId ?? ''}`;
+        if (this.checkedSpritesheetKeys.has(key)) continue;
+        this.checkedSpritesheetKeys.add(key);
         const sheetUrl = resolveUnitSpritesheetUrl(cardId, skinId);
         if (sheetUrl) this.enqueueSpritesheet(sheetUrl);
       }
     }
     for (const u of state.units) {
+      const key = `${u.defId}:${u.skinId ?? ''}`;
+      if (this.checkedSpritesheetKeys.has(key)) continue;
+      this.checkedSpritesheetKeys.add(key);
       try {
         const sheetUrl = resolveUnitSpritesheetUrl(u.defId, u.skinId);
         this.enqueueSpritesheet(sheetUrl);
@@ -410,8 +429,11 @@ export class ArenaRenderer {
       }
     }
     for (const dep of state.pendingDeploys) {
+      const depSkinId = state.players[dep.team]?.equippedSkins?.[dep.defId];
+      const key = `${dep.defId}:${depSkinId ?? ''}`;
+      if (this.checkedSpritesheetKeys.has(key)) continue;
+      this.checkedSpritesheetKeys.add(key);
       try {
-        const depSkinId = state.players[dep.team]?.equippedSkins?.[dep.defId];
         const sheetUrl = resolveUnitSpritesheetUrl(dep.defId, depSkinId);
         this.enqueueSpritesheet(sheetUrl);
       } catch {
@@ -453,11 +475,14 @@ export class ArenaRenderer {
     }
 
     if (tex?.source) {
+      const hadAutoMip = tex.source.autoGenerateMipmaps;
       tex.source.autoGenerateMipmaps = true;
       tex.source.scaleMode = 'linear';
       tex.source.mipmapFilter = 'nearest';
       tex.source.maxAnisotropy = maxAniso;
-      tex.source.updateMipmaps();
+      if (!hadAutoMip) {
+        tex.source.updateMipmaps();
+      }
     }
     return tex;
   }
@@ -559,7 +584,7 @@ export class ArenaRenderer {
     return ids;
   }
 
-  private warmUrlsInBackground(urls: readonly string[], concurrency = 4): void {
+  private warmUrlsInBackground(urls: readonly string[], concurrency = 1): void {
     const pending = urls.filter((url) => {
       if (this.loadedSkinUrls.has(url)) return false;
       const cached = PIXI.Assets.get<PIXI.Texture>(url);
@@ -579,6 +604,9 @@ export class ArenaRenderer {
         const url = pending[idx++];
         if (url) {
           await this.loadTextureAliased(url, maxAniso);
+          if (!this.destroyed && idx < pending.length) {
+            await new Promise((resolve) => window.setTimeout(resolve, 60));
+          }
         }
       }
     };
@@ -718,12 +746,24 @@ export class ArenaRenderer {
 
     // Pré-chargement non-bloquant du reste du roster 2D après affichage immédiat de l'arène
     if (backgroundUrls.length > 0) {
-      this.warmUrlsInBackground(backgroundUrls, 4);
+      this.warmUrlsInBackground(backgroundUrls, 1);
     }
 
-    // Pré-chargement non-bloquant des cartes de départ (uniquement en Mode 3D)
+    // Pré-chargement non-bloquant des cartes actives (uniquement en Mode 3D)
     if (this.use3DMode) {
-      for (const cardId of STARTER_CARD_IDS) {
+      const initialIds = new Set<string>();
+      if (this.initialState) {
+        for (const p of this.initialState.players) {
+          for (const id of p.deck) initialIds.add(id);
+          for (const id of p.hand) initialIds.add(id);
+        }
+        for (const u of this.initialState.units) {
+          initialIds.add(u.defId);
+        }
+      } else {
+        for (const id of STARTER_CARD_IDS) initialIds.add(id);
+      }
+      for (const cardId of initialIds) {
         try {
           this.enqueueSpritesheet(getCharacterDef(cardId).visuals.spritesheet);
         } catch {
@@ -1013,29 +1053,34 @@ export class ArenaRenderer {
   }
 
   private initAmbientMotes(): void {
-    for (const m of this.ambientMotes) m.gfx.destroy();
+    for (const m of this.ambientMotes) m.sprite.destroy();
     this.ambientMotes = [];
     const theme = this.arenaDef.visualTheme;
     const [vxMin, vxMax] = theme.ambientVx;
     const [vyMin, vyMax] = theme.ambientVy;
-    const isSnow = this.arenaDef.id === 'frost_citadel';
-    const baseCount = isSnow ? 120 : 16;
+    const isSnow =
+      this.arenaDef.id === 'frost_citadel' || this.arenaDef.id === 'snowy_peaks';
+    const baseCount = isSnow ? 72 : 16;
     const count = Math.max(6, Math.round(baseCount * this.graphicsProfile.ambientMoteScale));
+    const moteTex = getSoftGlowTexture();
     for (let i = 0; i < count; i++) {
-      const gfx = new PIXI.Graphics();
+      const sprite = new PIXI.Sprite(moteTex);
+      sprite.anchor.set(0.5);
       const r = isSnow ? 1.2 + (i % 4) * 0.8 : 1.4 + (i % 3) * 0.7;
       const color = theme.ambientColors[i % theme.ambientColors.length] ?? 0xfef9c3;
-      gfx.circle(0, 0, r).fill({ color, alpha: isSnow ? 0.95 : 0.75 });
+      sprite.tint = color;
+      sprite.width = r * 4.2;
+      sprite.height = r * 4.2;
       const x = Math.random() * ARENA_WIDTH;
       const y = Math.random() * ARENA_HEIGHT;
-      const baseAlpha = isSnow ? 0.5 + (i % 4) * 0.12 : 0.2 + (i % 4) * 0.08;
-      gfx.position.set(x, y);
-      gfx.alpha = baseAlpha;
-      this.ambientLayer.addChild(gfx);
+      const baseAlpha = isSnow ? 0.55 + (i % 4) * 0.12 : 0.25 + (i % 4) * 0.08;
+      sprite.position.set(x, y);
+      sprite.alpha = baseAlpha;
+      this.ambientLayer.addChild(sprite);
       const tX = (i % 4) / 3;
       const tY = (i % 3) / 2;
       this.ambientMotes.push({
-        gfx,
+        sprite,
         x,
         y,
         vx: vxMin + (vxMax - vxMin) * tX,
@@ -1748,6 +1793,11 @@ export class ArenaRenderer {
     this.seenProjectileIds.clear();
     this.seenPendingDeployIds.clear();
     this.seenTelegraphHazardIds.clear();
+    this.sandwormWasActive = false;
+    this.krakenWasActive = false;
+    this.leviathanWasActive = false;
+    this.arebolaWasActive = false;
+    this.oscureovWasActive = false;
     this.lastRendererFxId = 0;
     this.ghostAnimFrames = null;
     this.ghostAnimSprite = null;
@@ -2253,12 +2303,43 @@ export class ArenaRenderer {
     }
 
     // Hazards environnementaux (télégraphes & zones actives)
-    this.sandwormRenderer.sync(state, visualDt, envTime);
+    const pve = state.pveState;
+    if (pve?.sandworm) {
+      this.sandwormWasActive = true;
+      this.sandwormRenderer.sync(state, visualDt, envTime);
+    } else if (this.sandwormWasActive) {
+      this.sandwormWasActive = false;
+      this.sandwormRenderer.reset();
+    }
     this.sandTornadoRenderer.sync(state, visualDt, envTime);
-    this.krakenRenderer.sync(state, visualDt, envTime);
-    this.leviathanRenderer.sync(state, visualDt, envTime);
-    this.arebolaRenderer.sync(state, envTime);
-    this.oscureovRenderer.sync(state, envTime);
+    if (pve?.kraken) {
+      this.krakenWasActive = true;
+      this.krakenRenderer.sync(state, visualDt, envTime);
+    } else if (this.krakenWasActive) {
+      this.krakenWasActive = false;
+      this.krakenRenderer.reset();
+    }
+    if (pve?.leviathan) {
+      this.leviathanWasActive = true;
+      this.leviathanRenderer.sync(state, visualDt, envTime);
+    } else if (this.leviathanWasActive) {
+      this.leviathanWasActive = false;
+      this.leviathanRenderer.reset();
+    }
+    if (pve?.arebola) {
+      this.arebolaWasActive = true;
+      this.arebolaRenderer.sync(state, envTime);
+    } else if (this.arebolaWasActive) {
+      this.arebolaWasActive = false;
+      this.arebolaRenderer.reset();
+    }
+    if (pve?.oscureov) {
+      this.oscureovWasActive = true;
+      this.oscureovRenderer.sync(state, envTime);
+    } else if (this.oscureovWasActive) {
+      this.oscureovWasActive = false;
+      this.oscureovRenderer.reset();
+    }
     this.renderHazards(state.hazards, envTime, state);
     this.renderPortals(state.portals, envTime);
 
@@ -2610,8 +2691,8 @@ export class ArenaRenderer {
         if (m.x < -10) m.x = ARENA_WIDTH + 10;
         if (m.y > ARENA_HEIGHT + 10) m.y = -10;
         if (m.y < -10) m.y = ARENA_HEIGHT + 10;
-        m.gfx.position.set(m.x, m.y);
-        m.gfx.alpha = m.baseAlpha * (0.65 + 0.35 * Math.sin(this.visualTime * 2.2 + m.phase));
+        m.sprite.position.set(m.x, m.y);
+        m.sprite.alpha = m.baseAlpha * (0.65 + 0.35 * Math.sin(this.visualTime * 2.2 + m.phase));
       }
     }
 
@@ -3334,7 +3415,8 @@ export class ArenaRenderer {
     this.afterimages = [];
     for (const dg of this.deathGhosts) dg.display.destroy({ children: true });
     this.deathGhosts = [];
-    for (const m of this.ambientMotes) m.gfx.destroy();
+    this.checkedSpritesheetKeys.clear();
+    for (const m of this.ambientMotes) m.sprite.destroy();
     this.ambientMotes = [];
     for (const c of this.clouds) c.gfx.destroy();
     this.clouds = [];

@@ -57,6 +57,7 @@ export type DeckSyncStatus = 'idle' | 'syncing' | 'synced' | 'local_only';
 
 interface ProfileContextValue {
   status: ProfileBootstrapStatus;
+  lastError: string | null;
   profile: PlayerProfile | null;
   deckStore: DeckStore;
   ownedSkinIds: string[];
@@ -98,6 +99,7 @@ function extractDeckStore(profile: PlayerProfile): DeckStore {
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ProfileBootstrapStatus>('loading');
+  const [lastError, setLastError] = useState<string | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [deckStore, setDeckStore] = useState<DeckStore>(() => loadDeckStore());
   const [skinStore, setSkinStore] = useState<SkinStore>(() => loadSkinStore());
@@ -105,6 +107,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const bootstrapInFlight = useRef<Promise<void> | null>(null);
   const deckStoreRef = useRef<DeckStore>(deckStore);
   deckStoreRef.current = deckStore;
+  const statusRef = useRef<ProfileBootstrapStatus>(status);
+  statusRef.current = status;
 
   const applyServerProfile = useCallback((nextProfile: PlayerProfile) => {
     const nextDecks = extractDeckStore(nextProfile);
@@ -117,6 +121,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     saveDeckStore(nextDecks);
     setSkinStore(nextSkins);
     saveSkinStore(nextSkins);
+    setLastError(null);
     setStatus('ready');
     setSyncStatus('synced');
   }, []);
@@ -127,28 +132,57 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     }
 
     const run = (async () => {
-      setStatus((prev) => (prev === 'ready' ? prev : 'loading'));
-      try {
-        const me = await fetchAuthMe();
-        if (me.authenticated && me.profile) {
-          applyServerProfile(me.profile);
-          return;
-        }
-
-        const local = loadDeckStore();
-        const guest = await createGuestSession({
-          decks: local.decks,
-          activeDeckIndex: local.activeIndex,
-        });
-        applyServerProfile(guest);
-      } catch (err) {
-        if (err instanceof AuthApiError && !err.isNetworkError && err.status < 500) {
-          setStatus('signed_out');
-          setSyncStatus('local_only');
-          return;
-        }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setLastError('Aucune connexion internet détectée.');
         setStatus('offline');
         setSyncStatus('local_only');
+        bootstrapInFlight.current = null;
+        return;
+      }
+
+      setStatus((prev) => (prev === 'ready' ? prev : 'loading'));
+      const retryDelays = [800, 1600];
+
+      try {
+        for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+          try {
+            const me = await fetchAuthMe();
+            if (me.authenticated && me.profile) {
+              applyServerProfile(me.profile);
+              return;
+            }
+
+            const local = loadDeckStore();
+            const guest = await createGuestSession({
+              decks: local.decks,
+              activeDeckIndex: local.activeIndex,
+            });
+            applyServerProfile(guest);
+            return;
+          } catch (err) {
+            if (err instanceof AuthApiError && !err.isNetworkError && err.status < 500) {
+              setLastError(null);
+              setStatus('signed_out');
+              setSyncStatus('local_only');
+              return;
+            }
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              setLastError('Aucune connexion internet détectée.');
+              setStatus('offline');
+              setSyncStatus('local_only');
+              return;
+            }
+            if (attempt < retryDelays.length) {
+              await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
+              continue;
+            }
+            setLastError(
+              'Serveur temporairement injoignable. Réessaie dans quelques instants.'
+            );
+            setStatus('offline');
+            setSyncStatus('local_only');
+          }
+        }
       } finally {
         bootstrapInFlight.current = null;
       }
@@ -160,6 +194,18 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void bootstrap();
+  }, [bootstrap]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      if (statusRef.current === 'offline') {
+        void bootstrap();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
   }, [bootstrap]);
 
   const saveDecks = useCallback(
@@ -314,6 +360,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     <ProfileContext.Provider
       value={{
         status,
+        lastError,
         profile,
         deckStore,
         ownedSkinIds: profile?.ownedSkinIds ?? skinStore.ownedSkinIds,

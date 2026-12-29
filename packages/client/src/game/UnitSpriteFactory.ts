@@ -22,6 +22,7 @@ import {
 } from './GlowTextures';
 
 const INK = 0x1a0f07;
+const BOULDER_PTS_SCRATCH: number[] = new Array(14);
 
 export type SheetAngleKey = 'S' | 'SE' | 'E' | 'NE' | 'N';
 
@@ -3039,18 +3040,18 @@ export class UnitSpriteFactory {
       const hoverY =
         -visualH - 12 - ratio * 6 + Math.sin(elapsed * 4.5 + unit.x * 0.05) * 2.6;
       const rot = elapsed * (1.2 + ratio * 1.4);
-      const pts: number[] = [];
       const sides = 7;
       for (let i = 0; i < sides; i++) {
         const a = rot + (Math.PI * 2 * i) / sides;
         const jag = i % 2 === 0 ? 1.0 : 0.84;
-        pts.push(Math.cos(a) * boulderR * jag, hoverY + Math.sin(a) * boulderR * jag);
+        BOULDER_PTS_SCRATCH[i * 2] = Math.cos(a) * boulderR * jag;
+        BOULDER_PTS_SCRATCH[i * 2 + 1] = hoverY + Math.sin(a) * boulderR * jag;
       }
       handle.ultOverlay.visible = true;
       handle.ultOverlay
         .circle(0, hoverY, boulderR * 1.32)
         .fill({ color: 0x1e3a8a, alpha: 0.16 + ratio * 0.18 })
-        .poly(pts)
+        .poly(BOULDER_PTS_SCRATCH)
         .fill({ color: 0xcbd5e1, alpha: 0.97 })
         .stroke({ color: 0x0f172a, width: 1.7 + ratio * 0.7 });
       handle.ultOverlay

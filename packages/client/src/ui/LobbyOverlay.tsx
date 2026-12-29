@@ -85,11 +85,13 @@ interface LobbyOverlayProps {
   onStartTraining: () => void;
   onStartQuickMatch: () => void;
   onStartRankedMatch: () => void;
-  onStartPveStage: (stageId: string) => void;
+  onStartPveStage: (stageId: string, options?: { offlinePractice?: boolean }) => void;
   pveError?: string | null;
   onCreateOnlineRoom: () => void;
   onJoinOnlineRoom: (code: string) => void;
   serverStatus: 'checking' | 'online' | 'offline';
+  serverErrorReason?: string | null;
+  isBrowserOffline?: boolean;
   queueSize: number;
   quickQueueSize: number;
   rankedQueueSize: number;
@@ -140,6 +142,8 @@ export function LobbyOverlay({
   onCreateOnlineRoom,
   onJoinOnlineRoom,
   serverStatus,
+  serverErrorReason = null,
+  isBrowserOffline = false,
   quickQueueSize: _quickQueueSize,
   rankedQueueSize: _rankedQueueSize,
   queueWaitingCount,
@@ -156,10 +160,13 @@ export function LobbyOverlay({
   onDismissStoredSession,
 }: LobbyOverlayProps) {
   const {
+    status: profileStatus,
+    lastError: profileLastError,
     profile,
     deckStore,
     ownedSkinIds,
     equippedSkins,
+    retryBootstrap,
     saveDecks,
     upgradeCard,
     equipSkin,
@@ -247,12 +254,6 @@ export function LobbyOverlay({
   useEffect(() => {
     refreshQuestsSummary();
   }, [refreshQuestsSummary, profile?.id, profile?.xp, profile?.trophies, profile?.royalGold]);
-
-  useEffect(() => {
-    if (serverStatus === 'offline') {
-      setBattleMode('ai');
-    }
-  }, [serverStatus, setBattleMode]);
 
   useEffect(() => {
     if (onlineAction?.kind === 'pve') {
@@ -451,6 +452,55 @@ export function LobbyOverlay({
                 )}
               </button>
             </div>
+
+            {/* Alerte globale de connexion (jamais de bascule silencieuse en hors ligne) */}
+            {(serverStatus === 'offline' || profileStatus === 'offline' || isBrowserOffline) && (
+              <div
+                role="alert"
+                className="shrink-0 rounded-xl border border-[#F59E0B]/70 bg-[#2A1B08]/95 px-3 py-2.5 flex flex-col gap-2 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+              >
+                <div className="flex items-start gap-2">
+                  <span className="mt-0.5 size-2.5 rounded-full bg-[#FBBF24] shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-royal text-[11px] font-black uppercase text-[#FDE68A]">
+                      {isBrowserOffline ? 'Aucune connexion internet' : 'Connexion serveur interrompue'}
+                    </div>
+                    <p className="text-[11px] text-[#FEF3C7]/90 leading-snug">
+                      {serverErrorReason ?? profileLastError ?? 'Impossible de joindre le serveur pour le moment.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playUiClick();
+                      onRetryServerCheck();
+                      if (profileStatus === 'offline') {
+                        void retryBootstrap();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#F59E0B]/75 bg-[#091522] px-2.5 py-1 font-royal text-[10px] font-black uppercase text-[#FDE68A] hover:border-[#FEF3C7] cursor-pointer"
+                  >
+                    <MenuIcon name="refresh" size={12} />
+                    <span>Réessayer</span>
+                  </button>
+                  {!(activeTab === 'battle' && battleMode === 'ai') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audioEngine.playUiClick();
+                        setActiveTab('battle');
+                        setBattleMode('ai');
+                      }}
+                      className="rounded-md border border-[#0AC8B9]/65 bg-[#0A2536] px-2.5 py-1 font-royal text-[10px] font-black uppercase text-[#76E8C6] hover:border-[#76E8C6] cursor-pointer"
+                    >
+                      Jouer hors ligne
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Switch En ligne / Hors ligne */}
             <SegmentedControl
@@ -976,7 +1026,13 @@ export function LobbyOverlay({
                   pveFocusStageId: null,
                 }));
               }}
-              onStartPveStage={onStartPveStage}
+              onStartPveStage={(stageId, opts) => onStartPveStage(stageId, opts)}
+              onRetryServerCheck={() => {
+                onRetryServerCheck();
+                if (profileStatus === 'offline') {
+                  void retryBootstrap();
+                }
+              }}
             />
           </div>
         )}
