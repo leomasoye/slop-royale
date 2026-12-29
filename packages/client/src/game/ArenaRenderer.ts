@@ -3227,6 +3227,70 @@ export class ArenaRenderer {
               .circle(h.x - ballR * 0.28, fallY - ballR * 0.28, ballR * 0.35)
               .fill({ color: 0xf97316, alpha: 0.85 });
           }
+        } else if (h.kind === 'tidal_wave') {
+          const left = h.x - h.width * 0.5;
+          const top = h.y - h.height * 0.5;
+          const bot = top + h.height;
+          const samples = 12;
+
+          // Undulating abyssal warning band
+          const bandPts: number[] = [];
+          for (let i = 0; i <= samples; i++) {
+            const x = left + (h.width * i) / samples;
+            const wave = Math.sin(envTime * 7 + i * 0.85) * 4;
+            bandPts.push(x, top + wave);
+          }
+          for (let i = samples; i >= 0; i--) {
+            const x = left + (h.width * i) / samples;
+            const wave = Math.sin(envTime * 7 + i * 0.85 + 1.3) * 4;
+            bandPts.push(x, bot + wave);
+          }
+          this.hazardsLayer
+            .poly(bandPts)
+            .fill({ color: 0x082f49, alpha: 0.16 + progress * 0.16 })
+            .stroke({ color: INK, width: 4, alpha: 0.85 })
+            .poly(bandPts)
+            .stroke({ color: 0x22d3ee, width: 2.5, alpha: pulse });
+
+          // Subtle animated southward current ribbons
+          for (let r = 0; r < 6; r++) {
+            const rx = left + 28 + ((h.width - 56) * r) / 5;
+            const ryOff = (envTime * 110 + r * 37) % Math.max(24, h.height - 46);
+            this.hazardsLayer
+              .moveTo(rx, top + 10 + ryOff)
+              .lineTo(rx + Math.sin(envTime * 6 + r) * 5, top + 40 + ryOff)
+              .stroke({ color: 0x38bdf8, width: 2.2, alpha: 0.28, cap: 'round' });
+          }
+
+          // 3 columns × 2 rows of scrolling cyan + pale-gold southward wave chevrons
+          for (let col = 0; col < 3; col++) {
+            const cx = left + h.width * (0.2 + col * 0.3);
+            for (let row = 0; row < 2; row++) {
+              const rawY = (row * (h.height * 0.5) + envTime * 115) % Math.max(20, h.height);
+              const cy = top + rawY;
+              const edgeFade = Math.min(1, Math.min(rawY / 28, (h.height - rawY) / 28));
+              this.hazardsLayer
+                .moveTo(cx - 26, cy - 8)
+                .lineTo(cx, cy + 9)
+                .lineTo(cx + 26, cy - 8)
+                .stroke({ color: 0x22d3ee, width: 5.5, alpha: 0.38 * edgeFade, cap: 'round', join: 'round' })
+                .moveTo(cx - 22, cy - 7)
+                .lineTo(cx, cy + 8)
+                .lineTo(cx + 22, cy - 7)
+                .stroke({ color: 0xfef08a, width: 2.4, alpha: 0.85 * edgeFade, cap: 'round', join: 'round' });
+            }
+          }
+
+          // Growing pre-break foam swell along the top edge
+          const foamCount = 12;
+          for (let i = 0; i <= foamCount; i++) {
+            const fx = left + 8 + ((h.width - 16) * i) / foamCount;
+            const fy = top + 6 + Math.sin(envTime * 14 + i * 1.1) * (3 + progress * 3);
+            const fr = (6 + progress * 11) * (0.8 + 0.2 * Math.sin(envTime * 12 + i));
+            this.hazardsLayer
+              .ellipse(fx, fy, fr * 1.5, fr * 0.72)
+              .fill({ color: i % 2 === 0 ? 0xf0f9ff : 0xbae6fd, alpha: 0.28 + progress * 0.56 });
+          }
         } else {
           const left = h.x - h.width * 0.5;
           const top = h.y - h.height * 0.5;
@@ -3350,6 +3414,113 @@ export class ArenaRenderer {
                 .moveTo(h.x - Math.cos(a) * h.radius * 0.85, h.y - Math.sin(a) * h.radius * 0.85)
                 .lineTo(h.x + Math.cos(a) * h.radius * 0.85, h.y + Math.sin(a) * h.radius * 0.85)
                 .stroke({ color: 0xf43f5e, width: 3.2 * fade, alpha: 0.92 * fade });
+            }
+          }
+        } else if (h.kind === 'tidal_wave') {
+          const left = h.x - h.width * 0.5;
+          const top = h.y - h.height * 0.5;
+          const sweepProgress = Math.max(0, Math.min(1, 1 - h.remaining / total));
+          const eased = 1 - Math.pow(1 - sweepProgress, 3);
+          const crestY = top + 16 + eased * Math.max(24, h.height - 28);
+          const wakeH = Math.max(14, crestY - top);
+
+          // Swept turbulent foam wake from top down to crestY
+          this.hazardsLayer
+            .roundRect(left, top, h.width, wakeH, 10)
+            .fill({ color: 0x0284c7, alpha: 0.3 * fade });
+
+          for (let r = 0; r < 8; r++) {
+            const rx = left + 22 + ((h.width - 44) * r) / 7;
+            const sy = top + 8 + ((r * 23) % Math.max(12, Math.floor(wakeH * 0.6)));
+            this.hazardsLayer
+              .moveTo(rx, sy)
+              .lineTo(rx + Math.sin(envTime * 7 + r) * 8, crestY - 12)
+              .stroke({
+                color: r % 2 === 0 ? 0xbae6fd : 0x67e8f9,
+                width: r % 2 === 0 ? 2.8 : 2.0,
+                alpha: 0.48 * fade,
+                cap: 'round',
+              });
+          }
+
+          for (let k = 0; k < 5; k++) {
+            const ex = left + 48 + ((h.width - 96) * k) / 4 + Math.sin(envTime * 5 + k) * 10;
+            const ey = Math.max(top + 12, crestY - 28 - (k % 2) * 24);
+            this.hazardsLayer
+              .ellipse(ex, ey, 16, 7)
+              .stroke({ color: 0x67e8f9, width: 1.8, alpha: 0.42 * fade });
+          }
+
+          // Full-width sweeping cel-shaded tsunami crest
+          const cols = 12;
+          const spanLeft = left - 8;
+          const spanRight = left + h.width + 8;
+          const sampleX = (i: number) => spanLeft + ((spanRight - spanLeft) * i) / cols;
+          const sampleBow = (i: number) => {
+            const u = (i / cols) * 2 - 1;
+            return (1 - u * u) * 16;
+          };
+          const sampleChop = (i: number) => Math.sin(envTime * 16 + i * 1.2) * 4.5;
+
+          // Trough shadow
+          const shPts: number[] = [];
+          for (let i = 0; i <= cols; i++) {
+            shPts.push(sampleX(i), crestY + sampleBow(i) + 8);
+          }
+          for (let i = cols; i >= 0; i--) {
+            shPts.push(sampleX(i), crestY + sampleBow(i) + 26);
+          }
+          this.hazardsLayer.poly(shPts).fill({ color: 0x041521, alpha: 0.36 * fade });
+
+          // Multi-tiered ocean wave body
+          const basePts: number[] = [];
+          for (let i = 0; i <= cols; i++) {
+            basePts.push(sampleX(i), crestY + sampleBow(i) - 36 + sampleChop(i) * 0.4);
+          }
+          for (let i = cols; i >= 0; i--) {
+            basePts.push(sampleX(i), crestY + sampleBow(i) + 12);
+          }
+          this.hazardsLayer
+            .poly(basePts)
+            .fill({ color: 0x0c4a6e, alpha: 0.9 * fade })
+            .stroke({ color: INK, width: 3.2, alpha: fade });
+
+          const midPts: number[] = [];
+          for (let i = 0; i <= cols; i++) {
+            midPts.push(sampleX(i), crestY + sampleBow(i) - 26 + sampleChop(i) * 0.55);
+          }
+          for (let i = cols; i >= 0; i--) {
+            midPts.push(sampleX(i), crestY + sampleBow(i) + 6);
+          }
+          this.hazardsLayer.poly(midPts).fill({ color: 0x0ea5e9, alpha: 0.88 * fade });
+
+          const innerPts: number[] = [];
+          for (let i = 0; i <= cols; i++) {
+            innerPts.push(sampleX(i), crestY + sampleBow(i) - 14 + sampleChop(i) * 0.7);
+          }
+          for (let i = cols; i >= 0; i--) {
+            innerPts.push(sampleX(i), crestY + sampleBow(i) + 1);
+          }
+          this.hazardsLayer.poly(innerPts).fill({ color: 0x22d3ee, alpha: 0.74 * fade });
+
+          // 12 overlapping sculpted cartoon foam billows + leaping spray streaks
+          for (let i = 0; i <= cols; i++) {
+            const fx = sampleX(i);
+            const fy = crestY + sampleBow(i) + sampleChop(i) - 4;
+            const fr = 12 + (i % 2) * 3.5;
+            this.hazardsLayer
+              .ellipse(fx, fy + 2, fr * 1.45, fr * 0.72)
+              .fill({ color: 0xbae6fd, alpha: 0.94 * fade })
+              .stroke({ color: INK, width: 2.0, alpha: fade })
+              .ellipse(fx - fr * 0.14, fy - fr * 0.2, fr * 1.12, fr * 0.52)
+              .fill({ color: 0xf8fafc, alpha: 0.97 * fade });
+            if (i % 2 === 1 && i < cols) {
+              const sprayLen = 14 + (i % 3) * 6;
+              const u = (i / cols) * 2 - 1;
+              this.hazardsLayer
+                .moveTo(fx, fy + 4)
+                .lineTo(fx + u * 10, fy + 4 + sprayLen)
+                .stroke({ color: 0xe0f2fe, width: 2.4, alpha: 0.82 * fade, cap: 'round' });
             }
           }
         } else {

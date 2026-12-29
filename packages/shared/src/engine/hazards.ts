@@ -245,6 +245,8 @@ export function stepPortals(state: GameState, dt: number): void {
       u.x = exit.x;
       u.y = exit.y;
       u.knockbackTimer = 0;
+      u.knockbackVx = 0;
+      u.knockbackVy = 0;
       state.portalCooldowns[u.id] = 1.6;
       pushFx(state, { type: 'portal_teleport', x: exit.x, y: exit.y, team: u.team });
       break;

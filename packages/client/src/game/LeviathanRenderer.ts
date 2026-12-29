@@ -6,6 +6,19 @@ const LEVIATHAN_HEAD_URL = '/assets/units/unit-leviathan-front.png?v=3';
 const LEVIATHAN_SEGMENT_URL = '/assets/units/unit-leviathan-segment.png?v=2';
 const LEVIATHAN_TAIL_URL = '/assets/units/unit-leviathan-tail.png?v=2';
 const SPINE_COUNT = 16;
+const MAX_SURGE_SPRAY = 68;
+
+interface SurgeSprayParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  age: number;
+  ttl: number;
+  kind: 'foam' | 'droplet' | 'spark';
+  color: number;
+}
 
 interface SpineFrame {
   cx: number;
@@ -30,8 +43,16 @@ export class LeviathanRenderer {
   private spineOverlayGfx = new PIXI.Graphics();
   private finAndCollarGfx = new PIXI.Graphics();
   private shieldGfx = new PIXI.Graphics();
+  private surgeCrestGfx = new PIXI.Graphics();
+  private surgeSprayGfx = new PIXI.Graphics();
   private headContainer = new PIXI.Container();
   private beamGfx = new PIXI.Graphics();
+
+  private surgeSpray: SurgeSprayParticle[] = [];
+  private surgeSprayAccum = 0;
+  private wasSurging = false;
+  private lastSurgeLaneX = 270;
+  private lastSurgeWidth = 170;
 
   private bodyGeometry: PIXI.MeshGeometry | null = null;
   private bodyMesh: PIXI.Mesh<PIXI.MeshGeometry> | null = null;
@@ -51,6 +72,8 @@ export class LeviathanRenderer {
       this.spineOverlayGfx,
       this.finAndCollarGfx,
       this.shieldGfx,
+      this.surgeCrestGfx,
+      this.surgeSprayGfx,
       this.headContainer,
       this.beamGfx
     );
@@ -63,7 +86,12 @@ export class LeviathanRenderer {
     this.spineOverlayGfx.clear();
     this.finAndCollarGfx.clear();
     this.shieldGfx.clear();
+    this.surgeCrestGfx.clear();
+    this.surgeSprayGfx.clear();
     this.beamGfx.clear();
+    this.surgeSpray = [];
+    this.surgeSprayAccum = 0;
+    this.wasSurging = false;
     this.articulatedBodyContainer.visible = false;
     this.headContainer.visible = false;
   }
@@ -76,6 +104,8 @@ export class LeviathanRenderer {
     this.spineOverlayGfx.destroy();
     this.finAndCollarGfx.destroy();
     this.shieldGfx.destroy();
+    this.surgeCrestGfx.destroy();
+    this.surgeSprayGfx.destroy();
     this.beamGfx.destroy();
 
     if (this.bodyMesh) {
@@ -188,19 +218,23 @@ export class LeviathanRenderer {
     return true;
   }
 
-  sync(state: GameState, _dt: number, envTime: number): void {
+  sync(state: GameState, dt: number, envTime: number): void {
+    const safeDt = Math.max(0, Math.min(0.05, dt));
     this.surgeWarningGfx.clear();
     this.environmentGfx.clear();
     this.spineShadowGfx.clear();
     this.spineOverlayGfx.clear();
     this.finAndCollarGfx.clear();
     this.shieldGfx.clear();
+    this.surgeCrestGfx.clear();
+    this.surgeSprayGfx.clear();
     this.beamGfx.clear();
 
     const lv = state.pveState?.leviathan;
     if (!lv) {
       this.articulatedBodyContainer.visible = false;
       this.headContainer.visible = false;
+      if (this.surgeSpray.length > 0) this.stepAndDrawSurgeSpray(safeDt);
       return;
     }
 
@@ -211,6 +245,7 @@ export class LeviathanRenderer {
     if (!boss || boss.hp <= 0) {
       this.articulatedBodyContainer.visible = false;
       this.headContainer.visible = false;
+      if (this.surgeSpray.length > 0) this.stepAndDrawSurgeSpray(safeDt);
       return;
     }
 
@@ -251,8 +286,21 @@ export class LeviathanRenderer {
         lv.phaseElapsed,
         lv.phaseDuration,
         lv.surgeProgress,
-        envTime
+        envTime,
+        safeDt
       );
+      if (lv.phase === 'surging') {
+        this.wasSurging = true;
+        this.lastSurgeLaneX = lv.surgeLaneX;
+        this.lastSurgeWidth = lv.surgeWidth;
+      }
+    } else if (this.wasSurging) {
+      this.wasSurging = false;
+      this.emitSurgeCrashBurst(this.lastSurgeLaneX, this.lastSurgeWidth, 640);
+    }
+
+    if (this.surgeSpray.length > 0) {
+      this.stepAndDrawSurgeSpray(safeDt);
     }
 
     // 1b. Close-range Hydro Burst Telegraph (Phase 2+)
@@ -649,6 +697,131 @@ export class LeviathanRenderer {
     }
   }
 
+  private pushSurgeSpray(p: SurgeSprayParticle): void {
+    while (this.surgeSpray.length >= MAX_SURGE_SPRAY) {
+      this.surgeSpray.shift();
+    }
+    this.surgeSpray.push(p);
+  }
+
+  private emitSurgeSpray(
+    surgeLaneX: number,
+    surgeWidth: number,
+    waveY: number,
+    dt: number
+  ): void {
+    this.surgeSprayAccum += dt * 42;
+    const halfW = surgeWidth * 0.5 + 10;
+    while (this.surgeSprayAccum >= 1) {
+      this.surgeSprayAccum -= 1;
+      const u = Math.random() * 2 - 1;
+      const bow = (1 - u * u) * 26;
+      const sx = surgeLaneX + u * halfW;
+      const sy = waveY + bow - 10 + (Math.random() - 0.5) * 14;
+      const roll = Math.random();
+      if (roll < 0.48) {
+        this.pushSurgeSpray({
+          x: sx,
+          y: sy,
+          vx: u * (55 + Math.random() * 85) + (Math.random() - 0.5) * 32,
+          vy: -28 - Math.random() * 52,
+          r: 5 + Math.random() * 5.5,
+          age: 0,
+          ttl: 0.34 + Math.random() * 0.22,
+          kind: 'foam',
+          color: Math.random() < 0.65 ? 0xf8fafc : 0xbae6fd,
+        });
+      } else if (roll < 0.84) {
+        this.pushSurgeSpray({
+          x: sx,
+          y: sy,
+          vx: u * (95 + Math.random() * 120),
+          vy: 45 + Math.random() * 95,
+          r: 2.6 + Math.random() * 2.4,
+          age: 0,
+          ttl: 0.26 + Math.random() * 0.16,
+          kind: 'droplet',
+          color: Math.random() < 0.5 ? 0xe0f2fe : 0x67e8f9,
+        });
+      } else {
+        this.pushSurgeSpray({
+          x: sx,
+          y: sy - 6,
+          vx: u * (65 + Math.random() * 75),
+          vy: -35 + Math.random() * 65,
+          r: 3 + Math.random() * 2,
+          age: 0,
+          ttl: 0.22 + Math.random() * 0.14,
+          kind: 'spark',
+          color: Math.random() < 0.35 ? 0xfef08a : 0x67e8f9,
+        });
+      }
+    }
+  }
+
+  private emitSurgeCrashBurst(surgeLaneX: number, surgeWidth: number, y: number): void {
+    const halfW = surgeWidth * 0.5;
+    for (let i = 0; i < 18; i++) {
+      const u = (i / 17) * 2 - 1;
+      const sx = surgeLaneX + u * halfW * (0.9 + Math.random() * 0.2);
+      const isFoam = i % 2 === 0;
+      this.pushSurgeSpray({
+        x: sx,
+        y: y + (Math.random() - 0.5) * 18,
+        vx: u * (70 + Math.random() * 90),
+        vy: isFoam ? -35 - Math.random() * 55 : 25 + Math.random() * 85,
+        r: isFoam ? 7 + Math.random() * 6 : 3 + Math.random() * 2.5,
+        age: 0,
+        ttl: isFoam ? 0.42 + Math.random() * 0.2 : 0.3 + Math.random() * 0.16,
+        kind: isFoam ? 'foam' : 'droplet',
+        color: isFoam ? 0xf8fafc : 0x67e8f9,
+      });
+    }
+  }
+
+  private stepAndDrawSurgeSpray(dt: number): void {
+    const next: SurgeSprayParticle[] = [];
+    for (const p of this.surgeSpray) {
+      p.age += dt;
+      if (p.age >= p.ttl) continue;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.kind === 'droplet') {
+        p.vy += 180 * dt;
+      } else if (p.kind === 'foam') {
+        p.vx *= Math.max(0, 1 - dt * 2.6);
+        p.vy *= Math.max(0, 1 - dt * 2.4);
+      } else {
+        p.vx *= Math.max(0, 1 - dt * 3.0);
+        p.vy *= Math.max(0, 1 - dt * 3.0);
+      }
+      const t = p.age / p.ttl;
+      const alpha = t < 0.2 ? 0.95 : (1 - (t - 0.2) / 0.8) * 0.95;
+
+      if (p.kind === 'foam') {
+        const rad = p.r * (0.75 + t * 0.75);
+        this.surgeSprayGfx
+          .circle(p.x, p.y, rad)
+          .fill({ color: p.color, alpha: alpha * 0.86 })
+          .stroke({ color: INK, width: 1.2, alpha: alpha * 0.45 });
+      } else if (p.kind === 'droplet') {
+        const ang = Math.atan2(p.vy, p.vx);
+        const len = p.r * 3.2;
+        this.surgeSprayGfx
+          .moveTo(p.x - Math.cos(ang) * len, p.y - Math.sin(ang) * len)
+          .lineTo(p.x, p.y)
+          .stroke({ color: p.color, width: Math.max(1.4, p.r * 1.1), alpha, cap: 'round' });
+      } else {
+        const s = p.r * (1.2 - t * 0.65);
+        this.surgeSprayGfx
+          .poly([p.x, p.y - s, p.x + s * 0.6, p.y, p.x, p.y + s, p.x - s * 0.6, p.y])
+          .fill({ color: p.color, alpha });
+      }
+      next.push(p);
+    }
+    this.surgeSpray = next;
+  }
+
   private drawTidalSurge(
     phase: 'diving_telegraph' | 'surging',
     surgeLaneX: number,
@@ -656,7 +829,8 @@ export class LeviathanRenderer {
     phaseElapsed: number,
     phaseDuration: number,
     surgeProgress: number,
-    envTime: number
+    envTime: number,
+    dt: number
   ): void {
     const halfW = surgeWidth * 0.5;
     const laneLeft = surgeLaneX - halfW;
@@ -667,87 +841,292 @@ export class LeviathanRenderer {
     if (phase === 'diving_telegraph') {
       const prog = Math.max(0, Math.min(1, phaseElapsed / Math.max(0.1, phaseDuration)));
       const pulse = 0.55 + 0.45 * Math.sin(envTime * 15);
-      const shadowY = laneTop + 70 + prog * (laneH - 160);
-      this.surgeWarningGfx
-        .roundRect(laneLeft, laneTop, surgeWidth, laneH, 16)
-        .fill({ color: 0x082f49, alpha: 0.16 + prog * 0.18 })
-        .stroke({ color: 0x67e8f9, width: 2.2, alpha: 0.55 * pulse });
 
+      // 1. Undulating abyssal current channel
+      const channelPts: number[] = [];
+      const edgeSamples = 10;
+      for (let k = 0; k <= edgeSamples; k++) {
+        const t = k / edgeSamples;
+        const y = laneTop + t * laneH;
+        const wave = Math.sin(envTime * 7 + k * 0.9) * 5;
+        channelPts.push(laneLeft + wave, y);
+      }
+      for (let k = edgeSamples; k >= 0; k--) {
+        const t = k / edgeSamples;
+        const y = laneTop + t * laneH;
+        const wave = Math.sin(envTime * 7 + k * 0.9 + 1.4) * 5;
+        channelPts.push(laneRight + wave, y);
+      }
       this.surgeWarningGfx
-        .ellipse(surgeLaneX, shadowY, halfW * 0.72, 68)
-        .fill({ color: 0x041521, alpha: 0.42 + prog * 0.25 });
+        .poly(channelPts)
+        .fill({ color: 0x082f49, alpha: 0.18 + prog * 0.18 })
+        .stroke({ color: 0x22d3ee, width: 2.4, alpha: 0.52 + 0.25 * pulse });
 
-      for (let c = 0; c < 5; c++) {
-        const cy = laneTop + 65 + ((c * 110 + envTime * 165) % (laneH - 110));
+      // 2. Four longitudinal flowing current ribbons
+      for (let r = 0; r < 4; r++) {
+        const u = -0.68 + (r / 3) * 1.36;
+        const baseX = surgeLaneX + u * halfW;
+        const offsetY = (envTime * (120 + r * 18) + r * 95) % (laneH - 120);
+        const ry = laneTop + 30 + offsetY;
+        const ribbonLen = 68 + (r % 2) * 26;
         this.surgeWarningGfx
-          .moveTo(surgeLaneX - 24, cy - 12)
+          .moveTo(baseX, ry)
+          .quadraticCurveTo(baseX + Math.sin(envTime * 5 + r) * 8, ry + ribbonLen * 0.5, baseX, ry + ribbonLen)
+          .stroke({ color: r % 2 === 0 ? 0x0ea5e9 : 0x67e8f9, width: 2.4, alpha: 0.34 + prog * 0.18, cap: 'round' });
+      }
+
+      // 3. Multi-segment sinuous submerged Leviathan shadow
+      const headShadowY = laneTop + 45 + prog * prog * (laneH - 140);
+      for (let seg = 6; seg >= 0; seg--) {
+        const t = seg / 6;
+        const sy = Math.max(laneTop + 18, headShadowY - seg * 26);
+        const sway = Math.sin(envTime * 8.5 - seg * 0.85) * (8 + t * 10);
+        const rx = halfW * (0.48 - t * 0.22);
+        const ry = 22 - t * 6;
+        this.surgeWarningGfx
+          .ellipse(surgeLaneX + sway, sy, rx, ry)
+          .fill({ color: 0x041521, alpha: (0.38 + prog * 0.24) * (1 - t * 0.22) });
+        if (seg < 5) {
+          this.surgeWarningGfx
+            .circle(surgeLaneX + sway, sy, 3.2 - t * 0.8)
+            .fill({ color: 0x22d3ee, alpha: 0.45 + 0.35 * Math.sin(envTime * 16 - seg) });
+        }
+      }
+
+      // 4. Five scrolling dual-layered directional danger chevrons
+      for (let c = 0; c < 5; c++) {
+        const rawOffset = (c * (laneH / 5) + envTime * 185) % laneH;
+        const cy = laneTop + rawOffset;
+        const edgeFade = Math.min(1, Math.min(rawOffset / 60, (laneH - rawOffset) / 60));
+        this.surgeWarningGfx
+          .moveTo(surgeLaneX - 28, cy - 12)
           .lineTo(surgeLaneX, cy + 12)
-          .lineTo(surgeLaneX + 24, cy - 12)
-          .stroke({ color: 0xfef08a, width: 3.4, alpha: 0.78, cap: 'round' });
+          .lineTo(surgeLaneX + 28, cy - 12)
+          .stroke({ color: 0x22d3ee, width: 6, alpha: 0.42 * edgeFade, cap: 'round', join: 'round' })
+          .moveTo(surgeLaneX - 24, cy - 11)
+          .lineTo(surgeLaneX, cy + 10)
+          .lineTo(surgeLaneX + 24, cy - 11)
+          .stroke({ color: 0xfef08a, width: 2.6, alpha: 0.85 * edgeFade, cap: 'round', join: 'round' });
+      }
+
+      // 5. Swelling pre-crest foam boil at top edge
+      if (prog > 0.5) {
+        const boil = (prog - 0.5) * 2;
+        for (let b = 0; b < 7; b++) {
+          const u = (b / 6) * 2 - 1;
+          const bx = surgeLaneX + u * halfW * 0.92;
+          const by = laneTop + 10 + Math.sin(envTime * 18 + b * 1.4) * 5 + (1 - u * u) * 14 * boil;
+          const br = (9 + boil * 15) * (0.78 + 0.22 * Math.sin(envTime * 14 + b));
+          this.surgeWarningGfx
+            .ellipse(bx, by, br * 1.35, br * 0.8)
+            .fill({ color: b % 2 === 0 ? 0xe0f2fe : 0xbae6fd, alpha: 0.35 + boil * 0.5 });
+        }
       }
     } else {
       const waveY = 120 + surgeProgress * 530;
-      this.surgeWarningGfx
-        .roundRect(laneLeft, laneTop, surgeWidth, laneH, 16)
-        .fill({ color: 0x0284c7, alpha: 0.24 });
+      const fadeEnd = surgeProgress > 0.88 ? Math.max(0, 1 - (surgeProgress - 0.88) / 0.12) : 1;
 
-      this.surgeWarningGfx
-        .poly([
-          laneLeft - 6,
-          waveY - 38,
-          surgeLaneX,
-          waveY - 56,
-          laneRight + 6,
-          waveY - 38,
-          laneRight + 10,
-          waveY + 12,
-          surgeLaneX + halfW * 0.45,
-          waveY + 26,
-          surgeLaneX,
-          waveY + 18,
-          surgeLaneX - halfW * 0.45,
-          waveY + 26,
-          laneLeft - 10,
-          waveY + 12,
-        ])
-        .fill({ color: 0x0ea5e9, alpha: 0.86 })
-        .stroke({ color: INK, width: 3.6 });
+      // A. Subsurface wash & drawback (drawn on surgeWarningGfx below units)
+      for (let k = 0; k < 6; k++) {
+        const u = (k / 5) * 2 - 1;
+        const dx = surgeLaneX + u * halfW * 0.82;
+        const bowAhead = (1 - u * u) * 26;
+        const drawTop = waveY + bowAhead + 18;
+        this.surgeWarningGfx
+          .moveTo(dx, drawTop + 52)
+          .lineTo(dx - u * 8, drawTop + 6)
+          .stroke({ color: 0xbae6fd, width: 2.0, alpha: 0.36 * fadeEnd, cap: 'round' });
+      }
 
+      const wakeH = Math.max(24, waveY - laneTop);
       this.surgeWarningGfx
-        .poly([
-          laneLeft - 8,
-          waveY + 4,
-          laneLeft + halfW * 0.35,
-          waveY + 20,
-          surgeLaneX,
-          waveY + 8,
-          laneRight - halfW * 0.35,
-          waveY + 20,
-          laneRight + 8,
-          waveY + 4,
-          laneRight,
-          waveY - 12,
-          surgeLaneX,
-          waveY - 6,
-          laneLeft,
-          waveY - 12,
-        ])
-        .fill({ color: 0xf0f9ff, alpha: 0.94 })
-        .stroke({ color: INK, width: 2.6 });
+        .roundRect(laneLeft - 4, laneTop, surgeWidth + 8, wakeH, 14)
+        .fill({ color: 0x0284c7, alpha: 0.26 * fadeEnd });
 
-      this.surgeWarningGfx
+      // V-wake foam streaks & trailing caustic rings
+      for (let s = 0; s < 5; s++) {
+        const trailDist = 26 + s * 46;
+        const sy = waveY - trailDist;
+        if (sy < laneTop + 12) continue;
+        const trailFade = Math.max(0, 1 - trailDist / Math.max(120, wakeH)) * fadeEnd;
+        const spread = halfW * (0.42 + s * 0.14);
+        this.surgeWarningGfx
+          .moveTo(surgeLaneX - spread * 0.35, sy - 10)
+          .lineTo(surgeLaneX - spread, sy + 18)
+          .moveTo(surgeLaneX + spread * 0.35, sy - 10)
+          .lineTo(surgeLaneX + spread, sy + 18)
+          .stroke({ color: 0xbae6fd, width: 3.0, alpha: 0.45 * trailFade, cap: 'round' });
+        if (s % 2 === 1) {
+          this.surgeWarningGfx
+            .ellipse(
+              surgeLaneX + Math.sin(envTime * 5 + s) * 18,
+              sy,
+              14 + s * 3,
+              6 + s * 1.4
+            )
+            .stroke({ color: 0x67e8f9, width: 1.8, alpha: 0.42 * trailFade });
+        }
+      }
+
+      // B. Towering 2.5D Cel-Shaded Curling Wave Wall (drawn on surgeCrestGfx above units)
+      const cols = 10;
+      const spanLeft = laneLeft - 14;
+      const spanRight = laneRight + 14;
+      const sampleX = (i: number) => spanLeft + ((spanRight - spanLeft) * i) / cols;
+      const sampleBow = (i: number) => {
+        const u = (i / cols) * 2 - 1;
+        return (1 - u * u) * 26;
+      };
+      const sampleChop = (i: number) => Math.sin(envTime * 15 + i * 1.15) * 5.5;
+
+      // Layer 1: Dark ground shadow / trough ahead of wave
+      const shadowPts: number[] = [];
+      for (let i = 0; i <= cols; i++) {
+        const x = sampleX(i);
+        const y = waveY + sampleBow(i) + 14;
+        shadowPts.push(x, y);
+      }
+      for (let i = cols; i >= 0; i--) {
+        const x = sampleX(i);
+        const y = waveY + sampleBow(i) + 34;
+        shadowPts.push(x, y);
+      }
+      this.surgeCrestGfx
+        .poly(shadowPts)
+        .fill({ color: 0x041521, alpha: 0.4 * fadeEnd });
+
+      // Layer 2: Deep abyssal swell base
+      const basePts: number[] = [];
+      for (let i = 0; i <= cols; i++) {
+        basePts.push(sampleX(i), waveY + sampleBow(i) - 58 + sampleChop(i) * 0.4);
+      }
+      for (let i = cols; i >= 0; i--) {
+        basePts.push(sampleX(i), waveY + sampleBow(i) + 18);
+      }
+      this.surgeCrestGfx
+        .poly(basePts)
+        .fill({ color: 0x0c4a6e, alpha: 0.9 * fadeEnd })
+        .stroke({ color: INK, width: 3.4, alpha: fadeEnd });
+
+      // Layer 3: Vibrant cerulean / turquoise mid-barrel + bioluminescent veins
+      const midPts: number[] = [];
+      for (let i = 0; i <= cols; i++) {
+        midPts.push(sampleX(i), waveY + sampleBow(i) - 42 + sampleChop(i) * 0.55);
+      }
+      for (let i = cols; i >= 0; i--) {
+        midPts.push(sampleX(i), waveY + sampleBow(i) + 10);
+      }
+      this.surgeCrestGfx
+        .poly(midPts)
+        .fill({ color: 0x0ea5e9, alpha: 0.88 * fadeEnd });
+
+      const barrelPts: number[] = [];
+      for (let i = 0; i <= cols; i++) {
+        barrelPts.push(sampleX(i), waveY + sampleBow(i) - 24 + sampleChop(i) * 0.7);
+      }
+      for (let i = cols; i >= 0; i--) {
+        barrelPts.push(sampleX(i), waveY + sampleBow(i) + 2);
+      }
+      this.surgeCrestGfx
+        .poly(barrelPts)
+        .fill({ color: 0x22d3ee, alpha: 0.72 * fadeEnd });
+
+      for (let v = 0; v < 3; v++) {
+        const vyOff = -36 + v * 12;
+        this.surgeCrestGfx.moveTo(spanLeft + 12, waveY + sampleBow(0) + vyOff);
+        for (let i = 1; i <= cols; i++) {
+          this.surgeCrestGfx.lineTo(
+            sampleX(i),
+            waveY + sampleBow(i) + vyOff + Math.sin(envTime * 18 + i + v * 2) * 3.5
+          );
+        }
+        this.surgeCrestGfx.stroke({
+          color: v === 1 ? 0xe0f2fe : 0x67e8f9,
+          width: v === 1 ? 2.2 : 3.2,
+          alpha: (0.62 + 0.2 * Math.sin(envTime * 14 + v)) * fadeEnd,
+          cap: 'round',
+        });
+      }
+
+      // Layer 4: Sculpted curling cartoon foam billows
+      for (let i = 0; i <= cols; i++) {
+        const fx = sampleX(i);
+        const fy = waveY + sampleBow(i) + sampleChop(i) - 4;
+        const u = (i / cols) * 2 - 1;
+        const sizeMod = 1 - Math.abs(u) * 0.24;
+        const fr = (14 + (i % 2) * 3.5) * sizeMod;
+        this.surgeCrestGfx
+          .ellipse(fx, fy + 2, fr * 1.18, fr * 0.78)
+          .fill({ color: 0xbae6fd, alpha: 0.94 * fadeEnd })
+          .stroke({ color: INK, width: 2.2, alpha: fadeEnd })
+          .ellipse(fx - fr * 0.14, fy - fr * 0.22, fr * 0.92, fr * 0.56)
+          .fill({ color: 0xf8fafc, alpha: 0.97 * fadeEnd });
+      }
+
+      // Layer 5: Leviathan's Armored Golden Dorsal Fin & Razor V-Spray
+      const finX = surgeLaneX;
+      const finBaseY = waveY + 26 - 16;
+      // Left & right curving V-spray plumes parting around the dorsal fin
+      for (const side of [-1, 1] as const) {
+        this.surgeCrestGfx
+          .poly([
+            finX + side * 6,
+            finBaseY + 2,
+            finX + side * 34,
+            finBaseY - 22,
+            finX + side * 52,
+            finBaseY - 40 + Math.sin(envTime * 18 + side) * 3,
+            finX + side * 36,
+            finBaseY - 6,
+            finX + side * 14,
+            finBaseY + 12,
+          ])
+          .fill({ color: 0xe0f2fe, alpha: 0.9 * fadeEnd })
+          .stroke({ color: INK, width: 1.8, alpha: 0.85 * fadeEnd });
+      }
+      // Dark gold flank + sunlit gold crest + cyan rune core
+      this.surgeCrestGfx
         .poly([
-          surgeLaneX,
-          waveY - 46,
-          surgeLaneX + 13,
-          waveY - 8,
-          surgeLaneX,
-          waveY + 2,
-          surgeLaneX - 13,
-          waveY - 8,
+          finX,
+          finBaseY - 42,
+          finX + 16,
+          finBaseY - 4,
+          finX + 11,
+          finBaseY + 12,
+          finX - 11,
+          finBaseY + 12,
+          finX - 16,
+          finBaseY - 4,
         ])
-        .fill({ color: 0xfacc15 })
-        .stroke({ color: INK, width: 2.6 });
+        .fill({ color: 0xca8a04, alpha: fadeEnd })
+        .stroke({ color: INK, width: 2.6, alpha: fadeEnd })
+        .poly([
+          finX,
+          finBaseY - 42,
+          finX + 3,
+          finBaseY + 8,
+          finX - 12,
+          finBaseY - 4,
+        ])
+        .fill({ color: 0xfacc15, alpha: fadeEnd })
+        .moveTo(finX - 1, finBaseY - 38)
+        .lineTo(finX - 10, finBaseY - 5)
+        .stroke({ color: 0xfef9c3, width: 2.0, alpha: 0.92 * fadeEnd, cap: 'round' })
+        .poly([
+          finX,
+          finBaseY - 22,
+          finX + 5.5,
+          finBaseY - 7,
+          finX,
+          finBaseY + 4,
+          finX - 5.5,
+          finBaseY - 7,
+        ])
+        .fill({ color: 0x22d3ee, alpha: 0.95 * fadeEnd })
+        .stroke({ color: INK, width: 1.4, alpha: fadeEnd });
+
+      // C. Continuous crest spray particles
+      this.emitSurgeSpray(surgeLaneX, surgeWidth, waveY, dt);
     }
   }
 

@@ -22,7 +22,99 @@ import {
 } from './GlowTextures';
 
 const INK = 0x1a0f07;
-const BOULDER_PTS_SCRATCH: number[] = new Array(14);
+const QUARTZ_PTS_SCRATCH: number[] = new Array(18);
+const QUARTZ_JAG = [1.0, 0.86, 1.06, 0.82, 0.96, 0.8, 1.04, 0.84, 0.92] as const;
+
+function drawFacetedQuartzStone(
+  gfx: PIXI.Graphics,
+  cx: number,
+  cy: number,
+  r: number,
+  rot: number,
+  chargeRatio: number,
+  elapsed: number
+): void {
+  const sides = 9;
+  for (let i = 0; i < sides; i++) {
+    const a = rot + (Math.PI * 2 * i) / sides;
+    const jag = QUARTZ_JAG[i]!;
+    QUARTZ_PTS_SCRATCH[i * 2] = cx + Math.cos(a) * r * jag;
+    QUARTZ_PTS_SCRATCH[i * 2 + 1] = cy + Math.sin(a) * r * jag;
+  }
+
+  // Main chiseled granite silhouette + crisp ink outline
+  gfx
+    .poly(QUARTZ_PTS_SCRATCH)
+    .fill({ color: 0xcbd5e1, alpha: 0.98 })
+    .stroke({ color: INK, width: 1.8 + chargeRatio * 0.8 });
+
+  // Bottom-right dark cel-shaded shadow facet
+  const v = (idx: number): [number, number] => [
+    QUARTZ_PTS_SCRATCH[(idx % sides) * 2]!,
+    QUARTZ_PTS_SCRATCH[(idx % sides) * 2 + 1]!,
+  ];
+  const [p2x, p2y] = v(2);
+  const [p3x, p3y] = v(3);
+  const [p4x, p4y] = v(4);
+  const [p5x, p5y] = v(5);
+  const [p6x, p6y] = v(6);
+  const [p7x, p7y] = v(7);
+  const [p8x, p8y] = v(8);
+  const [p0x, p0y] = v(0);
+  const [p1x, p1y] = v(1);
+
+  gfx
+    .poly([cx, cy + r * 0.08, p2x, p2y, p3x, p3y, p4x, p4y, p5x, p5y])
+    .fill({ color: 0x475569, alpha: 0.78 })
+    .poly([cx, cy, p0x, p0y, p1x, p1y, p2x, p2y])
+    .fill({ color: 0x94a3b8, alpha: 0.65 });
+
+  // Top-left sunlit alabaster facet
+  gfx
+    .poly([cx - r * 0.06, cy - r * 0.08, p6x, p6y, p7x, p7y, p8x, p8y, p0x, p0y])
+    .fill({ color: 0xf8fafc, alpha: 0.92 })
+    .moveTo(p6x, p6y)
+    .lineTo(cx, cy)
+    .lineTo(p2x, p2y)
+    .moveTo(cx, cy)
+    .lineTo(p4x, p4y)
+    .stroke({ color: 0x334155, width: 1.0, alpha: 0.52 });
+
+  // Glowing cobalt/cyan arcane fissures pulsing with charge
+  const pulse = 0.7 + 0.3 * Math.sin(elapsed * (6 + chargeRatio * 8));
+  const f1x = cx - r * 0.42;
+  const f1y = cy - r * 0.14;
+  const f2x = cx - r * 0.04;
+  const f2y = cy + r * 0.04;
+  const f3x = cx + r * 0.46;
+  const f3y = cy + r * 0.2;
+
+  gfx
+    .moveTo(f1x, f1y)
+    .lineTo(f2x, f2y)
+    .lineTo(f3x, f3y)
+    .stroke({ color: 0x1d4ed8, width: 2.6 + chargeRatio * 1.1, alpha: 0.68 * pulse, cap: 'round' })
+    .moveTo(f1x, f1y)
+    .lineTo(f2x, f2y)
+    .lineTo(f3x, f3y)
+    .stroke({ color: 0x60a5fa, width: 1.5 + chargeRatio * 0.5, alpha: 0.9 * pulse, cap: 'round' })
+    .moveTo(f1x, f1y)
+    .lineTo(f2x, f2y)
+    .lineTo(f3x, f3y)
+    .stroke({ color: 0xe0f2fe, width: 0.85, alpha: 0.95 * pulse, cap: 'round' });
+
+  if (chargeRatio >= 0.45) {
+    gfx
+      .moveTo(f2x, f2y)
+      .lineTo(cx + r * 0.12, cy - r * 0.48)
+      .moveTo(f2x, f2y)
+      .lineTo(cx - r * 0.2, cy + r * 0.46)
+      .stroke({ color: 0x60a5fa, width: 1.4, alpha: 0.85 * pulse, cap: 'round' })
+      .moveTo(f2x, f2y)
+      .lineTo(cx + r * 0.12, cy - r * 0.48)
+      .stroke({ color: 0xe0f2fe, width: 0.7, alpha: 0.92 * pulse, cap: 'round' });
+  }
+}
 
 export type SheetAngleKey = 'S' | 'SE' | 'E' | 'NE' | 'N';
 
@@ -37,16 +129,21 @@ const ANGLE_CENTERS_DEG: ReadonlyArray<{ key: SheetAngleKey; flipX: 1 | -1; cent
   { key: 'E', flipX: -1, center: 180 },
 ];
 
+function normalizeAngleRad(rad: number): number {
+  let a = (((rad + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  if (a <= -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
 function lerpAngle(a: number, b: number, t: number): number {
   let diff = b - a;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
-  return a + diff * t;
+  return normalizeAngleRad(a + diff * t);
 }
 
 function angularDistDeg(a: number, b: number): number {
-  let d = ((a - b + 540) % 360) - 180;
-  if (d < -180) d += 360;
+  const d = ((((a - b) % 360) + 540) % 360) - 180;
   return Math.abs(d);
 }
 
@@ -55,7 +152,7 @@ function quantizeDirection8(
   prevKey?: SheetAngleKey,
   prevFlipX?: 1 | -1
 ): { angleKey: SheetAngleKey; flipX: 1 | -1 } {
-  const deg = (angleRad * 180) / Math.PI;
+  const deg = (normalizeAngleRad(angleRad) * 180) / Math.PI;
   if (prevKey && prevFlipX) {
     const prevEntry = ANGLE_CENTERS_DEG.find(
       (e) => e.key === prevKey && e.flipX === prevFlipX
@@ -131,6 +228,11 @@ export interface UnitVisualHandle {
   arcaneRings: PIXI.Graphics[];
   veinsOverlay: PIXI.Graphics | null;
   magicOrb: PIXI.Graphics | null;
+  shadowSprite: PIXI.Sprite | null;
+  shadowBaseW: number;
+  shadowBaseH: number;
+  shadowBaseAlpha: number;
+  shadowGfx: PIXI.Graphics | null;
   mainSprite: PIXI.Sprite | null;
   flashSprite: PIXI.Sprite | null;
   frontTex: PIXI.Texture | null;
@@ -929,14 +1031,23 @@ export class UnitSpriteFactory {
     const hasSheetConfig = Boolean(desiredSheetUrl);
     const targetVisualSize = def.visuals.visualHeightPx ?? radius * 3.15;
     const shadowRefR = hasSheetConfig ? Math.max(radius, targetVisualSize * 0.28) : radius;
+    let shadowSprite: PIXI.Sprite | null = null;
+    let shadowBaseW = 0;
+    let shadowBaseH = 0;
+    let shadowBaseAlpha = 0.5;
+    let shadowGfx: PIXI.Graphics | null = null;
     if (hasSheetConfig) {
       const softShadow = new PIXI.Sprite(getSoftShadowTexture());
       softShadow.anchor.set(0.5);
       softShadow.position.set(isFlying ? 6.0 : 5.5, isFlying ? 19 : 4.5);
-      softShadow.width = shadowRefR * 2.5;
-      softShadow.height = shadowRefR * 1.05;
-      softShadow.alpha = isFlying ? 0.42 : 0.50;
+      shadowBaseW = shadowRefR * 2.5;
+      shadowBaseH = shadowRefR * 1.05;
+      shadowBaseAlpha = isFlying ? 0.42 : 0.50;
+      softShadow.width = shadowBaseW;
+      softShadow.height = shadowBaseH;
+      softShadow.alpha = shadowBaseAlpha;
       container.addChild(softShadow);
+      shadowSprite = softShadow;
 
       const contactAo = new PIXI.Sprite(getSoftShadowTexture());
       contactAo.anchor.set(0.5);
@@ -952,6 +1063,7 @@ export class UnitSpriteFactory {
         alpha: isFlying ? 0.34 : 0.44,
       });
       container.addChild(shadow);
+      shadowGfx = shadow;
     }
 
     // Anneau héraldique de camp pour lisibilité instantanée (plus raffiné sous les unités 3D)
@@ -1184,6 +1296,11 @@ export class UnitSpriteFactory {
       arcaneRings,
       veinsOverlay,
       magicOrb,
+      shadowSprite,
+      shadowBaseW,
+      shadowBaseH,
+      shadowBaseAlpha,
+      shadowGfx,
       mainSprite,
       flashSprite,
       frontTex,
@@ -1396,11 +1513,25 @@ export class UnitSpriteFactory {
     const hasSpritesheet = Boolean(handle.spritesheet && handle.mainSprite);
     const dynamicFlyBoost =
       isFlying && handle.def.targeting.layer === 'ground' ? -8 : 0;
-    const baseY = isFlying
-      ? -16 + dynamicFlyBoost + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
-      : hasSpritesheet
-        ? 0
-        : 2;
+    let samaelElevFactor = 0;
+    let baseY: number;
+    if (handle.def.id === 'samael' && isFlying) {
+      const fTimer = unit.flyingTimer ?? 0;
+      const liftRaw = Math.max(0, Math.min(1, (7.0 - fTimer) / 0.45));
+      const invLift = 1 - liftRaw;
+      const liftIn = fTimer > 7.0 ? 1 : 1 - invLift * invLift * invLift;
+      const landOut = Math.max(0, Math.min(1, fTimer / 0.45));
+      samaelElevFactor = Math.min(liftIn, landOut);
+      baseY =
+        -32 * samaelElevFactor +
+        (isFrozen ? 0 : Math.sin(elapsed * 4.4 + unit.x * 0.04) * 4.4 * samaelElevFactor);
+    } else {
+      baseY = isFlying
+        ? -16 + dynamicFlyBoost + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
+        : hasSpritesheet
+          ? 0
+          : 2;
+    }
 
     // Détection exacte du déclenchement d'attaque / ultime one-shot + cycle de marche couplé à la vitesse
     let windupRatioForLight = 0;
@@ -1501,6 +1632,7 @@ export class UnitSpriteFactory {
       if (!isFrozen) {
         const dxMove = unit.x - handle.lastX;
         const dyMove = unit.y - handle.lastY;
+        const moveDist = Math.hypot(dxMove, dyMove);
         let desiredAngle: number | null = null;
         let turnSpeed = 16;
         if (
@@ -1514,7 +1646,7 @@ export class UnitSpriteFactory {
         } else if (Math.hypot(unit.vx, unit.vy) > 1) {
           desiredAngle = Math.atan2(unit.vy, unit.vx);
           turnSpeed = 16;
-        } else if (Math.hypot(dxMove, dyMove) > 0.5) {
+        } else if (unit.knockbackTimer <= 0 && moveDist > 0.5 && moveDist < 60) {
           desiredAngle = Math.atan2(dyMove, dxMove);
           turnSpeed = 16;
         }
@@ -1701,6 +1833,27 @@ export class UnitSpriteFactory {
     let rot = 0;
     let scaleX = flipX * spawnScaleX * (isFlying ? 1 + wingBeat * 0.04 : 1);
     let scaleY = spawnScaleY * (isFlying ? 1 - wingBeat * 0.03 : 1);
+
+    if (handle.def.id === 'samael' && isFlying) {
+      const sScale = 1 - samaelElevFactor * 0.24;
+      if (handle.shadowSprite) {
+        handle.shadowSprite.width = handle.shadowBaseW * sScale;
+        handle.shadowSprite.height = handle.shadowBaseH * sScale * (1 - samaelElevFactor * 0.14);
+        handle.shadowSprite.alpha = handle.shadowBaseAlpha * (1 - samaelElevFactor * 0.34);
+      } else if (handle.shadowGfx) {
+        handle.shadowGfx.scale.set(sScale, sScale * (1 - samaelElevFactor * 0.14));
+        handle.shadowGfx.alpha = 1 - samaelElevFactor * 0.34;
+      }
+    } else if (handle.def.id === 'samael') {
+      if (handle.shadowSprite) {
+        handle.shadowSprite.width = handle.shadowBaseW;
+        handle.shadowSprite.height = handle.shadowBaseH;
+        handle.shadowSprite.alpha = handle.shadowBaseAlpha;
+      } else if (handle.shadowGfx) {
+        handle.shadowGfx.scale.set(1, 1);
+        handle.shadowGfx.alpha = 1;
+      }
+    }
 
     // Aura arcanique de préparation d'attaque
     if (handle.castAuraDrawn) {
@@ -2009,10 +2162,12 @@ export class UnitSpriteFactory {
     }
 
     if (!isFrozen && unit.knockbackTimer > 0) {
-      const kbNorm = Math.min(1, unit.knockbackTimer / 0.32);
+      const kbNorm = Math.min(1, unit.knockbackTimer / 0.36);
       const hop = Math.sin(kbNorm * Math.PI);
       offsetY -= hop * 16;
-      rot += (unit.knockbackVx >= 0 ? 1 : -1) * 0.22 * hop;
+      const lateralRatio = Math.max(-1, Math.min(1, unit.knockbackVx / 160));
+      const maxTilt = hasSpritesheet ? 0.12 : 0.2;
+      rot += lateralRatio * maxTilt * hop;
     }
 
     handle.body.x = offsetX;
@@ -2973,40 +3128,40 @@ export class UnitSpriteFactory {
       }
     } else if (unit.defId === 'samael' && unit.ultTimer > 0) {
       const pulse = 0.94 + 0.08 * Math.sin(elapsed * 9);
-      const vortexR = r * 1.65 * pulse;
+      const vortexR = r * 1.85 * pulse;
       if (hasSpritesheet) {
         const gg = this.ensureGroundGlow(handle, isFlying);
         gg.visible = true;
         gg.tint = 0x1d4ed8;
-        gg.width = r * 4.2 * pulse;
-        gg.height = r * 2.1 * pulse;
-        gg.alpha = 0.36;
+        gg.width = r * 4.4 * pulse;
+        gg.height = r * 2.2 * pulse;
+        gg.alpha = 0.38;
 
         const rr = this.ensureRuneRing(handle, isFlying);
         rr.visible = true;
         rr.tint = 0x93c5fd;
-        rr.width = r * 3.1 * pulse;
-        rr.height = r * 1.55 * pulse;
-        rr.rotation = elapsed * 2.1;
-        rr.alpha = 0.76;
+        rr.width = r * 3.3 * pulse;
+        rr.height = r * 1.65 * pulse;
+        rr.rotation = elapsed * 2.2;
+        rr.alpha = 0.8;
 
         const ag = this.ensureAuraGlow(handle, r);
         ag.visible = true;
         ag.tint = 0x3b82f6;
         ag.position.set(0, -visualH * 0.45);
-        ag.width = r * 3.6 * pulse;
-        ag.height = r * 3.6 * pulse;
-        ag.alpha = 0.28;
+        ag.width = r * 3.8 * pulse;
+        ag.height = r * 3.8 * pulse;
+        ag.alpha = 0.3;
 
         if (handle.ultCastTimer > 0) {
           const fl = this.ensureFlareSprite(handle);
           fl.visible = true;
           fl.tint = 0xe2e8f0;
           fl.position.set(0, -visualH * 0.65);
-          fl.width = r * 2.6 * pulse;
-          fl.height = r * 2.6 * pulse;
+          fl.width = r * 2.9 * pulse;
+          fl.height = r * 2.9 * pulse;
           fl.rotation = elapsed * 2.8;
-          fl.alpha = 0.85;
+          fl.alpha = 0.9;
         }
       }
       handle.ultOverlay.visible = true;
@@ -3018,14 +3173,93 @@ export class UnitSpriteFactory {
           .ellipse(0, 12, vortexR * 0.68, vortexR * 0.32)
           .stroke({ color: 0xe2e8f0, width: 1.6, alpha: 0.88 });
       }
-      for (let i = 0; i < 4; i++) {
-        const a = elapsed * 3.1 + (Math.PI * 2 * i) / 4;
-        const ox = Math.cos(a) * vortexR * 0.92;
-        const oy = -visualH * 0.35 + Math.sin(a) * 10;
+
+      // Rising gravity levitation chevrons & energy streaks under Samaël's feet
+      for (let c = 0; c < 3; c++) {
+        const phase = (elapsed * 1.9 + c / 3) % 1;
+        const cy = 6 - phase * 28;
+        const cw = (12 - phase * 3.5);
+        const ca = (1 - phase) * 0.85;
         handle.ultOverlay
-          .poly([ox, oy - 4.5, ox + 3.8, oy - 1, ox + 2, oy + 4, ox - 3.5, oy + 2])
-          .fill({ color: i % 2 === 0 ? 0xe2e8f0 : 0x94a3b8, alpha: 0.95 })
-          .stroke({ color: 0x0f172a, width: 1.1 });
+          .moveTo(-cw, cy + 4)
+          .lineTo(0, cy - 3)
+          .lineTo(cw, cy + 4)
+          .stroke({ color: c === 0 ? 0xe0f2fe : 0x60a5fa, width: 2.2, alpha: ca, cap: 'round' });
+      }
+      for (let s = 0; s < 4; s++) {
+        const sx = -14 + s * 9.5;
+        const sp = (elapsed * 2.6 + s * 0.27) % 1;
+        const syBot = 8 - sp * 16;
+        handle.ultOverlay
+          .moveTo(sx, syBot)
+          .lineTo(sx, syBot - 10)
+          .stroke({ color: 0x93c5fd, width: 1.5, alpha: (1 - sp) * 0.65, cap: 'round' });
+      }
+
+      // 6-stone tilted 3D orbiting asteroid ring + crackling gravity arcs
+      const stoneCount = 6;
+      const rx = r * 1.85;
+      const ry = r * 0.68;
+      const tilt = 0.22;
+      const cosT = Math.cos(tilt);
+      const sinT = Math.sin(tilt);
+      const stonePts: Array<{ x: number; y: number; depth: number }> = [];
+      for (let i = 0; i < stoneCount; i++) {
+        const a = elapsed * 2.8 + (Math.PI * 2 * i) / stoneCount;
+        const lx = Math.cos(a) * rx;
+        const ly = Math.sin(a) * ry;
+        const ox = lx * cosT - ly * sinT;
+        const oy = -visualH * 0.42 + lx * sinT + ly * cosT;
+        const depth = Math.sin(a);
+        stonePts.push({ x: ox, y: oy, depth });
+        const ss = 4.2 + (depth + 1) * 1.65;
+        handle.ultOverlay
+          .poly([
+            ox,
+            oy - ss * 1.1,
+            ox + ss * 0.9,
+            oy - ss * 0.15,
+            ox + ss * 0.45,
+            oy + ss * 0.95,
+            ox - ss * 0.85,
+            oy + ss * 0.4,
+          ])
+          .fill({ color: depth >= 0 ? 0xf8fafc : 0x64748b, alpha: 0.95 })
+          .stroke({ color: INK, width: 1.2 })
+          .circle(ox - ss * 0.12, oy - ss * 0.1, 1.3)
+          .fill({ color: 0x38bdf8, alpha: 0.95 });
+      }
+
+      // 2-3 crackling cobalt-white arcs snapping between orbiting stones
+      for (let k = 0; k < 3; k++) {
+        const aIdx = (k * 2) % stoneCount;
+        const bIdx = (aIdx + 1) % stoneCount;
+        const pA = stonePts[aIdx]!;
+        const pB = stonePts[bIdx]!;
+        drawElectricArc(
+          handle.ultOverlay,
+          pA.x,
+          pA.y,
+          pB.x,
+          pB.y,
+          4.2,
+          elapsed * 22 + k * 4.1,
+          0x38bdf8,
+          2.0,
+          0.78
+        );
+        drawElectricArc(
+          handle.ultOverlay,
+          pA.x,
+          pA.y,
+          pB.x,
+          pB.y,
+          3.2,
+          elapsed * 22 + k * 4.1,
+          0xe0f2fe,
+          0.95,
+          0.92
+        );
       }
     }
 
@@ -3036,40 +3270,157 @@ export class UnitSpriteFactory {
       handle.container.alpha > 0
     ) {
       const ratio = Math.max(0, Math.min(1, unit.stoneChargeRatio ?? 0));
-      const boulderR = 7.5 + ratio * 13.5;
+      const boulderR = 8.5 + ratio * 15.0;
+      const tremor = ratio >= 0.88 ? Math.sin(elapsed * 42) * 1.1 : 0;
+      const hoverX = tremor;
       const hoverY =
-        -visualH - 12 - ratio * 6 + Math.sin(elapsed * 4.5 + unit.x * 0.05) * 2.6;
-      const rot = elapsed * (1.2 + ratio * 1.4);
-      const sides = 7;
-      for (let i = 0; i < sides; i++) {
-        const a = rot + (Math.PI * 2 * i) / sides;
-        const jag = i % 2 === 0 ? 1.0 : 0.84;
-        BOULDER_PTS_SCRATCH[i * 2] = Math.cos(a) * boulderR * jag;
-        BOULDER_PTS_SCRATCH[i * 2 + 1] = hoverY + Math.sin(a) * boulderR * jag;
-      }
+        -visualH - 14 - ratio * 8 + Math.sin(elapsed * 4.5 + unit.x * 0.05) * 3.0;
+      const rot = elapsed * (1.2 + ratio * 1.5);
       handle.ultOverlay.visible = true;
+
+      // Telekinetic gravity aura
       handle.ultOverlay
-        .circle(0, hoverY, boulderR * 1.32)
-        .fill({ color: 0x1e3a8a, alpha: 0.16 + ratio * 0.18 })
-        .poly(BOULDER_PTS_SCRATCH)
-        .fill({ color: 0xcbd5e1, alpha: 0.97 })
-        .stroke({ color: 0x0f172a, width: 1.7 + ratio * 0.7 });
-      handle.ultOverlay
-        .poly([
-          -boulderR * 0.45,
-          hoverY - boulderR * 0.42,
-          boulderR * 0.35,
-          hoverY - boulderR * 0.52,
-          boulderR * 0.18,
-          hoverY + boulderR * 0.08,
-          -boulderR * 0.38,
-          hoverY + boulderR * 0.02,
-        ])
-        .fill({ color: 0xf8fafc, alpha: 0.85 })
-        .moveTo(-boulderR * 0.32, hoverY + boulderR * 0.12)
-        .lineTo(0, hoverY - boulderR * 0.06)
-        .lineTo(boulderR * 0.36, hoverY + boulderR * 0.24)
-        .stroke({ color: 0x1d4ed8, width: 1.4 + ratio * 0.8, alpha: 0.9 });
+        .circle(hoverX, hoverY, boulderR * 1.62)
+        .fill({ color: 0x1e3a8a, alpha: 0.14 + ratio * 0.16 })
+        .circle(hoverX, hoverY, boulderR * 1.24)
+        .fill({ color: 0x38bdf8, alpha: 0.1 + ratio * 0.14 });
+
+      if (ratio >= 0.4) {
+        const ringR = boulderR * 1.48;
+        for (let seg = 0; seg < 6; seg++) {
+          const sa = elapsed * 2.4 + (Math.PI * 2 * seg) / 6;
+          handle.ultOverlay
+            .arc(hoverX, hoverY, ringR, sa, sa + 0.58)
+            .stroke({ color: 0x60a5fa, width: 1.6 + ratio * 0.8, alpha: 0.65 });
+        }
+      }
+
+      // Orbiting satellite shards (back half behind boulder, front half in front)
+      const shardCount = ratio >= 0.65 ? 5 : 3;
+      const orbRx = boulderR * 1.55;
+      const orbRy = boulderR * 0.58;
+      const shardList: Array<{ x: number; y: number; front: boolean; s: number }> = [];
+      for (let i = 0; i < shardCount; i++) {
+        const a = elapsed * (2.6 + ratio * 1.2) + (Math.PI * 2 * i) / shardCount;
+        const depth = Math.sin(a);
+        shardList.push({
+          x: hoverX + Math.cos(a) * orbRx,
+          y: hoverY + depth * orbRy,
+          front: depth >= 0,
+          s: 3.4 + ratio * 1.4 + (depth + 1) * 0.9,
+        });
+      }
+      const drawShard = (sh: { x: number; y: number; front: boolean; s: number }) => {
+        handle.ultOverlay
+          .poly([
+            sh.x,
+            sh.y - sh.s * 1.2,
+            sh.x + sh.s * 0.72,
+            sh.y,
+            sh.x,
+            sh.y + sh.s * 1.1,
+            sh.x - sh.s * 0.72,
+            sh.y,
+          ])
+          .fill({ color: sh.front ? 0xf8fafc : 0x64748b, alpha: sh.front ? 0.98 : 0.85 })
+          .stroke({ color: INK, width: 1.1 });
+      };
+
+      for (const sh of shardList) {
+        if (!sh.front) drawShard(sh);
+      }
+
+      // Main sculpted faceted quartz boulder
+      drawFacetedQuartzStone(handle.ultOverlay, hoverX, hoverY, boulderR, rot, ratio, elapsed);
+
+      for (const sh of shardList) {
+        if (sh.front) drawShard(sh);
+      }
+
+      // Crackling electric arcs from orbiting shards & down to Samaël
+      if (ratio > 0.25) {
+        const arcCount = ratio > 0.65 ? 2 : 1;
+        for (let k = 0; k < arcCount; k++) {
+          const sh = shardList[k % shardList.length]!;
+          drawElectricArc(
+            handle.ultOverlay,
+            sh.x,
+            sh.y,
+            hoverX,
+            hoverY,
+            3.5,
+            elapsed * 24 + k * 3.7,
+            0x38bdf8,
+            1.8,
+            0.85
+          );
+          drawElectricArc(
+            handle.ultOverlay,
+            sh.x,
+            sh.y,
+            hoverX,
+            hoverY,
+            2.4,
+            elapsed * 24 + k * 3.7,
+            0xe0f2fe,
+            0.85,
+            0.95
+          );
+        }
+      }
+      if (ratio > 0.6) {
+        drawElectricArc(
+          handle.ultOverlay,
+          hoverX - boulderR * 0.35,
+          hoverY + boulderR * 0.6,
+          -10,
+          -visualH * 0.72,
+          4.2,
+          elapsed * 26,
+          0x38bdf8,
+          1.9,
+          0.78
+        );
+        drawElectricArc(
+          handle.ultOverlay,
+          hoverX + boulderR * 0.35,
+          hoverY + boulderR * 0.6,
+          10,
+          -visualH * 0.72,
+          4.2,
+          elapsed * 26 + 2.4,
+          0xe0f2fe,
+          1.2,
+          0.82
+        );
+      }
+
+      // Max-charge rotating 4-point ice-white star glint
+      if (ratio >= 0.9) {
+        const gx = hoverX - boulderR * 0.42;
+        const gy = hoverY - boulderR * 0.42;
+        const gr = 7 + Math.sin(elapsed * 16) * 2.2;
+        const sRot = elapsed * 2.8;
+        const cosG = Math.cos(sRot);
+        const sinG = Math.sin(sRot);
+        const sp = (lx: number, ly: number): [number, number] => [
+          gx + lx * cosG - ly * sinG,
+          gy + lx * sinG + ly * cosG,
+        ];
+        const [a0x, a0y] = sp(0, -gr);
+        const [a1x, a1y] = sp(gr * 0.28, -gr * 0.28);
+        const [a2x, a2y] = sp(gr, 0);
+        const [a3x, a3y] = sp(gr * 0.28, gr * 0.28);
+        const [a4x, a4y] = sp(0, gr);
+        const [a5x, a5y] = sp(-gr * 0.28, gr * 0.28);
+        const [a6x, a6y] = sp(-gr, 0);
+        const [a7x, a7y] = sp(-gr * 0.28, -gr * 0.28);
+        handle.ultOverlay
+          .poly([a0x, a0y, a1x, a1y, a2x, a2y, a3x, a3y, a4x, a4y, a5x, a5y, a6x, a6y, a7x, a7y])
+          .fill({ color: 0xe0f2fe, alpha: 0.95 })
+          .circle(gx, gy, 2.2)
+          .fill({ color: 0xffffff });
+      }
     }
 
     if (
