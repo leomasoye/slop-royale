@@ -36,10 +36,10 @@ describe('Samaël champion mechanics', () => {
     expect(def.behaviors?.stoneCharge?.maxDamageMultiplier).toBe(7.5);
     expect(def.behaviors?.stoneCharge?.maxSplashRadius).toBe(108);
     expect(def.ultimate?.kind).toBe('samael_meteor_ascension');
-    expect(def.ultimate?.durationSec).toBe(8);
+    expect(def.ultimate?.durationSec).toBe(16);
     expect(def.ultimate?.healMissingHpRatio).toBe(0.35);
-    expect(def.ultimate?.empoweredStoneChargeRatio).toBe(0.2);
-    expect(def.ultimate?.stoneChargeSpeedMultiplier).toBe(1.35);
+    expect(def.ultimate?.empoweredStoneChargeRatio).toBe(0.22);
+    expect(def.ultimate?.stoneChargeSpeedMultiplier).toBe(1.4);
   });
 
   it('fires fast rock shards without knockback when enemies are already in range', () => {
@@ -194,10 +194,10 @@ describe('Samaël champion mechanics', () => {
     state.players[0].ultimateCharges.samael = 100;
     expect(activateUltimate(state, 0, 'samael')).toBe(true);
 
-    // 1. Flying state active for 8s
+    // 1. Flying state active for 16s
     expect(isUnitFlying(samael)).toBe(true);
     expect(getUnitLayer(samael)).toBe('air');
-    expect(samael.flyingTimer).toBeGreaterThanOrEqual(7.5);
+    expect(samael.flyingTimer).toBeGreaterThanOrEqual(15.5);
 
     // 2. Healed 35% of missing HP
     expect(samael.hp).toBe(samael.maxHp - 600 + expectedHeal);
@@ -237,9 +237,9 @@ describe('Samaël champion mechanics', () => {
     expect(empoweredBoulder!.splashRadius).toBeGreaterThan(0);
     expect(empoweredBoulder!.knockbackDist).toBeGreaterThan(0);
     expect(empoweredBoulder!.fromUltimate).toBe(true);
-    expect(empoweredBoulder!.chargeRatio).toBeGreaterThanOrEqual(0.2);
+    expect(empoweredBoulder!.chargeRatio).toBeGreaterThanOrEqual(0.22);
 
-    // 6. While in ult with no enemies in range, charge progresses 1.35x faster than outside ult
+    // 6. While in ult with no enemies in range, charge progresses 1.4x faster than outside ult
     const speedState = spawnSamaelBattle();
     expect(playCard(speedState, 0, 'samael', 118, 660)).toBe(true);
     for (let i = 0; i < 25; i++) stepSimulation(speedState, 0.05);
@@ -263,7 +263,7 @@ describe('Samaël champion mechanics', () => {
       stepSimulation(speedState, 0.05);
     }
     const ultIdle = sNormal.stoneIdleTimer ?? 0;
-    expect(ultIdle).toBeCloseTo(normalIdle * 1.35, 2);
+    expect(ultIdle).toBeCloseTo(normalIdle * 1.4, 2);
 
     // 7. Once flight/ult expires, Samaël returns to ground layer and fires normal shards again
     samael.flyingTimer = 0.02;

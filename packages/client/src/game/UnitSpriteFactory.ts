@@ -119,7 +119,7 @@ function drawFacetedQuartzStone(
 function drawSamaelDarkWings(
   gfx: PIXI.Graphics,
   centerX: number,
-  centerY: number,
+  shoulderY: number,
   spread: number,
   flap: number,
   elapsed: number,
@@ -128,13 +128,12 @@ function drawSamaelDarkWings(
   const s = Math.max(0, Math.min(1.05, spread));
   if (s <= 0.02) return;
 
-  const wingSpan = r * (2.65 + flap * 0.22) * s;
-  const wingLift = -r * (1.28 + flap * 0.42) * s;
-  const shoulderY = centerY - r * 0.35;
+  const wingSpan = r * (2.85 + flap * 0.24) * s;
+  const wingLift = -r * (1.58 + flap * 0.44) * s;
 
-  // Dark sovereign eclipse halo behind shoulders
-  const haloR = r * 1.48 * s;
-  const haloY = shoulderY - r * 0.42;
+  // Dark sovereign eclipse halo behind head / upper shoulders
+  const haloR = r * 1.42 * s;
+  const haloY = shoulderY - r * 0.28;
   gfx
     .circle(centerX, haloY, haloR * 1.18)
     .fill({ color: 0x312e81, alpha: 0.16 * s })
@@ -158,16 +157,16 @@ function drawSamaelDarkWings(
       .stroke({ color: t % 2 === 0 ? 0xe0f2fe : 0x818cf8, width: 1.4, alpha: 0.72 * s, cap: 'round' });
   }
 
-  // Left & Right sculpted dark obsidian wings (4 layered pinions per side)
+  // Left & Right sculpted dark obsidian wings (4 layered pinions sweeping upward/outward)
   const featherConfigs = [
-    { span: 1.0, tipY: 0.95, dropY: 0.34, width: 0.42, fill: 0x0f172a, bevel: 0x312e81, vein: 0x38bdf8 },
-    { span: 0.86, tipY: 0.56, dropY: 0.54, width: 0.34, fill: 0x1e293b, bevel: 0x4338ca, vein: 0x60a5fa },
-    { span: 0.68, tipY: 0.16, dropY: 0.74, width: 0.28, fill: 0x172033, bevel: 0x3730a3, vein: 0x818cf8 },
-    { span: 0.48, tipY: -0.18, dropY: 0.92, width: 0.22, fill: 0x0f172a, bevel: 0x4f46e5, vein: 0x93c5fd },
+    { span: 1.0, tipY: 1.0, dropY: 0.16, width: 0.42, fill: 0x0f172a, bevel: 0x312e81, vein: 0x38bdf8 },
+    { span: 0.86, tipY: 0.62, dropY: 0.34, width: 0.34, fill: 0x1e293b, bevel: 0x4338ca, vein: 0x60a5fa },
+    { span: 0.68, tipY: 0.24, dropY: 0.56, width: 0.28, fill: 0x172033, bevel: 0x3730a3, vein: 0x818cf8 },
+    { span: 0.48, tipY: -0.06, dropY: 0.78, width: 0.22, fill: 0x0f172a, bevel: 0x4f46e5, vein: 0x93c5fd },
   ];
 
   for (const side of [-1, 1] as const) {
-    const rootX = centerX + side * r * 0.38;
+    const rootX = centerX + side * r * 0.32;
     const rootY = shoulderY;
 
     // Soft dark-violet aura plume behind each wing
@@ -176,13 +175,13 @@ function drawSamaelDarkWings(
         rootX,
         rootY,
         rootX + side * wingSpan * 0.58,
-        rootY + wingLift * 0.95,
+        rootY + wingLift * 0.96,
         rootX + side * wingSpan * 1.06,
-        rootY + wingLift * 0.72,
+        rootY + wingLift * 0.74,
         rootX + side * wingSpan * 0.72,
-        rootY + r * 0.78 * s,
-        rootX + side * r * 0.18,
-        rootY + r * 0.65 * s,
+        rootY + r * 0.42 * s,
+        rootX + side * r * 0.16,
+        rootY + r * 0.34 * s,
       ])
       .fill({ color: 0x1e1b4b, alpha: 0.28 * s });
 
@@ -194,9 +193,9 @@ function drawSamaelDarkWings(
       const midX = rootX + side * wingSpan * (fc.span * 0.55);
       const midY = rootY + wingLift * (fc.tipY * 0.85) - r * fc.width * s + fFlutter * 0.5;
       const trailX = rootX + side * wingSpan * (fc.span * 0.68);
-      const trailY = rootY + r * (0.28 + fc.dropY * 0.72) * s + fFlutter * 0.65;
-      const innerX = rootX + side * r * 0.16;
-      const innerY = rootY + r * (0.2 + i * 0.12) * s;
+      const trailY = rootY + r * (0.14 + fc.dropY * 0.42) * s + fFlutter * 0.55;
+      const innerX = rootX + side * r * 0.14;
+      const innerY = rootY + r * (0.12 + i * 0.08) * s;
 
       // Primary dark feather blade
       gfx
@@ -214,14 +213,14 @@ function drawSamaelDarkWings(
           tipX - side * wingSpan * 0.16,
           tipY + (trailY - tipY) * 0.22,
           rootX + side * wingSpan * (fc.span * 0.42),
-          rootY + r * 0.18 * s,
+          rootY + r * 0.12 * s,
         ])
         .fill({ color: fc.bevel, alpha: 0.56 * s });
 
       // Glowing cyan/indigo energy vein & tip highlight
       gfx
         .moveTo(rootX + side * r * 0.12, rootY + r * 0.02 * s)
-        .lineTo(midX, midY + r * 0.14 * s)
+        .lineTo(midX, midY + r * 0.12 * s)
         .lineTo(tipX, tipY)
         .stroke({ color: fc.vein, width: i === 0 ? 2.1 : 1.4, alpha: 0.88 * s, cap: 'round' });
 
@@ -237,7 +236,7 @@ function drawSamaelDarkWings(
     for (let w = 0; w < 3; w++) {
       const wp = (elapsed * 1.35 + w * 0.34 + (side > 0 ? 0.15 : 0)) % 1;
       const wx = rootX + side * wingSpan * (0.72 + w * 0.12) + Math.sin(elapsed * 4 + w) * 4;
-      const wy = rootY + wingLift * (0.55 - w * 0.16) + wp * 26;
+      const wy = rootY + wingLift * (0.58 - w * 0.14) + wp * 22;
       const ws = (1 - wp) * 3.8 * s;
       gfx
         .poly([wx, wy - ws * 1.4, wx + ws * 0.65, wy, wx, wy + ws * 1.2, wx - ws * 0.65, wy])
@@ -1670,11 +1669,11 @@ export class UnitSpriteFactory {
     let baseY: number;
     if (handle.def.id === 'samael' && isFlying) {
       const fTimer = unit.flyingTimer ?? 0;
-      const ultDur = handle.def.ultimate?.durationSec ?? 8.0;
-      const liftRaw = Math.max(0, Math.min(1, (ultDur - fTimer) / 0.42));
+      const ultDur = handle.def.ultimate?.durationSec ?? 16.0;
+      const liftRaw = Math.max(0, Math.min(1, (ultDur - fTimer) / 0.36));
       const invLift = 1 - liftRaw;
       const liftIn = fTimer > ultDur ? 1 : 1 - invLift * invLift * invLift;
-      const landOut = Math.max(0, Math.min(1, fTimer / 0.45));
+      const landOut = Math.max(0, Math.min(1, fTimer / 0.42));
       samaelElevFactor = Math.min(liftIn, landOut);
       baseY =
         -48 * samaelElevFactor +
@@ -2652,6 +2651,21 @@ export class UnitSpriteFactory {
       }
     }
 
+    // Keep Samaël's dark obsidian wings & eclipse halo visible for the ENTIRE ultimate (even during shields or Time Stop)
+    if (unit.defId === 'samael' && (isFlying || unit.ultTimer > 0) && handle.container.alpha > 0) {
+      const wingSpread = isFlying ? Math.max(0.25, samaelElevFactor) : 1.0;
+      const wingFlap = isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.03);
+      const castLift =
+        handle.ultCastTimer > 0 && handle.ultCastDuration > 0
+          ? Math.sin((1 - handle.ultCastTimer / handle.ultCastDuration) * Math.PI) * 30
+          : 0;
+      const backGfx = this.ensureBackOverlay(handle);
+      backGfx.visible = true;
+      backGfx.position.set(handle.body.x, handle.body.y);
+      drawSamaelDarkWings(backGfx, 0, -visualH * 0.66 - castLift, wingSpread, wingFlap, elapsed, r);
+      handle.backOverlayDrawn = true;
+    }
+
     if (isFrozen) {
       if (handle.container.alpha > 0) {
         handle.ultOverlay.visible = true;
@@ -3298,19 +3312,13 @@ export class UnitSpriteFactory {
           .circle(0, centerY, pulseR * 0.74)
           .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.85 });
       }
-    } else if (unit.defId === 'samael' && (isFlying || unit.ultTimer > 0)) {
+    }
+
+    // Aura de souveraineté & anneau d'astéroïdes de Samaël (indépendant des boucliers)
+    if (unit.defId === 'samael' && (isFlying || unit.ultTimer > 0) && handle.container.alpha > 0) {
       const pulse = 0.94 + 0.08 * Math.sin(elapsed * 8.5);
-      const wingSpread = isFlying ? Math.max(0.25, samaelElevFactor) : 0.72;
-      const wingFlap = isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.03);
       const elevY = isFlying ? baseY : -14;
       const vortexR = r * 2.0 * pulse;
-
-      // Sculpted dark obsidian wings + sovereign eclipse halo behind Samaël's body
-      const backGfx = this.ensureBackOverlay(handle);
-      backGfx.visible = true;
-      backGfx.position.set(0, elevY);
-      drawSamaelDarkWings(backGfx, 0, -visualH * 0.36, wingSpread, wingFlap, elapsed, r);
-      handle.backOverlayDrawn = true;
 
       if (hasSpritesheet) {
         const gg = this.ensureGroundGlow(handle, isFlying);
@@ -3365,37 +3373,27 @@ export class UnitSpriteFactory {
           .stroke({ color: 0xe0f2fe, width: 1.7, alpha: 0.9 });
       }
 
-      // Vertical gravity-tether filaments & rising chevrons bridging ground up to Samaël's elevated feet
+      // Soft rising levitation chevrons bridging ground up to Samaël's elevated feet
       const tetherSpan = Math.max(24, Math.abs(elevY) + 12);
       for (let c = 0; c < 4; c++) {
         const phase = (elapsed * 1.8 + c / 4) % 1;
         const cy = 8 - phase * tetherSpan;
         const cw = 13.5 - phase * 4.5;
-        const ca = (1 - phase) * 0.88;
+        const ca = (1 - phase) * 0.82;
         handle.ultOverlay
           .moveTo(-cw, cy + 4)
           .lineTo(0, cy - 3.5)
           .lineTo(cw, cy + 4)
-          .stroke({ color: c === 0 ? 0xe0f2fe : c % 2 === 0 ? 0x60a5fa : 0x818cf8, width: 2.2, alpha: ca, cap: 'round' });
-      }
-      for (let s = 0; s < 4; s++) {
-        const sx = -15 + s * 10;
-        const sp = (elapsed * 2.4 + s * 0.27) % 1;
-        const syBot = 10 - sp * (tetherSpan * 0.72);
-        handle.ultOverlay
-          .moveTo(sx, syBot)
-          .lineTo(sx, syBot - 14)
-          .stroke({ color: s % 2 === 0 ? 0x93c5fd : 0x818cf8, width: 1.6, alpha: (1 - sp) * 0.72, cap: 'round' });
+          .stroke({ color: c === 0 ? 0xe0f2fe : c % 2 === 0 ? 0x60a5fa : 0x818cf8, width: 2.1, alpha: ca, cap: 'round' });
       }
 
-      // 6-stone tilted 3D orbiting asteroid ring & crackling gravity arcs anchored to Samaël's elevated body
+      // 6-stone tilted 3D orbiting asteroid ring anchored to Samaël's elevated body
       const stoneCount = 6;
       const rx = r * 1.98;
       const ry = r * 0.72;
       const tilt = 0.22;
       const cosT = Math.cos(tilt);
       const sinT = Math.sin(tilt);
-      const stonePts: Array<{ x: number; y: number; depth: number }> = [];
       for (let i = 0; i < stoneCount; i++) {
         const a = elapsed * 2.8 + (Math.PI * 2 * i) / stoneCount;
         const lx = Math.cos(a) * rx;
@@ -3403,7 +3401,6 @@ export class UnitSpriteFactory {
         const ox = lx * cosT - ly * sinT;
         const oy = elevY - visualH * 0.44 + lx * sinT + ly * cosT;
         const depth = Math.sin(a);
-        stonePts.push({ x: ox, y: oy, depth });
         const ss = 4.4 + (depth + 1) * 1.75;
         handle.ultOverlay
           .poly([
@@ -3420,37 +3417,6 @@ export class UnitSpriteFactory {
           .stroke({ color: INK, width: 1.25 })
           .circle(ox - ss * 0.12, oy - ss * 0.1, 1.35)
           .fill({ color: depth >= 0 ? 0x38bdf8 : 0x818cf8, alpha: 0.95 });
-      }
-
-      for (let k = 0; k < 3; k++) {
-        const aIdx = (k * 2) % stoneCount;
-        const bIdx = (aIdx + 1) % stoneCount;
-        const pA = stonePts[aIdx]!;
-        const pB = stonePts[bIdx]!;
-        drawElectricArc(
-          handle.ultOverlay,
-          pA.x,
-          pA.y,
-          pB.x,
-          pB.y,
-          4.4,
-          elapsed * 22 + k * 4.1,
-          0x6366f1,
-          2.1,
-          0.78
-        );
-        drawElectricArc(
-          handle.ultOverlay,
-          pA.x,
-          pA.y,
-          pB.x,
-          pB.y,
-          3.2,
-          elapsed * 22 + k * 4.1,
-          0xe0f2fe,
-          1.0,
-          0.94
-        );
       }
     }
 
@@ -3538,64 +3504,6 @@ export class UnitSpriteFactory {
 
       for (const sh of shardList) {
         if (sh.front) drawShard(sh);
-      }
-
-      // Crackling electric arcs from orbiting shards & down to Samaël's elevated shoulders
-      if (ratio > 0.25) {
-        const arcCount = ratio > 0.72 ? 3 : ratio > 0.55 ? 2 : 1;
-        for (let k = 0; k < arcCount; k++) {
-          const sh = shardList[k % shardList.length]!;
-          drawElectricArc(
-            handle.ultOverlay,
-            sh.x,
-            sh.y,
-            hoverX,
-            hoverY,
-            3.8,
-            elapsed * 24 + k * 3.7,
-            ratio >= 0.72 ? 0x818cf8 : 0x38bdf8,
-            1.9,
-            0.86
-          );
-          drawElectricArc(
-            handle.ultOverlay,
-            sh.x,
-            sh.y,
-            hoverX,
-            hoverY,
-            2.5,
-            elapsed * 24 + k * 3.7,
-            0xe0f2fe,
-            0.9,
-            0.96
-          );
-        }
-      }
-      if (ratio > 0.58) {
-        drawElectricArc(
-          handle.ultOverlay,
-          hoverX - boulderR * 0.35,
-          hoverY + boulderR * 0.6,
-          -10,
-          hoverBaseY - visualH * 0.72,
-          4.4,
-          elapsed * 26,
-          ratio >= 0.72 ? 0x818cf8 : 0x38bdf8,
-          2.0,
-          0.8
-        );
-        drawElectricArc(
-          handle.ultOverlay,
-          hoverX + boulderR * 0.35,
-          hoverY + boulderR * 0.6,
-          10,
-          hoverBaseY - visualH * 0.72,
-          4.4,
-          elapsed * 26 + 2.4,
-          0xe0f2fe,
-          1.25,
-          0.84
-        );
       }
 
       // Max-charge rotating 4-point molten-cyan/white star glint

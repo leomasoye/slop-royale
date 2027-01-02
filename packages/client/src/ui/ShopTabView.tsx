@@ -156,8 +156,6 @@ export function ShopTabView({ isActive = true }: { isActive?: boolean }) {
       const res = await buySkinApi(item.skin.id);
       applyProfileSnapshot(res.profile);
       setShop(res.shop);
-      audioEngine.playShopPurchase();
-      triggerCelebrationBurst(undefined, undefined, 'cyan');
       setNotice(`${res.skin.shortLabel} débloqué !`);
     } catch (err) {
       audioEngine.playUiError();

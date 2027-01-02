@@ -1307,6 +1307,217 @@ a.mobile-bevel-panel:active:not(:disabled) {
 }
 
 /* ============================================================================
+   Skin Unlock Ceremony Animations (Rarity-Tailored Anti-Slop Showcase)
+   ============================================================================ */
+
+@keyframes skin-seal-charge {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+}
+
+.skin-seal-charge {
+  animation: skin-seal-charge var(--seal-dur, 460ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes skin-seal-tremble {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate(-2px, 1px) rotate(-1.2deg);
+  }
+  40% {
+    transform: translate(2px, -1px) rotate(1.2deg);
+  }
+  60% {
+    transform: translate(-1.5px, -1px) rotate(-0.8deg);
+  }
+  80% {
+    transform: translate(1.5px, 1px) rotate(0.8deg);
+  }
+}
+
+.skin-seal-tremble {
+  animation: skin-seal-tremble 130ms linear infinite;
+}
+
+@keyframes skin-flash-veil {
+  0% {
+    opacity: 0.86;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.skin-flash-veil {
+  animation: skin-flash-veil 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes skin-card-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) translateY(24px);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.skin-card-reveal {
+  animation: skin-card-reveal 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes skin-impact-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-6px, 3px, 0);
+  }
+  36% {
+    transform: translate3d(5px, -3px, 0);
+  }
+  56% {
+    transform: translate3d(-3px, 2px, 0);
+  }
+  76% {
+    transform: translate3d(2px, -1px, 0);
+  }
+}
+
+.skin-impact-shake {
+  animation: skin-impact-shake 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes skin-shockwave {
+  0% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.45);
+  }
+}
+
+.skin-shockwave {
+  animation: skin-shockwave var(--wave-dur, 720ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--wave-delay, 0ms);
+}
+
+@keyframes skin-shard-burst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) rotate(var(--srot0, 45deg)) scale(0.7);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(calc(var(--sx, 0px) * 0.45), calc(var(--sy, 0px) * 0.45), 0)
+      rotate(calc(var(--srot0, 45deg) + 60deg)) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--sx, 0px), var(--sy, 0px), 0)
+      rotate(var(--srot, 225deg)) scale(0.28);
+  }
+}
+
+.skin-shard-burst {
+  animation: skin-shard-burst var(--sdur, 680ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--sdelay, 0ms);
+}
+
+@keyframes skin-ember-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) rotate(45deg) scale(0.5);
+  }
+  22% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--ember-x, 0px), -140px, 0) rotate(135deg) scale(0.25);
+  }
+}
+
+.skin-ember-rise {
+  animation: skin-ember-rise var(--ember-dur, 2.8s) ease-out infinite;
+  animation-delay: var(--ember-delay, 0s);
+}
+
+@keyframes skin-sheen-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  58% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.skin-sheen-sweep {
+  animation: skin-sheen-sweep 3.2s cubic-bezier(0.22, 1, 0.36, 1) 180ms infinite;
+}
+
+@keyframes skin-sprite-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.skin-sprite-float {
+  animation: skin-sprite-float 3.2s ease-in-out infinite;
+}
+
+.skin-grain-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  opacity: 0.08;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skin-seal-charge,
+  .skin-seal-tremble,
+  .skin-impact-shake,
+  .skin-shockwave,
+  .skin-shard-burst,
+  .skin-ember-rise,
+  .skin-sheen-sweep,
+  .skin-sprite-float {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
    Responsive Compact Mobile (ex. Galaxy S10 / Firefox Android hauteur courte)
    & Mode Performance ([data-perf="low"])
    ============================================================================ */

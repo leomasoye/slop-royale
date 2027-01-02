@@ -4,6 +4,7 @@ import {
   type ChestTier,
   type ImpactMaterial,
   type ProjectileState,
+  type SkinRarity,
   type UltimateAudioKind,
   type UnitWeightClass,
 } from '@slop-royale/shared';
@@ -3597,6 +3598,261 @@ class SlopAudioEngine {
       gain: 0.07,
     });
     this.vibrate(10);
+  }
+
+  playSkinUnlockCharge(rarity: SkinRarity): void {
+    if (this.muted || !this.canPlay('skin_unlock_charge', 250)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (rarity === 'rare') {
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 420,
+        freqEnd: 1450,
+        q: 1.8,
+        duration: 0.28,
+        gain: 0.08,
+      });
+      this.playMetallicPartials({
+        busKind: 'hero',
+        fundamental: 523.25,
+        ratios: [1, 1.5],
+        duration: 0.26,
+        gain: 0.04,
+      });
+    } else if (rarity === 'epic') {
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 280,
+        freqEnd: 1950,
+        q: 1.5,
+        duration: 0.42,
+        gain: 0.11,
+      });
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 64,
+        freqEnd: 112,
+        duration: 0.36,
+        gain: 0.12,
+      });
+    } else if (rarity === 'legendary') {
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 240,
+        freqEnd: 2400,
+        q: 1.35,
+        duration: 0.56,
+        gain: 0.13,
+      });
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 58,
+        freqEnd: 132,
+        duration: 0.52,
+        gain: 0.15,
+      });
+      this.playMetallicPartials({
+        busKind: 'hero',
+        fundamental: 392,
+        ratios: [1, 1.5, 2],
+        duration: 0.5,
+        gain: 0.055,
+      });
+    } else {
+      // mythic
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'brown',
+        filterType: 'bandpass',
+        freqStart: 190,
+        freqEnd: 2200,
+        q: 1.2,
+        duration: 0.68,
+        gain: 0.16,
+      });
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 52,
+        freqEnd: 120,
+        duration: 0.64,
+        gain: 0.18,
+      });
+      this.playMetallicPartials({
+        busKind: 'hero',
+        fundamental: 293.66,
+        ratios: [1, 1.5, 2.02, 2.98],
+        duration: 0.62,
+        gain: 0.065,
+      });
+    }
+  }
+
+  playSkinUnlockReveal(rarity: SkinRarity): void {
+    if (this.muted || !this.canPlay('skin_unlock_reveal', 250)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const scheduleNote = (
+      delayMs: number,
+      fundamental: number,
+      ratios: number[],
+      duration: number,
+      gain: number
+    ) => {
+      const trigger = () => {
+        if (this.muted) return;
+        this.playMetallicPartials({
+          busKind: 'hero',
+          fundamental,
+          ratios,
+          duration,
+          gain,
+        });
+      };
+      if (delayMs <= 0) {
+        trigger();
+      } else if (typeof window !== 'undefined') {
+        window.setTimeout(trigger, delayMs);
+      }
+    };
+
+    if (rarity === 'rare') {
+      this.duck(0.6, 0.15, 0.35);
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 650,
+        freqEnd: 2100,
+        q: 1.6,
+        duration: 0.2,
+        gain: 0.1,
+      });
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 125,
+        freqEnd: 52,
+        duration: 0.18,
+        gain: 0.15,
+      });
+      scheduleNote(0, 523.25, [1, 1.5, 2], 0.34, 0.065);
+      scheduleNote(85, 659.25, [1, 1.5, 2], 0.36, 0.07);
+      scheduleNote(170, 783.99, [1, 1.5, 2.02], 0.52, 0.085);
+      this.vibrate(14);
+    } else if (rarity === 'epic') {
+      this.duck(0.5, 0.2, 0.45);
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 380,
+        freqEnd: 2300,
+        q: 1.3,
+        duration: 0.26,
+        gain: 0.13,
+      });
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 140,
+        freqEnd: 40,
+        duration: 0.28,
+        gain: 0.2,
+      });
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'white',
+        filterType: 'highpass',
+        freqStart: 2400,
+        duration: 0.18,
+        gain: 0.065,
+      });
+      scheduleNote(0, 587.33, [1, 1.5, 2], 0.36, 0.07);
+      scheduleNote(75, 739.99, [1, 1.5, 2], 0.38, 0.075);
+      scheduleNote(155, 880, [1, 1.5, 2.01], 0.46, 0.08);
+      scheduleNote(250, 1174.66, [1, 1.5, 2.02], 0.68, 0.095);
+      this.vibrate([14, 30, 22]);
+    } else if (rarity === 'legendary') {
+      this.duck(0.4, 0.28, 0.58);
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 155,
+        freqEnd: 32,
+        duration: 0.48,
+        gain: 0.26,
+      });
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'white',
+        filterType: 'highpass',
+        freqStart: 2800,
+        duration: 0.28,
+        gain: 0.085,
+      });
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 420,
+        freqEnd: 2600,
+        q: 1.2,
+        duration: 0.32,
+        gain: 0.13,
+      });
+      scheduleNote(0, 523.25, [1, 1.5, 2], 0.42, 0.075);
+      scheduleNote(70, 783.99, [1, 1.5, 2], 0.44, 0.08);
+      scheduleNote(145, 987.77, [1, 1.5, 2.01], 0.48, 0.082);
+      scheduleNote(225, 1174.66, [1, 1.5, 2.01], 0.56, 0.09);
+      scheduleNote(320, 1567.98, [1, 1.5, 2.02], 0.85, 0.105);
+      this.vibrate([14, 35, 28, 30, 18]);
+    } else {
+      // mythic
+      this.duck(0.34, 0.34, 0.68);
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 165,
+        freqEnd: 28,
+        duration: 0.62,
+        gain: 0.3,
+      });
+      this.playThump({
+        busKind: 'hero',
+        freqStart: 92,
+        freqEnd: 34,
+        duration: 0.52,
+        gain: 0.18,
+      });
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'white',
+        filterType: 'highpass',
+        freqStart: 2600,
+        duration: 0.34,
+        gain: 0.095,
+      });
+      this.playNoiseBurst({
+        busKind: 'hero',
+        noise: 'pink',
+        filterType: 'bandpass',
+        freqStart: 320,
+        freqEnd: 2900,
+        q: 1.15,
+        duration: 0.42,
+        gain: 0.15,
+      });
+      scheduleNote(0, 587.33, [1, 1.5, 2, 2.5], 0.48, 0.08);
+      scheduleNote(75, 880, [1, 1.5, 2, 2.5], 0.52, 0.085);
+      scheduleNote(155, 1108.73, [1, 1.5, 2.01], 0.56, 0.09);
+      scheduleNote(245, 1318.51, [1, 1.5, 2.01], 0.64, 0.095);
+      scheduleNote(350, 1760, [1, 1.5, 2.02], 0.96, 0.115);
+      this.vibrate([18, 40, 34, 35, 24]);
+    }
   }
 
   playKrakenSever(x: number): void {

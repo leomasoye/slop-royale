@@ -627,7 +627,7 @@ export function activateUltimate(
       isUltimate: true,
     });
   } else if (ult.kind === 'samael_meteor_ascension') {
-    const dur = ult.durationSec ?? 8;
+    const dur = ult.durationSec ?? 16;
 
     // 1. Ascension en vol pendant la durée de l'ultime
     u.ultTimer = Math.max(u.ultTimer, dur);

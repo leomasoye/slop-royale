@@ -7,8 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { getSkinDef } from '@slop-royale/shared';
 import { audioEngine } from '../audio/AudioEngine';
+import { useProfile } from '../context/ProfileContext';
 import { RoyalGoldIcon, TranscendentCrystalIcon } from './CurrencyIcons';
+import { SkinUnlockModal } from './SkinUnlockModal';
 
 export interface RewardFlyOptions {
   currency: 'gold' | 'crystals';
@@ -46,6 +49,7 @@ interface RewardFeedbackContextValue {
     y?: number,
     tone?: 'gold' | 'cyan'
   ) => void;
+  triggerSkinUnlock: (skinId: string) => void;
 }
 
 const RewardFeedbackContext = createContext<RewardFeedbackContextValue | null>(
@@ -83,10 +87,49 @@ function pulseVisibleTargets(currency: 'gold' | 'crystals'): void {
 }
 
 export function RewardFeedbackProvider({ children }: { children: ReactNode }) {
+  const { profile, equippedSkins, equipSkin } = useProfile();
   const [flyParticles, setFlyParticles] = useState<FlyParticle[]>([]);
   const [burstParticles, setBurstParticles] = useState<BurstParticle[]>([]);
+  const [skinUnlockQueue, setSkinUnlockQueue] = useState<string[]>([]);
+  const prevProfileIdRef = useRef<string | null>(null);
+  const prevOwnedSkinsRef = useRef<Set<string> | null>(null);
   const nextIdRef = useRef(1);
   const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    if (!profile) {
+      prevProfileIdRef.current = null;
+      prevOwnedSkinsRef.current = null;
+      setSkinUnlockQueue([]);
+      return;
+    }
+    const currentOwned = new Set(profile.ownedSkinIds ?? []);
+    if (prevProfileIdRef.current !== profile.id || !prevOwnedSkinsRef.current) {
+      // Initial load, login, or account switch: snapshot without triggering unlock modals
+      prevProfileIdRef.current = profile.id;
+      prevOwnedSkinsRef.current = currentOwned;
+      return;
+    }
+    const newlyUnlocked: string[] = [];
+    for (const id of currentOwned) {
+      if (!prevOwnedSkinsRef.current.has(id) && getSkinDef(id)) {
+        newlyUnlocked.push(id);
+      }
+    }
+    prevOwnedSkinsRef.current = currentOwned;
+    if (newlyUnlocked.length > 0) {
+      setSkinUnlockQueue((prev) => {
+        const seen = new Set(prev);
+        const additions = newlyUnlocked.filter((id) => !seen.has(id));
+        return additions.length > 0 ? [...prev, ...additions] : prev;
+      });
+    }
+  }, [profile]);
+
+  const triggerSkinUnlock = useCallback((skinId: string) => {
+    if (!getSkinDef(skinId)) return;
+    setSkinUnlockQueue((prev) => (prev.includes(skinId) ? prev : [...prev, skinId]));
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -192,11 +235,27 @@ export function RewardFeedbackProvider({ children }: { children: ReactNode }) {
     [scheduleCleanup]
   );
 
+  const activeUnlockSkinId = skinUnlockQueue[0] ?? null;
+  const activeUnlockSkin = activeUnlockSkinId ? getSkinDef(activeUnlockSkinId) : null;
+  const activeUnlockEquipped = Boolean(
+    activeUnlockSkin && equippedSkins[activeUnlockSkin.characterId] === activeUnlockSkin.id
+  );
+
   return (
     <RewardFeedbackContext.Provider
-      value={{ triggerRewardFly, triggerCelebrationBurst }}
+      value={{ triggerRewardFly, triggerCelebrationBurst, triggerSkinUnlock }}
     >
       {children}
+
+      {activeUnlockSkinId && (
+        <SkinUnlockModal
+          skinId={activeUnlockSkinId}
+          queueRemaining={Math.max(0, skinUnlockQueue.length - 1)}
+          alreadyEquipped={activeUnlockEquipped}
+          onEquip={equipSkin}
+          onClose={() => setSkinUnlockQueue((prev) => prev.slice(1))}
+        />
+      )}
 
       {(flyParticles.length > 0 || burstParticles.length > 0) && (
         <div
