@@ -192,6 +192,7 @@ export interface ProjectileState {
   knockbackDist?: number;
   knockbackDuration?: number;
   boulderScale?: number;
+  chargeRatio?: number;
 }
 
 export interface FxEvent {

@@ -1851,9 +1851,10 @@ function tryGodUltimatePhase(state: GameState): boolean {
       const distTower = Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y);
       if (
         u.ultTimer <= 0 &&
-        (enemiesInRange >= 2 ||
-          (enemiesInRange >= 1 && u.hp < u.maxHp * 0.72) ||
-          (u.hp < u.maxHp * 0.55 && distTower <= castR)) &&
+        (u.hp < u.maxHp * 0.62 ||
+          enemiesInRange >= 2 ||
+          (enemiesInRange >= 1 && u.hp < u.maxHp * 0.8) ||
+          (distTower <= castR + 30 && u.hp < u.maxHp * 0.85)) &&
         invokeBotUltimate(state, defId)
       ) {
         return true;
@@ -2028,7 +2029,7 @@ function tryUltimatePhase(
       );
       if (
         u.ultTimer <= 0 &&
-        (hasEnemyInRange || u.hp < u.maxHp * 0.6) &&
+        (hasEnemyInRange || u.hp < u.maxHp * 0.65) &&
         invokeBotUltimate(state, defId)
       ) {
         return true;

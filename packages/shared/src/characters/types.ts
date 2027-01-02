@@ -108,6 +108,8 @@ export interface CharacterUltimateDef {
   dashWidth?: number;
   healMissingHpRatio?: number;
   meteorRadius?: number;
+  empoweredStoneChargeRatio?: number;
+  stoneChargeSpeedMultiplier?: number;
 }
 
 export interface CharacterStats {
@@ -156,6 +158,7 @@ export interface CharacterBehaviors {
     maxChargeSec: number;
     minDamageMultiplier: number;
     maxDamageMultiplier: number;
+    damageCurveExponent?: number;
     minSplashRadius: number;
     maxSplashRadius: number;
     minKnockbackDist: number;

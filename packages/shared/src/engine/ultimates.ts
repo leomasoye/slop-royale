@@ -628,17 +628,14 @@ export function activateUltimate(
     });
   } else if (ult.kind === 'samael_meteor_ascension') {
     const dur = ult.durationSec ?? 8;
-    const meteorRadius = ult.meteorRadius ?? ult.auraRadius ?? 88;
-    const castRange = def.stats.range + def.stats.hitRadius;
-    const enemyTeam: TeamId = team === 0 ? 1 : 0;
 
     // 1. Ascension en vol pendant la durée de l'ultime
     u.ultTimer = Math.max(u.ultTimer, dur);
     u.flyingTimer = Math.max(u.flyingTimer ?? 0, dur);
 
-    // 2. Soin de 30% des PV manquants
+    // 2. Soin de 35% des PV manquants (aucun dégât direct à l'activation)
     const missingHp = Math.max(0, u.maxHp - u.hp);
-    const healAmt = Math.round(missingHp * (ult.healMissingHpRatio ?? 0.3));
+    const healAmt = Math.round(missingHp * (ult.healMissingHpRatio ?? 0.35));
     if (healAmt > 0) {
       u.hp = Math.min(u.maxHp, u.hp + healAmt);
       player.stats.totalHealingDone += healAmt;
@@ -653,140 +650,6 @@ export function activateUltimate(
         isUltimate: true,
       });
     }
-
-    // 3. Choix du point à portée (y compris sur Samaël lui-même) concentrant le plus d'ennemis
-    const visibleEnemies = state.units.filter(
-      (other) =>
-        other.team === enemyTeam &&
-        other.hp > 0 &&
-        !isUnitStealthed(other) &&
-        !isUnitSubmerged(other) &&
-        !isUnitFadingOut(other)
-    );
-    const enemyTower = state.towers[enemyTeam];
-    const clampToCastRange = (tx: number, ty: number): { x: number; y: number } => {
-      const dx = tx - u.x;
-      const dy = ty - u.y;
-      const d = Math.hypot(dx, dy);
-      const rx = d > castRange && d > 0.001 ? u.x + (dx / d) * castRange : tx;
-      const ry = d > castRange && d > 0.001 ? u.y + (dy / d) * castRange : ty;
-      return {
-        x: Math.max(24, Math.min(ARENA_WIDTH - 24, rx)),
-        y: Math.max(24, Math.min(ARENA_HEIGHT - 24, ry)),
-      };
-    };
-
-    const candidates: Array<{ x: number; y: number }> = [{ x: u.x, y: u.y }];
-    for (const e of visibleEnemies) {
-      const eDef = getCharacterDef(e.defId);
-      if (Math.hypot(e.x - u.x, e.y - u.y) <= castRange + eDef.stats.hitRadius) {
-        candidates.push(clampToCastRange(e.x, e.y));
-      }
-    }
-    if (
-      enemyTower.hp > 0 &&
-      Math.hypot(enemyTower.x - u.x, enemyTower.y - u.y) <=
-        castRange + enemyTower.radius
-    ) {
-      candidates.push(clampToCastRange(enemyTower.x, enemyTower.y));
-    }
-
-    const evaluatePoint = (px: number, py: number) => {
-      let count = 0;
-      let totalHp = 0;
-      const hitUnits: UnitState[] = [];
-      for (const e of visibleEnemies) {
-        const eDef = getCharacterDef(e.defId);
-        if (Math.hypot(e.x - px, e.y - py) <= meteorRadius + eDef.stats.hitRadius) {
-          count += 1;
-          totalHp += e.hp;
-          hitUnits.push(e);
-        }
-      }
-      const hitsTower =
-        enemyTower.hp > 0 &&
-        Math.hypot(enemyTower.x - px, enemyTower.y - py) <=
-          meteorRadius + enemyTower.radius;
-      const distFromSelf = Math.hypot(px - u.x, py - u.y);
-      const score =
-        count * 10000 +
-        (hitsTower ? 2500 : 0) +
-        totalHp * 0.05 -
-        distFromSelf * 0.1;
-      return { count, hitsTower, score, hitUnits };
-    };
-
-    let bestPt = { x: u.x, y: u.y };
-    let bestEval = evaluatePoint(u.x, u.y);
-    for (const cand of candidates) {
-      const ev = evaluatePoint(cand.x, cand.y);
-      if (ev.score > bestEval.score) {
-        bestEval = ev;
-        bestPt = cand;
-      }
-    }
-
-    // Affiner au barycentre du cluster si cela touche autant ou plus d'ennemis dans la portée
-    if (bestEval.hitUnits.length >= 2) {
-      const cx =
-        bestEval.hitUnits.reduce((sum, e) => sum + e.x, 0) /
-        bestEval.hitUnits.length;
-      const cy =
-        bestEval.hitUnits.reduce((sum, e) => sum + e.y, 0) /
-        bestEval.hitUnits.length;
-      const clampedCentroid = clampToCastRange(cx, cy);
-      const centroidEval = evaluatePoint(clampedCentroid.x, clampedCentroid.y);
-      if (centroidEval.count >= bestEval.count) {
-        bestPt = clampedCentroid;
-      }
-    }
-
-    const meteorDamage = Math.round(
-      scaled.damage * (ult.damageMultiplier ?? 3.6)
-    );
-    applyDamage(
-      state,
-      team,
-      null,
-      bestPt.x,
-      bestPt.y,
-      meteorDamage,
-      meteorRadius,
-      'all',
-      'samael',
-      { isProjectile: false, fromUltimate: true, sourceSkinId: u.skinId }
-    );
-    applyRadialKnockback(
-      state,
-      team,
-      bestPt.x,
-      bestPt.y,
-      meteorRadius,
-      ult.knockbackDist ?? 108,
-      0.36,
-      'all'
-    );
-
-    const dxCast = bestPt.x - u.x;
-    const dyCast = bestPt.y - u.y;
-    if (Math.hypot(dxCast, dyCast) > 4) {
-      u.attackAngle = Math.atan2(dyCast, dxCast);
-      if (Math.abs(dyCast) > 6) u.facingUp = dyCast < 0;
-      if (Math.abs(dxCast) > 6) u.facingLeft = dxCast < 0;
-    }
-
-    pushFx(state, {
-      type: 'samael_meteor',
-      fromX: u.x,
-      fromY: u.y,
-      x: bestPt.x,
-      y: bestPt.y,
-      team,
-      sourceDefId: 'samael',
-      sourceSkinId: u.skinId,
-      radius: meteorRadius,
-      isUltimate: true,
-    });
   }
 
   pushFx(state, {

@@ -252,6 +252,7 @@ export class VfxLayer {
 
   private tauntTethersGfx = new PIXI.Graphics();
   private projectilesGfx = new PIXI.Graphics();
+  private readonly groundTelegraphGfx = new PIXI.Graphics();
   private normalEffectsLayer = new PIXI.Container();
   private additiveEffectsLayer = new PIXI.Container();
   private floatingTextLayer = new PIXI.Container();
@@ -262,6 +263,7 @@ export class VfxLayer {
   private nonHeavyNumbersThisTick = 0;
   private tauntTethersDrawn = false;
   private projectilesDrawn = false;
+  private groundTelegraphsDrawn = false;
 
   private readonly maxDecals: number;
   private readonly maxGlowFlashes: number;
@@ -306,6 +308,7 @@ export class VfxLayer {
     this.maxParticles = Math.max(52, Math.round(BASE_MAX_PARTICLES * s));
     this.maxShockwaves = Math.max(12, Math.round(BASE_MAX_SHOCKWAVES * s));
     this.maxFloatingNumbers = Math.max(10, Math.round(BASE_MAX_FLOATING_NUMBERS * s));
+    this.decalsContainer.addChild(this.groundTelegraphGfx);
     this.container.addChild(
       this.tauntTethersGfx,
       this.projectilesGfx,
@@ -385,8 +388,10 @@ export class VfxLayer {
     this.trailCooldown = 0;
     this.tauntTethersGfx.clear();
     this.projectilesGfx.clear();
+    this.groundTelegraphGfx.clear();
     this.tauntTethersDrawn = false;
     this.projectilesDrawn = false;
+    this.groundTelegraphsDrawn = false;
 
     for (const p of this.particles) p.gfx.destroy();
     for (const s of this.shockwaves) {
@@ -1774,48 +1779,6 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [55, 130], 5.4, 0.34);
         this.shakeIntensity = Math.max(this.shakeIntensity, 3.8);
         this.triggerZoomPunch(0.016);
-      } else if (ev.sourceDefId === 'samael' && !ev.isUltimate) {
-        const r = ev.radius ?? 56;
-        const chargeFactor = Math.max(0, Math.min(1, (r - 42) / 38));
-        this.spawnGlowFlash(ev.x, ev.y, 0x2563eb, 38, r * 2.3, 0.34, 0.72, 'glow');
-        this.spawnGlowFlash(ev.x, ev.y, 0xe0f2fe, 28, 92 + chargeFactor * 42, 0.24, 0.94, 'flare', 2.4);
-        this.spawnShockwave(ev.x, ev.y, r * 1.18, 0x1d4ed8, 0.42);
-        this.spawnShockwave(ev.x, ev.y, r * 0.85, 0x93c5fd, 0.32);
-        this.spawnShockwave(ev.x, ev.y, r * 0.52, 0xf8fafc, 0.22);
-        this.spawnTectonicCrack(ev.x, ev.y, r * 0.92, 0.58);
-        this.spawnDebris(
-          ev.x,
-          ev.y,
-          Math.round(7 + chargeFactor * 7),
-          ev.team,
-          0.8 + chargeFactor * 0.25,
-          0.78 + chargeFactor * 0.28
-        );
-        const smokeCnt = 4 + Math.round(chargeFactor * 2);
-        for (let i = 0; i < smokeCnt; i++) {
-          const a = (Math.PI * 2 * i) / smokeCnt + Math.random() * 0.4;
-          this.spawnSmoke(
-            ev.x + Math.cos(a) * r * 0.25,
-            ev.y + Math.sin(a) * r * 0.14,
-            12 + Math.random() * 6,
-            i % 2 === 0 ? 0x94a3b8 : 0xcbd5e1,
-            Math.cos(a) * (48 + chargeFactor * 36),
-            Math.sin(a) * 26 - 14,
-            0.55,
-            1.65,
-            0.62,
-            0.5 + Math.random() * 0.18
-          );
-        }
-        this.spawnShapedParticles(ev.x, ev.y, 10 + Math.round(chargeFactor * 8), 'stone_chunk', 0xe2e8f0, 0x1e3a8a, [75, 195], 5.8, 0.42);
-        this.spawnShapedParticles(ev.x, ev.y, 4 + Math.round(chargeFactor * 4), 'lightning_arc', 0x60a5fa, 0xe0f2fe, [70, 175], 5.0, 0.34);
-        this.spawnShapedParticles(ev.x, ev.y, 6, 'spark_diamond', 0x93c5fd, 0xf8fafc, [60, 150], 4.8, 0.3);
-        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.round(r * 0.72), ev.team);
-        this.spawnComicImpactLines(ev.x, ev.y, Math.round(44 + chargeFactor * 24), 0x93c5fd);
-        this.shakeIntensity = Math.max(this.shakeIntensity, 5.5 + chargeFactor * 4.0);
-        this.addDirectionalKick(0, 1, 4.5 + chargeFactor * 3.0);
-        this.triggerZoomPunch(0.015 + chargeFactor * 0.01);
-        this.triggerHitstop(0.025 + chargeFactor * 0.02);
       } else if (ev.sourceDefId === 'drogon') {
         // Center volumetric fire directly on Drogon's airborne body (y - 34) + subtle heat glow on ground
         this.spawnGlowFlash(ev.x, ev.y + 4, 0xf97316, 36, 118, 0.42, 0.42, 'glow');
@@ -1891,44 +1854,46 @@ export class VfxLayer {
         this.spawnShapedParticles(ev.x, ev.y, 10, 'slash_shard', 0x38bdf8, 0x94a3b8, [55, 140], 4.8, 0.3);
         this.shakeIntensity = Math.max(this.shakeIntensity, 2.5);
       } else if (ev.sourceDefId === 'samael') {
-        // Upward cobalt-silver levitation wind-pillar lifting off from Samaël
+        // Dark-indigo & ice-cyan sovereign ascension light pillar + dark wing-burst shockwaves + heal ring
         const pillar = new PIXI.Graphics();
         pillar.position.set(ev.x, ev.y);
         pillar
-          .rect(-30, -180, 60, 186)
-          .fill({ color: 0x1d4ed8, alpha: 0.24 })
-          .rect(-18, -180, 36, 184)
-          .fill({ color: 0x60a5fa, alpha: 0.34 })
-          .rect(-7, -180, 14, 182)
-          .fill({ color: 0xe0f2fe, alpha: 0.56 });
+          .rect(-36, -210, 72, 216)
+          .fill({ color: 0x312e81, alpha: 0.28 })
+          .rect(-22, -210, 44, 214)
+          .fill({ color: 0x4338ca, alpha: 0.34 })
+          .rect(-9, -210, 18, 212)
+          .fill({ color: 0xe0f2fe, alpha: 0.58 });
         pillar.blendMode = 'add';
         this.additiveEffectsLayer.addChild(pillar);
-        this.slashes.push({ gfx: pillar, age: 0, ttl: 0.48 });
+        this.slashes.push({ gfx: pillar, age: 0, ttl: 0.52 });
 
-        this.spawnGlowFlash(ev.x, ev.y - 24, 0x2563eb, 48, 168, 0.42, 0.74, 'glow');
-        this.spawnGlowFlash(ev.x, ev.y - 34, 0xe0f2fe, 34, 126, 0.34, 0.94, 'flare', 2.4);
-        this.spawnShockwave(ev.x, ev.y, 56, 0x1d4ed8, 0.44);
-        this.spawnShockwave(ev.x, ev.y, 38, 0x93c5fd, 0.34);
-        for (let i = 0; i < 5; i++) {
-          const a = (Math.PI * 2 * i) / 5 + Math.random() * 0.4;
+        this.spawnGlowFlash(ev.x, ev.y - 30, 0x312e81, 58, 195, 0.48, 0.78, 'glow');
+        this.spawnGlowFlash(ev.x, ev.y - 44, 0x60a5fa, 38, 145, 0.38, 0.94, 'flare', 2.6);
+        this.spawnShockwave(ev.x, ev.y, 72, 0x312e81, 0.48);
+        this.spawnShockwave(ev.x, ev.y, 58, 0x38bdf8, 0.4);
+        this.spawnShockwave(ev.x, ev.y, 46, 0x34d399, 0.38);
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
           this.spawnSmoke(
-            ev.x + Math.cos(a) * 14,
+            ev.x + Math.cos(a) * 16,
             ev.y + 4 + Math.sin(a) * 8,
-            11 + Math.random() * 4,
-            0x94a3b8,
-            Math.cos(a) * 48,
-            Math.sin(a) * 20 - 18,
-            0.5,
-            1.45,
-            0.62,
-            0.46
+            12 + Math.random() * 4,
+            i % 2 === 0 ? 0x1e1b4b : 0x475569,
+            Math.cos(a) * 56,
+            Math.sin(a) * 22 - 20,
+            0.52,
+            1.5,
+            0.66,
+            0.5
           );
         }
-        this.spawnShapedParticles(ev.x, ev.y - 12, 14, 'stone_chunk', 0xe2e8f0, 0x1e3a8a, [60, 165], 5.8, 0.46);
-        this.spawnShapedParticles(ev.x, ev.y - 18, 8, 'spark_diamond', 0x6ee7b7, 0xe0f2fe, [45, 120], 4.8, 0.4);
-        this.shakeIntensity = Math.max(this.shakeIntensity, 5.2);
-        this.addDirectionalKick(0, -1, 4.0);
-        this.triggerZoomPunch(0.018);
+        this.spawnShapedParticles(ev.x, ev.y - 20, 12, 'shadow_wisp', 0x1e1b4b, 0x6366f1, [55, 160], 6.0, 0.52);
+        this.spawnShapedParticles(ev.x, ev.y - 14, 12, 'stone_chunk', 0xe2e8f0, 0x1e3a8a, [65, 175], 5.6, 0.46);
+        this.spawnShapedParticles(ev.x, ev.y - 24, 8, 'spark_diamond', 0x34d399, 0xe0f2fe, [45, 120], 4.8, 0.42);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
+        this.addDirectionalKick(0, -1, 4.4);
+        this.triggerZoomPunch(0.02);
       } else {
         this.spawnShockwave(ev.x, ev.y, (ev.radius ?? 32) * 1.5, accent, 0.36);
         this.spawnShapedParticles(ev.x, ev.y, 12, motif, accent, secondary, [55, 140], 5.0, 0.34);
@@ -2740,48 +2705,57 @@ export class VfxLayer {
         this.spawnGlowFlash(ev.x, ev.y, 0x10b981, 44, (ev.radius ?? 36) * 2.2, 0.4, 0.65, 'glow');
         this.shakeIntensity = Math.max(this.shakeIntensity, 5.5);
         this.triggerZoomPunch(0.015);
-      } else if (ev.sourceDefId === 'samael' && !ev.isUltimate) {
+      } else if (ev.sourceDefId === 'samael') {
         const r = ev.radius ?? 56;
-        const chargeFactor = Math.max(0, Math.min(1, (r - 42) / 38));
-        this.spawnGlowFlash(ev.x, ev.y, 0x2563eb, 38, r * 2.3, 0.34, 0.72, 'glow');
-        this.spawnGlowFlash(ev.x, ev.y, 0xe0f2fe, 28, 92 + chargeFactor * 42, 0.24, 0.94, 'flare', 2.4);
-        this.spawnShockwave(ev.x, ev.y, r * 1.18, 0x1d4ed8, 0.42);
-        this.spawnShockwave(ev.x, ev.y, r * 0.85, 0x93c5fd, 0.32);
-        this.spawnShockwave(ev.x, ev.y, r * 0.52, 0xf8fafc, 0.22);
-        this.spawnTectonicCrack(ev.x, ev.y, r * 0.92, 0.58);
+        const chargeFactor = Math.max(0, Math.min(1, (r - 42) / 66));
+        const teamEdgeColor = ev.team === 0 ? 0x38bdf8 : 0xf43f5e;
+        this.spawnGlowFlash(ev.x, ev.y, 0x2563eb, 38, r * 2.35, 0.36, 0.74, 'glow');
+        if (chargeFactor >= 0.7) {
+          this.spawnGlowFlash(ev.x, ev.y, 0x4f46e5, 48, r * 2.65, 0.44, 0.68, 'glow');
+        }
+        this.spawnGlowFlash(ev.x, ev.y, 0xe0f2fe, 28, 96 + chargeFactor * 64, 0.26, 0.95, 'flare', 2.4);
+        // Exact-radius ground impact perimeter flash so the true damage zone is unmistakably visible
+        this.spawnShockwave(ev.x, ev.y, r, teamEdgeColor, 0.36);
+        this.spawnShockwave(ev.x, ev.y, r * 0.96, 0xe0f2fe, 0.26);
+        this.spawnShockwave(ev.x, ev.y, r * 1.18, 0x1d4ed8, 0.44);
+        this.spawnShockwave(ev.x, ev.y, r * 0.56, 0xf8fafc, 0.22);
+        this.spawnTectonicCrack(ev.x, ev.y, r * (chargeFactor >= 0.7 ? 0.96 : 0.92), 0.62);
+        if (chargeFactor >= 0.7) {
+          this.spawnTectonicCrack(ev.x, ev.y, r * 0.84, 0.52);
+        }
         this.spawnDebris(
           ev.x,
           ev.y,
-          Math.round(7 + chargeFactor * 7),
+          Math.min(18, Math.round(7 + chargeFactor * 11)),
           ev.team,
-          0.8 + chargeFactor * 0.25,
-          0.78 + chargeFactor * 0.28
+          0.8 + chargeFactor * 0.35,
+          0.78 + chargeFactor * 0.34
         );
-        const smokeCnt = 4 + Math.round(chargeFactor * 2);
+        const smokeCnt = 4 + Math.round(chargeFactor * 3);
         for (let i = 0; i < smokeCnt; i++) {
           const a = (Math.PI * 2 * i) / smokeCnt + Math.random() * 0.4;
           this.spawnSmoke(
             ev.x + Math.cos(a) * r * 0.25,
             ev.y + Math.sin(a) * r * 0.14,
-            12 + Math.random() * 6,
+            12 + Math.random() * 6 + chargeFactor * 4,
             i % 2 === 0 ? 0x94a3b8 : 0xcbd5e1,
-            Math.cos(a) * (48 + chargeFactor * 36),
+            Math.cos(a) * (48 + chargeFactor * 48),
             Math.sin(a) * 26 - 14,
             0.55,
-            1.65,
+            1.7,
             0.62,
-            0.5 + Math.random() * 0.18
+            0.5 + Math.random() * 0.2
           );
         }
-        this.spawnShapedParticles(ev.x, ev.y, 10 + Math.round(chargeFactor * 8), 'stone_chunk', 0xe2e8f0, 0x1e3a8a, [75, 195], 5.8, 0.42);
-        this.spawnShapedParticles(ev.x, ev.y, 4 + Math.round(chargeFactor * 4), 'lightning_arc', 0x60a5fa, 0xe0f2fe, [70, 175], 5.0, 0.34);
-        this.spawnShapedParticles(ev.x, ev.y, 6, 'spark_diamond', 0x93c5fd, 0xf8fafc, [60, 150], 4.8, 0.3);
-        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.round(r * 0.72), ev.team);
-        this.spawnComicImpactLines(ev.x, ev.y, Math.round(44 + chargeFactor * 24), 0x93c5fd);
-        this.shakeIntensity = Math.max(this.shakeIntensity, 5.5 + chargeFactor * 4.0);
-        this.addDirectionalKick(0, 1, 4.5 + chargeFactor * 3.0);
-        this.triggerZoomPunch(0.015 + chargeFactor * 0.01);
-        this.triggerHitstop(0.025 + chargeFactor * 0.02);
+        this.spawnShapedParticles(ev.x, ev.y, 10 + Math.round(chargeFactor * 10), 'stone_chunk', 0xe2e8f0, 0x1e3a8a, [75, 210], 6.0, 0.44);
+        this.spawnShapedParticles(ev.x, ev.y, 4 + Math.round(chargeFactor * 5), 'lightning_arc', chargeFactor >= 0.7 ? 0x818cf8 : 0x60a5fa, 0xe0f2fe, [70, 185], 5.2, 0.36);
+        this.spawnShapedParticles(ev.x, ev.y, 6 + Math.round(chargeFactor * 4), 'spark_diamond', 0x93c5fd, 0xf8fafc, [60, 160], 4.8, 0.3);
+        this.spawnDecal(ev.x, ev.y + 4, 'crater', Math.round(r * 0.8), ev.team);
+        this.spawnComicImpactLines(ev.x, ev.y, Math.round(44 + chargeFactor * 36), chargeFactor >= 0.7 ? 0x818cf8 : 0x93c5fd);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 5.5 + chargeFactor * 6.0);
+        this.addDirectionalKick(0, 1, 4.5 + chargeFactor * 4.5);
+        this.triggerZoomPunch(0.015 + chargeFactor * 0.015);
+        this.triggerHitstop(0.025 + chargeFactor * 0.03);
       } else if (ev.sourceDefId === 'drogon') {
         this.spawnVolumetricExplosion(ev.x, ev.y, Math.max(26, ev.radius ?? 30), {
           fireCount: 4,
@@ -2883,6 +2857,10 @@ export class VfxLayer {
     if (state.projectiles.length > 0 || this.projectilesDrawn) {
       this.projectilesGfx.clear();
       this.projectilesDrawn = state.projectiles.length > 0;
+    }
+    if (this.groundTelegraphsDrawn) {
+      this.groundTelegraphGfx.clear();
+      this.groundTelegraphsDrawn = false;
     }
     const emitTrail = !frozenByHitstop && this.trailCooldown <= 0;
     if (!frozenByHitstop) {
@@ -3204,6 +3182,107 @@ export class VfxLayer {
         const ny = dx;
         const rot = state.elapsed * 5.6;
 
+        // 0. Ground Arcane Gravity Impact Zone telegraph at exact splashRadius (renders under units)
+        if (proj.splashRadius > 0) {
+          this.groundTelegraphsDrawn = true;
+          const R = proj.splashRadius;
+          const tx = proj.targetX;
+          const ty = proj.targetY;
+          const chargeIntensity =
+            proj.chargeRatio ?? Math.max(0, Math.min(1, (R - 42) / 66));
+          const isAlly = proj.team === 0;
+          const fillCol = isAlly
+            ? chargeIntensity >= 0.7
+              ? 0x312e81
+              : 0x1e3a8a
+            : 0x881337;
+          const edgeCol = isAlly
+            ? chargeIntensity >= 0.7
+              ? 0x818cf8
+              : 0x38bdf8
+            : 0xf43f5e;
+          const pulseCol = isAlly ? 0xe0f2fe : 0xfda4af;
+
+          // Translucent area fill matching exact damage radius
+          this.groundTelegraphGfx
+            .circle(tx, ty, R)
+            .fill({
+              color: fillCol,
+              alpha: 0.11 + prog * 0.15 + chargeIntensity * 0.06,
+            });
+
+          // Crisp dark-inked outer contrast ring + luminous perimeter boundary at exact radius R
+          this.groundTelegraphGfx
+            .circle(tx, ty, R)
+            .stroke({ color: INK, width: 3.4, alpha: 0.45 })
+            .circle(tx, ty, R)
+            .stroke({
+              color: edgeCol,
+              width: 2.0 + chargeIntensity * 0.9,
+              alpha: 0.72 + prog * 0.24,
+            });
+
+          // 4 slowly rotating arcane rune arcs just inside R
+          for (let seg = 0; seg < 4; seg++) {
+            const sa = state.elapsed * 1.6 + (Math.PI * 0.5) * seg;
+            this.groundTelegraphGfx
+              .arc(tx, ty, R * 0.92, sa, sa + 0.65)
+              .stroke({
+                color: pulseCol,
+                width: 1.5,
+                alpha: 0.55 + prog * 0.3,
+                cap: 'round',
+              });
+          }
+
+          // 4 cardinal inward-pointing diamond markers at N/S/E/W
+          const mLen = 6 + chargeIntensity * 3;
+          const mHalf = 3.2;
+          for (let c = 0; c < 4; c++) {
+            const ca = (Math.PI * 0.5) * c;
+            const cosC = Math.cos(ca);
+            const sinC = Math.sin(ca);
+            const pxC = -sinC;
+            const pyC = cosC;
+            const ox = tx + cosC * R;
+            const oy = ty + sinC * R;
+            this.groundTelegraphGfx
+              .poly([
+                ox + cosC * 2,
+                oy + sinC * 2,
+                ox - cosC * (mLen * 0.45) + pxC * mHalf,
+                oy - sinC * (mLen * 0.45) + pyC * mHalf,
+                ox - cosC * mLen,
+                oy - sinC * mLen,
+                ox - cosC * (mLen * 0.45) - pxC * mHalf,
+                oy - sinC * (mLen * 0.45) - pyC * mHalf,
+              ])
+              .fill({ color: pulseCol, alpha: 0.88 })
+              .stroke({ color: INK, width: 1.1, alpha: 0.7 });
+          }
+
+          // Expanding timing pulse ring converging onto the exact perimeter at impact
+          const rInner = R * (0.16 + prog * 0.84);
+          this.groundTelegraphGfx
+            .circle(tx, ty, rInner)
+            .stroke({
+              color: pulseCol,
+              width: 1.8 + prog * 1.0,
+              alpha: 0.45 + prog * 0.45,
+            });
+
+          // Subtle epicenter crossed diamond reticle
+          const retR = 5.5;
+          this.groundTelegraphGfx
+            .poly([tx, ty - retR, tx + retR, ty, tx, ty + retR, tx - retR, ty])
+            .stroke({ color: pulseCol, width: 1.3, alpha: 0.65 })
+            .moveTo(tx - retR * 1.5, ty)
+            .lineTo(tx + retR * 1.5, ty)
+            .moveTo(tx, ty - retR * 1.5)
+            .lineTo(tx, ty + retR * 1.5)
+            .stroke({ color: edgeCol, width: 1.1, alpha: 0.55 });
+        }
+
         // 1. Grounded dark shadow shrinking & softening near apex
         const shRx = br * (1.05 - 0.22 * sinArc);
         this.projectilesGfx
@@ -3231,16 +3310,26 @@ export class VfxLayer {
         const noseY = by + dy * br * 0.92;
         this.projectilesGfx
           .arc(noseX - dx * br * 0.45, noseY - dy * br * 0.45, br * 1.12, angle - 0.95, angle + 0.95)
-          .stroke({ color: 0x93c5fd, width: Math.max(2.6, br * 0.24), alpha: 0.68, cap: 'round' })
+          .stroke({ color: bScale >= 1.45 ? 0x818cf8 : 0x93c5fd, width: Math.max(2.6, br * 0.24), alpha: 0.72, cap: 'round' })
           .arc(noseX - dx * br * 0.35, noseY - dy * br * 0.35, br * 1.02, angle - 0.72, angle + 0.72)
-          .stroke({ color: 0xf8fafc, width: Math.max(1.4, br * 0.12), alpha: 0.9, cap: 'round' });
+          .stroke({ color: 0xf8fafc, width: Math.max(1.4, br * 0.12), alpha: 0.92, cap: 'round' });
+
+        // 3b. Indigo-violet corona aura behind high-charge boulders
+        if (bScale >= 1.45) {
+          this.projectilesGfx
+            .circle(bx, by, br * 1.45)
+            .fill({ color: 0x312e81, alpha: 0.26 })
+            .circle(bx, by, br * 1.18)
+            .fill({ color: 0x6366f1, alpha: 0.24 });
+        }
 
         // 4. Spinning sculpted multi-faceted quartz boulder
         this.drawFacetedRockGfx(this.projectilesGfx, bx, by, br, rot, 1.0);
 
-        // 5. Three orbiting mini-rock fragments
-        for (let k = 0; k < 3; k++) {
-          const oa = state.elapsed * 7.2 + (Math.PI * 2 * k) / 3;
+        // 5. Orbiting mini-rock fragments (5 for cataclysmic high-charge boulders, 3 otherwise)
+        const fragCount = bScale >= 1.45 ? 5 : 3;
+        for (let k = 0; k < fragCount; k++) {
+          const oa = state.elapsed * 7.2 + (Math.PI * 2 * k) / fragCount;
           const ox = bx + Math.cos(oa) * (br * 1.38);
           const oy = by + Math.sin(oa) * (br * 0.95);
           const fs = Math.max(2.4, 3.2 * bScale);

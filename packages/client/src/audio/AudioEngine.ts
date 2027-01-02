@@ -2303,45 +2303,38 @@ class SlopAudioEngine {
         break;
       }
       case 'meteor_ascension': {
-        this.duck(0.38, 0.3, 0.55);
+        this.duck(0.45, 0.24, 0.45);
+        // Rising dark-wing wind sweep
         this.playNoiseBurst({
           busKind: 'hero',
           noise: 'pink',
           filterType: 'bandpass',
-          freqStart: 420,
-          freqEnd: 1650,
-          q: 1.2,
-          duration: 0.24,
-          gain: 0.14,
+          freqStart: 240,
+          freqEnd: 1750,
+          q: 1.35,
+          duration: 0.34,
+          gain: 0.16,
           pan,
         });
+        // Deep resonant sovereign ascension swell
         this.playThump({
           busKind: 'hero',
-          freqStart: 130,
-          freqEnd: 32,
-          duration: 0.42,
-          gain: 0.28,
-          pan,
-        });
-        this.playNoiseBurst({
-          busKind: 'hero',
-          noise: 'white',
-          filterType: 'lowpass',
-          freqStart: 1950,
-          freqEnd: 240,
-          duration: 0.36,
+          freqStart: 78,
+          freqEnd: 145,
+          duration: 0.32,
           gain: 0.2,
           pan,
         });
+        // Luminous crystalline self-heal harmonic partials
         this.playMetallicPartials({
           busKind: 'hero',
-          fundamental: 520,
-          ratios: [1, 1.33, 1.78],
-          duration: 0.38,
-          gain: 0.075,
+          fundamental: 494,
+          ratios: [1, 1.26, 1.5, 2],
+          duration: 0.48,
+          gain: 0.085,
           pan,
         });
-        this.vibrate(24);
+        this.vibrate(20);
         break;
       }
     }

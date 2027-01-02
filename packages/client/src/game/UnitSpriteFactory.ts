@@ -116,6 +116,136 @@ function drawFacetedQuartzStone(
   }
 }
 
+function drawSamaelDarkWings(
+  gfx: PIXI.Graphics,
+  centerX: number,
+  centerY: number,
+  spread: number,
+  flap: number,
+  elapsed: number,
+  r: number
+): void {
+  const s = Math.max(0, Math.min(1.05, spread));
+  if (s <= 0.02) return;
+
+  const wingSpan = r * (2.65 + flap * 0.22) * s;
+  const wingLift = -r * (1.28 + flap * 0.42) * s;
+  const shoulderY = centerY - r * 0.35;
+
+  // Dark sovereign eclipse halo behind shoulders
+  const haloR = r * 1.48 * s;
+  const haloY = shoulderY - r * 0.42;
+  gfx
+    .circle(centerX, haloY, haloR * 1.18)
+    .fill({ color: 0x312e81, alpha: 0.16 * s })
+    .circle(centerX, haloY, haloR)
+    .fill({ color: 0x090d1a, alpha: 0.32 * s })
+    .stroke({ color: INK, width: 2.2, alpha: 0.72 * s })
+    .arc(centerX, haloY, haloR * 0.94, elapsed * 1.1, elapsed * 1.1 + Math.PI * 0.85)
+    .stroke({ color: 0x6366f1, width: 2.4, alpha: 0.78 * s, cap: 'round' })
+    .arc(centerX, haloY, haloR * 0.94, elapsed * 1.1 + Math.PI, elapsed * 1.1 + Math.PI * 1.85)
+    .stroke({ color: 0x38bdf8, width: 1.8, alpha: 0.82 * s, cap: 'round' });
+
+  for (let t = 0; t < 8; t++) {
+    const a = -elapsed * 0.65 + (Math.PI * 2 * t) / 8;
+    const x0 = centerX + Math.cos(a) * (haloR * 0.86);
+    const y0 = haloY + Math.sin(a) * (haloR * 0.86);
+    const x1 = centerX + Math.cos(a) * (haloR * 1.14);
+    const y1 = haloY + Math.sin(a) * (haloR * 1.14);
+    gfx
+      .moveTo(x0, y0)
+      .lineTo(x1, y1)
+      .stroke({ color: t % 2 === 0 ? 0xe0f2fe : 0x818cf8, width: 1.4, alpha: 0.72 * s, cap: 'round' });
+  }
+
+  // Left & Right sculpted dark obsidian wings (4 layered pinions per side)
+  const featherConfigs = [
+    { span: 1.0, tipY: 0.95, dropY: 0.34, width: 0.42, fill: 0x0f172a, bevel: 0x312e81, vein: 0x38bdf8 },
+    { span: 0.86, tipY: 0.56, dropY: 0.54, width: 0.34, fill: 0x1e293b, bevel: 0x4338ca, vein: 0x60a5fa },
+    { span: 0.68, tipY: 0.16, dropY: 0.74, width: 0.28, fill: 0x172033, bevel: 0x3730a3, vein: 0x818cf8 },
+    { span: 0.48, tipY: -0.18, dropY: 0.92, width: 0.22, fill: 0x0f172a, bevel: 0x4f46e5, vein: 0x93c5fd },
+  ];
+
+  for (const side of [-1, 1] as const) {
+    const rootX = centerX + side * r * 0.38;
+    const rootY = shoulderY;
+
+    // Soft dark-violet aura plume behind each wing
+    gfx
+      .poly([
+        rootX,
+        rootY,
+        rootX + side * wingSpan * 0.58,
+        rootY + wingLift * 0.95,
+        rootX + side * wingSpan * 1.06,
+        rootY + wingLift * 0.72,
+        rootX + side * wingSpan * 0.72,
+        rootY + r * 0.78 * s,
+        rootX + side * r * 0.18,
+        rootY + r * 0.65 * s,
+      ])
+      .fill({ color: 0x1e1b4b, alpha: 0.28 * s });
+
+    for (let i = featherConfigs.length - 1; i >= 0; i--) {
+      const fc = featherConfigs[i]!;
+      const fFlutter = Math.sin(elapsed * 5.2 + i * 0.55) * 3.0 * s;
+      const tipX = rootX + side * wingSpan * fc.span;
+      const tipY = rootY + wingLift * fc.tipY + fFlutter;
+      const midX = rootX + side * wingSpan * (fc.span * 0.55);
+      const midY = rootY + wingLift * (fc.tipY * 0.85) - r * fc.width * s + fFlutter * 0.5;
+      const trailX = rootX + side * wingSpan * (fc.span * 0.68);
+      const trailY = rootY + r * (0.28 + fc.dropY * 0.72) * s + fFlutter * 0.65;
+      const innerX = rootX + side * r * 0.16;
+      const innerY = rootY + r * (0.2 + i * 0.12) * s;
+
+      // Primary dark feather blade
+      gfx
+        .poly([rootX, rootY, midX, midY, tipX, tipY, trailX, trailY, innerX, innerY])
+        .fill({ color: fc.fill, alpha: 0.95 * Math.min(1, s * 1.15) })
+        .stroke({ color: INK, width: 1.8, alpha: 0.92 * s, join: 'round' });
+
+      // Inner metallic indigo/violet bevel facet
+      gfx
+        .poly([
+          rootX + side * r * 0.1,
+          rootY,
+          midX,
+          midY + r * 0.08 * s,
+          tipX - side * wingSpan * 0.16,
+          tipY + (trailY - tipY) * 0.22,
+          rootX + side * wingSpan * (fc.span * 0.42),
+          rootY + r * 0.18 * s,
+        ])
+        .fill({ color: fc.bevel, alpha: 0.56 * s });
+
+      // Glowing cyan/indigo energy vein & tip highlight
+      gfx
+        .moveTo(rootX + side * r * 0.12, rootY + r * 0.02 * s)
+        .lineTo(midX, midY + r * 0.14 * s)
+        .lineTo(tipX, tipY)
+        .stroke({ color: fc.vein, width: i === 0 ? 2.1 : 1.4, alpha: 0.88 * s, cap: 'round' });
+
+      if (i === 0) {
+        gfx
+          .moveTo(midX, midY)
+          .lineTo(tipX, tipY)
+          .stroke({ color: 0xe0f2fe, width: 1.2, alpha: 0.9 * s, cap: 'round' });
+      }
+    }
+
+    // Drifting dark shadow-feather wisps from outer wingtips
+    for (let w = 0; w < 3; w++) {
+      const wp = (elapsed * 1.35 + w * 0.34 + (side > 0 ? 0.15 : 0)) % 1;
+      const wx = rootX + side * wingSpan * (0.72 + w * 0.12) + Math.sin(elapsed * 4 + w) * 4;
+      const wy = rootY + wingLift * (0.55 - w * 0.16) + wp * 26;
+      const ws = (1 - wp) * 3.8 * s;
+      gfx
+        .poly([wx, wy - ws * 1.4, wx + ws * 0.65, wy, wx, wy + ws * 1.2, wx - ws * 0.65, wy])
+        .fill({ color: w === 0 ? 0x60a5fa : 0x312e81, alpha: (1 - wp) * 0.8 * s });
+    }
+  }
+}
+
 export type SheetAngleKey = 'S' | 'SE' | 'E' | 'NE' | 'N';
 
 const ANGLE_CENTERS_DEG: ReadonlyArray<{ key: SheetAngleKey; flipX: 1 | -1; center: number }> = [
@@ -229,6 +359,7 @@ export interface UnitVisualHandle {
   veinsOverlay: PIXI.Graphics | null;
   magicOrb: PIXI.Graphics | null;
   shadowSprite: PIXI.Sprite | null;
+  contactAo: PIXI.Sprite | null;
   shadowBaseW: number;
   shadowBaseH: number;
   shadowBaseAlpha: number;
@@ -259,6 +390,7 @@ export interface UnitVisualHandle {
   skinApplied: boolean;
   targetVisualSize: number;
   fallbackFlash: PIXI.Graphics | null;
+  hpGroup: PIXI.Container;
   hpTrailFill: PIXI.Graphics;
   hpFill: PIXI.Graphics;
   hpShieldFill: PIXI.Graphics;
@@ -300,6 +432,8 @@ export interface UnitVisualHandle {
   lastShieldKey: string;
   castAuraDrawn: boolean;
   ultOverlayDrawn: boolean;
+  backOverlay: PIXI.Graphics | null;
+  backOverlayDrawn: boolean;
   groundGlow: PIXI.Sprite | null;
   auraGlow: PIXI.Sprite | null;
   frontAuraGlow: PIXI.Sprite | null;
@@ -978,6 +1112,17 @@ export class UnitSpriteFactory {
     return handle.frontAuraGlow;
   }
 
+  private ensureBackOverlay(handle: UnitVisualHandle): PIXI.Graphics {
+    if (!handle.backOverlay) {
+      const gfx = new PIXI.Graphics();
+      gfx.visible = false;
+      const bodyIdx = handle.container.getChildIndex(handle.body);
+      handle.container.addChildAt(gfx, bodyIdx);
+      handle.backOverlay = gfx;
+    }
+    return handle.backOverlay;
+  }
+
   private ensureFlareSprite(handle: UnitVisualHandle): PIXI.Sprite {
     if (!handle.flareSprite) {
       const sp = new PIXI.Sprite(getStarFlareTexture());
@@ -1032,6 +1177,7 @@ export class UnitSpriteFactory {
     const targetVisualSize = def.visuals.visualHeightPx ?? radius * 3.15;
     const shadowRefR = hasSheetConfig ? Math.max(radius, targetVisualSize * 0.28) : radius;
     let shadowSprite: PIXI.Sprite | null = null;
+    let contactAo: PIXI.Sprite | null = null;
     let shadowBaseW = 0;
     let shadowBaseH = 0;
     let shadowBaseAlpha = 0.5;
@@ -1049,13 +1195,14 @@ export class UnitSpriteFactory {
       container.addChild(softShadow);
       shadowSprite = softShadow;
 
-      const contactAo = new PIXI.Sprite(getSoftShadowTexture());
-      contactAo.anchor.set(0.5);
-      contactAo.position.set(0, isFlying ? 18 : 0.0);
-      contactAo.width = shadowRefR * 1.55;
-      contactAo.height = shadowRefR * 0.62;
-      contactAo.alpha = isFlying ? 0.28 : 0.68;
-      container.addChild(contactAo);
+      const aoSprite = new PIXI.Sprite(getSoftShadowTexture());
+      aoSprite.anchor.set(0.5);
+      aoSprite.position.set(0, isFlying ? 18 : 0.0);
+      aoSprite.width = shadowRefR * 1.55;
+      aoSprite.height = shadowRefR * 0.62;
+      aoSprite.alpha = isFlying ? 0.28 : 0.68;
+      container.addChild(aoSprite);
+      contactAo = aoSprite;
     } else {
       const shadow = new PIXI.Graphics();
       shadow.ellipse(0, isFlying ? 18 : 5, radius * 0.95, radius * 0.42).fill({
@@ -1264,6 +1411,7 @@ export class UnitSpriteFactory {
       ? -(targetVisualSize * 0.92 + (isFlying ? 24 : 10))
       : -radius * 2.4 - (isFlying ? 18 : 8);
 
+    const hpGroup = new PIXI.Container();
     const hpFrame = new PIXI.Graphics();
     hpFrame
       .roundRect(-hpWidth / 2 - 2, hpY - 2, hpWidth + 4, 8, 3)
@@ -1273,19 +1421,20 @@ export class UnitSpriteFactory {
       .circle(-hpWidth / 2 - 4, hpY + 2, 4.8)
       .fill({ color: unit.team === 0 ? 0x0ac8b9 : 0xe11d48 })
       .stroke({ color: 0x091428, width: 1.5 });
-    container.addChild(hpFrame);
+    hpGroup.addChild(hpFrame);
 
     const hpTrailFill = new PIXI.Graphics();
     hpTrailFill.position.set(-hpWidth / 2, hpY);
-    container.addChild(hpTrailFill);
+    hpGroup.addChild(hpTrailFill);
 
     const hpFill = new PIXI.Graphics();
     hpFill.position.set(-hpWidth / 2, hpY);
-    container.addChild(hpFill);
+    hpGroup.addChild(hpFill);
 
     const hpShieldFill = new PIXI.Graphics();
     hpShieldFill.position.set(-hpWidth / 2, hpY);
-    container.addChild(hpShieldFill);
+    hpGroup.addChild(hpShieldFill);
+    container.addChild(hpGroup);
 
     return {
       container,
@@ -1297,6 +1446,7 @@ export class UnitSpriteFactory {
       veinsOverlay,
       magicOrb,
       shadowSprite,
+      contactAo,
       shadowBaseW,
       shadowBaseH,
       shadowBaseAlpha,
@@ -1327,6 +1477,7 @@ export class UnitSpriteFactory {
       skinApplied,
       targetVisualSize,
       fallbackFlash,
+      hpGroup,
       hpTrailFill,
       hpFill,
       hpShieldFill,
@@ -1368,6 +1519,8 @@ export class UnitSpriteFactory {
       lastShieldKey: '',
       castAuraDrawn: false,
       ultOverlayDrawn: false,
+      backOverlay: null,
+      backOverlayDrawn: false,
       groundGlow: null,
       auraGlow: null,
       frontAuraGlow: null,
@@ -1517,14 +1670,15 @@ export class UnitSpriteFactory {
     let baseY: number;
     if (handle.def.id === 'samael' && isFlying) {
       const fTimer = unit.flyingTimer ?? 0;
-      const liftRaw = Math.max(0, Math.min(1, (7.0 - fTimer) / 0.45));
+      const ultDur = handle.def.ultimate?.durationSec ?? 8.0;
+      const liftRaw = Math.max(0, Math.min(1, (ultDur - fTimer) / 0.42));
       const invLift = 1 - liftRaw;
-      const liftIn = fTimer > 7.0 ? 1 : 1 - invLift * invLift * invLift;
+      const liftIn = fTimer > ultDur ? 1 : 1 - invLift * invLift * invLift;
       const landOut = Math.max(0, Math.min(1, fTimer / 0.45));
       samaelElevFactor = Math.min(liftIn, landOut);
       baseY =
-        -32 * samaelElevFactor +
-        (isFrozen ? 0 : Math.sin(elapsed * 4.4 + unit.x * 0.04) * 4.4 * samaelElevFactor);
+        -48 * samaelElevFactor +
+        (isFrozen ? 0 : Math.sin(elapsed * 4.2 + unit.x * 0.04) * 5.2 * samaelElevFactor);
     } else {
       baseY = isFlying
         ? -16 + dynamicFlyBoost + (isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.04) * 3.8)
@@ -1835,23 +1989,36 @@ export class UnitSpriteFactory {
     let scaleY = spawnScaleY * (isFlying ? 1 - wingBeat * 0.03 : 1);
 
     if (handle.def.id === 'samael' && isFlying) {
-      const sScale = 1 - samaelElevFactor * 0.24;
+      const sScale = 1 - samaelElevFactor * 0.38;
+      scaleX *= 1 + 0.08 * samaelElevFactor;
+      scaleY *= 1 + 0.08 * samaelElevFactor;
+      rot += Math.max(-0.11, Math.min(0.11, unit.vx * 0.0022)) * samaelElevFactor;
+      handle.hpGroup.y = baseY * 0.88;
       if (handle.shadowSprite) {
+        handle.shadowSprite.position.set(5.5 + 9 * samaelElevFactor, 4.5 + 11 * samaelElevFactor);
         handle.shadowSprite.width = handle.shadowBaseW * sScale;
         handle.shadowSprite.height = handle.shadowBaseH * sScale * (1 - samaelElevFactor * 0.14);
-        handle.shadowSprite.alpha = handle.shadowBaseAlpha * (1 - samaelElevFactor * 0.34);
+        handle.shadowSprite.alpha = handle.shadowBaseAlpha * (1 - samaelElevFactor * 0.48);
       } else if (handle.shadowGfx) {
         handle.shadowGfx.scale.set(sScale, sScale * (1 - samaelElevFactor * 0.14));
-        handle.shadowGfx.alpha = 1 - samaelElevFactor * 0.34;
+        handle.shadowGfx.alpha = 1 - samaelElevFactor * 0.48;
+      }
+      if (handle.contactAo) {
+        handle.contactAo.alpha = 0.68 * (1 - samaelElevFactor * 0.92);
       }
     } else if (handle.def.id === 'samael') {
+      handle.hpGroup.y = 0;
       if (handle.shadowSprite) {
+        handle.shadowSprite.position.set(5.5, 4.5);
         handle.shadowSprite.width = handle.shadowBaseW;
         handle.shadowSprite.height = handle.shadowBaseH;
         handle.shadowSprite.alpha = handle.shadowBaseAlpha;
       } else if (handle.shadowGfx) {
         handle.shadowGfx.scale.set(1, 1);
         handle.shadowGfx.alpha = 1;
+      }
+      if (handle.contactAo) {
+        handle.contactAo.alpha = 0.68;
       }
     }
 
@@ -2285,6 +2452,11 @@ export class UnitSpriteFactory {
       handle.ultOverlayDrawn = false;
     }
     handle.ultOverlay.visible = false;
+    if (handle.backOverlayDrawn && handle.backOverlay) {
+      handle.backOverlay.clear();
+      handle.backOverlay.visible = false;
+      handle.backOverlayDrawn = false;
+    }
     if (handle.groundGlow) handle.groundGlow.visible = false;
     if (handle.auraGlow) handle.auraGlow.visible = false;
     if (handle.frontAuraGlow) handle.frontAuraGlow.visible = false;
@@ -3126,80 +3298,100 @@ export class UnitSpriteFactory {
           .circle(0, centerY, pulseR * 0.74)
           .stroke({ color: 0x38bdf8, width: 1.5, alpha: 0.85 });
       }
-    } else if (unit.defId === 'samael' && unit.ultTimer > 0) {
-      const pulse = 0.94 + 0.08 * Math.sin(elapsed * 9);
-      const vortexR = r * 1.85 * pulse;
+    } else if (unit.defId === 'samael' && (isFlying || unit.ultTimer > 0)) {
+      const pulse = 0.94 + 0.08 * Math.sin(elapsed * 8.5);
+      const wingSpread = isFlying ? Math.max(0.25, samaelElevFactor) : 0.72;
+      const wingFlap = isFrozen ? 0 : Math.sin(elapsed * 5.2 + unit.x * 0.03);
+      const elevY = isFlying ? baseY : -14;
+      const vortexR = r * 2.0 * pulse;
+
+      // Sculpted dark obsidian wings + sovereign eclipse halo behind Samaël's body
+      const backGfx = this.ensureBackOverlay(handle);
+      backGfx.visible = true;
+      backGfx.position.set(0, elevY);
+      drawSamaelDarkWings(backGfx, 0, -visualH * 0.36, wingSpread, wingFlap, elapsed, r);
+      handle.backOverlayDrawn = true;
+
       if (hasSpritesheet) {
         const gg = this.ensureGroundGlow(handle, isFlying);
         gg.visible = true;
-        gg.tint = 0x1d4ed8;
-        gg.width = r * 4.4 * pulse;
-        gg.height = r * 2.2 * pulse;
-        gg.alpha = 0.38;
+        gg.tint = 0x312e81;
+        gg.width = r * 5.2 * pulse;
+        gg.height = r * 2.5 * pulse;
+        gg.alpha = 0.48;
 
         const rr = this.ensureRuneRing(handle, isFlying);
         rr.visible = true;
-        rr.tint = 0x93c5fd;
-        rr.width = r * 3.3 * pulse;
-        rr.height = r * 1.65 * pulse;
-        rr.rotation = elapsed * 2.2;
-        rr.alpha = 0.8;
+        rr.tint = 0x7dd3fc;
+        rr.width = r * 3.8 * pulse;
+        rr.height = r * 1.9 * pulse;
+        rr.rotation = elapsed * 2.1;
+        rr.alpha = 0.88;
 
         const ag = this.ensureAuraGlow(handle, r);
         ag.visible = true;
-        ag.tint = 0x3b82f6;
-        ag.position.set(0, -visualH * 0.45);
-        ag.width = r * 3.8 * pulse;
-        ag.height = r * 3.8 * pulse;
-        ag.alpha = 0.3;
+        ag.tint = 0x4338ca;
+        ag.position.set(0, -visualH * 0.48);
+        ag.width = r * 4.8 * pulse;
+        ag.height = r * 4.8 * pulse;
+        ag.alpha = 0.46;
+
+        const fag = this.ensureFrontAuraGlow(handle);
+        fag.visible = true;
+        fag.tint = 0x60a5fa;
+        fag.position.set(0, elevY - visualH * 0.45);
+        fag.width = r * 3.2 * pulse;
+        fag.height = r * 3.2 * pulse;
+        fag.alpha = 0.2;
 
         if (handle.ultCastTimer > 0) {
           const fl = this.ensureFlareSprite(handle);
           fl.visible = true;
-          fl.tint = 0xe2e8f0;
-          fl.position.set(0, -visualH * 0.65);
-          fl.width = r * 2.9 * pulse;
-          fl.height = r * 2.9 * pulse;
+          fl.tint = 0xe0f2fe;
+          fl.position.set(0, elevY - visualH * 0.65);
+          fl.width = r * 3.4 * pulse;
+          fl.height = r * 3.4 * pulse;
           fl.rotation = elapsed * 2.8;
-          fl.alpha = 0.9;
+          fl.alpha = 0.92;
         }
       }
       handle.ultOverlay.visible = true;
       if (!hasSpritesheet) {
         handle.ultOverlay
           .ellipse(0, 12, vortexR, vortexR * 0.48)
-          .fill({ color: 0x0f172a, alpha: 0.24 })
-          .stroke({ color: 0x3b82f6, width: 2.2, alpha: 0.86 })
+          .fill({ color: 0x0f172a, alpha: 0.28 })
+          .stroke({ color: 0x4338ca, width: 2.4, alpha: 0.9 })
           .ellipse(0, 12, vortexR * 0.68, vortexR * 0.32)
-          .stroke({ color: 0xe2e8f0, width: 1.6, alpha: 0.88 });
+          .stroke({ color: 0xe0f2fe, width: 1.7, alpha: 0.9 });
       }
 
-      // Rising gravity levitation chevrons & energy streaks under Samaël's feet
-      for (let c = 0; c < 3; c++) {
-        const phase = (elapsed * 1.9 + c / 3) % 1;
-        const cy = 6 - phase * 28;
-        const cw = (12 - phase * 3.5);
-        const ca = (1 - phase) * 0.85;
+      // Vertical gravity-tether filaments & rising chevrons bridging ground up to Samaël's elevated feet
+      const tetherSpan = Math.max(24, Math.abs(elevY) + 12);
+      for (let c = 0; c < 4; c++) {
+        const phase = (elapsed * 1.8 + c / 4) % 1;
+        const cy = 8 - phase * tetherSpan;
+        const cw = 13.5 - phase * 4.5;
+        const ca = (1 - phase) * 0.88;
         handle.ultOverlay
           .moveTo(-cw, cy + 4)
-          .lineTo(0, cy - 3)
+          .lineTo(0, cy - 3.5)
           .lineTo(cw, cy + 4)
-          .stroke({ color: c === 0 ? 0xe0f2fe : 0x60a5fa, width: 2.2, alpha: ca, cap: 'round' });
+          .stroke({ color: c === 0 ? 0xe0f2fe : c % 2 === 0 ? 0x60a5fa : 0x818cf8, width: 2.2, alpha: ca, cap: 'round' });
       }
       for (let s = 0; s < 4; s++) {
-        const sx = -14 + s * 9.5;
-        const sp = (elapsed * 2.6 + s * 0.27) % 1;
-        const syBot = 8 - sp * 16;
+        const sx = -15 + s * 10;
+        const sp = (elapsed * 2.4 + s * 0.27) % 1;
+        const syBot = 10 - sp * (tetherSpan * 0.72);
         handle.ultOverlay
           .moveTo(sx, syBot)
-          .lineTo(sx, syBot - 10)
-          .stroke({ color: 0x93c5fd, width: 1.5, alpha: (1 - sp) * 0.65, cap: 'round' });
+          .lineTo(sx, syBot - 14)
+          .stroke({ color: s % 2 === 0 ? 0x93c5fd : 0x818cf8, width: 1.6, alpha: (1 - sp) * 0.72, cap: 'round' });
       }
 
-      // 6-stone tilted 3D orbiting asteroid ring + crackling gravity arcs
+      // 6-stone tilted 3D orbiting asteroid ring & crackling gravity arcs anchored to Samaël's elevated body
       const stoneCount = 6;
-      const rx = r * 1.85;
-      const ry = r * 0.68;
+      const rx = r * 1.98;
+      const ry = r * 0.72;
       const tilt = 0.22;
       const cosT = Math.cos(tilt);
       const sinT = Math.sin(tilt);
@@ -3209,10 +3401,10 @@ export class UnitSpriteFactory {
         const lx = Math.cos(a) * rx;
         const ly = Math.sin(a) * ry;
         const ox = lx * cosT - ly * sinT;
-        const oy = -visualH * 0.42 + lx * sinT + ly * cosT;
+        const oy = elevY - visualH * 0.44 + lx * sinT + ly * cosT;
         const depth = Math.sin(a);
         stonePts.push({ x: ox, y: oy, depth });
-        const ss = 4.2 + (depth + 1) * 1.65;
+        const ss = 4.4 + (depth + 1) * 1.75;
         handle.ultOverlay
           .poly([
             ox,
@@ -3224,13 +3416,12 @@ export class UnitSpriteFactory {
             ox - ss * 0.85,
             oy + ss * 0.4,
           ])
-          .fill({ color: depth >= 0 ? 0xf8fafc : 0x64748b, alpha: 0.95 })
-          .stroke({ color: INK, width: 1.2 })
-          .circle(ox - ss * 0.12, oy - ss * 0.1, 1.3)
-          .fill({ color: 0x38bdf8, alpha: 0.95 });
+          .fill({ color: depth >= 0 ? 0xf8fafc : 0x475569, alpha: 0.96 })
+          .stroke({ color: INK, width: 1.25 })
+          .circle(ox - ss * 0.12, oy - ss * 0.1, 1.35)
+          .fill({ color: depth >= 0 ? 0x38bdf8 : 0x818cf8, alpha: 0.95 });
       }
 
-      // 2-3 crackling cobalt-white arcs snapping between orbiting stones
       for (let k = 0; k < 3; k++) {
         const aIdx = (k * 2) % stoneCount;
         const bIdx = (aIdx + 1) % stoneCount;
@@ -3242,10 +3433,10 @@ export class UnitSpriteFactory {
           pA.y,
           pB.x,
           pB.y,
-          4.2,
+          4.4,
           elapsed * 22 + k * 4.1,
-          0x38bdf8,
-          2.0,
+          0x6366f1,
+          2.1,
           0.78
         );
         drawElectricArc(
@@ -3257,57 +3448,69 @@ export class UnitSpriteFactory {
           3.2,
           elapsed * 22 + k * 4.1,
           0xe0f2fe,
-          0.95,
-          0.92
+          1.0,
+          0.94
         );
       }
     }
 
-    // Pierre en formation (passif de Samaël après 3s sans attaquer)
+    // Pierre en formation (passif de Samaël hors combat)
     if (
       unit.defId === 'samael' &&
       (unit.stoneChargeRatio ?? 0) > 0 &&
       handle.container.alpha > 0
     ) {
       const ratio = Math.max(0, Math.min(1, unit.stoneChargeRatio ?? 0));
-      const boulderR = 8.5 + ratio * 15.0;
-      const tremor = ratio >= 0.88 ? Math.sin(elapsed * 42) * 1.1 : 0;
+      const hoverBaseY = isFlying ? baseY : 0;
+      const boulderR = 8.5 + ratio * 19.5;
+      const tremor = ratio >= 0.82 ? Math.sin(elapsed * 46) * (1.0 + (ratio - 0.82) * 5) : 0;
       const hoverX = tremor;
       const hoverY =
-        -visualH - 14 - ratio * 8 + Math.sin(elapsed * 4.5 + unit.x * 0.05) * 3.0;
-      const rot = elapsed * (1.2 + ratio * 1.5);
+        hoverBaseY - visualH - 16 - ratio * 14 + Math.sin(elapsed * 4.5 + unit.x * 0.05) * 3.2;
+      const rot = elapsed * (1.2 + ratio * 1.65);
       handle.ultOverlay.visible = true;
 
-      // Telekinetic gravity aura
+      // Multi-ring indigo-violet + cyan telekinetic gravity corona
       handle.ultOverlay
-        .circle(hoverX, hoverY, boulderR * 1.62)
-        .fill({ color: 0x1e3a8a, alpha: 0.14 + ratio * 0.16 })
-        .circle(hoverX, hoverY, boulderR * 1.24)
-        .fill({ color: 0x38bdf8, alpha: 0.1 + ratio * 0.14 });
+        .circle(hoverX, hoverY, boulderR * 1.72)
+        .fill({ color: 0x312e81, alpha: 0.16 + ratio * 0.2 })
+        .circle(hoverX, hoverY, boulderR * 1.38)
+        .fill({ color: ratio >= 0.72 ? 0x6366f1 : 0x1e3a8a, alpha: 0.14 + ratio * 0.18 })
+        .circle(hoverX, hoverY, boulderR * 1.18)
+        .fill({ color: 0x38bdf8, alpha: 0.12 + ratio * 0.16 });
 
-      if (ratio >= 0.4) {
-        const ringR = boulderR * 1.48;
+      if (ratio >= 0.35) {
+        const ringR = boulderR * 1.5;
         for (let seg = 0; seg < 6; seg++) {
           const sa = elapsed * 2.4 + (Math.PI * 2 * seg) / 6;
           handle.ultOverlay
-            .arc(hoverX, hoverY, ringR, sa, sa + 0.58)
-            .stroke({ color: 0x60a5fa, width: 1.6 + ratio * 0.8, alpha: 0.65 });
+            .arc(hoverX, hoverY, ringR, sa, sa + 0.62)
+            .stroke({ color: ratio >= 0.72 ? 0x818cf8 : 0x60a5fa, width: 1.6 + ratio * 1.1, alpha: 0.72 });
+        }
+      }
+      if (ratio >= 0.72) {
+        const outerR = boulderR * 1.74;
+        for (let seg = 0; seg < 4; seg++) {
+          const sa = -elapsed * 3.1 + (Math.PI * 2 * seg) / 4;
+          handle.ultOverlay
+            .arc(hoverX, hoverY, outerR, sa, sa + 0.8)
+            .stroke({ color: 0xe0f2fe, width: 1.4, alpha: 0.78 });
         }
       }
 
       // Orbiting satellite shards (back half behind boulder, front half in front)
-      const shardCount = ratio >= 0.65 ? 5 : 3;
-      const orbRx = boulderR * 1.55;
+      const shardCount = ratio >= 0.72 ? 6 : ratio >= 0.45 ? 5 : 3;
+      const orbRx = boulderR * 1.56;
       const orbRy = boulderR * 0.58;
       const shardList: Array<{ x: number; y: number; front: boolean; s: number }> = [];
       for (let i = 0; i < shardCount; i++) {
-        const a = elapsed * (2.6 + ratio * 1.2) + (Math.PI * 2 * i) / shardCount;
+        const a = elapsed * (2.6 + ratio * 1.35) + (Math.PI * 2 * i) / shardCount;
         const depth = Math.sin(a);
         shardList.push({
           x: hoverX + Math.cos(a) * orbRx,
           y: hoverY + depth * orbRy,
           front: depth >= 0,
-          s: 3.4 + ratio * 1.4 + (depth + 1) * 0.9,
+          s: 3.4 + ratio * 1.8 + (depth + 1) * 0.95,
         });
       }
       const drawShard = (sh: { x: number; y: number; front: boolean; s: number }) => {
@@ -3322,8 +3525,8 @@ export class UnitSpriteFactory {
             sh.x - sh.s * 0.72,
             sh.y,
           ])
-          .fill({ color: sh.front ? 0xf8fafc : 0x64748b, alpha: sh.front ? 0.98 : 0.85 })
-          .stroke({ color: INK, width: 1.1 });
+          .fill({ color: sh.front ? 0xf8fafc : 0x475569, alpha: sh.front ? 0.98 : 0.85 })
+          .stroke({ color: INK, width: 1.15 });
       };
 
       for (const sh of shardList) {
@@ -3337,9 +3540,9 @@ export class UnitSpriteFactory {
         if (sh.front) drawShard(sh);
       }
 
-      // Crackling electric arcs from orbiting shards & down to Samaël
+      // Crackling electric arcs from orbiting shards & down to Samaël's elevated shoulders
       if (ratio > 0.25) {
-        const arcCount = ratio > 0.65 ? 2 : 1;
+        const arcCount = ratio > 0.72 ? 3 : ratio > 0.55 ? 2 : 1;
         for (let k = 0; k < arcCount; k++) {
           const sh = shardList[k % shardList.length]!;
           drawElectricArc(
@@ -3348,11 +3551,11 @@ export class UnitSpriteFactory {
             sh.y,
             hoverX,
             hoverY,
-            3.5,
+            3.8,
             elapsed * 24 + k * 3.7,
-            0x38bdf8,
-            1.8,
-            0.85
+            ratio >= 0.72 ? 0x818cf8 : 0x38bdf8,
+            1.9,
+            0.86
           );
           drawElectricArc(
             handle.ultOverlay,
@@ -3360,47 +3563,47 @@ export class UnitSpriteFactory {
             sh.y,
             hoverX,
             hoverY,
-            2.4,
+            2.5,
             elapsed * 24 + k * 3.7,
             0xe0f2fe,
-            0.85,
-            0.95
+            0.9,
+            0.96
           );
         }
       }
-      if (ratio > 0.6) {
+      if (ratio > 0.58) {
         drawElectricArc(
           handle.ultOverlay,
           hoverX - boulderR * 0.35,
           hoverY + boulderR * 0.6,
           -10,
-          -visualH * 0.72,
-          4.2,
+          hoverBaseY - visualH * 0.72,
+          4.4,
           elapsed * 26,
-          0x38bdf8,
-          1.9,
-          0.78
+          ratio >= 0.72 ? 0x818cf8 : 0x38bdf8,
+          2.0,
+          0.8
         );
         drawElectricArc(
           handle.ultOverlay,
           hoverX + boulderR * 0.35,
           hoverY + boulderR * 0.6,
           10,
-          -visualH * 0.72,
-          4.2,
+          hoverBaseY - visualH * 0.72,
+          4.4,
           elapsed * 26 + 2.4,
           0xe0f2fe,
-          1.2,
-          0.82
+          1.25,
+          0.84
         );
       }
 
-      // Max-charge rotating 4-point ice-white star glint
-      if (ratio >= 0.9) {
-        const gx = hoverX - boulderR * 0.42;
-        const gy = hoverY - boulderR * 0.42;
-        const gr = 7 + Math.sin(elapsed * 16) * 2.2;
-        const sRot = elapsed * 2.8;
+      // Max-charge rotating 4-point molten-cyan/white star glint
+      if (ratio >= 0.88) {
+        const gx = hoverX - boulderR * 0.4;
+        const gy = hoverY - boulderR * 0.4;
+        const gr = 9 + Math.sin(elapsed * 18) * 2.8;
+        const sRot = elapsed * 3.2;
         const cosG = Math.cos(sRot);
         const sinG = Math.sin(sRot);
         const sp = (lx: number, ly: number): [number, number] => [
@@ -3417,8 +3620,8 @@ export class UnitSpriteFactory {
         const [a7x, a7y] = sp(-gr * 0.28, -gr * 0.28);
         handle.ultOverlay
           .poly([a0x, a0y, a1x, a1y, a2x, a2y, a3x, a3y, a4x, a4y, a5x, a5y, a6x, a6y, a7x, a7y])
-          .fill({ color: 0xe0f2fe, alpha: 0.95 })
-          .circle(gx, gy, 2.2)
+          .fill({ color: 0xe0f2fe, alpha: 0.96 })
+          .circle(gx, gy, 2.8)
           .fill({ color: 0xffffff });
       }
     }

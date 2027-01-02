@@ -182,7 +182,11 @@ export function stepSimulation(state: GameState, dt: number): void {
     const def = getCharacterDef(unit.defId);
     const stoneDef = def.behaviors?.stoneCharge;
     if (stoneDef) {
-      const nextIdle = (unit.stoneIdleTimer ?? 0) + clampedDt;
+      const ultChargeSpeed =
+        unit.ultTimer > 0 && def.ultimate?.stoneChargeSpeedMultiplier
+          ? def.ultimate.stoneChargeSpeedMultiplier
+          : 1;
+      const nextIdle = (unit.stoneIdleTimer ?? 0) + clampedDt * ultChargeSpeed;
       unit.stoneIdleTimer = nextIdle;
       if (nextIdle >= stoneDef.delaySec) {
         const extra = Math.min(stoneDef.maxChargeSec, nextIdle - stoneDef.delaySec);

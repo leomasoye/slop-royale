@@ -1863,10 +1863,18 @@ export function stepUnitInRangeAttack(
 
         const baseProjId = def.behaviors.projectileId;
         const stoneChargeCfg = def.behaviors.stoneCharge;
-        const stoneRatio =
+        const rawStoneRatio =
           stoneChargeCfg && (unit.stoneChargeRatio ?? 0) > 0
             ? Math.max(0, Math.min(1, unit.stoneChargeRatio ?? 0))
             : 0;
+        const isUltStoneEmpowered = Boolean(
+          stoneChargeCfg &&
+            unit.ultTimer > 0 &&
+            (def.ultimate?.empoweredStoneChargeRatio ?? 0) > 0
+        );
+        const stoneRatio = isUltStoneEmpowered
+          ? Math.max(rawStoneRatio, def.ultimate!.empoweredStoneChargeRatio!)
+          : rawStoneRatio;
         const useChargedBoulder = Boolean(stoneChargeCfg && stoneRatio > 0);
         if (stoneChargeCfg) {
           unit.stoneIdleTimer = 0;
@@ -1976,7 +1984,7 @@ export function stepUnitInRangeAttack(
                     (stoneChargeCfg.minDamageMultiplier +
                       (stoneChargeCfg.maxDamageMultiplier -
                         stoneChargeCfg.minDamageMultiplier) *
-                        stoneRatio)
+                        Math.pow(stoneRatio, stoneChargeCfg.damageCurveExponent ?? 1))
                 )
               : baseDmg;
           const projSplashRadius =
@@ -2019,7 +2027,7 @@ export function stepUnitInRangeAttack(
             damage: dmg,
             splashRadius: projSplashRadius,
             targetFilter: def.targeting.targets,
-            fromUltimate: isPoisonShot,
+            fromUltimate: isPoisonShot || (isBoulderShot && isUltStoneEmpowered),
             poisonDps: isPoisonShot
               ? (scaled.poisonDps ?? def.ultimate?.poisonDps ?? 85)
               : hitPoison
@@ -2034,7 +2042,8 @@ export function stepUnitInRangeAttack(
               ? {
                   knockbackDist: projKnockbackDist,
                   knockbackDuration: projKnockbackDuration ?? 0.34,
-                  boulderScale: 0.72 + stoneRatio * 0.92,
+                  boulderScale: 0.72 + stoneRatio * 1.18,
+                  chargeRatio: stoneRatio,
                 }
               : {}),
           };
@@ -2423,7 +2432,7 @@ export function stepProjectiles(state: GameState, dt: number): void {
             0,
             proj.targetFilter,
             proj.sourceDefId,
-            { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
+            { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate), sourceSkinId: proj.sourceSkinId }
           );
         }
       }
@@ -2447,7 +2456,7 @@ export function stepProjectiles(state: GameState, dt: number): void {
           0,
           proj.targetFilter,
           proj.sourceDefId,
-          { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
+          { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate), sourceSkinId: proj.sourceSkinId }
         );
       }
 
@@ -2560,7 +2569,7 @@ export function stepProjectiles(state: GameState, dt: number): void {
         proj.splashRadius,
         proj.targetFilter,
         proj.sourceDefId,
-        { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate) }
+        { isProjectile: true, fromUltimate: Boolean(proj.fromUltimate), sourceSkinId: proj.sourceSkinId }
       );
 
       if (proj.knockbackDist && proj.knockbackDist > 0) {

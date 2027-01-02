@@ -372,7 +372,7 @@ export function LobbyOverlay({
             aria-hidden={activeTab !== 'battle'}
             className={
               activeTab === 'battle'
-                ? 'flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto mobile-scroll pr-0.5 ui-view-enter'
+                ? 'flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto mobile-scroll pr-0.5 pb-2 ui-view-enter'
                 : 'hidden'
             }
           >
@@ -577,7 +577,7 @@ export function LobbyOverlay({
             {battleMode === 'online' ? (
               <>
                 {/* Carte Hero Partie Classée */}
-                <section className="relative flex min-h-[126px] sm:min-h-[146px] flex-1 flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] px-3 py-2.5 sm:px-4 sm:py-3 shadow-[0_6px_20px_rgba(3,11,20,0.65)]">
+                <section className="relative flex min-h-[126px] sm:min-h-[146px] flex-[1_0_auto] flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] px-3 py-2.5 sm:px-4 sm:py-3 shadow-[0_6px_20px_rgba(3,11,20,0.65)]">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 bg-cover bg-right opacity-85"
@@ -768,7 +768,7 @@ export function LobbyOverlay({
               </>
             ) : (
               /* Mode Hors ligne : Duel Solo & Entraînement (même style illustré que En ligne) */
-              <section className="relative flex min-h-[146px] flex-1 flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] p-3.5 shadow-[0_6px_20px_rgba(3,11,20,0.65)] gap-2.5">
+              <section className="relative flex min-h-[146px] flex-[1_0_auto] flex-col justify-between overflow-hidden rounded-tl-[24px] rounded-tr-[42px] rounded-br-[22px] rounded-bl-md border border-[#b6925d] bg-[#102a42] p-3 sm:p-3.5 shadow-[0_6px_20px_rgba(3,11,20,0.65)] gap-2 sm:gap-2.5">
                 <div
                   aria-hidden="true"
                   className={[

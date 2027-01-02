@@ -328,6 +328,18 @@ export function ChampionSheetModal({
             </div>
           )}
 
+          {def.behaviors?.stoneCharge && (
+            <div className="rounded-lg border border-[#60A5FA]/45 bg-[#0A1628]/90 px-3 py-2 text-xs text-[#DBEAFE]">
+              <span className="font-royal font-black text-[10px] uppercase tracking-wider text-[#60A5FA] mr-1.5">
+                Passif ·
+              </span>
+              Hors combat, forme un rocher grandissant jusqu&apos;à ×
+              {def.behaviors.stoneCharge.maxDamageMultiplier} dégâts et une zone d&apos;impact
+              élargie ({def.behaviors.stoneCharge.minSplashRadius}→
+              {def.behaviors.stoneCharge.maxSplashRadius}) avec projection.
+            </div>
+          )}
+
           {def.ultimate && (
             <section className="rounded-tl-xl rounded-br-xl border border-[#486e65] bg-[#102c30] p-3 space-y-1">
               <h3 className="font-royal text-xs font-black uppercase tracking-wider text-[#76e8c6]">
